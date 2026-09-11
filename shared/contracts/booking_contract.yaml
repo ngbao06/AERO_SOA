@@ -1,0 +1,106 @@
+openapi: 3.0.3
+info:
+  title: AERO Booking and Seat Contract
+  version: 1.0.0
+  description: Public booking contract and internal seat-lock payload shapes.
+servers:
+  - url: https://{gateway-host}/api/v1
+    variables: { gateway-host: { default: gateway } }
+paths:
+  /seats/locks:
+    post:
+      operationId: lockSeats
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LockSeatsRequest' }
+      responses:
+        '201':
+          description: Seats locked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvelopeSeatLock' }
+        '409': { description: Seat conflict }
+  /bookings:
+    post:
+      operationId: createBooking
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBookingRequest' }
+      responses:
+        '201':
+          description: Booking created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvelopeBooking' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    LockSeatsRequest:
+      type: object
+      required: [flightId, seatNumbers, sessionId]
+      additionalProperties: false
+      properties:
+        flightId: { type: string, format: uuid }
+        seatNumbers: { type: array, minItems: 1, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 5 } }
+        sessionId: { type: string, format: uuid }
+    CreateBookingRequest:
+      type: object
+      required: [flightId, seatLockId, passengers]
+      additionalProperties: false
+      properties:
+        flightId: { type: string, format: uuid }
+        seatLockId: { type: string, format: uuid }
+        passengers: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Passenger' } }
+        voucherCode: { type: string, maxLength: 30 }
+    Passenger:
+      type: object
+      required: [fullName, identityDocument]
+      additionalProperties: false
+      properties:
+        fullName: { type: string, minLength: 1, maxLength: 255 }
+        identityDocument: { type: string, minLength: 1 }
+    SeatLockData:
+      type: object
+      required: [lockId, flightId, seatNumbers, expiresAt]
+      properties:
+        lockId: { type: string, format: uuid }
+        flightId: { type: string, format: uuid }
+        seatNumbers: { type: array, items: { type: string } }
+        expiresAt: { type: string, format: date-time }
+    BookingData:
+      type: object
+      required: [id, flightId, status, sagaId, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        flightId: { type: string, format: uuid }
+        status: { type: string, const: PENDING_PAYMENT }
+        sagaId: { type: string, format: uuid }
+        expiresAt: { type: string, format: date-time }
+        totalAmount: { type: string }
+    EnvelopeSeatLock:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success: { type: boolean, const: true }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/SeatLockData' }
+        error: { type: 'null' }
+        timestamp: { type: string, format: date-time }
+        requestId: { type: string, format: uuid }
+    EnvelopeBooking:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success: { type: boolean, const: true }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/BookingData' }
+        error: { type: 'null' }
+        timestamp: { type: string, format: date-time }
+        requestId: { type: string, format: uuid }

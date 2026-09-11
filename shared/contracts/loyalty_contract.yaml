@@ -1,0 +1,58 @@
+openapi: 3.0.3
+info:
+  title: AERO Loyalty and Voucher Contract
+  version: 1.0.0
+  description: Public and Saga-internal loyalty/voucher contract.
+servers:
+  - url: https://{gateway-host}/api/v1
+    variables: { gateway-host: { default: gateway } }
+paths:
+  /vouchers/validate:
+    post:
+      operationId: validateVoucher
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ValidateVoucherRequest' }
+      responses:
+        '200': { description: Voucher is valid }
+        '422': { description: Voucher business rule violation }
+  /loyalty/me:
+    get:
+      operationId: getMyLoyalty
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Loyalty summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoyaltyResponse' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    ValidateVoucherRequest:
+      type: object
+      required: [code, bookingId]
+      additionalProperties: false
+      properties:
+        code: { type: string, minLength: 1, maxLength: 30 }
+        bookingId: { type: string, format: uuid }
+    LoyaltyResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success: { type: boolean, const: true }
+        message: { type: string }
+        data:
+          type: object
+          required: [userId, tier, pointsBalance]
+          properties:
+            userId: { type: string, format: uuid }
+            tier: { type: string, enum: [SILVER, GOLD, DIAMOND] }
+            pointsBalance: { type: integer, minimum: 0 }
+        error: { type: 'null' }
+        timestamp: { type: string, format: date-time }
+        requestId: { type: string, format: uuid }

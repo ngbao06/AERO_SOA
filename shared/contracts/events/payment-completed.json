@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aero-soa.local/contracts/events/payment-completed.json",
+  "title": "PaymentCompleted v1",
+  "$ref": "saga-messages.json#/$defs/PaymentCompleted"
+}

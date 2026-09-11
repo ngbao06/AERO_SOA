@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package aerosoa.flight.v1;
+
+option go_package = "github.com/aero-soa/contracts/flight/v1;flightv1";
+
+service FlightCatalogService {
+  rpc VerifyFlightStatus(VerifyFlightStatusRequest) returns (VerifyFlightStatusResponse);
+}
+
+message VerifyFlightStatusRequest {
+  string flight_id = 1;
+}
+
+message VerifyFlightStatusResponse {
+  string flight_id = 1;
+  FlightStatus status = 2;
+  string departure_time = 3;
+  string arrival_time = 4;
+  Money base_price_economy = 5;
+  Money base_price_business = 6;
+}
+
+enum FlightStatus {
+  FLIGHT_STATUS_UNSPECIFIED = 0;
+  SCHEDULED = 1;
+  DELAYED = 2;
+}
+
+message Money {
+  string amount = 1;
+  string currency = 2;
+}

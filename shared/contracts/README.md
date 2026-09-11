@@ -1,0 +1,19 @@
+# Shared Contracts
+
+This directory contains versioned contracts shared across AERO services.
+
+- `flight_contract.yaml`: Flight Catalog HTTP/internal contract.
+- `booking_contract.yaml`: Booking and seat HTTP contract.
+- `loyalty_contract.yaml`: Loyalty and voucher HTTP contract.
+- `flight_contract.proto`: Booking-to-Flight synchronous gRPC contract.
+- `events/envelope.json`: Common RabbitMQ command/event envelope.
+- `events/saga-messages.json`: Registry for all Saga commands, events and compensations, version 1.
+- `events/booking-created.json`, `events/payment-completed.json`, `events/payment-failed.json`: Standalone schemas required by the repository structure.
+
+## Message rules
+
+Every message uses `eventVersion: 1`, `sagaId`, `correlationId`, `causationId`, `occurredAt`, and either `eventId` or `commandId`. Consumers must validate the message type and version, apply an Inbox/idempotency guard, and route unrecoverable failures to the bounded-context DLQ.
+
+Seat-lock payloads carry `lockToken`, `expectedVersion`, and `lockedUntil`. PostgreSQL remains the source of truth for seat state; Redis is only the distributed contention lock.
+
+Breaking changes require a new schema version and a transition period in which consumers support both versions.

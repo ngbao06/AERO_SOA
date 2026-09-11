@@ -1,0 +1,70 @@
+openapi: 3.0.3
+info:
+  title: AERO Flight Catalog Internal Contract
+  version: 1.0.0
+  description: Internal synchronous contract owned by Flight Catalog Service.
+servers:
+  - url: https://flight-catalog.internal
+paths:
+  /internal/flights/{flightId}/verify:
+    get:
+      operationId: verifyFlightStatus
+      parameters:
+        - name: flightId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Flight can be booked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlightVerificationResponse' }
+        '404': { description: Flight not found }
+        '409': { description: Flight cannot be booked }
+  /internal/flights/{flightId}/seats-source:
+    get:
+      operationId: getFlightSeatSource
+      parameters:
+        - name: flightId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Plane seat layout source
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeatSourceResponse' }
+components:
+  schemas:
+    FlightVerificationResponse:
+      type: object
+      required: [success, flightId, status, departureTime, basePrices]
+      properties:
+        success: { type: boolean, const: true }
+        flightId: { type: string, format: uuid }
+        status: { type: string, enum: [SCHEDULED, DELAYED] }
+        departureTime: { type: string, format: date-time }
+        arrivalTime: { type: string, format: date-time }
+        basePrices:
+          type: object
+          required: [economy, business]
+          properties:
+            economy: { type: string, pattern: '^[0-9]+(\\.[0-9]{1,2})?$' }
+            business: { type: string, pattern: '^[0-9]+(\\.[0-9]{1,2})?$' }
+    SeatSourceResponse:
+      type: object
+      required: [flightId, seats]
+      properties:
+        flightId: { type: string, format: uuid }
+        seats:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeatDefinition'
+    SeatDefinition:
+      type: object
+      required: [seatNumber, cabinClass]
+      properties:
+        seatNumber: { type: string, minLength: 1, maxLength: 5 }
+        cabinClass: { type: string, enum: [ECONOMY, BUSINESS] }
