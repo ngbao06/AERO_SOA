@@ -1,0 +1,254 @@
+# ==============================================================================
+# .gitignore cho Monorepo Đa Ngôn Ngữ (Polyglot Microservices)
+# Bao gồm: Node.js, Spring Boot (Java), Go, FastAPI (Python), PHP Laravel, React
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Hệ điều hành & Editor (OS & IDEs / Editors)
+# ------------------------------------------------------------------------------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# IDEs (VS Code, IntelliJ IDEA, NetBeans, Eclipse, Vim, PyCharm, PhpStorm, GoLand)
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+
+# ------------------------------------------------------------------------------
+# 2. File môi trường bí mật & Logs hệ thống chung (Credentials & Root Logs)
+# ------------------------------------------------------------------------------
+*.env
+*.env.local
+*.env.development.local
+*.env.test.local
+*.env.production.local
+*.env.*.local
+.env.backup
+.env.production
+*.key
+*.pem
+*.cert
+*.crt
+
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ------------------------------------------------------------------------------
+# 3. Node.js & React Frontend (web-client, web-admin, notification-service)
+# ------------------------------------------------------------------------------
+node_modules/
+jspm_packages/
+.npm
+.yarn-cache/
+.yarn/cache/
+.yarn/unplugged/
+.pnp
+.pnp.js
+
+# React / Next.js / Vue build outputs
+dist/
+build/
+.next/
+out/
+.nuxt/
+.cache/
+.parcel-cache/
+coverage/
+*.lcov
+.nyc_output/
+
+# ------------------------------------------------------------------------------
+# 4. Java / Spring Boot (booking-service)
+# ------------------------------------------------------------------------------
+# Maven
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Package output
+*.jar
+*.war
+*.nar
+*.ear
+*.zip
+*.tar.gz
+*.rar
+
+# Crash logs
+hs_err_pid*
+replay_pid*
+
+# ------------------------------------------------------------------------------
+# 5. Go / Golang (flight-service)
+# ------------------------------------------------------------------------------
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, output of 'go test -c'
+*.test
+
+# Output of the go coverage tool
+*.out
+
+# Go workspace file & local binaries directory
+go.work
+bin/
+
+# ------------------------------------------------------------------------------
+# 6. Python / FastAPI (loyalty-service)
+# ------------------------------------------------------------------------------
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Distribution / packaging
+.Python
+develop-eggs/
+eggs/
+.eggs/
+parts/
+var/
+sdist/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environments
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# Testing & Linting
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+.coverage.*
+.tox/
+.nox/
+
+# ------------------------------------------------------------------------------
+# 7. PHP / Laravel (payment-service & admin-portal)
+# ------------------------------------------------------------------------------
+vendor/
+composer.phar
+composer.lock.backup
+
+# Laravel storage & cache
+storage/framework/cache/data/*
+!storage/framework/cache/data/.gitignore
+storage/framework/sessions/*
+!storage/framework/sessions/.gitignore
+storage/framework/views/*
+!storage/framework/views/.gitignore
+storage/framework/testing/*
+!storage/framework/testing/.gitignore
+storage/logs/*
+!storage/logs/.gitignore
+bootstrap/cache/*
+!bootstrap/cache/.gitignore
+.phpunit.result.cache
+
+# ------------------------------------------------------------------------------
+# 8. Docker, Database & Hạ tầng cục bộ (Infrastructure & Volumes)
+# ------------------------------------------------------------------------------
+.docker/
+docker-compose.override.yml
+
+# Thư mục mount dữ liệu Database cục bộ (tránh commit file data nặng hàng GB)
+data/
+db_data/
+mysql_data/
+postgres_data/
+mongo_data/
+redis_data/
+
+# ------------------------------------------------------------------------------
+# 9. C# / .NET & ASP.NET Core
+# ------------------------------------------------------------------------------
+# Build outputs & Intermediate files
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# Visual Studio & Rider temporary files / Cache
+.vs/
+_ReSharper*/
+*.DotSettings.user
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# ASP.NET Core user secrets & Local configurations
+appsettings*.local.json
+appsettings.Development.json
+# (Tùy chọn: Bỏ comment dòng dưới nếu muốn nhóm dev tự tạo secrets riêng mà không commit)
+# secrets.json
+
+# Roslyn compiler / Crash dumps & Diagnostics
+*.RoslynCA.json
+*.servicehub.servicehub.log
+*.OpenCover
+*.vstest
+TestResults/
+
+# Publish output & Docker scaffolding artifacts
+publish/
+**/publish/
+.tools/
+.nupkg/
+*.nupkg
+*.snupkg
+
+# Entity Framework Core migrations bundle & local DB artifacts
+*.db
+*.db-shm
+*.db-wal
