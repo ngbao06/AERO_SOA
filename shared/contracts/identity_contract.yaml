@@ -1,0 +1,289 @@
+openapi: 3.0.3
+info:
+  title: AERO Identity and Authentication Contract
+  version: 1.0.0
+  description: Public authentication and user identity contract for Identity & Notification Service (Node.js/Express).
+servers:
+  - url: https://{gateway-host}/api/v1
+    variables:
+      gateway-host:
+        default: gateway
+paths:
+  /auth/register:
+    post:
+      operationId: registerUser
+      summary: Register a new passenger account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeRegisterResponse'
+        '400':
+          description: Validation error
+        '409':
+          description: Email already registered
+  /auth/login:
+    post:
+      operationId: loginUser
+      summary: Authenticate with email/password and obtain JWT tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeLoginResponse'
+        '401':
+          description: Invalid credentials
+        '403':
+          description: Account suspended or inactive
+  /auth/refresh-token:
+    post:
+      operationId: refreshToken
+      summary: Obtain a new access token using a valid refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Tokens refreshed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeRefreshTokenResponse'
+        '401':
+          description: Invalid or expired refresh token
+components:
+  schemas:
+    RegisterRequest:
+      type: object
+      required:
+        - email
+        - password
+        - fullName
+        - phone
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 255
+        phone:
+          type: string
+          pattern: '^\+?[0-9]{9,15}$'
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    RefreshTokenRequest:
+      type: object
+      required:
+        - refreshToken
+      additionalProperties: false
+      properties:
+        refreshToken:
+          type: string
+    UserProfile:
+      type: object
+      required:
+        - id
+        - email
+        - fullName
+        - role
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        fullName:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        role:
+          type: string
+          enum: [PASSENGER, GATE_AGENT, ADMIN]
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE, SUSPENDED]
+    JwtClaims:
+      type: object
+      description: Structure of claims encoded within the signed JWT Access Token
+      required:
+        - sub
+        - email
+        - role
+        - iss
+        - exp
+      properties:
+        sub:
+          type: string
+          format: uuid
+          description: User ID
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [PASSENGER, GATE_AGENT, ADMIN]
+        iss:
+          type: string
+          example: 'aero-identity-service'
+        exp:
+          type: integer
+          description: Expiration epoch timestamp
+        iat:
+          type: integer
+          description: Issued at epoch timestamp
+    AuthData:
+      type: object
+      required:
+        - accessToken
+        - refreshToken
+        - expiresIn
+        - userProfile
+      properties:
+        accessToken:
+          type: string
+          description: Signed JWT access token
+        refreshToken:
+          type: string
+          description: Cryptographic refresh token
+        expiresIn:
+          type: integer
+          description: Access token time-to-live in seconds (900s / 15m)
+          example: 900
+        userProfile:
+          $ref: '#/components/schemas/UserProfile'
+    RefreshTokenData:
+      type: object
+      required:
+        - accessToken
+        - refreshToken
+        - expiresIn
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: integer
+          example: 900
+    RegisterData:
+      type: object
+      required:
+        - user
+      properties:
+        user:
+          $ref: '#/components/schemas/UserProfile'
+    EnvelopeRegisterResponse:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/RegisterData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+    EnvelopeLoginResponse:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AuthData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+    EnvelopeRefreshTokenResponse:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/RefreshTokenData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid

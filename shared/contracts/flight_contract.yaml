@@ -13,15 +13,20 @@ paths:
         - name: flightId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         '200':
-          description: Flight can be booked
+          description: Flight verification details
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/FlightVerificationResponse' }
-        '404': { description: Flight not found }
-        '409': { description: Flight cannot be booked }
+              schema:
+                $ref: '#/components/schemas/EnvelopeFlightVerification'
+        '404':
+          description: Flight not found
+        '409':
+          description: Flight cannot be booked
   /internal/flights/{flightId}/seats-source:
     get:
       operationId: getFlightSeatSource
@@ -29,42 +34,126 @@ paths:
         - name: flightId
           in: path
           required: true
-          schema: { type: string, format: uuid }
+          schema:
+            type: string
+            format: uuid
       responses:
         '200':
           description: Plane seat layout source
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/SeatSourceResponse' }
+              schema:
+                $ref: '#/components/schemas/EnvelopeSeatSource'
+        '404':
+          description: Flight or plane layout not found
 components:
   schemas:
-    FlightVerificationResponse:
+    FlightVerificationData:
       type: object
-      required: [success, flightId, status, departureTime, basePrices]
+      required:
+        - flightId
+        - status
+        - departureTime
+        - arrivalTime
+        - basePrices
       properties:
-        success: { type: boolean, const: true }
-        flightId: { type: string, format: uuid }
-        status: { type: string, enum: [SCHEDULED, DELAYED] }
-        departureTime: { type: string, format: date-time }
-        arrivalTime: { type: string, format: date-time }
+        flightId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+        departureTime:
+          type: string
+          format: date-time
+        arrivalTime:
+          type: string
+          format: date-time
         basePrices:
           type: object
-          required: [economy, business]
+          required:
+            - economy
+            - business
           properties:
-            economy: { type: string, pattern: '^[0-9]+(\\.[0-9]{1,2})?$' }
-            business: { type: string, pattern: '^[0-9]+(\\.[0-9]{1,2})?$' }
-    SeatSourceResponse:
+            economy:
+              type: string
+              pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+            business:
+              type: string
+              pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+    SeatDefinition:
       type: object
-      required: [flightId, seats]
+      required:
+        - seatNumber
+        - cabinClass
       properties:
-        flightId: { type: string, format: uuid }
+        seatNumber:
+          type: string
+          minLength: 1
+          maxLength: 5
+        cabinClass:
+          type: string
+          enum: [ECONOMY, BUSINESS]
+    SeatSourceData:
+      type: object
+      required:
+        - flightId
+        - seats
+      properties:
+        flightId:
+          type: string
+          format: uuid
         seats:
           type: array
           items:
             $ref: '#/components/schemas/SeatDefinition'
-    SeatDefinition:
+    EnvelopeFlightVerification:
       type: object
-      required: [seatNumber, cabinClass]
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
       properties:
-        seatNumber: { type: string, minLength: 1, maxLength: 5 }
-        cabinClass: { type: string, enum: [ECONOMY, BUSINESS] }
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/FlightVerificationData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+    EnvelopeSeatSource:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/SeatSourceData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid

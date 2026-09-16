@@ -3,9 +3,11 @@
 This directory contains versioned contracts shared across AERO services.
 
 - `flight_contract.yaml`: Flight Catalog HTTP/internal contract.
+- `flight_contract.proto`: Booking-to-Flight synchronous gRPC contract.
 - `booking_contract.yaml`: Booking and seat HTTP contract.
 - `loyalty_contract.yaml`: Loyalty and voucher HTTP contract.
-- `flight_contract.proto`: Booking-to-Flight synchronous gRPC contract.
+- `payment_contract.yaml`: Payment Service HTTP and Webhook IPN contract.
+- `identity_contract.yaml`: Identity and Authentication HTTP contract.
 - `events/envelope.json`: Common RabbitMQ command/event envelope.
 - `events/saga-messages.json`: Registry for all Saga commands, events and compensations, version 1.
 - `events/booking-created.json`, `events/payment-completed.json`, `events/payment-failed.json`: Standalone schemas required by the repository structure.

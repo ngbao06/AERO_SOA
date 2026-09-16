@@ -2,10 +2,13 @@ syntax = "proto3";
 
 package aerosoa.flight.v1;
 
+option java_package = "com.aerosoa.flight.v1";
+option java_multiple_files = true;
 option go_package = "github.com/aero-soa/contracts/flight/v1;flightv1";
 
 service FlightCatalogService {
   rpc VerifyFlightStatus(VerifyFlightStatusRequest) returns (VerifyFlightStatusResponse);
+  rpc GetFlightSeats(GetFlightSeatsRequest) returns (GetFlightSeatsResponse);
 }
 
 message VerifyFlightStatusRequest {
@@ -21,10 +24,35 @@ message VerifyFlightStatusResponse {
   Money base_price_business = 6;
 }
 
+message GetFlightSeatsRequest {
+  string flight_id = 1;
+}
+
+message GetFlightSeatsResponse {
+  string flight_id = 1;
+  repeated SeatInfo seats = 2;
+}
+
+message SeatInfo {
+  string seat_id = 1;
+  string seat_number = 2;
+  CabinClass cabin_class = 3;
+  Money base_price = 4;
+}
+
+enum CabinClass {
+  CABIN_CLASS_UNSPECIFIED = 0;
+  CABIN_CLASS_ECONOMY = 1;
+  CABIN_CLASS_BUSINESS = 2;
+}
+
 enum FlightStatus {
   FLIGHT_STATUS_UNSPECIFIED = 0;
   SCHEDULED = 1;
   DELAYED = 2;
+  BOARDING = 3;
+  DEPARTED = 4;
+  CANCELLED = 5;
 }
 
 message Money {

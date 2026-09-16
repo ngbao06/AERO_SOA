@@ -22,6 +22,7 @@
     { "$ref": "#/$defs/CancelPaymentCommand" },
     { "$ref": "#/$defs/RefundPaymentCommand" },
     { "$ref": "#/$defs/ReleaseSeatLocksCommand" },
+    { "$ref": "#/$defs/FlightStatusChanged" },
     { "$ref": "#/$defs/FlightDeparted" },
     { "$ref": "#/$defs/FlightCompleted" },
     { "$ref": "#/$defs/AwardPointsCommand" },
@@ -75,71 +76,533 @@
     "LockSeatsCommand": {
       "allOf": [
         { "$ref": "#/$defs/Envelope" },
-        { "type": "object", "properties": { "eventType": { "const": "LockSeatsCommand" }, "commandId": { "$ref": "#/$defs/UUID" }, "payload": { "type": "object", "required": ["bookingId", "flightId", "seats"], "properties": { "bookingId": { "$ref": "#/$defs/UUID" }, "flightId": { "$ref": "#/$defs/UUID" }, "seats": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Seat" } } }, "additionalProperties": false } } }
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "LockSeatsCommand" },
+            "commandId": { "$ref": "#/$defs/UUID" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "flightId", "seats"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "flightId": { "$ref": "#/$defs/UUID" },
+                "seats": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Seat" } }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
       ]
     },
     "SeatsLocked": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "SeatsLocked" }, "payload": { "type": "object", "required": ["bookingId", "flightId", "seats"], "properties": { "bookingId": { "$ref": "#/$defs/UUID" }, "flightId": { "$ref": "#/$defs/UUID" }, "seats": { "type": "array", "items": { "$ref": "#/$defs/Seat" } } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "SeatsLocked" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "flightId", "seats"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "flightId": { "$ref": "#/$defs/UUID" },
+                "seats": { "type": "array", "items": { "$ref": "#/$defs/Seat" } }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "SeatLockFailed": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "SeatLockFailed" }, "payload": { "type": "object", "required": ["bookingId", "flightId", "code", "reason"], "properties": { "bookingId": { "$ref": "#/$defs/UUID" }, "flightId": { "$ref": "#/$defs/UUID" }, "code": { "type": "string", "enum": ["SEAT_ALREADY_LOCKED", "SEAT_LOCK_CONFLICT", "FLIGHT_DEPARTED"] }, "reason": { "type": "string" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "SeatLockFailed" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "flightId", "code", "reason"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "flightId": { "$ref": "#/$defs/UUID" },
+                "code": { "type": "string", "enum": ["SEAT_ALREADY_LOCKED", "SEAT_LOCK_CONFLICT", "FLIGHT_DEPARTED"] },
+                "reason": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "BookingCreated": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "BookingCreated" }, "payload": { "type": "object", "required": ["bookingId", "userId", "flightId", "sagaId", "status", "amountSnapshot", "expiresAt"], "properties": { "bookingId": { "$ref": "#/$defs/UUID" }, "userId": { "$ref": "#/$defs/UUID" }, "flightId": { "$ref": "#/$defs/UUID" }, "sagaId": { "$ref": "#/$defs/UUID" }, "status": { "const": "PENDING_PAYMENT" }, "amountSnapshot": { "$ref": "#/$defs/Money" }, "expiresAt": { "type": "string", "format": "date-time" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "BookingCreated" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "userId", "flightId", "sagaId", "status", "amountSnapshot", "expiresAt"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "userId": { "$ref": "#/$defs/UUID" },
+                "flightId": { "$ref": "#/$defs/UUID" },
+                "sagaId": { "$ref": "#/$defs/UUID" },
+                "status": { "const": "PENDING_PAYMENT" },
+                "amountSnapshot": { "$ref": "#/$defs/Money" },
+                "expiresAt": { "type": "string", "format": "date-time" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "ApplyVoucherCommand": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "ApplyVoucherCommand" }, "commandId": { "$ref": "#/$defs/UUID" }, "payload": { "type": "object", "required": ["bookingId", "userId", "voucherId", "amountSnapshot"], "properties": { "bookingId": { "$ref": "#/$defs/UUID" }, "userId": { "$ref": "#/$defs/UUID" }, "voucherId": { "$ref": "#/$defs/UUID" }, "amountSnapshot": { "$ref": "#/$defs/Money" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "ApplyVoucherCommand" },
+            "commandId": { "$ref": "#/$defs/UUID" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "userId", "amountSnapshot"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "userId": { "$ref": "#/$defs/UUID" },
+                "voucherId": { "$ref": "#/$defs/UUID" },
+                "voucherCode": { "type": "string", "minLength": 1, "maxLength": 30 },
+                "amountSnapshot": { "$ref": "#/$defs/Money" }
+              },
+              "anyOf": [
+                { "required": ["voucherId"] },
+                { "required": ["voucherCode"] }
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "VoucherApplied": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "VoucherApplied" }, "payload": { "type": "object", "required": ["bookingId", "voucherId", "discountAmount", "finalAmount"], "properties": { "bookingId": { "$ref": "#/$defs/UUID" }, "voucherId": { "$ref": "#/$defs/UUID" }, "discountAmount": { "$ref": "#/$defs/Money" }, "finalAmount": { "$ref": "#/$defs/Money" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "VoucherApplied" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "voucherId", "discountAmount", "finalAmount"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "voucherId": { "$ref": "#/$defs/UUID" },
+                "discountAmount": { "$ref": "#/$defs/Money" },
+                "finalAmount": { "$ref": "#/$defs/Money" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "VoucherApplyFailed": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "VoucherApplyFailed" }, "payload": { "type": "object", "required": ["bookingId", "voucherId", "code", "reason"], "properties": { "bookingId": { "$ref": "#/$defs/UUID" }, "voucherId": { "$ref": "#/$defs/UUID" }, "code": { "type": "string", "enum": ["VOUCHER_NOT_FOUND", "VOUCHER_EXPIRED", "VOUCHER_ALREADY_USED", "VOUCHER_NOT_ELIGIBLE"] }, "reason": { "type": "string" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "VoucherApplyFailed" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "code", "reason"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "voucherId": { "$ref": "#/$defs/UUID" },
+                "code": { "type": "string", "enum": ["VOUCHER_NOT_FOUND", "VOUCHER_EXPIRED", "VOUCHER_ALREADY_USED", "VOUCHER_NOT_ELIGIBLE"] },
+                "reason": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "InitiatePaymentCommand": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "InitiatePaymentCommand" }, "commandId": { "$ref": "#/$defs/UUID" }, "payload": { "type": "object", "required": ["bookingId", "amountSnapshot", "method", "idempotencyKey", "expiresAt"], "properties": { "bookingId": { "$ref": "#/$defs/UUID" }, "amountSnapshot": { "$ref": "#/$defs/Money" }, "method": { "type": "string", "enum": ["BANK_TRANSFER", "VNPAY", "MOMO"] }, "idempotencyKey": { "type": "string", "minLength": 16, "maxLength": 100 }, "expiresAt": { "type": "string", "format": "date-time" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "InitiatePaymentCommand" },
+            "commandId": { "$ref": "#/$defs/UUID" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "amountSnapshot", "method", "idempotencyKey", "expiresAt"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "amountSnapshot": { "$ref": "#/$defs/Money" },
+                "method": { "type": "string", "enum": ["BANK_TRANSFER", "VNPAY", "MOMO"] },
+                "idempotencyKey": { "type": "string", "minLength": 16, "maxLength": 100 },
+                "expiresAt": { "type": "string", "format": "date-time" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "PaymentCompleted": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "PaymentCompleted" }, "payload": { "type": "object", "required": ["paymentId", "bookingId", "amount", "transactionReference"], "properties": { "paymentId": { "$ref": "#/$defs/UUID" }, "bookingId": { "$ref": "#/$defs/UUID" }, "amount": { "$ref": "#/$defs/Money" }, "transactionReference": { "type": "string", "minLength": 1 } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "PaymentCompleted" },
+            "payload": {
+              "type": "object",
+              "required": ["paymentId", "bookingId", "amount", "transactionReference"],
+              "properties": {
+                "paymentId": { "$ref": "#/$defs/UUID" },
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "amount": { "$ref": "#/$defs/Money" },
+                "transactionReference": { "type": "string", "minLength": 1 }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "PaymentFailed": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "PaymentFailed" }, "payload": { "type": "object", "required": ["paymentId", "bookingId", "code", "reason"], "properties": { "paymentId": { "$ref": "#/$defs/UUID" }, "bookingId": { "$ref": "#/$defs/UUID" }, "code": { "type": "string", "enum": ["PAYMENT_DECLINED", "AMOUNT_MISMATCH", "PAYMENT_GATEWAY_ERROR"] }, "reason": { "type": "string" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "PaymentFailed" },
+            "payload": {
+              "type": "object",
+              "required": ["paymentId", "bookingId", "code", "reason"],
+              "properties": {
+                "paymentId": { "$ref": "#/$defs/UUID" },
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "code": { "type": "string", "enum": ["PAYMENT_DECLINED", "AMOUNT_MISMATCH", "PAYMENT_GATEWAY_ERROR"] },
+                "reason": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "PaymentExpired": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "PaymentExpired" }, "payload": { "type": "object", "required": ["paymentId", "bookingId", "expiresAt"], "properties": { "paymentId": { "$ref": "#/$defs/UUID" }, "bookingId": { "$ref": "#/$defs/UUID" }, "expiresAt": { "type": "string", "format": "date-time" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "PaymentExpired" },
+            "payload": {
+              "type": "object",
+              "required": ["paymentId", "bookingId", "expiresAt"],
+              "properties": {
+                "paymentId": { "$ref": "#/$defs/UUID" },
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "expiresAt": { "type": "string", "format": "date-time" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "IssueTicketsCommand": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "IssueTicketsCommand" }, "commandId": { "$ref": "#/$defs/UUID" }, "payload": { "type": "object", "required": ["bookingId", "paymentId", "seats"], "properties": { "bookingId": { "$ref": "#/$defs/UUID" }, "paymentId": { "$ref": "#/$defs/UUID" }, "seats": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Seat" } } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "IssueTicketsCommand" },
+            "commandId": { "$ref": "#/$defs/UUID" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "userId", "paymentId", "seats"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "userId": { "$ref": "#/$defs/UUID" },
+                "paymentId": { "$ref": "#/$defs/UUID" },
+                "seats": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Seat" } }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "TicketIssued": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "TicketIssued" }, "payload": { "type": "object", "required": ["bookingId", "paymentId", "tickets"], "properties": { "bookingId": { "$ref": "#/$defs/UUID" }, "paymentId": { "$ref": "#/$defs/UUID" }, "tickets": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["ticketId", "seatId", "pnrCode", "qrCode"], "properties": { "ticketId": { "$ref": "#/$defs/UUID" }, "seatId": { "$ref": "#/$defs/UUID" }, "pnrCode": { "type": "string", "minLength": 1, "maxLength": 10 }, "qrCode": { "type": "string", "minLength": 1 }, "cabinClass": { "type": "string", "enum": ["ECONOMY", "BUSINESS"] } }, "additionalProperties": false } } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "TicketIssued" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "userId", "paymentId", "tickets"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "userId": { "$ref": "#/$defs/UUID" },
+                "paymentId": { "$ref": "#/$defs/UUID" },
+                "tickets": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": ["ticketId", "seatId", "pnrCode", "qrCode"],
+                    "properties": {
+                      "ticketId": { "$ref": "#/$defs/UUID" },
+                      "seatId": { "$ref": "#/$defs/UUID" },
+                      "pnrCode": { "type": "string", "minLength": 1, "maxLength": 10 },
+                      "qrCode": { "type": "string", "minLength": 1 },
+                      "cabinClass": { "type": "string", "enum": ["ECONOMY", "BUSINESS"] }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "TicketIssuanceFailed": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "TicketIssuanceFailed" }, "payload": { "type": "object", "required": ["bookingId", "code", "reason"], "properties": { "bookingId": { "$ref": "#/$defs/UUID" }, "code": { "type": "string", "enum": ["PAYMENT_NOT_COMPLETED", "SEAT_VERSION_CONFLICT", "FLIGHT_DEPARTED", "ISSUANCE_ERROR"] }, "reason": { "type": "string" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "TicketIssuanceFailed" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "code", "reason"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "code": { "type": "string", "enum": ["PAYMENT_NOT_COMPLETED", "SEAT_VERSION_CONFLICT", "FLIGHT_DEPARTED", "ISSUANCE_ERROR"] },
+                "reason": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "RestoreVoucherCommand": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "RestoreVoucherCommand" }, "commandId": { "$ref": "#/$defs/UUID" }, "payload": { "type": "object", "required": ["bookingId", "voucherId", "operationKey"], "properties": { "bookingId": { "$ref": "#/$defs/UUID" }, "voucherId": { "$ref": "#/$defs/UUID" }, "operationKey": { "type": "string", "minLength": 1 } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "RestoreVoucherCommand" },
+            "commandId": { "$ref": "#/$defs/UUID" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "voucherId", "operationKey"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "voucherId": { "$ref": "#/$defs/UUID" },
+                "operationKey": { "type": "string", "minLength": 1 }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "CancelPaymentCommand": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "CancelPaymentCommand" }, "commandId": { "$ref": "#/$defs/UUID" }, "payload": { "type": "object", "required": ["paymentId", "bookingId", "reason"], "properties": { "paymentId": { "$ref": "#/$defs/UUID" }, "bookingId": { "$ref": "#/$defs/UUID" }, "reason": { "type": "string" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "CancelPaymentCommand" },
+            "commandId": { "$ref": "#/$defs/UUID" },
+            "payload": {
+              "type": "object",
+              "required": ["paymentId", "bookingId", "reason"],
+              "properties": {
+                "paymentId": { "$ref": "#/$defs/UUID" },
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "reason": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "RefundPaymentCommand": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "RefundPaymentCommand" }, "commandId": { "$ref": "#/$defs/UUID" }, "payload": { "type": "object", "required": ["paymentId", "bookingId", "reason"], "properties": { "paymentId": { "$ref": "#/$defs/UUID" }, "bookingId": { "$ref": "#/$defs/UUID" }, "reason": { "type": "string" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "RefundPaymentCommand" },
+            "commandId": { "$ref": "#/$defs/UUID" },
+            "payload": {
+              "type": "object",
+              "required": ["paymentId", "bookingId", "reason"],
+              "properties": {
+                "paymentId": { "$ref": "#/$defs/UUID" },
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "reason": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "ReleaseSeatLocksCommand": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "ReleaseSeatLocksCommand" }, "commandId": { "$ref": "#/$defs/UUID" }, "payload": { "type": "object", "required": ["bookingId", "flightId", "seats"], "properties": { "bookingId": { "$ref": "#/$defs/UUID" }, "flightId": { "$ref": "#/$defs/UUID" }, "seats": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Seat" } } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "ReleaseSeatLocksCommand" },
+            "commandId": { "$ref": "#/$defs/UUID" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "flightId", "seats"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "flightId": { "$ref": "#/$defs/UUID" },
+                "seats": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Seat" } }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "FlightStatusChanged": {
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "FlightStatusChanged" },
+            "payload": {
+              "type": "object",
+              "required": ["flightId", "oldStatus", "newStatus"],
+              "properties": {
+                "flightId": { "$ref": "#/$defs/UUID" },
+                "oldStatus": { "type": "string" },
+                "newStatus": { "type": "string", "enum": ["SCHEDULED", "DELAYED", "BOARDING", "DEPARTED", "CANCELLED"] },
+                "estimatedDepartureTime": { "type": "string", "format": "date-time" },
+                "reason": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "FlightDeparted": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "FlightDeparted" }, "payload": { "type": "object", "required": ["flightId", "previousStatus", "newStatus"], "properties": { "flightId": { "$ref": "#/$defs/UUID" }, "previousStatus": { "type": "string", "enum": ["BOARDING"] }, "newStatus": { "const": "DEPARTED" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "FlightDeparted" },
+            "payload": {
+              "type": "object",
+              "required": ["flightId", "previousStatus", "newStatus"],
+              "properties": {
+                "flightId": { "$ref": "#/$defs/UUID" },
+                "previousStatus": { "type": "string", "enum": ["SCHEDULED", "DELAYED", "BOARDING"] },
+                "newStatus": { "const": "DEPARTED" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "FlightCompleted": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "FlightCompleted" }, "payload": { "type": "object", "required": ["flightId", "completedAt"], "properties": { "flightId": { "$ref": "#/$defs/UUID" }, "completedAt": { "type": "string", "format": "date-time" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "FlightCompleted" },
+            "payload": {
+              "type": "object",
+              "required": ["flightId", "completedAt"],
+              "properties": {
+                "flightId": { "$ref": "#/$defs/UUID" },
+                "completedAt": { "type": "string", "format": "date-time" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "AwardPointsCommand": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "AwardPointsCommand" }, "commandId": { "$ref": "#/$defs/UUID" }, "payload": { "type": "object", "required": ["flightId", "ticketId", "userId", "points", "referenceEventId"], "properties": { "flightId": { "$ref": "#/$defs/UUID" }, "ticketId": { "$ref": "#/$defs/UUID" }, "userId": { "$ref": "#/$defs/UUID" }, "points": { "type": "integer", "minimum": 0 }, "referenceEventId": { "$ref": "#/$defs/UUID" } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "AwardPointsCommand" },
+            "commandId": { "$ref": "#/$defs/UUID" },
+            "payload": {
+              "type": "object",
+              "required": ["flightId", "ticketId", "userId", "points", "referenceEventId"],
+              "properties": {
+                "flightId": { "$ref": "#/$defs/UUID" },
+                "ticketId": { "$ref": "#/$defs/UUID" },
+                "userId": { "$ref": "#/$defs/UUID" },
+                "points": { "type": "integer", "minimum": 0 },
+                "referenceEventId": { "$ref": "#/$defs/UUID" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     },
     "PointsAwarded": {
-      "allOf": [{ "$ref": "#/$defs/Envelope" }, { "type": "object", "properties": { "eventType": { "const": "PointsAwarded" }, "payload": { "type": "object", "required": ["flightId", "ticketId", "userId", "points", "balanceAfter"], "properties": { "flightId": { "$ref": "#/$defs/UUID" }, "ticketId": { "$ref": "#/$defs/UUID" }, "userId": { "$ref": "#/$defs/UUID" }, "points": { "type": "integer", "minimum": 0 }, "balanceAfter": { "type": "integer", "minimum": 0 } }, "additionalProperties": false } } }]
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "PointsAwarded" },
+            "payload": {
+              "type": "object",
+              "required": ["flightId", "ticketId", "userId", "points", "balanceAfter"],
+              "properties": {
+                "flightId": { "$ref": "#/$defs/UUID" },
+                "ticketId": { "$ref": "#/$defs/UUID" },
+                "userId": { "$ref": "#/$defs/UUID" },
+                "points": { "type": "integer", "minimum": 0 },
+                "balanceAfter": { "type": "integer", "minimum": 0 }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     }
   }
 }

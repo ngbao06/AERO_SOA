@@ -5,54 +5,157 @@ info:
   description: Public and Saga-internal loyalty/voucher contract.
 servers:
   - url: https://{gateway-host}/api/v1
-    variables: { gateway-host: { default: gateway } }
+    variables:
+      gateway-host:
+        default: gateway
 paths:
   /vouchers/validate:
     post:
       operationId: validateVoucher
-      security: [{ bearerAuth: [] }]
+      summary: Validate voucher applicability before booking or payment
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ValidateVoucherRequest' }
+            schema:
+              $ref: '#/components/schemas/ValidateVoucherRequest'
       responses:
-        '200': { description: Voucher is valid }
-        '422': { description: Voucher business rule violation }
+        '200':
+          description: Voucher is valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeVoucherValidation'
+        '404':
+          description: Voucher not found
+        '422':
+          description: Voucher business rule violation
   /loyalty/me:
     get:
       operationId: getMyLoyalty
-      security: [{ bearerAuth: [] }]
+      summary: Retrieve current loyalty status, tier, and points balance
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Loyalty summary
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/LoyaltyResponse' }
+              schema:
+                $ref: '#/components/schemas/LoyaltyResponse'
 components:
   securitySchemes:
-    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   schemas:
     ValidateVoucherRequest:
       type: object
-      required: [code, bookingId]
+      required:
+        - code
+        - bookingId
       additionalProperties: false
       properties:
-        code: { type: string, minLength: 1, maxLength: 30 }
-        bookingId: { type: string, format: uuid }
+        code:
+          type: string
+          minLength: 1
+          maxLength: 30
+        bookingId:
+          type: string
+          format: uuid
+    VoucherValidationData:
+      type: object
+      required:
+        - voucherId
+        - code
+        - discountAmount
+        - discountType
+        - finalEstimatedAmount
+      properties:
+        voucherId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        discountAmount:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+        discountType:
+          type: string
+          enum: [PERCENTAGE, FIXED]
+        finalEstimatedAmount:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+    EnvelopeVoucherValidation:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/VoucherValidationData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+    LoyaltyMemberData:
+      type: object
+      required:
+        - userId
+        - tier
+        - pointsBalance
+        - updatedAt
+      properties:
+        userId:
+          type: string
+          format: uuid
+        tier:
+          type: string
+          enum: [SILVER, GOLD, DIAMOND]
+        pointsBalance:
+          type: integer
+          minimum: 0
+        updatedAt:
+          type: string
+          format: date-time
     LoyaltyResponse:
       type: object
-      required: [success, message, data, error, timestamp, requestId]
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
       properties:
-        success: { type: boolean, const: true }
-        message: { type: string }
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
         data:
-          type: object
-          required: [userId, tier, pointsBalance]
-          properties:
-            userId: { type: string, format: uuid }
-            tier: { type: string, enum: [SILVER, GOLD, DIAMOND] }
-            pointsBalance: { type: integer, minimum: 0 }
-        error: { type: 'null' }
-        timestamp: { type: string, format: date-time }
-        requestId: { type: string, format: uuid }
+          $ref: '#/components/schemas/LoyaltyMemberData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
