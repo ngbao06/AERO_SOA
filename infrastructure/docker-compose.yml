@@ -1,0 +1,157 @@
+services:
+  # ============================================================================
+  # API GATEWAY (Nginx Reverse Proxy & Central Route Dispatcher)
+  # ============================================================================
+  api-gateway:
+    image: nginx:1.25-alpine
+    container_name: aero-gateway
+    restart: always
+    env_file:
+      - ../.env
+    ports:
+      - "${GATEWAY_PORT:-80}:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - aero-network
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      mongo-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      message-broker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:80/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ============================================================================
+  # POSTGRESQL (Polyglot RDBMS: 5 Database độc lập trên cùng 1 Engine)
+  # ============================================================================
+  postgres-db:
+    image: postgres:15-alpine
+    container_name: aero-postgres
+    restart: always
+    env_file:
+      - ../.env
+    environment:
+      POSTGRES_USER: ${POSTGRES_ROOT_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ROOT_PASSWORD:-postgres_dev_root_secret}
+      POSTGRES_DB: postgres
+      POSTGRES_FLIGHT_PASSWORD: ${POSTGRES_FLIGHT_PASSWORD:-flight_dev_secret_123}
+      POSTGRES_BOOKING_PASSWORD: ${POSTGRES_BOOKING_PASSWORD:-booking_dev_secret_123}
+      POSTGRES_LOYALTY_PASSWORD: ${POSTGRES_LOYALTY_PASSWORD:-loyalty_dev_secret_123}
+      POSTGRES_IDENTITY_PASSWORD: ${POSTGRES_IDENTITY_PASSWORD:-identity_dev_secret_123}
+      POSTGRES_PAYMENT_PASSWORD: ${POSTGRES_PAYMENT_PASSWORD:-payment_dev_secret_123}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # Mount toàn bộ các file SQL và 00_init_roles.sh vào entrypoint của Postgres
+      - ./init-db:/docker-entrypoint-initdb.d
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - aero-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ROOT_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================================
+  # MONGODB (NoSQL: Saga State, History Logs & Read-Models)
+  # ============================================================================
+  mongo-db:
+    image: mongo:6-jammy
+    container_name: aero-mongodb
+    restart: always
+    env_file:
+      - ../.env
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-mongo_dev_root_secret}
+      MONGO_INITDB_DATABASE: admin
+      MONGO_BOOKING_USER: ${MONGO_BOOKING_USER:-booking_service_user}
+      MONGO_BOOKING_PASSWORD: ${MONGO_BOOKING_PASSWORD:-booking_mongo_secret_123}
+      MONGO_IDENTITY_USER: ${MONGO_IDENTITY_USER:-identity_service_user}
+      MONGO_IDENTITY_PASSWORD: ${MONGO_IDENTITY_PASSWORD:-identity_mongo_secret_123}
+      MONGO_LOYALTY_USER: ${MONGO_LOYALTY_USER:-loyalty_service_user}
+      MONGO_LOYALTY_PASSWORD: ${MONGO_LOYALTY_PASSWORD:-loyalty_mongo_secret_123}
+      MONGO_ANALYTICS_USER: ${MONGO_ANALYTICS_USER:-analytics_service_user}
+      MONGO_ANALYTICS_PASSWORD: ${MONGO_ANALYTICS_PASSWORD:-analytics_mongo_secret_123}
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    volumes:
+      # Mount riêng file 06_init-mongo.js vào thư mục entrypoint của Mongo
+      - ./init-db/06_init_mongo.js:/docker-entrypoint-initdb.d/06_init_mongo.js:ro
+      - mongo_data:/data/db
+    networks:
+      - aero-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================================
+  # REDIS (Distributed Lock - Redlock & Caching Layer)
+  # ============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: aero-redis
+    restart: always
+    env_file:
+      - ../.env
+    command: redis-server --maxmemory 256mb --maxmemory-policy volatile-lru --appendonly yes
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - aero-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================================
+  # RABBITMQ (Message Broker cho Saga Events & Commands)
+  # ============================================================================
+  message-broker:
+    image: rabbitmq:3.12-management-alpine
+    container_name: aero-rabbitmq
+    restart: always
+    env_file:
+      - ../.env
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-aero_admin}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - ./message-broker/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./message-broker/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - aero-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_running"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+networks:
+  aero-network:
+    name: aero-network
+    driver: bridge
+
+volumes:
+  postgres_data:
+  mongo_data:
+  redis_data:
+  rabbitmq_data:
