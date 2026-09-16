@@ -1,0 +1,190 @@
+{
+    "rabbit_version": "3.12.0",
+    "vhosts": [
+        {
+            "name": "/"
+        }
+    ],
+    "users": [],
+    "permissions": [],
+    "exchanges": [
+        {
+            "name": "aero.events",
+            "vhost": "/",
+            "type": "topic",
+            "durable": true,
+            "auto_delete": false,
+            "internal": false,
+            "arguments": {}
+        },
+        {
+            "name": "aero.commands",
+            "vhost": "/",
+            "type": "topic",
+            "durable": true,
+            "auto_delete": false,
+            "internal": false,
+            "arguments": {}
+        },
+        {
+            "name": "aero.dlx",
+            "vhost": "/",
+            "type": "topic",
+            "durable": true,
+            "auto_delete": false,
+            "internal": false,
+            "arguments": {}
+        }
+    ],
+    "queues": [
+        {
+            "name": "booking.saga.events.queue",
+            "vhost": "/",
+            "durable": true,
+            "auto_delete": false,
+            "arguments": {
+                "x-dead-letter-exchange": "aero.dlx",
+                "x-dead-letter-routing-key": "dead-letter.booking"
+            }
+        },
+        {
+            "name": "payment.commands.queue",
+            "vhost": "/",
+            "durable": true,
+            "auto_delete": false,
+            "arguments": {
+                "x-dead-letter-exchange": "aero.dlx",
+                "x-dead-letter-routing-key": "dead-letter.payment"
+            }
+        },
+        {
+            "name": "loyalty.commands.queue",
+            "vhost": "/",
+            "durable": true,
+            "auto_delete": false,
+            "arguments": {
+                "x-dead-letter-exchange": "aero.dlx",
+                "x-dead-letter-routing-key": "dead-letter.loyalty"
+            }
+        },
+        {
+            "name": "loyalty.events.queue",
+            "vhost": "/",
+            "durable": true,
+            "auto_delete": false,
+            "arguments": {
+                "x-dead-letter-exchange": "aero.dlx",
+                "x-dead-letter-routing-key": "dead-letter.loyalty"
+            }
+        },
+        {
+            "name": "notification.events.queue",
+            "vhost": "/",
+            "durable": true,
+            "auto_delete": false,
+            "arguments": {
+                "x-dead-letter-exchange": "aero.dlx",
+                "x-dead-letter-routing-key": "dead-letter.notification"
+            }
+        },
+        {
+            "name": "analytics.events.queue",
+            "vhost": "/",
+            "durable": true,
+            "auto_delete": false,
+            "arguments": {
+                "x-dead-letter-exchange": "aero.dlx",
+                "x-dead-letter-routing-key": "dead-letter.analytics"
+            }
+        },
+        {
+            "name": "dead.letter.queue",
+            "vhost": "/",
+            "durable": true,
+            "auto_delete": false,
+            "arguments": {}
+        }
+    ],
+    "bindings": [
+        {
+            "source": "aero.events",
+            "vhost": "/",
+            "destination": "booking.saga.events.queue",
+            "destination_type": "queue",
+            "routing_key": "payment.*",
+            "arguments": {}
+        },
+        {
+            "source": "aero.events",
+            "vhost": "/",
+            "destination": "booking.saga.events.queue",
+            "destination_type": "queue",
+            "routing_key": "loyalty.*",
+            "arguments": {}
+        },
+        {
+            "source": "aero.events",
+            "vhost": "/",
+            "destination": "booking.saga.events.queue",
+            "destination_type": "queue",
+            "routing_key": "flight.*",
+            "arguments": {}
+        },
+        {
+            "source": "aero.commands",
+            "vhost": "/",
+            "destination": "payment.commands.queue",
+            "destination_type": "queue",
+            "routing_key": "payment.command.*",
+            "arguments": {}
+        },
+        {
+            "source": "aero.commands",
+            "vhost": "/",
+            "destination": "loyalty.commands.queue",
+            "destination_type": "queue",
+            "routing_key": "loyalty.command.*",
+            "arguments": {}
+        },
+        {
+            "source": "aero.events",
+            "vhost": "/",
+            "destination": "loyalty.events.queue",
+            "destination_type": "queue",
+            "routing_key": "flight.completed",
+            "arguments": {}
+        },
+        {
+            "source": "aero.events",
+            "vhost": "/",
+            "destination": "notification.events.queue",
+            "destination_type": "queue",
+            "routing_key": "ticket.issued",
+            "arguments": {}
+        },
+        {
+            "source": "aero.events",
+            "vhost": "/",
+            "destination": "notification.events.queue",
+            "destination_type": "queue",
+            "routing_key": "flight.status.changed",
+            "arguments": {}
+        },
+        {
+            "source": "aero.events",
+            "vhost": "/",
+            "destination": "analytics.events.queue",
+            "destination_type": "queue",
+            "routing_key": "#",
+            "arguments": {}
+        },
+        {
+            "source": "aero.dlx",
+            "vhost": "/",
+            "destination": "dead.letter.queue",
+            "destination_type": "queue",
+            "routing_key": "dead-letter.*",
+            "arguments": {}
+        }
+    ]
+}
