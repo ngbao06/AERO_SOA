@@ -11,7 +11,7 @@
 2. Mỗi bước gồm một local transaction và một compensating action tương ứng.
 3. PostgreSQL là nguồn sự thật cho Booking, Seat, Ticket và Payment; MongoDB chỉ lưu Saga state/audit; Redis chỉ giữ lock, idempotency hoặc session theo ownership của từng service.
 4. Không service nào truy vấn database của service khác. UUID liên service là external reference.
-5. Mọi command/event phải có `eventId` hoặc `commandId`, `sagaId`, `correlationId`, `causationId`, `occurredAt` và `eventVersion`, thống nhất với API contract.
+5. Mọi command/event phải có `eventId` hoặc `commandId`, `sagaId`, `correlationId`, `causationId`, `occurredAt` và `schemaVersion`.
 6. Consumer phải có Inbox/idempotency guard; publisher phải dùng Outbox hoặc cơ chế tương đương để không mất event sau khi local transaction đã commit.
 7. Retry RabbitMQ dùng exponential backoff. Message không xử lý được sau số lần retry cấu hình được thì vào DLQ; không tự động bỏ qua event nghiệp vụ.
 8. Notification là side effect bất đồng bộ. Lỗi gửi mail không được rollback booking đã thanh toán và đã xuất vé.
@@ -39,13 +39,13 @@ STARTED
   -> PAYMENT_COMPLETED
   -> TICKET_ISSUED
   -> CONFIRMED
-  -> COMPLETED              (sau khi booking hoàn tất; award points là flow hậu kỳ sau FlightCompleted)
+  -> COMPLETED              (sau FlightCompleted và award points, nếu có)
 
 STARTED/SEATS_LOCKED/VOUCHER_APPLIED/PAYMENT_PROCESSING
   -> COMPENSATING -> CANCELLED | EXPIRED | PAYMENT_FAILED
 
-PAYMENT_COMPLETED/TICKET_ISSUED
-  -> COMPENSATING_PAYMENT -> REFUND_PENDING -> COMPLETED | MANUAL_REVIEW
+PAYMENT_COMPLETED/TICKET_ISSUING
+  -> COMPENSATING_PAYMENT -> REFUND_PENDING -> REFUNDED | MANUAL_REVIEW
 ```
 
 `booking_status` trong database vẫn dùng các giá trị SRS đã định nghĩa: `PENDING_PAYMENT`, `CONFIRMED`, `PAYMENT_FAILED`, `EXPIRED`, `CANCELLED`. Trạng thái Saga là state machine riêng trong MongoDB, không mở rộng enum Booking để tránh trộn hai khái niệm.
@@ -60,24 +60,20 @@ Collection: `booking_db.saga_instance_states`.
   "bookingId": "UUID",
   "userId": "UUID",
   "flightId": "UUID",
-  "current_step": "PAYMENT_COMPLETED",
-  "status": "IN_PROGRESS",
-  "step_history": [
-    { "step": "SEATS_LOCKED", "timestamp": "2026-09-11T08:25:10Z", "result": "SUCCESS" },
-    { "step": "PAYMENT_COMPLETED", "timestamp": "2026-09-11T08:26:10Z", "result": "SUCCESS" }
-  ],
-  "compensation_log": [],
-  "seat_lock_owner": "UUID",
-  "payment_id": "UUID",
-  "voucher_id": "UUID",
-  "amount_snapshot": "1250000.00",
-  "last_command_id": "UUID",
-  "last_event_id": "UUID",
+  "state": "PAYMENT_COMPLETED",
+  "completedSteps": ["SEATS_LOCKED", "VOUCHER_APPLIED", "PAYMENT_COMPLETED"],
+  "compensationState": null,
+  "seatLockOwner": "UUID",
+  "paymentId": "UUID",
+  "voucherId": "UUID",
+  "amountSnapshot": "1250000.00",
+  "lastCommandId": "UUID",
+  "lastEventId": "UUID",
   "attempts": 0,
   "nextRetryAt": "2026-09-11T08:30:00Z",
   "version": 4,
-  "created_at": "2026-09-11T08:25:00Z",
-  "updated_at": "2026-09-11T08:26:10Z"
+  "createdAt": "2026-09-11T08:25:00Z",
+  "updatedAt": "2026-09-11T08:26:10Z"
 }
 ```
 
@@ -101,12 +97,9 @@ Không nhận `amount` từ client. Voucher chỉ được áp dụng sau khi c�
 **Local transaction:**
 
 - Với từng ghế, acquire atomically `lock:seat:{flight_id}:{seat_number}` bằng `SET value NX PX 300000` hoặc Redlock.
-- `value` phải chứa `sagaId`/owner token; token này được ghi vào `seats.lock_token` và không được thay thế bởi `sessionId` từ client.
+- `value` phải chứa `sagaId`/owner token để chỉ chủ lock được release.
 - Nếu một ghế thất bại, release các lock đã lấy bằng Lua script kiểm tra owner token.
-- Sau khi acquire Redis lock, đọc `seats.version` và cập nhật Seat bằng optimistic condition: `status = AVAILABLE`, `version = expected_version`, `lock_token = owner_token` và `locked_until > clock_timestamp()`. DB update phải tăng `version` đúng một lần.
-- Nếu DB update trả về `0`, coi là `SEAT_LOCK_CONFLICT`, release Redis lock bằng Lua và không tạo Booking/Ticket.
-- Nếu toàn bộ thành công, cập nhật Seat `AVAILABLE -> LOCKED`, tạo Booking `PENDING_PAYMENT`, tạo Ticket `LOCKED` theo quan hệ 1-1 và ghi Saga `SEATS_LOCKED` trong local transaction.
-- PostgreSQL là nguồn sự thật cuối cùng. Redis TTL hết trước khi DB update thì điều kiện `locked_until > clock_timestamp()` từ chối stale lock; mọi transition sau đó tiếp tục kiểm tra `lock_token`, `version` và `locked_until`.
+- Nếu toàn bộ thành công, cập nhật Seat `AVAILABLE -> LOCKED`, tạo Booking `PENDING_PAYMENT`, tạo Ticket `LOCKED` theo quan hệ 1-1 và ghi Saga `SEATS_LOCKED`.
 
 **Success event:** `SeatsLocked`  
 **Failure event:** `SeatLockFailed` với code `SEAT_ALREADY_LOCKED`  
@@ -192,7 +185,7 @@ SRS yêu cầu FR-LOY-06 cộng điểm sau khi hành khách đã sử dụng v�
 | TicketIssued + email đã gửi | Void ticket/refund theo policy; gửi cancellation notification, không thể thu hồi email | `MANUAL_REVIEW` nếu refund chưa chắc chắn |
 | FlightDeparted | Không mở lại seat/ticket bằng compensation booking | Chỉ xử lý event vận hành; chặn mutation sau DEPARTED |
 
-Compensation phải idempotent. Nếu một compensation thất bại, retry riêng từng action dựa trên `step_history` và `compensation_log`; không chạy lại các action đã thành công.
+Compensation phải idempotent. Nếu một compensation thất bại, retry riêng từng action dựa trên `completedSteps`; không chạy lại các action đã thành công.
 
 ## 7. Timeout, cancellation và failure scenarios
 
@@ -204,9 +197,9 @@ Compensation phải idempotent. Nếu một compensation thất bại, retry ri�
 
 - Redis seat lock và Payment TTL cùng mốc 300 giây.
 - Passive expiry: khi đọc booking, nếu lock/payment đã hết hạn thì phát hiện và enqueue compensation.
-- Active reconciliation: scheduler quét `PENDING_PAYMENT` quá hạn, claim Saga bằng optimistic lock rồi chạy `ExpireBookingCommand`; transition seat dùng `locked_until <= clock_timestamp()` và `version = expected_version`, không được ghi đè lock mới.
+- Active reconciliation: scheduler quét `PENDING_PAYMENT` quá hạn, claim Saga bằng optimistic lock rồi chạy `ExpireBookingCommand`.
 - Kết quả: Payment `CANCELLED` nếu còn processing, voucher `AVAILABLE` nếu còn hạn, seat `AVAILABLE`, Booking `EXPIRED`.
-- Không dựa chỉ vào keyspace notification của Redis vì notification có thể mất; reconciliation là cơ chế đảm bảo cuối. Redis chỉ là distributed lock, còn `status`, `lock_token`, `locked_until` và `version` trong PostgreSQL quyết định transition hợp lệ.
+- Không dựa chỉ vào keyspace notification của Redis vì notification có thể mất; reconciliation là cơ chế đảm bảo cuối.
 
 ### 7.3 Payment thất bại
 
@@ -228,7 +221,7 @@ Mọi command mutation seat/ticket phải kiểm tra flight status tại thời 
 {
   "eventId": "UUID",
   "eventType": "PaymentCompleted",
-  "eventVersion": 1,
+  "schemaVersion": 1,
   "occurredAt": "2026-09-11T08:30:00Z",
   "producer": "payment-service",
   "sagaId": "UUID",
@@ -271,8 +264,6 @@ Payload contract phải được lưu versioned dưới `shared/contracts/events
 ## 10. Invariants bắt buộc để kiểm thử
 
 - Không có hai Saga cùng sở hữu một Redis seat lock.
-- Mỗi transition của Seat phải tăng `version` đúng một lần; stale `version` hoặc sai `lock_token` không được phép ghi DB.
-- Không có Seat `LOCKED` được tạo bởi lock đã quá `locked_until`; reconciliation không được ghi đè transition có version mới hơn.
 - `Seat SOLD` phải có đúng một `Ticket ISSUED` hoặc trạng thái hậu kỳ hợp lệ.
 - Không có `Ticket ISSUED` nếu Payment chưa `COMPLETED`.
 - Không nhận amount từ client; Payment amount phải bằng amount snapshot của Booking.

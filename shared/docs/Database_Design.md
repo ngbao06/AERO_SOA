@@ -883,3 +883,249 @@ The first request writes the result with `SET key JSON NX EX 86400`. A repeated 
 3. Tạo ghế từ `planes.cabin_layout` khi tạo flight; kiểm tra tổng ghế bằng `max_seats` trước khi commit.
 4. Mọi repository phải lọc `deleted_at IS NULL`, ngoại trừ job phục hồi/đối soát được cấp quyền riêng.
 5. Không update/delete `loyalty_transaction_history`; hoàn điểm là document mới có `type: REFUND`.
+
+## 9. Mermaid ERD và MongoDB Collections
+
+### 9.1 ERD PostgreSQL
+
+```mermaid
+erDiagram
+  USERS {
+    UUID id PK
+    VARCHAR email UK
+    VARCHAR password_hash
+    VARCHAR full_name
+    user_role role
+    user_status status
+    TIMESTAMPTZ created_at
+    TIMESTAMPTZ deleted_at
+  }
+
+  AIRPORTS {
+    UUID id PK
+    CHAR iata_code UK
+    CHAR icao_code UK
+    VARCHAR name
+    VARCHAR city
+    VARCHAR country
+    airport_status status
+    TIMESTAMPTZ deleted_at
+  }
+
+  AIRLINES {
+    UUID id PK
+    VARCHAR code UK
+    VARCHAR name
+    VARCHAR country
+    airline_status status
+    TIMESTAMPTZ deleted_at
+  }
+
+  PLANES {
+    UUID id PK
+    UUID airline_id FK
+    VARCHAR registration_code UK
+    INTEGER max_seats
+    JSONB cabin_layout
+    plane_status status
+    TIMESTAMPTZ deleted_at
+  }
+
+  FLIGHTS {
+    UUID id PK
+    VARCHAR flight_number
+    UUID airline_id FK
+    UUID plane_id FK
+    UUID departure_airport_id FK
+    UUID arrival_airport_id FK
+    TIMESTAMPTZ departure_time
+    TIMESTAMPTZ arrival_time
+    flight_status status
+    NUMERIC base_price_economy
+    NUMERIC base_price_business
+    TIMESTAMPTZ deleted_at
+  }
+
+  SEATS {
+    UUID id PK
+    UUID flight_id
+    VARCHAR seat_number
+    cabin_class cabin_class
+    seat_status status
+    UUID lock_token
+    TIMESTAMPTZ locked_until
+    BIGINT version
+    TIMESTAMPTZ deleted_at
+  }
+
+  BOOKINGS {
+    UUID id PK
+    UUID user_id
+    UUID flight_id
+    UUID voucher_id
+    booking_status status
+    NUMERIC subtotal_amount
+    NUMERIC discount_amount
+    NUMERIC total_amount
+    UUID saga_id
+    TIMESTAMPTZ expires_at
+    TIMESTAMPTZ deleted_at
+  }
+
+  TICKETS {
+    UUID id PK
+    UUID booking_id FK
+    UUID seat_id FK
+    VARCHAR pnr_code UK
+    ticket_status status
+    cabin_class cabin_class
+    TIMESTAMPTZ issued_at
+    TIMESTAMPTZ used_at
+    TIMESTAMPTZ deleted_at
+  }
+
+  PAYMENTS {
+    UUID id PK
+    UUID booking_id
+    VARCHAR idempotency_key UK
+    NUMERIC amount
+    payment_method method
+    payment_status status
+    VARCHAR provider_transaction_id
+    TIMESTAMPTZ expires_at
+    TIMESTAMPTZ deleted_at
+  }
+
+  LOYALTY_MEMBERS {
+    UUID id PK
+    UUID user_id
+    loyalty_tier tier
+    INTEGER points_balance
+    TIMESTAMPTZ updated_at
+    TIMESTAMPTZ deleted_at
+  }
+
+  TIER_RULES {
+    UUID id PK
+    loyalty_tier tier
+    INTEGER minimum_points
+    INTEGER minimum_flight_miles
+    tier_rule_status status
+    TIMESTAMPTZ deleted_at
+  }
+
+  VOUCHERS {
+    UUID id PK
+    VARCHAR code UK
+    discount_type discount_type
+    NUMERIC discount_value
+    voucher_status status
+    TIMESTAMPTZ expires_at
+    UUID owner_user_id
+    UUID used_by_booking_id
+    TIMESTAMPTZ deleted_at
+  }
+
+  AIRLINES ||--o{ PLANES : owns
+  AIRLINES ||--o{ FLIGHTS : operates
+  PLANES ||--o{ FLIGHTS : assigned_to
+  AIRPORTS ||--o{ FLIGHTS : departure
+  AIRPORTS ||--o{ FLIGHTS : arrival
+  FLIGHTS ||--o{ SEATS : contains
+  BOOKINGS ||--o{ TICKETS : includes
+  SEATS ||--o| TICKETS : assigned_to
+
+  USERS ||..o{ BOOKINGS : "external user_id"
+  FLIGHTS ||..o{ BOOKINGS : "external flight_id"
+  VOUCHERS ||..o{ BOOKINGS : "external voucher_id"
+  BOOKINGS ||..o{ PAYMENTS : "external booking_id"
+  USERS ||..o| LOYALTY_MEMBERS : "external user_id"
+  USERS ||..o{ VOUCHERS : "external owner_user_id"
+```
+
+Quan hệ nét đứt biểu diễn `external reference` giữa các service, không phải foreign key giữa các database.
+
+### 9.2 MongoDB Collections
+
+```mermaid
+classDiagram
+  class flight_status_updates {
+    +ObjectId _id
+    +UUID flight_id
+    +String previous_status
+    +String new_status
+    +Object old_data
+    +Object new_data
+    +String reason
+    +UUID changed_by
+    +Date timestamp
+    <<append-only>>
+  }
+
+  class activity_logs {
+    +ObjectId _id
+    +UUID actor_id
+    +String actor_role
+    +String action
+    +String target_entity
+    +UUID target_id
+    +Object metadata
+    +Date timestamp
+    <<append-only>>
+  }
+
+  class saga_instance_states {
+    +UUID _id
+    +UUID booking_id
+    +UUID user_id
+    +UUID flight_id
+    +String current_step
+    +String status
+    +Array step_history
+    +Array compensation_log
+    +UUID seat_lock_owner
+    +UUID payment_id
+    +UUID voucher_id
+    +Decimal amount_snapshot
+    +Integer attempts
+    +Integer version
+    +Date created_at
+    +Date updated_at
+  }
+
+  class loyalty_transaction_history {
+    +ObjectId _id
+    +UUID user_id
+    +String type
+    +Integer points
+    +Integer balance_after
+    +UUID reference_booking_id
+    +Date timestamp
+    <<immutable>>
+  }
+
+  class notification_logs {
+    +ObjectId _id
+    +UUID user_id
+    +String channel
+    +String template
+    +String status
+    +Object provider_response
+    +Date timestamp
+    <<append-only>>
+  }
+
+  class report_snapshots {
+    +ObjectId _id
+    +String report_type
+    +Date snapshot_at
+    +Object data
+    +String schema_version
+    <<read-model>>
+  }
+
+  saga_instance_states ..> flight_status_updates : "recovery reference"
+  saga_instance_states ..> activity_logs : "audit reference"
+```
+
+Các UUID trong collection là external reference tới service sở hữu dữ liệu; MongoDB không tạo foreign key tới PostgreSQL.
