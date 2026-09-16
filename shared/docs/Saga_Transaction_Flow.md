@@ -1,6 +1,6 @@
 # AERO_SOA - Thiết kế Saga Transaction Flow
 
-**Phiên bản:** 1.0  
+**Phiên bản:** 1.1  
 **Nguồn nghiệp vụ:** `shared/docs/SRS.md`, đặc biệt FR-BOOK, FR-PAY, FR-LOY, FR-GATE, FR-NOTI và NFR-AVAIL.  
 **Mô hình:** Saga Orchestration, Booking & Seat Service là Saga Orchestrator.  
 **Mục tiêu:** Không dùng distributed transaction/2-phase commit; mỗi service chỉ commit transaction trên database của mình và giao tiếp qua command/event có idempotency.
@@ -11,7 +11,7 @@
 2. Mỗi bước gồm một local transaction và một compensating action tương ứng.
 3. PostgreSQL là nguồn sự thật cho Booking, Seat, Ticket và Payment; MongoDB chỉ lưu Saga state/audit; Redis chỉ giữ lock, idempotency hoặc session theo ownership của từng service.
 4. Không service nào truy vấn database của service khác. UUID liên service là external reference.
-5. Mọi command/event phải có `eventId` hoặc `commandId`, `sagaId`, `correlationId`, `causationId`, `occurredAt` và `schemaVersion`.
+5. Mọi command/event phải có `eventId` hoặc `commandId`, `sagaId`, `correlationId`, `causationId`, `occurredAt` và `eventVersion`.
 6. Consumer phải có Inbox/idempotency guard; publisher phải dùng Outbox hoặc cơ chế tương đương để không mất event sau khi local transaction đã commit.
 7. Retry RabbitMQ dùng exponential backoff. Message không xử lý được sau số lần retry cấu hình được thì vào DLQ; không tự động bỏ qua event nghiệp vụ.
 8. Notification là side effect bất đồng bộ. Lỗi gửi mail không được rollback booking đã thanh toán và đã xuất vé.
@@ -22,8 +22,8 @@
 | --- | --- | --- |
 | Booking & Seat | PostgreSQL `booking_db`, MongoDB `saga_instance_states`, Redis seat lock | Tạo Saga, khóa ghế, tạo booking/ticket, điều phối và phục hồi |
 | Loyalty & Voucher | PostgreSQL `loyalty_db`, MongoDB immutable ledger | Áp dụng/hoàn voucher; cộng điểm sau chuyến bay |
-| Payment | PostgreSQL `payment_db`, Redis idempotency | Tính số tiền từ booking snapshot, xử lý payment/refund |
-| Flight Catalog | PostgreSQL `flight_db`, RabbitMQ | Phát `FlightDeparted`/`FlightCompleted`; không tham gia booking transaction |
+| Payment | PostgreSQL `payment_db`, Redis idempotency | Khởi tạo phiên thanh toán, nhận callback IPN, xử lý payment/refund |
+| Flight Catalog | PostgreSQL `flight_db`, RabbitMQ | Phát `FlightStatusChanged`/`FlightDeparted`/`FlightCompleted`; không tham gia booking transaction |
 | Identity & Notification | PostgreSQL `identity_db`, MongoDB notification logs | Consumer `TicketIssued`, gửi e-ticket và thông báo |
 | Analytics & Reporting | MongoDB `reporting_db` | Consumer các event thành công để dựng read model, không chặn Saga |
 
@@ -35,8 +35,8 @@ Orchestrator không gọi trực tiếp repository hoặc database của service
 STARTED
   -> SEATS_LOCKED
   -> VOUCHER_APPLIED       (bỏ qua nếu không dùng voucher)
-  -> PAYMENT_PROCESSING
-  -> PAYMENT_COMPLETED
+  -> PAYMENT_PROCESSING    (khách nhận paymentUrl đồng bộ qua REST)
+  -> PAYMENT_COMPLETED     (nhận webhook IPN xác thực và bắn event RabbitMQ)
   -> TICKET_ISSUED
   -> CONFIRMED
   -> COMPLETED              (sau FlightCompleted và award points, nếu có)
@@ -79,23 +79,79 @@ Collection: `booking_db.saga_instance_states`.
 
 Mọi update state dùng optimistic versioning (`version`) để hai instance orchestrator không xử lý cùng một transition. State không được soft delete; mọi lần chuyển state phải có audit record.
 
-## 4. Happy path: đặt vé
+## 4. Happy path: đặt vé & Sequence Diagram
 
-### Bước 0 - Khởi tạo Saga và snapshot giá
+### 4.1 Sơ đồ tuần tự tương tác (Sequence Diagram)
 
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Passenger
+  participant Gateway as API Gateway
+  participant Booking as Booking Service (Orchestrator)
+  participant Flight as Flight Catalog Service
+  participant Loyalty as Loyalty Service
+  participant Payment as Payment Service
+  participant ThirdParty as VNPAY/MoMo Gateway
+  participant Broker as RabbitMQ Broker
+  participant Noti as Identity & Notification
+  participant Analytics as Analytics & Reporting
+
+  Passenger->>Gateway: POST /api/v1/bookings (flightId, seatLockId, passengers, voucherCode)
+  Gateway->>Booking: Forward kèm Header X-User-Id
+  Booking->>Flight: gRPC VerifyFlightStatus(flightId)
+  Flight-->>Booking: Flight status (SCHEDULED), base prices
+  Booking->>Booking: Acquire Redis Redlock (5m), create Booking PENDING_PAYMENT
+  
+  opt Áp dụng Voucher
+    Booking->>Broker: ApplyVoucherCommand (sagaId, bookingId, voucherCode)
+    Broker->>Loyalty: ApplyVoucherCommand
+    Loyalty->>Loyalty: Validate & mark USED, calculate discount
+    Loyalty->>Broker: VoucherApplied (discountAmount, finalAmount)
+    Broker->>Booking: VoucherApplied
+  end
+
+  Booking->>Payment: REST POST /payments/create (bookingId, amount, method, idempotencyKey)
+  Payment->>Payment: Local DB payments (PROCESSING), Redlock idempotency
+  Payment-->>Booking: Return paymentId, paymentUrl, expiresAt
+  Booking-->>Gateway: Return 201 Created (bookingId, paymentUrl, expiresAt)
+  Gateway-->>Passenger: Hiển thị paymentUrl cho Client redirect
+  
+  Passenger->>ThirdParty: Chuyển hướng trình duyệt đến cổng thanh toán
+  Passenger->>ThirdParty: Thực hiện thanh toán thẻ/ví
+  ThirdParty-->>Payment: POST /payments/webhook/ipn (vnp_ResponseCode, vnp_SecureHash,...)
+  Payment->>Payment: Verify checksum, commit status = COMPLETED
+  Payment-->>ThirdParty: 200 {"RspCode": "00", "Message": "Confirm Success"}
+  
+  Payment->>Broker: Publish PaymentCompleted Event
+  Broker->>Booking: Consume PaymentCompleted
+  
+  Booking->>Booking: IssueTicketsCommand (Local DB: Ticket LOCKED -> ISSUED, Seat LOCKED -> SOLD, Booking -> CONFIRMED)
+  Booking->>Broker: Publish TicketIssued Event (userId, bookingId, tickets)
+  
+  par Xử lý hậu kỳ bất đồng bộ
+    Broker->>Noti: Consume TicketIssued
+    Noti->>Passenger: Gửi email vé điện tử (E-Ticket PDF/QR)
+  and
+    Broker->>Analytics: Consume PaymentCompleted & TicketIssued
+    Analytics->>Analytics: Update Read-Models (Doanh thu, Tỷ lệ lấp đầy ghế)
+  end
+```
+
+### 4.2 Chi tiết từng bước thực thi
+
+#### Bước 0 - Khởi tạo Saga và snapshot giá
 1. Passenger gọi `POST /api/v1/bookings` qua Gateway.
-2. Booking Controller lấy `userId` từ JWT claim, không nhận `userId` từ body.
-3. Booking Service gọi Flight Catalog qua gRPC để xác minh flight tồn tại, trạng thái cho phép đặt (`SCHEDULED` hoặc `DELAYED`) và giá ghế hiện tại.
+2. API Gateway xác thực JWT và inject Header `X-User-Id` (UUID) xuống Booking Service.
+3. Booking Service gọi Flight Catalog qua gRPC (`VerifyFlightStatus`) để xác minh flight tồn tại, trạng thái cho phép đặt (`SCHEDULED` hoặc `DELAYED`) và giá ghế hiện tại.
 4. Service tạo `sagaId`, lưu price snapshot/tổng tiền vào Booking, tạo Saga state `STARTED` và gửi `LockSeatsCommand`.
 
 Không nhận `amount` từ client. Voucher chỉ được áp dụng sau khi có giá gốc và trước khi tạo payment.
 
-### Bước 1 - Khóa ghế và tạo booking pending
-
+#### Bước 1 - Khóa ghế và tạo booking pending
 **Command:** `LockSeatsCommand`  
 **Owner:** Booking & Seat  
 **Local transaction:**
-
 - Với từng ghế, acquire atomically `lock:seat:{flight_id}:{seat_number}` bằng `SET value NX PX 300000` hoặc Redlock.
 - `value` phải chứa `sagaId`/owner token để chỉ chủ lock được release.
 - Nếu một ghế thất bại, release các lock đã lấy bằng Lua script kiểm tra owner token.
@@ -105,12 +161,10 @@ Không nhận `amount` từ client. Voucher chỉ được áp dụng sau khi c�
 **Failure event:** `SeatLockFailed` với code `SEAT_ALREADY_LOCKED`  
 **Compensation:** `ReleaseSeatLocksCommand` -> `SeatsReleased`; Booking `CANCELLED`.
 
-### Bước 2 - Áp dụng voucher (tùy chọn)
-
+#### Bước 2 - Áp dụng voucher (tùy chọn)
 **Command:** `ApplyVoucherCommand`  
 **Owner:** Loyalty & Voucher  
 **Local transaction:**
-
 - Kiểm tra voucher còn hạn, đúng owner/điều kiện và trạng thái `AVAILABLE`.
 - Tính giảm giá từ voucher và giá snapshot; không cho giá âm.
 - Đánh dấu voucher `USED` ngay khi Booking ở `PENDING_PAYMENT`, theo FR-LOY-04.
@@ -120,46 +174,43 @@ Không nhận `amount` từ client. Voucher chỉ được áp dụng sau khi c�
 **Failure event:** `VoucherApplyFailed`; nếu voucher là tùy chọn, client có thể tiếp tục không dùng voucher theo policy endpoint, còn nếu client yêu cầu bắt buộc thì Saga bồi hoàn ghế và kết thúc `CANCELLED`.  
 **Compensation:** `RestoreVoucherCommand`; chỉ chuyển `USED -> AVAILABLE` nếu voucher còn hạn và operation hiện tại thuộc Saga đó. Nếu hết hạn, chuyển `EXPIRED` và ghi audit, không khôi phục.
 
-### Bước 3 - Khởi tạo và xử lý payment
-
-**Command:** `InitiatePaymentCommand`  
+#### Bước 3 - Khởi tạo phiên thanh toán và Webhook IPN
+**Luồng tích hợp:** Kết hợp HTTP Đồng bộ (tạo URL redirect) và RabbitMQ Bất đồng bộ (nhận callback IPN).  
 **Owner:** Payment  
-**Local transaction:**
-
-- Amount lấy duy nhất từ signed/internal booking snapshot hoặc dữ liệu payment đã nhận từ Saga; không lấy từ client.
-- Bắt buộc `Idempotency-Key`, lưu Redis TTL 24 giờ và unique key trong `payments`.
-- Tạo Payment `PROCESSING`, TTL nghiệp vụ đúng 5 phút kể từ lúc giữ ghế.
-- Gọi VNPAY/MoMo/bank gateway; webhook phải xác minh chữ ký và cũng idempotent.
+**Local transaction & Broker:**
+1. Booking Service gọi `POST /payments/create` hoặc gửi `InitiatePaymentCommand` với amount snapshot và `idempotencyKey`.
+2. Payment Service kiểm tra Idempotency trên Redis (TTL 24h) và lưu bản ghi `payments` trạng thái `PROCESSING`.
+3. Payment Service sinh URL thanh toán (VNPAY/MoMo sandbox) và trả về đồng bộ `paymentUrl` cùng `paymentId`.
+4. Client nhận `paymentUrl` từ phản hồi HTTP 201 của Booking Service và chuyển hướng trình duyệt đến cổng thanh toán.
+5. Khi thanh toán hoàn tất, Cổng thanh toán gửi callback IPN (`POST /payments/webhook/ipn`) về Payment Service.
+6. Payment Service kiểm tra tính toàn vẹn chữ ký bảo mật (`vnp_SecureHash`), cập nhật trạng thái `COMPLETED` trong `payment_db` và phản hồi mã 200 `{"RspCode": "00", "Message": "Confirm Success"}` cho cổng thanh toán.
+7. Payment Service phát sinh sự kiện miền `PaymentCompleted` lên RabbitMQ Broker.
 
 **Success event:** `PaymentCompleted` chứa `paymentId`, `bookingId`, `amount`, `transactionReference`.  
 **Failure event:** `PaymentFailed` hoặc `PaymentExpired`.  
 **Compensation:**
-
 - Chưa thu tiền: `CancelPaymentCommand` -> Payment `CANCELLED`.
 - Đã thu tiền nhưng bước sau thất bại: `RefundPaymentCommand` -> `REFUNDED` hoặc `REFUND_PENDING`/`MANUAL_REVIEW` nếu gateway chưa xác nhận.
 
-Orchestrator chỉ coi payment thành công khi nhận event đã xác thực. Không coi HTTP redirect của gateway là bằng chứng thanh toán.
+Orchestrator chỉ coi payment thành công khi nhận event `PaymentCompleted` đã xác thực từ Broker. Tuyệt đối không coi HTTP redirect trình duyệt là bằng chứng thanh toán.
 
-### Bước 4 - Xuất vé và xác nhận booking
-
+#### Bước 4 - Xuất vé và xác nhận booking
 **Command:** `IssueTicketsCommand`  
 **Owner:** Booking & Seat  
 **Local transaction:**
-
 - Kiểm tra Saga chưa bị cancel/expire và payment đã `COMPLETED`.
 - Mỗi seat LOCKED của booking tạo hoặc cập nhật đúng một Ticket; sinh PNR/QR duy nhất.
 - Chuyển Ticket `LOCKED -> ISSUED`, Seat `LOCKED -> SOLD`, Booking `PENDING_PAYMENT -> CONFIRMED`.
 - Ghi outbox event sau commit.
 
-**Success event:** `TicketIssued` (một event có danh sách ticket hoặc một event/ticket, phải chọn thống nhất trong contract).  
+**Success event:** `TicketIssued` (chứa `userId`, `bookingId`, `paymentId` và danh sách tickets).  
 **Failure event:** `TicketIssuanceFailed`.  
 **Compensation:** chuyển Ticket đã phát hành `ISSUED -> VOIDED`, Seat về `AVAILABLE` sau khi release Redis lock, Booking `CANCELLED`; gửi `RefundPaymentCommand` nếu Payment đã hoàn tất.
 
 Để chống xử lý trùng, `IssueTicketsCommand` dùng unique key `sagaId + ISSUE_TICKETS`; retry phải trả lại cùng PNR/ticket thay vì sinh vé mới.
 
-### Bước 5 - Notification và reporting
-
-`TicketIssued` được publish qua RabbitMQ. Identity & Notification consumer tạo notification log và gửi e-ticket. Analytics consumer cập nhật read model từ `PaymentCompleted`, `TicketIssued` và các event liên quan.
+#### Bước 5 - Notification và reporting
+`TicketIssued` được publish qua RabbitMQ. Identity & Notification consumer lấy `userId` trực tiếp từ payload để truy vấn email/phone, tạo notification log và gửi e-ticket PDF/QR. Analytics consumer cập nhật read model từ `PaymentCompleted`, `TicketIssued` và các event liên quan.
 
 Lỗi Notification/Analytics chỉ retry và chuyển DLQ; không chạy compensation cho Booking/Payment vì đây là consumer hậu xử lý.
 
@@ -190,11 +241,9 @@ Compensation phải idempotent. Nếu một compensation thất bại, retry ri�
 ## 7. Timeout, cancellation và failure scenarios
 
 ### 7.1 Khách hủy trước thanh toán
-
 `CancelBookingCommand` chỉ hợp lệ khi Booking `PENDING_PAYMENT` và flight chưa `DEPARTED`. Orchestrator restore voucher, cancel payment nếu đã tạo, release lock bằng owner token, chuyển Booking `CANCELLED`.
 
 ### 7.2 Hết hạn 5 phút
-
 - Redis seat lock và Payment TTL cùng mốc 300 giây.
 - Passive expiry: khi đọc booking, nếu lock/payment đã hết hạn thì phát hiện và enqueue compensation.
 - Active reconciliation: scheduler quét `PENDING_PAYMENT` quá hạn, claim Saga bằng optimistic lock rồi chạy `ExpireBookingCommand`.
@@ -202,15 +251,12 @@ Compensation phải idempotent. Nếu một compensation thất bại, retry ri�
 - Không dựa chỉ vào keyspace notification của Redis vì notification có thể mất; reconciliation là cơ chế đảm bảo cuối.
 
 ### 7.3 Payment thất bại
-
 Nhận `PaymentFailed` -> đánh dấu Saga `COMPENSATING` -> restore voucher -> release seat -> Booking `PAYMENT_FAILED`, sau đó `CANCELLED` theo policy. Chỉ phát cancellation notification sau khi compensation hoàn tất hoặc chuyển `MANUAL_REVIEW`.
 
 ### 7.4 Xuất vé thất bại sau khi đã thu tiền
-
 Nhận `TicketIssuanceFailed` -> giữ state `COMPENSATING_PAYMENT` -> phát refund -> chờ `RefundCompleted`/`RefundFailed` -> void ticket nếu cần -> restore voucher -> release seat. Nếu refund chưa xác nhận, giữ `MANUAL_REVIEW`; không báo khách đã hoàn tiền chỉ dựa trên command đã gửi.
 
 ### 7.5 Flight chuyển DEPARTED giữa các bước
-
 Mọi command mutation seat/ticket phải kiểm tra flight status tại thời điểm commit. Nếu đã `DEPARTED`, từ chối lock/issue/cancel/upgrade theo FR-CAT-05 và đưa Saga vào compensation phù hợp. Event `FlightDeparted` phải được xử lý idempotent để khóa các seat/ticket chưa sử dụng một lần duy nhất.
 
 ## 8. RabbitMQ command/event contract
@@ -221,7 +267,7 @@ Mọi command mutation seat/ticket phải kiểm tra flight status tại thời 
 {
   "eventId": "UUID",
   "eventType": "PaymentCompleted",
-  "schemaVersion": 1,
+  "eventVersion": 1,
   "occurredAt": "2026-09-11T08:30:00Z",
   "producer": "payment-service",
   "sagaId": "UUID",
@@ -246,6 +292,7 @@ Mọi command mutation seat/ticket phải kiểm tra flight status tại thời 
 | `RestoreVoucherCommand` | Compensation | Orchestrator -> Loyalty |
 | `CancelPaymentCommand` / `RefundPaymentCommand` | Compensation | Orchestrator -> Payment |
 | `ReleaseSeatLocksCommand` | Compensation | Orchestrator -> Booking |
+| `FlightStatusChanged` | Domain event | Flight -> Booking, Analytics |
 | `FlightDeparted` | Domain event | Flight -> Booking |
 | `FlightCompleted` | Domain event | Flight -> Loyalty, Analytics |
 | `AwardPointsCommand` / `PointsAwarded` | Command/event | Loyalty flow |
