@@ -215,13 +215,16 @@ AERO_SOA/
     ├── nginx/                                                     # Gateway config dự phòng
     │   └── default.conf
     ├── message-broker/                                            # RabbitMQ exchanges, queues, DLQ
-    │   └── definitions.json
+    │   ├── definitions.json
+    │   └── rabbitmq.conf
     └── init-db/                                                    # Schema riêng từng database
+        ├── 00_init-roles.sh                                      # init user cho từng service
         ├── 01_flight_db.sql                                       # flight_db
         ├── 02_booking_db.sql                                      # booking_db
         ├── 03_loyalty_db.sql                                     # loyalty_db
         ├── 04_identity_db.sql                                     # identity_db
-        └── 05_payment_db.sql                                      # payment_db
+        ├── 05_payment_db.sql                                      # payment_db
+        └── 06_init-mongo.js                                      # init mongo db
 ```
 
 ## Quy ước luồng code

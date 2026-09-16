@@ -1,5 +1,4 @@
 # AERO_SOA - Thiết kế Saga Transaction Flow
-
 **Phiên bản:** 1.1  
 **Nguồn nghiệp vụ:** `shared/docs/SRS.md`, đặc biệt FR-BOOK, FR-PAY, FR-LOY, FR-GATE, FR-NOTI và NFR-AVAIL.  
 **Mô hình:** Saga Orchestration, Booking & Seat Service là Saga Orchestrator.  
