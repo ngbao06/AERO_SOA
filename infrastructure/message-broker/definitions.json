@@ -1,12 +1,31 @@
 {
-    "rabbit_version": "3.12.0",
+    "rabbit_version": "3.12.14",
+    "rabbitmq_version": "3.12.14",
     "vhosts": [
         {
             "name": "/"
         }
     ],
-    "users": [],
-    "permissions": [],
+    "users": [
+        {
+            "name": "aero_admin",
+            "password_hash": "xWAWYcnri4DIb8Qq5Ec0+SlzZopNpu5AdfFX10ZOqCyt9QH6",
+            "hashing_algorithm": "rabbit_password_hashing_sha256",
+            "tags": [
+                "administrator"
+            ],
+            "limits": {}
+        }
+    ],
+    "permissions": [
+        {
+            "user": "aero_admin",
+            "vhost": "/",
+            "configure": ".*",
+            "write": ".*",
+            "read": ".*"
+        }
+    ],
     "exchanges": [
         {
             "name": "aero.events",
