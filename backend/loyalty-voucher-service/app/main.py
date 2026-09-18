@@ -1,0 +1,108 @@
+from fastapi import FastAPI, Request, HTTPException, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
+from datetime import datetime
+import uuid
+
+from app.core.database import connect_to_mongo, close_mongo_connection
+from app.messaging.connection import rabbitmq_manager
+from app.messaging.consumer import start_consumers
+from app.api.v1.tier_rules import router as tier_rules_router
+from app.api.v1.vouchers import router as vouchers_router
+from app.api.v1.loyalty import router as loyalty_router
+from app.schemas.envelope import APIResponse
+import asyncio
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup actions
+    await connect_to_mongo()
+    await rabbitmq_manager.connect()
+    consumer_task = asyncio.create_task(start_consumers())
+    yield
+    # Shutdown actions
+    consumer_task.cancel()
+    await rabbitmq_manager.close()
+    await close_mongo_connection()
+
+app = FastAPI(
+    title="AERO Loyalty and Voucher Service",
+    description="Microservice for Loyalty Points, Membership Tiers, and Vouchers in AERO_SOA",
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+# CORS Middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Custom exception handlers adhering to AI_RULES.md standard envelope
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
+    code_map = {
+        400: "BAD_REQUEST",
+        401: "UNAUTHORIZED",
+        403: "FORBIDDEN",
+        404: "NOT_FOUND",
+        409: "CONFLICT",
+        422: "UNPROCESSABLE_ENTITY"
+    }
+    error_code = code_map.get(exc.status_code, "ERROR")
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "success": False,
+            "message": str(exc.detail),
+            "data": None,
+            "error": {
+                "code": error_code,
+                "details": []
+            },
+            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "requestId": request_id
+        }
+    )
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
+    details = []
+    for err in exc.errors():
+        field = " -> ".join(str(loc) for loc in err["loc"])
+        details.append({"field": field, "message": err["msg"]})
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={
+            "success": False,
+            "message": "Validation error",
+            "data": None,
+            "error": {
+                "code": "VALIDATION_ERROR",
+                "details": details
+            },
+            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "requestId": request_id
+        }
+    )
+
+# Include Routers
+app.include_router(tier_rules_router)
+app.include_router(vouchers_router)
+app.include_router(loyalty_router)
+
+@app.get("/health", tags=["Health"])
+async def health_check(request: Request):
+    request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
+    return APIResponse.ok(
+        data={"status": "UP"},
+        message="Loyalty & Voucher Service is healthy",
+        request_id=request_id
+    )
