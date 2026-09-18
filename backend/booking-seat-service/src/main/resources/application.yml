@@ -1,13 +1,13 @@
 server:
-  port: ${BOOKING_PORT:8081}
+  port: 8081
 
 spring:
   application:
     name: booking-seat-service
 
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_BOOKING_DB:booking_db}
-    username: ${POSTGRES_BOOKING_USER:booking_user}
+    url: jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/booking_db
+    username: booking_user
     password: ${POSTGRES_BOOKING_PASSWORD:booking_dev_secret_123}
     driver-class-name: org.postgresql.Driver
 
@@ -22,18 +22,19 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    baseline-on-migrate: true
 
   mongodb:
-    uri: mongodb://${MONGO_BOOKING_USER:booking_service_user}:${MONGO_BOOKING_PASSWORD:booking_mongo_secret_123}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/${MONGO_BOOKING_DB:booking_db}?authSource=admin
+    uri: mongodb://${MONGO_BOOKING_USER:booking_service_user}:${MONGO_BOOKING_PASSWORD:booking_mongo_secret_123}@localhost:${MONGO_PORT:27017}/booking_db?authSource=admin
 
   data:
     redis:
-      host: ${REDIS_HOST:localhost}
+      host: localhost
       port: ${REDIS_PORT:6379}
       timeout: 2s
 
   rabbitmq:
-    host: ${RABBITMQ_HOST:localhost}
+    host: localhost
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_DEFAULT_USER:aero_admin}
     password: ${RABBITMQ_DEFAULT_PASS:rabbit_dev_secret_123}
