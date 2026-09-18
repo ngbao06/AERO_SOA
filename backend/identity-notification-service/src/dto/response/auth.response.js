@@ -1,39 +1,55 @@
 /**
  * DTO Response cho Module Auth
- * Đảm bảo che chắn tuyệt đối password_hash và các dữ liệu nhạy cảm theo APIs.md line 1495
+ * Tuân thủ APIs.md line 224-320 và 1191-1208
+ * Đảm bảo che chắn tuyệt đối password_hash và dữ liệu nhạy cảm
  */
 
 /**
- * Format response sau khi đăng ký thành công
- * @param {Object} user - User entity từ DB
+ * Format response sau khi đăng ký thành công (POST /api/v1/auth/register - 201)
+ * Tuân thủ APIs.md line 227
+ * @param {Object} user - User entity/model
  */
 export const toRegisterResponse = (user) => {
   return {
-    userId: user.id,
+    userId: user.id || user.userId,
     email: user.email,
-    fullName: user.full_name || user.fullName,
-    role: user.role,
-    status: user.status,
-    createdAt: user.created_at || user.createdAt
+    status: user.status || 'PENDING_VERIFICATION'
   };
 };
 
 /**
- * Format response sau khi đăng nhập thành công
- * @param {Object} params
- * @param {Object} params.user
- * @param {string} params.accessToken
- * @param {string} params.refreshToken
- * @param {number} [params.expiresIn=900]
+ * Format response sau khi xác thực email thành công (POST /api/v1/auth/verify-email - 200)
+ * Tuân thủ APIs.md line 256
+ * @param {Object} user
  */
-export const toLoginResponse = ({ user, accessToken, refreshToken, expiresIn = 900 }) => {
+export const toVerifyEmailResponse = (user = {}) => {
+  return {
+    userId: user.id || user.userId || null,
+    status: user.status || 'ACTIVE',
+    emailVerifiedAt: user.email_verified_at || user.emailVerifiedAt || new Date().toISOString()
+  };
+};
+
+/**
+ * Format response sau khi đăng nhập thành công (POST /api/v1/auth/login, POST /api/v1/auth/google - 200)
+ * Tuân thủ APIs.md line 286
+ * @param {Object} params
+ */
+export const toLoginResponse = ({
+  user,
+  accessToken,
+  refreshToken,
+  expiresIn = 900,
+  refreshExpiresIn = 604800
+}) => {
   return {
     accessToken,
-    refreshToken,
     tokenType: 'Bearer',
-    expiresIn, // 15 phút = 900s
+    expiresIn,
+    refreshToken,
+    refreshExpiresIn,
     user: {
-      id: user.id,
+      id: user.id || user.userId,
       email: user.email,
       fullName: user.full_name || user.fullName,
       role: user.role,
@@ -43,26 +59,21 @@ export const toLoginResponse = ({ user, accessToken, refreshToken, expiresIn = 9
 };
 
 /**
- * Format response sau khi refresh token thành công
+ * Format response sau khi refresh token thành công (POST /api/v1/auth/refresh - 200)
+ * Tuân thủ APIs.md line 1194
  * @param {Object} params
- * @param {string} params.accessToken
- * @param {string} params.refreshToken
- * @param {number} [params.expiresIn=900]
  */
-export const toTokenRefreshResponse = ({ accessToken, refreshToken, expiresIn = 900 }) => {
+export const toTokenRefreshResponse = ({
+  accessToken,
+  refreshToken,
+  expiresIn = 900,
+  refreshExpiresIn = 604800
+}) => {
   return {
     accessToken,
-    refreshToken,
     tokenType: 'Bearer',
-    expiresIn
-  };
-};
-
-/**
- * Format response sau khi xác thực email thành công
- */
-export const toVerifyEmailResponse = () => {
-  return {
-    verified: true
+    expiresIn,
+    refreshToken,
+    refreshExpiresIn
   };
 };

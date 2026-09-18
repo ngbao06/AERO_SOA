@@ -1,41 +1,66 @@
-var createError = require('http-errors');
-var express = require('express');
-var path = require('path');
-var cookieParser = require('cookie-parser');
-var logger = require('morgan');
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { correlationMiddleware } from './middlewares/correlation.middleware.js';
+import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
+import apiRouter from './routes/index.js';
+import { ApiResponse } from './dto/response/api.response.js';
 
-var indexRouter = require('./routes/index');
-var usersRouter = require('./routes/users');
+const app = express();
 
-var app = express();
+// 1. Bảo mật HTTP Headers với Helmet
+app.use(helmet());
 
-// view engine setup
-app.set('views', path.join(__dirname, 'views'));
-app.set('view engine', 'ejs');
+// 2. Cấu hình CORS
+app.use(
+  cors({
+    origin: '*',
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Request-Id',
+      'X-Correlation-Id',
+      'X-User-Id',
+      'X-User-Roles'
+    ],
+    exposedHeaders: ['X-Request-Id']
+  })
+);
 
-app.use(logger('dev'));
-app.use(express.json());
-app.use(express.urlencoded({ extended: false }));
-app.use(cookieParser());
-app.use(express.static(path.join(__dirname, 'public')));
+// 3. Body parsers (JSON & URL-Encoded)
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true }));
 
-app.use('/', indexRouter);
-app.use('/users', usersRouter);
+// 4. Gán Correlation ID cho mọi request
+app.use(correlationMiddleware);
 
-// catch 404 and forward to error handler
-app.use(function(req, res, next) {
-  next(createError(404));
+// 5. Health & Readiness Check tại Root path (Gateway Forwarding)
+app.get('/health', (req, res) => {
+  return ApiResponse.success(res, {
+    statusCode: 200,
+    message: 'Identity & Notification Service is healthy',
+    data: { status: 'UP', service: 'identity-notification-service' },
+    requestId: req.id
+  });
 });
 
-// error handler
-app.use(function(err, req, res, next) {
-  // set locals, only providing error in development
-  res.locals.message = err.message;
-  res.locals.error = req.app.get('env') === 'development' ? err : {};
-
-  // render the error page
-  res.status(err.status || 500);
-  res.render('error');
+app.get('/ready', (req, res) => {
+  return ApiResponse.success(res, {
+    statusCode: 200,
+    message: 'Identity & Notification Service is ready',
+    data: { status: 'READY', service: 'identity-notification-service' },
+    requestId: req.id
+  });
 });
 
-module.exports = app;
+// 6. Định tuyến API v1
+app.use('/api/v1', apiRouter);
+
+// 7. Xử lý 404 cho route không tồn tại
+app.use(notFoundHandler);
+
+// 8. Middleware xử lý lỗi tập trung toàn cục
+app.use(errorHandler);
+
+export default app;
