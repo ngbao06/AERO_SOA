@@ -2,40 +2,43 @@ import { z } from 'zod';
 
 /**
  * Schema tạo Campaign Notification từ Admin (POST /api/v1/notifications/campaigns)
+ * Tuân thủ APIs.md line 2060
  */
 export const createCampaignSchema = z.object({
-  title: z
-    .string({ required_error: 'Title is required' })
-    .min(3, 'Title must be at least 3 characters')
-    .max(255, 'Title cannot exceed 255 characters')
-    .trim(),
-  channel: z.enum(['EMAIL', 'SMS', 'PUSH'], {
-    required_error: 'Channel must be EMAIL, SMS, or PUSH'
-  }),
   template: z
     .string({ required_error: 'Template identifier is required' })
     .min(1, 'Template cannot be empty')
     .trim(),
-  targetRole: z
-    .enum(['PASSENGER', 'GATE_AGENT', 'ADMIN'])
+  channels: z
+    .array(z.enum(['EMAIL', 'SMS', 'PUSH']))
+    .min(1, 'At least one channel is required')
     .optional(),
-  targetUserIds: z
-    .array(z.string().uuid('Invalid user UUID'))
+  channel: z
+    .enum(['EMAIL', 'SMS', 'PUSH'])
     .optional(),
-  data: z
-    .record(z.any())
-    .optional()
+  audience: z
+    .object({
+      tiers: z.array(z.enum(['SILVER', 'GOLD', 'DIAMOND'])).optional(),
+      roles: z.array(z.enum(['PASSENGER', 'GATE_AGENT', 'ADMIN'])).optional(),
+      userIds: z.array(z.string().uuid()).optional()
+    })
+    .optional(),
+  scheduledAt: z
+    .string()
+    .datetime({ message: 'scheduledAt must be an ISO-8601 date string' })
+    .optional(),
+  title: z.string().optional(),
+  data: z.record(z.any()).optional()
+}).refine((data) => data.channels || data.channel, {
+  message: 'Either channels array or channel field must be provided',
+  path: ['channels']
 });
 
 /**
  * Schema kích hoạt gửi Campaign (POST /api/v1/notifications/campaigns/:campaignId/send)
+ * Theo APIs.md line 2088: Endpoint này không yêu cầu body
  */
-export const sendCampaignSchema = z.object({
-  scheduledAt: z
-    .string()
-    .datetime({ message: 'scheduledAt must be an ISO 8601 date string' })
-    .optional()
-});
+export const sendCampaignSchema = z.object({}).optional();
 
 /**
  * Schema Query Parameters khi lấy danh sách notification logs (GET /api/v1/notifications)
@@ -45,10 +48,28 @@ export const notificationQuerySchema = z.object({
     .string()
     .optional()
     .transform((val) => (val ? Math.max(1, parseInt(val, 10)) : 1)),
+  pageSize: z
+    .string()
+    .optional()
+    .transform((val) => (val ? Math.min(100, Math.max(1, parseInt(val, 10))) : undefined)),
   limit: z
     .string()
     .optional()
     .transform((val) => (val ? Math.min(100, Math.max(1, parseInt(val, 10))) : 20)),
   channel: z.enum(['EMAIL', 'SMS', 'PUSH']).optional(),
   status: z.enum(['SENT', 'FAILED', 'RETRYING']).optional()
+});
+
+/**
+ * Schema validate path params có notificationId
+ */
+export const notificationIdParamSchema = z.object({
+  notificationId: z.string().min(1, 'Notification ID cannot be empty')
+});
+
+/**
+ * Schema validate path params có campaignId
+ */
+export const campaignIdParamSchema = z.object({
+  campaignId: z.string().uuid('Invalid campaign UUID format')
 });
