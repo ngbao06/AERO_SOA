@@ -1,24 +1,3 @@
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE TYPE cabin_class AS ENUM ('ECONOMY', 'BUSINESS');
-CREATE TYPE seat_status AS ENUM ('AVAILABLE', 'LOCKED', 'SOLD', 'BLOCKED');
-CREATE TYPE booking_status AS ENUM ('PENDING_PAYMENT', 'CONFIRMED', 'PAYMENT_FAILED', 'EXPIRED', 'CANCELLED');
-CREATE TYPE ticket_status AS ENUM ('LOCKED', 'ISSUED', 'VOIDED', 'USED');
-
--- Bảng seats
-CREATE TABLE seats (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  flight_id UUID NOT NULL,
-  seat_number VARCHAR(5) NOT NULL,
-  cabin_class cabin_class NOT NULL,
-  status seat_status NOT NULL DEFAULT 'AVAILABLE',
-  lock_token UUID,
-  locked_until TIMESTAMPTZ,
-  version BIGINT NOT NULL DEFAULT 0 CHECK (version >= 0),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  deleted_at TIMESTAMPTZ
-);
-CREATE UNIQUE INDEX uq_seats_flight_number_active ON seats (flight_id, seat_number) WHERE deleted_at IS NULL;
 
 -- Script nạp (seed) 120 ghế mẫu cho một chuyến bay ẩn danh (flight_id tĩnh)
 DO $$
