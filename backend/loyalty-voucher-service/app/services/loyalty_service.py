@@ -1,0 +1,132 @@
+from typing import List, Tuple, Optional
+from uuid import UUID
+from fastapi import HTTPException, status
+from app.repositories.postgres.loyalty_member_repository import LoyaltyMemberRepository
+from app.repositories.postgres.tier_rule_repository import TierRuleRepository
+from app.repositories.postgres.voucher_repository import VoucherRepository
+from app.repositories.mongo.loyalty_history_repository import LoyaltyHistoryRepository
+from app.models.postgres_models import LoyaltyMember, LoyaltyTierEnum, Voucher, VoucherStatusEnum
+from app.schemas.loyalty import AdjustmentTypeEnum, LoyaltyAdjustmentRequest
+
+class LoyaltyService:
+    def __init__(
+        self,
+        member_repo: LoyaltyMemberRepository,
+        tier_rule_repo: TierRuleRepository,
+        voucher_repo: VoucherRepository,
+        history_repo: LoyaltyHistoryRepository
+    ):
+        self.member_repo = member_repo
+        self.tier_rule_repo = tier_rule_repo
+        self.voucher_repo = voucher_repo
+        self.history_repo = history_repo
+
+    async def get_or_create_member(self, user_id: UUID) -> LoyaltyMember:
+        member = await self.member_repo.get_by_user_id(user_id)
+        if not member:
+            member = await self.member_repo.create(user_id)
+        return member
+
+    async def get_member_by_user_id(self, user_id: UUID) -> LoyaltyMember:
+        member = await self.member_repo.get_by_user_id(user_id)
+        if not member:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Loyalty member for user {user_id} not found."
+            )
+        return member
+
+    async def get_history(self, user_id: UUID, page: int = 1, limit: int = 20) -> Tuple[List[dict], int]:
+        return await self.history_repo.get_history_by_user(user_id, page, limit)
+
+    async def _evaluate_and_update_tier(self, member: LoyaltyMember) -> None:
+        """
+        Tự động tính toán lại hạng thẻ dựa trên points_balance và bảng tier_rules.
+        """
+        active_rules = await self.tier_rule_repo.get_all_active()
+        # Sắp xếp các rule theo minimum_points giảm dần để tìm bậc cao nhất thoả mãn
+        sorted_rules = sorted(active_rules, key=lambda r: r.minimum_points, reverse=True)
+        
+        for rule in sorted_rules:
+            if member.points_balance >= rule.minimum_points:
+                member.tier = rule.tier
+                break
+
+    async def adjust_points(
+        self, user_id: UUID, dto: LoyaltyAdjustmentRequest
+    ) -> LoyaltyMember:
+        member = await self.get_or_create_member(user_id)
+
+        if dto.type == AdjustmentTypeEnum.EARN:
+            points_change = dto.points
+            member.points_balance += dto.points
+        elif dto.type == AdjustmentTypeEnum.REDEEM:
+            if member.points_balance < dto.points:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Insufficient points. Available: {member.points_balance}, Required: {dto.points}"
+                )
+            points_change = -dto.points
+            member.points_balance -= dto.points
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid adjustment type: {dto.type}"
+            )
+
+        # Tính toán lại tier
+        await self._evaluate_and_update_tier(member)
+        updated_member = await self.member_repo.update(member)
+
+        # Ghi log append-only vào MongoDB
+        await self.history_repo.log_transaction(
+            user_id=user_id,
+            transaction_type=dto.type.value,
+            points_change=points_change,
+            description=dto.reason,
+            booking_id=dto.reference_id,
+            metadata={"reference_id": str(dto.reference_id) if dto.reference_id else None}
+        )
+
+        return updated_member
+
+    async def redeem_voucher(self, user_id: UUID, voucher_id: UUID, points_cost: int = 100) -> Voucher:
+        member = await self.get_or_create_member(user_id)
+        if member.points_balance < points_cost:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Insufficient points to redeem voucher. Available: {member.points_balance}, Required: {points_cost}"
+            )
+
+        voucher = await self.voucher_repo.get_by_id(voucher_id)
+        if not voucher:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Voucher not found."
+            )
+
+        if voucher.status != VoucherStatusEnum.AVAILABLE:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Voucher is not available for redemption. Current status: {voucher.status.value}"
+            )
+
+        # Trừ điểm loyalty
+        member.points_balance -= points_cost
+        await self._evaluate_and_update_tier(member)
+        await self.member_repo.update(member)
+
+        # Gán voucher cho user
+        voucher.owner_user_id = user_id
+        updated_voucher = await self.voucher_repo.update(voucher)
+
+        # Ghi log audit vào MongoDB
+        await self.history_repo.log_transaction(
+            user_id=user_id,
+            transaction_type="REDEEM_VOUCHER",
+            points_change=-points_cost,
+            description=f"Redeemed voucher {voucher.code}",
+            voucher_id=voucher.id
+        )
+
+        return updated_voucher
