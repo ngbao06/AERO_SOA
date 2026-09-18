@@ -1,0 +1,44 @@
+# Tạm thời bỏ qua code các module chưa đến tiến trình Tuần 2 (W3-W5)
+# nhưng theo dõi các file .gitkeep để đảm bảo cấu trúc thư mục khớp Folder_Structure.md
+
+# Cho phép Git duyệt vào tất cả thư mục
+!**/
+
+# Bỏ qua toàn bộ file bên trong các module chưa đến tiến trình W2
+/internal/events/**
+!/internal/events/**/
+
+/internal/grpc/**
+!/internal/grpc/**/
+
+/internal/middleware/**
+!/internal/middleware/**/
+
+/internal/controller/flight/**
+!/internal/controller/flight/**/
+
+/internal/service/flight/**
+!/internal/service/flight/**/
+
+/internal/repository/redis/**
+!/internal/repository/redis/**/
+
+/internal/repository/postgres/flight.go
+/internal/dto/request/flight.go
+/internal/dto/response/flight.go
+
+/pkg/**
+!/pkg/**/
+
+/test/**
+!/test/**/
+
+# Giữ lại toàn bộ file .gitkeep trong mọi thư mục
+!**/.gitkeep
+
+# Tài liệu helper cá nhân (chỉ dùng nội bộ máy dev)
+/DEV_HELPER.md
+/HELPER.md
+
+
+
