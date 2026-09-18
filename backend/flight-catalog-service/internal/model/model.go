@@ -71,3 +71,27 @@ type Plane struct {
 	UpdatedAt        time.Time  `json:"updatedAt"`
 	DeletedAt        *time.Time `gorm:"index"                                           json:"deletedAt,omitempty"`
 }
+
+// NOTE: [Tuần 3 - Flight Domain] Bỏ comment struct Flight khi triển khai chức năng quản trị chuyến bay
+/*
+type Flight struct {
+	ID                 string     `gorm:"primaryKey;type:uuid;default:gen_random_uuid()" json:"id"`
+	FlightNumber       string     `gorm:"column:flight_number;size:10;not null"          json:"flightNumber"`
+	AirlineID          string     `gorm:"column:airline_id;type:uuid;not null"           json:"airlineId"`
+	Airline            *Airline   `gorm:"foreignKey:AirlineID"                            json:"airline,omitempty"`
+	PlaneID            string     `gorm:"column:plane_id;type:uuid;not null"             json:"planeId"`
+	Plane              *Plane     `gorm:"foreignKey:PlaneID"                              json:"plane,omitempty"`
+	DepartureAirportID string     `gorm:"column:departure_airport_id;type:uuid;not null" json:"departureAirportId"`
+	DepartureAirport   *Airport   `gorm:"foreignKey:DepartureAirportID"                  json:"departureAirport,omitempty"`
+	ArrivalAirportID   string     `gorm:"column:arrival_airport_id;type:uuid;not null"   json:"arrivalAirportId"`
+	ArrivalAirport     *Airport   `gorm:"foreignKey:ArrivalAirportID"                    json:"arrivalAirport,omitempty"`
+	DepartureTime      time.Time  `gorm:"column:departure_time;not null"                 json:"departureTime"`
+	ArrivalTime        time.Time  `gorm:"column:arrival_time;not null"                   json:"arrivalTime"`
+	Status             string     `gorm:"column:status;not null;default:SCHEDULED"       json:"status"`
+	BasePriceEconomy   float64    `gorm:"column:base_price_economy;type:numeric(12,2);not null" json:"basePriceEconomy"`
+	BasePriceBusiness  float64    `gorm:"column:base_price_business;type:numeric(12,2);not null" json:"basePriceBusiness"`
+	CreatedAt          time.Time  `json:"createdAt"`
+	UpdatedAt          time.Time  `json:"updatedAt"`
+	DeletedAt          *time.Time `gorm:"index"                                          json:"deletedAt,omitempty"`
+}
+*/
