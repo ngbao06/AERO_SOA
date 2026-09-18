@@ -43,7 +43,10 @@ func main() {
 
 	router.Setup(r, airportC, airlineC, planeC)
 
-	port := os.Getenv("PORT")
+	port := os.Getenv("FLIGHT_PORT")
+	if port == "" {
+		port = os.Getenv("PORT")
+	}
 	if port == "" {
 		port = "8080"
 	}
