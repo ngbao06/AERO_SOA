@@ -13,7 +13,7 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Entity 
-@Table (name = "seat")
+@Table(name = "seats")
 @Data @NoArgsConstructor @AllArgsConstructor @Builder
 public class Seat {
   @Id 
