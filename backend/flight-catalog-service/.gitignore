@@ -14,16 +14,8 @@
 /internal/middleware/**
 !/internal/middleware/**/
 
-/internal/controller/flight/**
-!/internal/controller/flight/**/
-
-/internal/service/flight/**
-!/internal/service/flight/**/
-
 /internal/repository/redis/**
 !/internal/repository/redis/**/
-
-/internal/repository/postgres/flight.go
 /internal/dto/request/flight.go
 /internal/dto/response/flight.go
 

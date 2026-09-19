@@ -72,8 +72,7 @@ type Plane struct {
 	DeletedAt        *time.Time `gorm:"index"                                           json:"deletedAt,omitempty"`
 }
 
-// NOTE: [Tuần 3 - Flight Domain] Bỏ comment struct Flight khi triển khai chức năng quản trị chuyến bay
-/*
+// Flight maps to the flights table.
 type Flight struct {
 	ID                 string     `gorm:"primaryKey;type:uuid;default:gen_random_uuid()" json:"id"`
 	FlightNumber       string     `gorm:"column:flight_number;size:10;not null"          json:"flightNumber"`
@@ -94,4 +93,4 @@ type Flight struct {
 	UpdatedAt          time.Time  `json:"updatedAt"`
 	DeletedAt          *time.Time `gorm:"index"                                          json:"deletedAt,omitempty"`
 }
-*/
+
