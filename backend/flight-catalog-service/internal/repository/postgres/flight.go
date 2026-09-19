@@ -1,0 +1,185 @@
+package postgres
+
+import (
+	"errors"
+	"strings"
+
+	"github.com/aero-soa/flight-catalog-service/internal/model"
+	"gorm.io/gorm"
+)
+
+// FlightRepo handles data access for the flights table.
+type FlightRepo struct {
+	db *gorm.DB
+}
+
+// NewFlightRepo creates a new FlightRepo.
+func NewFlightRepo(db *gorm.DB) *FlightRepo {
+	return &FlightRepo{db: db}
+}
+
+// ListFlightFilter specifies query filter parameters for flights.
+type ListFlightFilter struct {
+	FlightNumber       string
+	AirlineID          string
+	PlaneID            string
+	DepartureAirportID string
+	ArrivalAirportID   string
+	Status             string
+	IncludeDeleted     bool
+	Page               int
+	PageSize           int
+}
+
+// List retrieves flights based on filtering criteria.
+func (r *FlightRepo) List(f ListFlightFilter) ([]model.Flight, int64, error) {
+	q := r.db.Model(&model.Flight{}).
+		Preload("Airline").
+		Preload("DepartureAirport").
+		Preload("ArrivalAirport").
+		Preload("Plane")
+
+	if !f.IncludeDeleted {
+		q = q.Where("deleted_at IS NULL")
+	}
+	if f.FlightNumber != "" {
+		like := "%" + strings.ToLower(f.FlightNumber) + "%"
+		q = q.Where("lower(flight_number) LIKE ?", like)
+	}
+	if f.AirlineID != "" {
+		q = q.Where("airline_id = ?", f.AirlineID)
+	}
+	if f.PlaneID != "" {
+		q = q.Where("plane_id = ?", f.PlaneID)
+	}
+	if f.DepartureAirportID != "" {
+		q = q.Where("departure_airport_id = ?", f.DepartureAirportID)
+	}
+	if f.ArrivalAirportID != "" {
+		q = q.Where("arrival_airport_id = ?", f.ArrivalAirportID)
+	}
+	if f.Status != "" {
+		q = q.Where("status = ?", f.Status)
+	}
+
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	var flights []model.Flight
+	if f.Page < 1 {
+		f.Page = 1
+	}
+	if f.PageSize < 1 || f.PageSize > 100 {
+		f.PageSize = 20
+	}
+	offset := (f.Page - 1) * f.PageSize
+	err := q.Order("departure_time DESC").Limit(f.PageSize).Offset(offset).Find(&flights).Error
+	return flights, total, err
+}
+
+// GetByID finds a flight by ID with associations preloaded.
+func (r *FlightRepo) GetByID(id string) (*model.Flight, error) {
+	var f model.Flight
+	err := r.db.
+		Preload("Airline").
+		Preload("Plane").
+		Preload("DepartureAirport").
+		Preload("ArrivalAirport").
+		Where("id = ? AND deleted_at IS NULL", id).
+		First(&f).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &f, err
+}
+
+// FlightNumberExists checks if a flight number already exists for an active flight.
+func (r *FlightRepo) FlightNumberExists(flightNumber string) (bool, error) {
+	var count int64
+	err := r.db.Model(&model.Flight{}).
+		Where("flight_number = ? AND deleted_at IS NULL", flightNumber).
+		Count(&count).Error
+	return count > 0, err
+}
+
+// Create inserts a new flight.
+func (r *FlightRepo) Create(f *model.Flight) error {
+	return r.db.Create(f).Error
+}
+
+// Save saves modified fields of a flight.
+func (r *FlightRepo) Save(f *model.Flight) error {
+	return r.db.Save(f).Error
+}
+
+// SoftDelete sets deleted_at timestamp.
+func (r *FlightRepo) SoftDelete(id string) error {
+	return r.db.Exec(
+		"UPDATE flights SET deleted_at = now() WHERE id = ? AND deleted_at IS NULL", id,
+	).Error
+}
+
+// NOTE: [Tuần 3 - Flight Domain] Bỏ comment khi triển khai chức năng tra cứu công khai & đổi trạng thái chuyến bay
+/*
+// Search queries flights based on departure/arrival airport and departure date.
+func (r *FlightRepo) Search(departureAirport, arrivalAirport, departureDate string, page, pageSize int) ([]model.Flight, int64, error) {
+	db := r.db.Model(&model.Flight{}).
+		Preload("Airline").
+		Preload("DepartureAirport").
+		Preload("ArrivalAirport").
+		Preload("Plane").
+		Where("deleted_at IS NULL").
+		Where("status IN ('SCHEDULED', 'DELAYED')")
+
+	db = db.Where(
+		"departure_airport_id = ? OR departure_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL)",
+		departureAirport, departureAirport,
+	)
+	db = db.Where(
+		"arrival_airport_id = ? OR arrival_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL)",
+		arrivalAirport, arrivalAirport,
+	)
+
+	if t, err := time.Parse("2006-01-02", departureDate); err == nil {
+		startOfDay := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+		endOfDay := startOfDay.Add(24 * time.Hour)
+		db = db.Where("departure_time >= ? AND departure_time < ?", startOfDay, endOfDay)
+	}
+
+	var total int64
+	if err := db.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+	offset := (page - 1) * pageSize
+
+	var flights []model.Flight
+	err := db.Order("departure_time ASC").Limit(pageSize).Offset(offset).Find(&flights).Error
+	return flights, total, err
+}
+
+// UpdateStatus changes only the status field.
+func (r *FlightRepo) UpdateStatus(id, status string) error {
+	res := r.db.Model(&model.Flight{}).
+		Where("id = ? AND deleted_at IS NULL", id).
+		Updates(map[string]any{
+			"status":     status,
+			"updated_at": time.Now(),
+		})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return errors.New("flight not found")
+	}
+	return nil
+}
+*/

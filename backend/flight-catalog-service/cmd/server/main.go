@@ -15,9 +15,9 @@ import (
 	planeSvc "github.com/aero-soa/flight-catalog-service/internal/service/plane"
 	"github.com/gin-gonic/gin"
 
-	// NOTE: [Tuần 3 - Flight Domain] Bỏ comment khi làm controller & service cho flight
-	// flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
-	// flightSvc "github.com/aero-soa/flight-catalog-service/internal/service/flight"
+	// Flight domain
+	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
+	flightSvc "github.com/aero-soa/flight-catalog-service/internal/service/flight"
 
 	// NOTE: [Tuần 4 - gRPC Inter-Service] Bỏ comment khi tích hợp gRPC server cho Booking
 	// "net"
@@ -37,41 +37,35 @@ func main() {
 
 	db := config.DB
 
-	// 1. Repositories (Tuần 2: Airport, Airline, Plane)
+	// 1. Repositories (Tuần 2: Airport, Airline, Plane, Flight)
 	airportRepo := postgres.NewAirportRepo(db)
 	airlineRepo := postgres.NewAirlineRepo(db)
 	planeRepo := postgres.NewPlaneRepo(db)
-
-	// NOTE: [Tuần 3 - Flight Domain]
-	// flightRepo := postgres.NewFlightRepo(db)
+	flightRepo := postgres.NewFlightRepo(db)
 
 	// NOTE: [Tuần 5 - Saga Events]
 	// eventPublisher := publisher.NewPublisher()
 	// eventConsumer := consumer.NewConsumer()
 	// _ = eventConsumer.Start()
 
-	// 2. Services (Tuần 2: Airport, Airline, Plane)
+	// 2. Services (Tuần 2: Airport, Airline, Plane, Flight)
 	airports := airportSvc.NewService(airportRepo)
 	airlines := airlineSvc.NewService(airlineRepo)
 	planes := planeSvc.NewService(planeRepo, airlineRepo)
+	flights := flightSvc.NewService(flightRepo, airportRepo, airlineRepo, planeRepo)
 
-	// NOTE: [Tuần 3 - Flight Domain]
-	// flights := flightSvc.NewService(flightRepo, airportRepo, airlineRepo, planeRepo, eventPublisher)
-
-	// 3. Controllers (Tuần 2: Airport, Airline, Plane)
+	// 3. Controllers (Tuần 2: Airport, Airline, Plane, Flight)
 	airportC := airportCtrl.NewController(airports)
 	airlineC := airlineCtrl.NewController(airlines)
 	planeC := planeCtrl.NewController(planes)
-
-	// NOTE: [Tuần 3 - Flight Domain]
-	// flightC := flightCtrl.NewController(flights)
+	flightC := flightCtrl.NewController(flights)
 
 	// 4. Gin Engine & Routing
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
 
 	// Đăng ký routes CRUD của Tuần 2
-	router.Setup(r, airportC, airlineC, planeC)
+	router.Setup(r, airportC, airlineC, planeC, flightC)
 
 	// 5. Khởi động HTTP Server
 	port := os.Getenv("FLIGHT_PORT")

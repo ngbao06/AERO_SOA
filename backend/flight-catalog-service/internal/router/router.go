@@ -9,8 +9,8 @@ import (
 	// NOTE: [Tuần 3 - Token Security & Logic] Bỏ comment khi tích hợp middleware auth/request_id
 	// "github.com/aero-soa/flight-catalog-service/internal/middleware"
 
-	// NOTE: [Tuần 3 - Flight Domain] Bỏ comment khi tích hợp controller flight
-	// flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
+	// Flight controller
+	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
 )
 
 // Setup registers all routes on the provided Gin engine.
@@ -19,8 +19,7 @@ func Setup(
 	airports *airportCtrl.Controller,
 	airlines *airlineCtrl.Controller,
 	planes *planeCtrl.Controller,
-	// NOTE: [Tuần 3 - Flight Domain] Bỏ comment khi tích hợp controller flight
-	// flights *flightCtrl.Controller,
+	flights *flightCtrl.Controller,
 ) {
 	// NOTE: [Tuần 3 - Middleware]
 	// r.Use(middleware.RequestID())
@@ -69,17 +68,18 @@ func Setup(
 	}
 
 	// ==========================================
-	// NOTE: [Tuần 3 - Flight Domain] Bỏ comment khi đến tiến trình quản trị chuyến bay
+	// FLIGHTS (Tuần 2 - Tra cứu & Quản trị cơ bản)
 	// ==========================================
-	/*
-		fl := api.Group("/flights")
-		{
-			fl.GET("/search", flights.Search)
-			fl.GET("/:id", flights.GetByID)
-			fl.GET("", flights.List)
-			fl.POST("", flights.Create)
-			fl.PATCH("/:id/status", flights.UpdateStatus)
-			fl.DELETE("/:id", flights.Delete)
-		}
-	*/
+	fl := api.Group("/flights")
+	{
+		fl.GET("", flights.List)
+		fl.GET("/:id", flights.GetByID)
+		fl.DELETE("/:id", flights.Delete)
+
+		// NOTE: [Tuần 3 - Flight Domain] Bỏ comment khi triển khai API Search, Create & UpdateStatus
+		// fl.GET("/search", flights.Search)
+		// fl.POST("", flights.Create)
+		// fl.PATCH("/:id/status", flights.UpdateStatus)
+	}
 }
+
