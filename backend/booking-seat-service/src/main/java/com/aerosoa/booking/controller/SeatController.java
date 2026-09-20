@@ -1,0 +1,36 @@
+package com.aerosoa.booking.controller;
+
+import com.aerosoa.booking.dto.request.LockSeatsRequest;
+import com.aerosoa.booking.dto.response.SeatLockResponse;
+import com.aerosoa.booking.dto.response.SeatResponse;
+import com.aerosoa.booking.dto.respone.ApiResponse;
+import com.aerosoa.booking.service.SeatService;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1")
+public class SeatController {
+    private final SeatService seatService;
+    public SeatController(SeatService seatService) { this.seatService = seatService; }
+
+    @GetMapping("/flights/{flightId}/seats")
+    public ResponseEntity<ApiResponse<List<SeatResponse>>> list(@PathVariable UUID flightId) {
+        return ResponseEntity.ok(response("Seats retrieved successfully", seatService.list(flightId), null));
+    }
+
+    @PostMapping("/seats/locks")
+    public ResponseEntity<ApiResponse<SeatLockResponse>> lock(@Valid @RequestBody LockSeatsRequest request, @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
+        return ResponseEntity.status(201).body(response("Seats locked successfully", seatService.lock(request), requestId));
+    }
+
+    @DeleteMapping("/seats/locks/{lockId}")
+    public ResponseEntity<Void> release(@PathVariable UUID lockId) { seatService.release(lockId); return ResponseEntity.noContent().build(); }
+
+    private <T> ApiResponse<T> response(String message, T data, String requestId) { return ApiResponse.<T>builder().success(true).message(message).data(data).timestamp(OffsetDateTime.now()).requestId(requestId == null ? UUID.randomUUID().toString() : requestId).build(); }
+}
