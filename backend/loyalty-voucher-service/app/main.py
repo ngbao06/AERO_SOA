@@ -13,7 +13,6 @@ from app.api.v1.tier_rules import router as tier_rules_router
 from app.api.v1.vouchers import router as vouchers_router
 from app.api.v1.loyalty import router as loyalty_router
 from app.schemas.envelope import APIResponse
-from app.middlewares.auth_middleware import AuthMiddleware
 import asyncio
 
 @asynccontextmanager
@@ -43,8 +42,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-app.add_middleware(AuthMiddleware)
 
 # Custom exception handlers adhering to AI_RULES.md standard envelope
 @app.exception_handler(HTTPException)
