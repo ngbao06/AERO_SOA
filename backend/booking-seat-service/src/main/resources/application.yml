@@ -29,12 +29,12 @@ spring:
 
   data:
     redis:
-      host: localhost
+      host: ${REDIS_HOST:redis}
       port: ${REDIS_PORT:6379}
       timeout: 2s
 
   rabbitmq:
-    host: localhost
+    host: ${RABBITMQ_HOST:message-broker}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_DEFAULT_USER:aero_admin}
     password: ${RABBITMQ_DEFAULT_PASS:rabbit_dev_secret_123}
