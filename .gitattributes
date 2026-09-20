@@ -1,0 +1,31 @@
+# Default behaviour: normalize line endings to LF in the repo
+* text=auto eol=lf
+
+# Shell scripts MUST use LF (Linux containers will fail with CRLF)
+*.sh text eol=lf
+
+# Go source files – LF in repo, Git handles checkout normalisation
+*.go text eol=lf
+
+# SQL migrations – LF for consistency
+*.sql text eol=lf
+
+# YAML / Docker / config files – LF
+*.yml  text eol=lf
+*.yaml text eol=lf
+Dockerfile text eol=lf
+
+# Markdown & text – LF
+*.md   text eol=lf
+*.txt  text eol=lf
+
+# Binary assets – do NOT touch line endings
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.pdf  binary
+*.zip  binary
+*.tar  binary
+*.gz   binary
