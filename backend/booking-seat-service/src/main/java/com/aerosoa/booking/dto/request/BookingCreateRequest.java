@@ -11,8 +11,11 @@ import java.util.UUID;
 public class BookingCreateRequest {
     @NotNull(message = "Mã chuyến bay không được để trống")
     private UUID flightId;
-    
-    private UUID voucherId; // Có thể null nếu không dùng voucher
+
+    @NotNull(message = "Mã khóa ghế không được để trống")
+    private UUID seatLockId;
+
+    private String voucherCode;
     
     @NotEmpty(message = "Danh sách hành khách không được để trống")
     private List<PassengerRequest> passengers;
