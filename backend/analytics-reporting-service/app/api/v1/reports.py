@@ -4,13 +4,15 @@ from typing import List, Optional
 
 from app.core.dependencies import require_admin
 from app.services.report_service import ReportService
+from app.controllers.report_controller import ReportController
 from app.schemas.envelope import APIResponse
 from app.schemas.report import DashboardMetricsResponse, RevenueResponse, LoadFactorResponse, ReportSnapshot
 
 router = APIRouter(prefix="/reports", tags=["Analytics & Reporting"])
 
-def get_report_service() -> ReportService:
-    return ReportService()
+def get_report_controller() -> ReportController:
+    service = ReportService()
+    return ReportController(service)
 
 @router.get("/dashboard", response_model=APIResponse[DashboardMetricsResponse])
 async def get_dashboard(
@@ -18,7 +20,7 @@ async def get_dashboard(
     to_date: Optional[datetime] = Query(None, alias="to"),
     preset: Optional[str] = Query(None),
     admin=Depends(require_admin),
-    service: ReportService = Depends(get_report_service)
+    controller: ReportController = Depends(get_report_controller)
 ):
     now = datetime.now(timezone.utc)
     if not to_date:
@@ -26,7 +28,7 @@ async def get_dashboard(
     if not from_date:
         from_date = now - timedelta(days=30)
         
-    return await service.get_dashboard(from_date, to_date)
+    return await controller.get_dashboard(from_date, to_date)
 
 @router.get("/revenue", response_model=APIResponse[RevenueResponse])
 async def get_revenue(
@@ -34,7 +36,7 @@ async def get_revenue(
     to_date: Optional[datetime] = Query(None, alias="to"),
     group_by: Optional[str] = Query("day", alias="groupBy"),
     admin=Depends(require_admin),
-    service: ReportService = Depends(get_report_service)
+    controller: ReportController = Depends(get_report_controller)
 ):
     now = datetime.now(timezone.utc)
     if not to_date:
@@ -42,7 +44,7 @@ async def get_revenue(
     if not from_date:
         from_date = now - timedelta(days=30)
         
-    return await service.get_revenue(from_date, to_date)
+    return await controller.get_revenue(from_date, to_date)
 
 @router.get("/load-factor", response_model=APIResponse[LoadFactorResponse])
 async def get_load_factor(
@@ -50,7 +52,7 @@ async def get_load_factor(
     to_date: Optional[datetime] = Query(None, alias="to"),
     flight_id: Optional[str] = Query(None, alias="flightId"),
     admin=Depends(require_admin),
-    service: ReportService = Depends(get_report_service)
+    controller: ReportController = Depends(get_report_controller)
 ):
     now = datetime.now(timezone.utc)
     if not to_date:
@@ -58,7 +60,7 @@ async def get_load_factor(
     if not from_date:
         from_date = now - timedelta(days=30)
         
-    return await service.get_load_factor(from_date, to_date)
+    return await controller.get_load_factor(from_date, to_date)
 
 @router.get("/snapshots", response_model=APIResponse[List[ReportSnapshot]])
 async def get_snapshots(
@@ -66,7 +68,7 @@ async def get_snapshots(
     from_date: Optional[datetime] = Query(None, alias="from"),
     to_date: Optional[datetime] = Query(None, alias="to"),
     admin=Depends(require_admin),
-    service: ReportService = Depends(get_report_service)
+    controller: ReportController = Depends(get_report_controller)
 ):
     now = datetime.now(timezone.utc)
     if not to_date:
@@ -74,11 +76,11 @@ async def get_snapshots(
     if not from_date:
         from_date = now - timedelta(days=30)
         
-    return await service.get_snapshots(from_date, to_date)
+    return await controller.get_snapshots(from_date, to_date)
 
 @router.post("/snapshots/rebuild", response_model=APIResponse[ReportSnapshot], status_code=status.HTTP_201_CREATED)
 async def rebuild_snapshots(
     admin=Depends(require_admin),
-    service: ReportService = Depends(get_report_service)
+    controller: ReportController = Depends(get_report_controller)
 ):
-    return await service.rebuild_snapshot()
+    return await controller.rebuild_snapshots()
