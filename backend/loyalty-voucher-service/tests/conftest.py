@@ -33,4 +33,10 @@ def test_app(mock_postgres_db, mock_mongo_db, mock_auth_user):
 
 @pytest.fixture
 def client(test_app):
-    return TestClient(test_app)
+    return TestClient(
+        test_app,
+        headers={
+            "X-User-Id": "123e4567-e89b-12d3-a456-426614174000",
+            "X-User-Roles": "ADMIN"
+        }
+    )
