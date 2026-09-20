@@ -16,8 +16,7 @@
 
 /internal/repository/redis/**
 !/internal/repository/redis/**/
-/internal/dto/request/flight.go
-/internal/dto/response/flight.go
+
 
 /pkg/**
 !/pkg/**/

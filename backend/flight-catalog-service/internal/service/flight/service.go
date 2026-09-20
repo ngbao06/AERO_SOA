@@ -83,6 +83,9 @@ func (s *Service) Delete(id string) (found bool, conflict bool, err error) {
 	if f == nil {
 		return false, false, nil
 	}
+	if f.Status == "DEPARTED" {
+		return true, true, nil
+	}
 	return true, false, s.flightRepo.SoftDelete(id)
 }
 

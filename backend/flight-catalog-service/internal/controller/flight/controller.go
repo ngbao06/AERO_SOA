@@ -42,9 +42,14 @@ func (ctrl *Controller) List(c *gin.Context) {
 		return
 	}
 
+	items := make([]response.FlightResponse, len(result.Items))
+	for i := range result.Items {
+		items[i] = response.ToFlightResponse(&result.Items[i])
+	}
+
 	totalPages := int(math.Ceil(float64(result.Total) / float64(result.PageSize)))
 	response.OK(c, http.StatusOK, "Flights retrieved successfully", response.PagedData{
-		Items:      result.Items,
+		Items:      items,
 		Page:       result.Page,
 		PageSize:   result.PageSize,
 		TotalItems: int(result.Total),
@@ -63,12 +68,12 @@ func (ctrl *Controller) GetByID(c *gin.Context) {
 		response.Fail(c, http.StatusNotFound, "Flight not found", "RESOURCE_NOT_FOUND", nil)
 		return
 	}
-	response.OK(c, http.StatusOK, "Flight retrieved successfully", flight)
+	response.OK(c, http.StatusOK, "Flight retrieved successfully", response.ToFlightResponse(flight))
 }
 
 // Delete godoc: DELETE /api/v1/flights/:id
 func (ctrl *Controller) Delete(c *gin.Context) {
-	found, _, err := ctrl.svc.Delete(c.Param("id"))
+	found, conflict, err := ctrl.svc.Delete(c.Param("id"))
 	if err != nil {
 		response.Fail(c, http.StatusInternalServerError, "Failed to delete flight", "INTERNAL_ERROR", nil)
 		return
@@ -77,7 +82,11 @@ func (ctrl *Controller) Delete(c *gin.Context) {
 		response.Fail(c, http.StatusNotFound, "Flight not found", "RESOURCE_NOT_FOUND", nil)
 		return
 	}
-	response.OK(c, http.StatusOK, "Flight deleted successfully", nil)
+	if conflict {
+		response.Fail(c, http.StatusConflict, "Flight has departed and cannot be deleted", "RESOURCE_CONFLICT", nil)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 // NOTE: [Tuần 3 - Flight Domain] Bỏ comment khi triển khai API Search, Create & UpdateStatus
