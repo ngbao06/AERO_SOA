@@ -15,7 +15,7 @@ class APIError(BaseModel):
 
 class PaginationMeta(BaseModel):
     page: int
-    limit: int
+    pageSize: int
     total: int
     totalPages: int
 
