@@ -1,9 +1,9 @@
-import { connectPostgres, closePostgres } from './src/config/postgresql.js';
-import { connectMongo, closeMongo } from './src/config/mongodb.js';
-import { connectRedis, closeRedis } from './src/config/redis.js';
-import { connectRabbitMQ, closeRabbitMQ } from './src/config/rabbitmq.js';
-import { verifyMailer } from './src/config/mailer.js';
-import env from './src/config/env.js';
+import { connectPostgres, closePostgres } from '../src/config/postgresql.js';
+import { connectMongo, closeMongo } from '../src/config/mongodb.js';
+import { connectRedis, closeRedis } from '../src/config/redis.js';
+import { connectRabbitMQ, closeRabbitMQ } from '../src/config/rabbitmq.js';
+import { verifyMailer } from '../src/config/mailer.js';
+import env from '../src/config/env.js';
 
 console.log('================================================================');
 console.log('   IDENTITY & NOTIFICATION SERVICE - HEALTH & CONNECTION TEST   ');
