@@ -4,8 +4,10 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node tests/auth.test.js && node tests/skeleton.test.js",
+    "test": "node tests/auth.test.js && node tests/user.test.js && node tests/notification.test.js && node tests/skeleton.test.js",
     "test:auth": "node tests/auth.test.js",
+    "test:user": "node tests/user.test.js",
+    "test:notification": "node tests/notification.test.js",
     "test:skeleton": "node tests/skeleton.test.js",
     "test:conn": "node tests/check-connections.js",
     "dev": "nodemon index.js"
