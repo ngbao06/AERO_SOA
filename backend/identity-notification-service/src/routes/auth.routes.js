@@ -13,67 +13,19 @@ import {
 
 const router = Router();
 
-/**
- * @route   POST /api/v1/auth/register
- * @desc    Đăng ký tài khoản hành khách mới
- * @access  Public
- */
-router.post('/register', validate(registerSchema), (req, res, next) => {
-  authController.register(req, res, next);
-});
+// 1. Đăng ký & Kích hoạt Email
+router.post('/register', validate(registerSchema), authController.register);
+router.post('/verify-email', validate(verifyEmailSchema), authController.verifyEmail);
 
-/**
- * @route   POST /api/v1/auth/verify-email
- * @desc    Xác thực kích hoạt email
- * @access  Public
- */
-router.post('/verify-email', validate(verifyEmailSchema), (req, res, next) => {
-  authController.verifyEmail(req, res, next);
-});
+// 2. Đăng nhập truyền thống & Google OAuth2
+router.post('/login', validate(loginSchema), authController.login);
+router.post('/google', validate(googleLoginSchema), authController.googleLogin);
 
-/**
- * @route   POST /api/v1/auth/login
- * @desc    Đăng nhập truyền thống bằng email & password
- * @access  Public
- */
-router.post('/login', validate(loginSchema), (req, res, next) => {
-  authController.login(req, res, next);
-});
+// 3. Làm mới Token (hỗ trợ cả /refresh theo APIs.md và /refresh-token theo OpenAPI contract)
+router.post(['/refresh', '/refresh-token'], validate(refreshTokenSchema), authController.refreshToken);
 
-/**
- * @route   POST /api/v1/auth/google
- * @desc    Đăng nhập / Đăng ký qua Google OAuth2
- * @access  Public
- */
-router.post('/google', validate(googleLoginSchema), (req, res, next) => {
-  authController.googleLogin(req, res, next);
-});
-
-/**
- * @route   POST /api/v1/auth/refresh
- * @desc    Làm mới cặp token
- * @access  Public
- */
-router.post('/refresh', validate(refreshTokenSchema), (req, res, next) => {
-  authController.refreshToken(req, res, next);
-});
-
-/**
- * @route   POST /api/v1/auth/logout
- * @desc    Đăng xuất và đưa JTI vào blacklist
- * @access  Protected (Bearer token)
- */
-router.post('/logout', authenticate, validate(logoutSchema), (req, res, next) => {
-  authController.logout(req, res, next);
-});
-
-/**
- * @route   GET /api/v1/auth/verify
- * @desc    Sub-request nội bộ cho Nginx API Gateway kiểm tra JWT trước khi proxy downstream
- * @access  Protected (Bearer token)
- */
-router.get('/verify', authenticate, (req, res, next) => {
-  authController.verifyToken(req, res, next);
-});
+// 4. Đăng xuất & Gateway Verification (Protected)
+router.post('/logout', authenticate, validate(logoutSchema), authController.logout);
+router.get('/verify', authenticate, authController.verifyToken);
 
 export default router;

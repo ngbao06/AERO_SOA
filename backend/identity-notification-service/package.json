@@ -4,9 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon index.js",
-    "test:conn": "node check-connections.js"
+    "test": "node tests/auth.test.js && node tests/skeleton.test.js",
+    "test:auth": "node tests/auth.test.js",
+    "test:skeleton": "node tests/skeleton.test.js",
+    "test:conn": "node tests/check-connections.js",
+    "dev": "nodemon index.js"
   },
   "keywords": [],
   "author": "",

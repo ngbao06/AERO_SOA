@@ -1,0 +1,299 @@
+import request from 'supertest';
+import app from '../src/server.js';
+import { userRepository } from '../src/repositories/user.repository.js';
+import { tokenRepository } from '../src/repositories/token.repository.js';
+
+async function runAuthTestSuite() {
+  console.log('================================================================');
+  console.log('🧪 RUNNING COMPREHENSIVE AUTH ENDPOINTS TEST SUITE');
+  console.log('================================================================\n');
+
+  let passed = 0;
+  let failed = 0;
+
+  function assert(condition, testName, res = null) {
+    if (condition) {
+      console.log(`✅ [PASS] ${testName}`);
+      passed++;
+    } else {
+      console.error(`❌ [FAIL] ${testName}`);
+      if (res) {
+        console.error(`          HTTP Status: ${res.status}`);
+        console.error(`          Body:`, JSON.stringify(res.body, null, 2));
+      }
+      failed++;
+    }
+  }
+
+  // Bật chế độ in-memory cho Repositories để test hoạt động độc lập không phụ thuộc DB/Redis bên ngoài
+  userRepository.setUseMemory(true);
+  tokenRepository.setUseMemory(true);
+  userRepository.clearMemory();
+  tokenRepository.clearMemory();
+
+  try {
+    // --------------------------------------------------------------------------
+    // 1. TEST: POST /api/v1/auth/register
+    // --------------------------------------------------------------------------
+    console.log('\n--- 1. Testing Registration (/auth/register) ---');
+
+    // 1.1 Validation error: Mật khẩu không đủ mạnh
+    const resRegWeakPw = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        email: 'passenger1@aero.vn',
+        password: 'weak',
+        fullName: 'Nguyen Van A'
+      });
+    assert(
+      resRegWeakPw.status === 400 && resRegWeakPw.body.error?.code === 'VALIDATION_ERROR',
+      'POST /auth/register rejects weak password with 400 VALIDATION_ERROR',
+      resRegWeakPw
+    );
+
+    // 1.2 Đăng ký thành công
+    const resRegSuccess = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        email: 'passenger1@aero.vn',
+        password: 'StrongPassword!123',
+        fullName: 'Nguyen Van A',
+        phone: '+84901234567',
+        dateOfBirth: '2000-01-01'
+      });
+    assert(
+      resRegSuccess.status === 201 &&
+        resRegSuccess.body.success === true &&
+        resRegSuccess.body.data.status === 'PENDING_VERIFICATION' &&
+        resRegSuccess.body.data.email === 'passenger1@aero.vn',
+      'POST /auth/register creates user with 201 and status PENDING_VERIFICATION',
+      resRegSuccess
+    );
+    const createdUserId = resRegSuccess.body.data.userId;
+
+    // 1.3 Trùng email -> 409 RESOURCE_CONFLICT
+    const resRegDuplicate = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        email: 'passenger1@aero.vn',
+        password: 'StrongPassword!123',
+        fullName: 'Nguyen Van A Duplicate'
+      });
+    assert(
+      resRegDuplicate.status === 409 && resRegDuplicate.body.error?.code === 'RESOURCE_CONFLICT',
+      'POST /auth/register detects duplicate email with 409 RESOURCE_CONFLICT',
+      resRegDuplicate
+    );
+
+    // --------------------------------------------------------------------------
+    // 2. TEST: POST /api/v1/auth/verify-email
+    // --------------------------------------------------------------------------
+    console.log('\n--- 2. Testing Email Verification (/auth/verify-email) ---');
+
+    const resVerifyEmail = await request(app)
+      .post('/api/v1/auth/verify-email')
+      .send({
+        email: 'passenger1@aero.vn',
+        code: '123456'
+      });
+    assert(
+      resVerifyEmail.status === 200 &&
+        resVerifyEmail.body.success === true &&
+        resVerifyEmail.body.data.status === 'ACTIVE' &&
+        resVerifyEmail.body.data.emailVerifiedAt,
+      'POST /auth/verify-email activates user account with 200 ACTIVE',
+      resVerifyEmail
+    );
+
+    // --------------------------------------------------------------------------
+    // 3. TEST: POST /api/v1/auth/login
+    // --------------------------------------------------------------------------
+    console.log('\n--- 3. Testing Login (/auth/login) ---');
+
+    // 3.1 Sai mật khẩu -> 401
+    const resLoginWrongPw = await request(app)
+      .post('/api/v1/auth/login')
+      .send({
+        email: 'passenger1@aero.vn',
+        password: 'WrongPassword!999'
+      });
+    assert(
+      resLoginWrongPw.status === 401 && resLoginWrongPw.body.error?.code === 'AUTHENTICATION_REQUIRED',
+      'POST /auth/login with wrong password returns 401 AUTHENTICATION_REQUIRED',
+      resLoginWrongPw
+    );
+
+    // 3.2 Đăng nhập thành công -> trả về Access Token (15m) & Refresh Token (7d)
+    const resLoginSuccess = await request(app)
+      .post('/api/v1/auth/login')
+      .send({
+        email: 'passenger1@aero.vn',
+        password: 'StrongPassword!123'
+      });
+    assert(
+      resLoginSuccess.status === 200 &&
+        resLoginSuccess.body.success === true &&
+        resLoginSuccess.body.data.accessToken &&
+        resLoginSuccess.body.data.refreshToken &&
+        resLoginSuccess.body.data.expiresIn === 900 &&
+        resLoginSuccess.body.data.user.email === 'passenger1@aero.vn',
+      'POST /auth/login returns 200 with tokens and user profile',
+      resLoginSuccess
+    );
+
+    const { accessToken: initialAccessToken, refreshToken: initialRefreshToken } =
+      resLoginSuccess.body.data;
+
+    // 3.3 Tài khoản bị SUSPENDED -> 403 FORBIDDEN
+    await userRepository.update(createdUserId, { status: 'SUSPENDED' });
+    const resLoginSuspended = await request(app)
+      .post('/api/v1/auth/login')
+      .send({
+        email: 'passenger1@aero.vn',
+        password: 'StrongPassword!123'
+      });
+    assert(
+      resLoginSuspended.status === 403 && resLoginSuspended.body.error?.code === 'FORBIDDEN',
+      'POST /auth/login on SUSPENDED account returns 403 FORBIDDEN',
+      resLoginSuspended
+    );
+    // Khôi phục lại ACTIVE
+    await userRepository.update(createdUserId, { status: 'ACTIVE' });
+
+    // --------------------------------------------------------------------------
+    // 4. TEST: POST /api/v1/auth/google
+    // --------------------------------------------------------------------------
+    console.log('\n--- 4. Testing Google OAuth2 (/auth/google) ---');
+
+    const resGoogle = await request(app)
+      .post('/api/v1/auth/google')
+      .send({
+        authorizationCode: 'mock-google-code-456'
+      });
+    assert(
+      resGoogle.status === 200 &&
+        resGoogle.body.success === true &&
+        resGoogle.body.data.accessToken &&
+        resGoogle.body.data.refreshToken,
+      'POST /auth/google returns 200 with token pair',
+      resGoogle
+    );
+
+    // --------------------------------------------------------------------------
+    // 5. TEST: POST /api/v1/auth/refresh & /refresh-token (Token Rotation & Anti-theft)
+    // --------------------------------------------------------------------------
+    console.log('\n--- 5. Testing Token Refresh & Rotation (/auth/refresh & /auth/refresh-token) ---');
+
+    // 5.1 Refresh qua /api/v1/auth/refresh thành công (Token Rotation)
+    const resRefresh1 = await request(app)
+      .post('/api/v1/auth/refresh')
+      .send({
+        refreshToken: initialRefreshToken
+      });
+    assert(
+      resRefresh1.status === 200 &&
+        resRefresh1.body.success === true &&
+        resRefresh1.body.data.accessToken &&
+        resRefresh1.body.data.refreshToken &&
+        resRefresh1.body.data.refreshToken !== initialRefreshToken,
+      'POST /auth/refresh rotates token successfully and returns new pair',
+      resRefresh1
+    );
+
+    const rotatedRefreshToken = resRefresh1.body.data.refreshToken;
+
+    // 5.2 Test alias endpoint: /api/v1/auth/refresh-token thành công với token hợp lệ
+    const resRefreshAlias = await request(app)
+      .post('/api/v1/auth/refresh-token')
+      .send({
+        refreshToken: rotatedRefreshToken
+      });
+    assert(
+      resRefreshAlias.status === 200 &&
+        resRefreshAlias.body.success === true &&
+        resRefreshAlias.body.data.accessToken &&
+        resRefreshAlias.body.data.refreshToken,
+      'POST /auth/refresh-token (alias) rotates token successfully',
+      resRefreshAlias
+    );
+    const newestRefreshToken = resRefreshAlias.body.data.refreshToken;
+
+    // 5.3 Tái sử dụng Refresh Token cũ đã bị xoay vòng -> 401 TOKEN_REVOKED (Cơ chế chống đánh cắp token)
+    const resReuseOldToken = await request(app)
+      .post('/api/v1/auth/refresh')
+      .send({
+        refreshToken: initialRefreshToken
+      });
+    assert(
+      resReuseOldToken.status === 401 &&
+        (resReuseOldToken.body.error?.code === 'TOKEN_REVOKED' ||
+          resReuseOldToken.body.error?.code === 'AUTHENTICATION_REQUIRED'),
+      'POST /auth/refresh rejects revoked/reused refresh token with 401 TOKEN_REVOKED',
+      resReuseOldToken
+    );
+
+    // --------------------------------------------------------------------------
+    // 6. TEST: GET /api/v1/auth/verify (Nginx Gateway Sub-request)
+    // --------------------------------------------------------------------------
+    console.log('\n--- 6. Testing Gateway Token Verification (/auth/verify) ---');
+
+    // Do cơ chế bảo mật khi phát hiện tái sử dụng token đã thu hồi toàn bộ phiên của user,
+    // ta đăng nhập lại để nhận token mới nhất phục vụ test verify và logout
+    const resLoginForVerify = await request(app)
+      .post('/api/v1/auth/login')
+      .send({
+        email: 'passenger1@aero.vn',
+        password: 'StrongPassword!123'
+      });
+    const freshAccessToken = resLoginForVerify.body.data.accessToken;
+
+    const resVerifyToken = await request(app)
+      .get('/api/v1/auth/verify')
+      .set('Authorization', `Bearer ${freshAccessToken}`);
+    assert(
+      resVerifyToken.status === 200 &&
+        resVerifyToken.headers['x-user-id'] &&
+        resVerifyToken.headers['x-user-roles'] &&
+        resVerifyToken.body.data.userId === createdUserId,
+      'GET /auth/verify validates JWT and sets X-User-Id / X-User-Roles headers',
+      resVerifyToken
+    );
+
+    // --------------------------------------------------------------------------
+    // 7. TEST: POST /api/v1/auth/logout (Blacklist JTI)
+    // --------------------------------------------------------------------------
+    console.log('\n--- 7. Testing Logout & Token Blacklist (/auth/logout) ---');
+
+    const resLogout = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Authorization', `Bearer ${freshAccessToken}`);
+    assert(resLogout.status === 204, 'POST /auth/logout returns HTTP 204 No Content', resLogout);
+
+    // Thử dùng lại access token vừa logout -> bị chặn 401 TOKEN_REVOKED
+    const resVerifyAfterLogout = await request(app)
+      .get('/api/v1/auth/verify')
+      .set('Authorization', `Bearer ${freshAccessToken}`);
+    assert(
+      resVerifyAfterLogout.status === 401 &&
+        resVerifyAfterLogout.body.error?.code === 'TOKEN_REVOKED',
+      'GET /auth/verify with blacklisted token returns 401 TOKEN_REVOKED',
+      resVerifyAfterLogout
+    );
+
+    // ==========================================================================
+    // SUMMARY
+    // ==========================================================================
+    console.log('\n================================================================');
+    console.log(`🏁 TEST RESULTS: ${passed} PASSED | ${failed} FAILED`);
+    console.log('================================================================');
+
+    if (failed > 0) {
+      process.exit(1);
+    }
+  } catch (err) {
+    console.error('💥 Test suite crashed with unhandled error:', err);
+    process.exit(1);
+  }
+}
+
+runAuthTestSuite();
