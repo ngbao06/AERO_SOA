@@ -25,45 +25,35 @@ const router = Router();
  * @desc    Lấy thông tin profile của chính mình
  * @access  Protected (Bearer token)
  */
-router.get('/me', authenticate, (req, res, next) => {
-  userController.getMe(req, res, next);
-});
+router.get('/me', authenticate, userController.getMe);
 
 /**
  * @route   PATCH /api/v1/users/me
  * @desc    Cập nhật thông tin profile cá nhân (chỉ cho phép fullName, phone, dateOfBirth, identityDocument)
  * @access  Protected (Bearer token)
  */
-router.patch('/me', authenticate, validate(updateProfileSchema), (req, res, next) => {
-  userController.updateMe(req, res, next);
-});
+router.patch('/me', authenticate, validate(updateProfileSchema), userController.updateMe);
 
 /**
  * @route   POST /api/v1/users/me/change-password
  * @desc    Đổi mật khẩu tài khoản
  * @access  Protected (Bearer token)
  */
-router.post('/me/change-password', authenticate, validate(changePasswordSchema), (req, res, next) => {
-  userController.changePassword(req, res, next);
-});
+router.post('/me/change-password', authenticate, validate(changePasswordSchema), userController.changePassword);
 
 /**
  * @route   POST /api/v1/users/me/change-email
  * @desc    Yêu cầu đổi email và gửi OTP xác thực
  * @access  Protected (Bearer token)
  */
-router.post('/me/change-email', authenticate, validate(changeEmailSchema), (req, res, next) => {
-  userController.changeEmail(req, res, next);
-});
+router.post('/me/change-email', authenticate, validate(changeEmailSchema), userController.changeEmail);
 
 /**
  * @route   POST /api/v1/users/me/verify-email-change
  * @desc    Xác thực OTP hoàn tất thay đổi email
  * @access  Protected (Bearer token)
  */
-router.post('/me/verify-email-change', authenticate, validate(verifyEmailChangeSchema), (req, res, next) => {
-  userController.verifyEmailChange(req, res, next);
-});
+router.post('/me/verify-email-change', authenticate, validate(verifyEmailChangeSchema), userController.verifyEmailChange);
 
 // =============================================================================
 // 2. QUẢN TRỊ NGƯỜI DÙNG DÀNH CHO ADMIN (/api/v1/users)
@@ -74,18 +64,14 @@ router.post('/me/verify-email-change', authenticate, validate(verifyEmailChangeS
  * @desc    Tìm kiếm, lọc và phân trang danh sách người dùng
  * @access  Admin only
  */
-router.get('/', authenticate, requireAdmin, validate(userFilterQuerySchema, 'query'), (req, res, next) => {
-  userController.getUsers(req, res, next);
-});
+router.get('/', authenticate, requireAdmin, validate(userFilterQuerySchema, 'query'), userController.getUsers);
 
 /**
  * @route   GET /api/v1/users/:userId
  * @desc    Xem chi tiết hồ sơ một người dùng theo UUID
  * @access  Admin only (hoặc internal caller)
  */
-router.get('/:userId', authenticate, requireAdmin, validate(userIdParamSchema, 'params'), (req, res, next) => {
-  userController.getUserById(req, res, next);
-});
+router.get('/:userId', authenticate, requireAdmin, validate(userIdParamSchema, 'params'), userController.getUserById);
 
 /**
  * @route   PATCH /api/v1/users/:userId/role
@@ -98,9 +84,7 @@ router.patch(
   requireAdmin,
   validate(userIdParamSchema, 'params'),
   validate(adminUpdateRoleSchema),
-  (req, res, next) => {
-    userController.updateUserRole(req, res, next);
-  }
+  userController.updateUserRole
 );
 
 /**
@@ -114,9 +98,7 @@ router.patch(
   requireAdmin,
   validate(userIdParamSchema, 'params'),
   validate(adminUpdateStatusSchema),
-  (req, res, next) => {
-    userController.updateUserStatus(req, res, next);
-  }
+  userController.updateUserStatus
 );
 
 /**
@@ -124,8 +106,6 @@ router.patch(
  * @desc    Soft delete người dùng và thu hồi mọi phiên làm việc
  * @access  Admin only
  */
-router.delete('/:userId', authenticate, requireAdmin, validate(userIdParamSchema, 'params'), (req, res, next) => {
-  userController.deleteUser(req, res, next);
-});
+router.delete('/:userId', authenticate, requireAdmin, validate(userIdParamSchema, 'params'), userController.deleteUser);
 
 export default router;

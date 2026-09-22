@@ -18,27 +18,32 @@ const router = Router();
  * @desc    Lấy lịch sử thông báo của người dùng hiện tại
  * @access  Protected (Bearer token)
  */
-router.get('/', authenticate, validate(notificationQuerySchema, 'query'), (req, res, next) => {
-  notificationController.getNotifications(req, res, next);
-});
+router.get('/', authenticate, validate(notificationQuerySchema, 'query'), notificationController.getNotifications);
 
 /**
  * @route   GET /api/v1/notifications/:notificationId
  * @desc    Xem chi tiết một bản ghi log thông báo
  * @access  Protected (Owner hoặc Admin)
  */
-router.get('/:notificationId', authenticate, validate(notificationIdParamSchema, 'params'), (req, res, next) => {
-  notificationController.getNotificationById(req, res, next);
-});
+router.get(
+  '/:notificationId',
+  authenticate,
+  validate(notificationIdParamSchema, 'params'),
+  notificationController.getNotificationById
+);
 
 /**
  * @route   POST /api/v1/notifications/campaigns
  * @desc    Tạo chiến dịch gửi thông báo (Marketing/Vận hành)
  * @access  Admin only
  */
-router.post('/campaigns', authenticate, requireAdmin, validate(createCampaignSchema), (req, res, next) => {
-  notificationController.createCampaign(req, res, next);
-});
+router.post(
+  '/campaigns',
+  authenticate,
+  requireAdmin,
+  validate(createCampaignSchema),
+  notificationController.createCampaign
+);
 
 /**
  * @route   POST /api/v1/notifications/campaigns/:campaignId/send
@@ -51,9 +56,7 @@ router.post(
   requireAdmin,
   validate(campaignIdParamSchema, 'params'),
   validate(sendCampaignSchema),
-  (req, res, next) => {
-    notificationController.sendCampaign(req, res, next);
-  }
+  notificationController.sendCampaign
 );
 
 export default router;

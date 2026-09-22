@@ -1,4 +1,7 @@
 import { ApiResponse } from '../dto/response/api.response.js';
+import { authenticate, optionalAuthenticate } from './auth.middleware.js';
+
+export { authenticate, optionalAuthenticate };
 
 /**
  * Middleware phân quyền dựa trên Role (Role-Based Access Control)
@@ -94,6 +97,8 @@ export const requireOwnerOrAdmin = (ownerIdSelector = 'userId') => {
 };
 
 export default {
+  authenticate,
+  optionalAuthenticate,
   authorize,
   requireAdmin,
   requireGateAgentOrAdmin,
