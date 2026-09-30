@@ -24,6 +24,8 @@ func Authenticate() gin.HandlerFunc {
 
 		if userID != "" {
 			c.Set(CtxKeyUserID, userID)
+		}
+		if userRoles != "" {
 			rolesList := strings.Split(userRoles, ",")
 			for i := range rolesList {
 				rolesList[i] = strings.TrimSpace(rolesList[i])

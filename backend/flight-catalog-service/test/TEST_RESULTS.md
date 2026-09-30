@@ -12,10 +12,10 @@
 | Hạng mục kiểm thử | Công cụ / Phương thức | Số lượng ca test | Phân loại ca test | Tỷ lệ Đạt (Pass Rate) | Trạng thái |
 | :--- | :--- | :---: | :--- | :---: | :---: |
 | **1. Unit Test (Tự động)** | `go test -v ./test/...` | **8 test** | 3 Tuần 2 + 5 Tuần 3 | **100% (8/8)** | **PASS** |
-| **2. API Test Tuần 2 (CRUD)** | REST Client / Postman | **24 test** | 17 Normal, 7 Abnormal | **100% (24/24)** | **PASS** |
-| **3. API Test Tuần 3 (Cache & Flight)** | REST Client / Postman | **19 test** | 9 Normal, 8 Abnormal, 2 Boundary | **100% (19/19)** | **PASS** |
+| **2. Postman API Test (CRUD & Core)** | `newman run` | **30 test** | Airport, Airline, Plane, Flight | **100% (30/30)** | **PASS** |
+| **3. Postman API Test (Cache & Auth)** | `newman run` | **6 test** | Redis Search & RBAC | **100% (6/6)** | **PASS** |
 | **4. Benchmark Redis Caching** | `go test -bench` | **1 suite** | Target < 10ms (Đạt 0.49ms) | **Nhanh gấp 313.6x** | **ĐẠT DoD** |
-| **TỔNG CỘNG TOÀN SERVICE** | **Đa tầng (Unit + API + Bench)** | **51 ca test** | **Đủ Normal / Abnormal / Boundary** | **100% (51/51)** | **SẴN SÀNG MERGE** |
+| **TỔNG CỘNG TOÀN SERVICE** | **Unit + API + Bench** | **44 test (60 assertions)** | **Đủ Normal / Abnormal / Boundary** | **100% (44/44)** | **SẴN SÀNG MERGE** |
 
 ---
 
@@ -95,7 +95,7 @@ Tập tin kịch bản test:
 
 | STT | Endpoint | Phương thức | Dạng ca test | Dữ liệu đầu vào / Điều kiện | HTTP Status kỳ vọng | Mã lỗi Envelope | Kết quả |
 | :---: | :--- | :---: | :---: | :--- | :---: | :---: | :---: |
-| 25 | `/flights/search` | `GET` | **Normal** | `departureAirport=HAN&arrivalAirport=SGN&departureDate=2026-10-01` (Lần 1 - Cache Miss) | `200 OK` | `null` | **PASS** |
+| 25 | `/flights/search` | `GET` | **Normal** | `departureAirport=HAN&arrivalAirport=SGN&departureDate=2030-10-01` (Lần 1 - Cache Miss) | `200 OK` | `null` | **PASS** |
 | 26 | `/flights/search` | `GET` | **Normal** | Lặp lại cùng chặng bay và ngày (Lần 2 - Cache Hit < 10ms) | `200 OK` | `null` | **PASS** |
 | 27 | `/flights/search` | `GET` | **Normal** | Tìm bằng Airport UUID thay vì mã IATA | `200 OK` | `null` | **PASS** |
 | 28 | `/flights/search` | `GET` | **Boundary** | Tìm ngày trong tương lai không có chuyến bay | `200 OK` | `null` | **PASS** |
@@ -117,7 +117,39 @@ Tập tin kịch bản test:
 
 ---
 
-## 3. KẾT QUẢ BENCHMARK REDIS CACHING (DoD TUẦN 3)
+## 3. TỔNG HỢP KẾT QUẢ CHẠY TỰ ĐỘNG BẰNG NEWMAN (CI/CD)
+
+Lệnh thực thi:
+```powershell
+npx -y newman run backend/flight-catalog-service/test/flight_catalog_api_postman.json
+```
+
+Kết quả báo cáo tự động từ Terminal (0 lỗi):
+```text
+┌─────────────────────────┬──────────────────┬──────────────────┐
+│                         │         executed │           failed │
+├─────────────────────────┼──────────────────┼──────────────────┤
+│              iterations │                1 │                0 │
+├─────────────────────────┼──────────────────┼──────────────────┤
+│                requests │               36 │                0 │
+├─────────────────────────┼──────────────────┼──────────────────┤
+│            test-scripts │               36 │                0 │
+├─────────────────────────┼──────────────────┼──────────────────┤
+│      prerequest-scripts │                0 │                0 │
+├─────────────────────────┼──────────────────┼──────────────────┤
+│              assertions │               60 │                0 │
+├─────────────────────────┴──────────────────┴──────────────────┤
+│ total run duration: 3.4s                                      │
+├───────────────────────────────────────────────────────────────┤
+│ total data received: 81.48kB (approx)                         │
+├───────────────────────────────────────────────────────────────┤
+│ average response time: 14ms [min: 3ms, max: 52ms, s.d.: 11ms] │
+└───────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 4. KẾT QUẢ BENCHMARK REDIS CACHING (DoD TUẦN 3)
 
 Tiêu chí nghiệm thu Definition of Done (DoD) Tuần 3:
 > *"Cache Redis tại Flight Catalog giảm độ trễ truy vấn danh sách chuyến bay xuống dưới 20ms đối với cache hit (mục tiêu <10ms)."*
@@ -140,7 +172,7 @@ Speedup:                         313.6x faster
 
 ---
 
-## 4. KẾT LUẬN & ĐỐI SOÁT PHẠM VI
+## 5. KẾT LUẬN & ĐỐI SOÁT PHẠM VI
 - **Tuần 2:** Đầy đủ CRUD và test cho cả 4 thực thể (`airports`, `airlines`, `planes`, `flights`). Dữ liệu mẫu (Seed Data) nạp đủ 5 sân bay, 3 hãng bay, 4 tàu bay có layout 180 ghế, 12 chuyến bay.
 - **Tuần 3:** Đầy đủ Redis client, Generic `GetOrSet`, Caching kết quả tìm kiếm với TTL 60–120s, Cache Invalidation, Benchmark log <10ms, Bộ API Admin chuyến bay và Middleware Token Security.
 - **Ranh giới:** Tuyệt đối không có phần nào lấn sang Tuần 4 (gRPC server) hay Tuần 5 (RabbitMQ broker).

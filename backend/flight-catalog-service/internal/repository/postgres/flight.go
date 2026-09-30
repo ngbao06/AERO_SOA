@@ -132,14 +132,16 @@ func (r *FlightRepo) Search(departureAirport, arrivalAirport, departureDate stri
 		Where("deleted_at IS NULL").
 		Where("status IN ('SCHEDULED', 'DELAYED')")
 
-	db = db.Where(
-		"departure_airport_id = ? OR departure_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL)",
-		departureAirport, departureAirport,
-	)
-	db = db.Where(
-		"arrival_airport_id = ? OR arrival_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL)",
-		arrivalAirport, arrivalAirport,
-	)
+	if len(departureAirport) == 36 {
+		db = db.Where("departure_airport_id = ?", departureAirport)
+	} else {
+		db = db.Where("departure_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL)", departureAirport)
+	}
+	if len(arrivalAirport) == 36 {
+		db = db.Where("arrival_airport_id = ?", arrivalAirport)
+	} else {
+		db = db.Where("arrival_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL)", arrivalAirport)
+	}
 
 	if t, err := time.Parse("2006-01-02", departureDate); err == nil {
 		startOfDay := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
