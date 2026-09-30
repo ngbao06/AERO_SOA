@@ -3,6 +3,7 @@ package postgres
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/aero-soa/flight-catalog-service/internal/model"
 	"gorm.io/gorm"
@@ -121,8 +122,6 @@ func (r *FlightRepo) SoftDelete(id string) error {
 	).Error
 }
 
-// NOTE: [Tuần 3 - Flight Domain] Bỏ comment khi triển khai chức năng tra cứu công khai & đổi trạng thái chuyến bay
-/*
 // Search queries flights based on departure/arrival airport and departure date.
 func (r *FlightRepo) Search(departureAirport, arrivalAirport, departureDate string, page, pageSize int) ([]model.Flight, int64, error) {
 	db := r.db.Model(&model.Flight{}).
@@ -182,4 +181,3 @@ func (r *FlightRepo) UpdateStatus(id, status string) error {
 	}
 	return nil
 }
-*/

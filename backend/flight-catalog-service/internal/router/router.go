@@ -3,14 +3,10 @@ package router
 import (
 	airlineCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airline"
 	airportCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airport"
-	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
-	"github.com/gin-gonic/gin"
-
-	// NOTE: [Tuần 3 - Token Security & Logic] Bỏ comment khi tích hợp middleware auth/request_id
-	// "github.com/aero-soa/flight-catalog-service/internal/middleware"
-
-	// Flight controller
 	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
+	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
+	"github.com/aero-soa/flight-catalog-service/internal/middleware"
+	"github.com/gin-gonic/gin"
 )
 
 // Setup registers all routes on the provided Gin engine.
@@ -21,65 +17,67 @@ func Setup(
 	planes *planeCtrl.Controller,
 	flights *flightCtrl.Controller,
 ) {
-	// NOTE: [Tuần 3 - Middleware]
-	// r.Use(middleware.RequestID())
-	// r.Use(middleware.RecoveryMiddleware())
-	// r.Use(middleware.Authenticate())
+	// Global middlewares
+	r.Use(middleware.RequestID())
+	r.Use(middleware.RecoveryMiddleware())
+	r.Use(middleware.Authenticate())
 
 	api := r.Group("/api/v1")
 
 	// ==========================================
-	// AIRPORTS (Tuần 2 - CRUD)
+	// AIRPORTS (CRUD & Status)
 	// ==========================================
 	ap := api.Group("/airports")
 	{
 		ap.GET("", airports.List)
-		ap.POST("", airports.Create)
+		ap.POST("", middleware.RequireRole("ADMIN"), airports.Create)
 		ap.GET("/:id", airports.GetByID)
-		ap.PATCH("/:id", airports.Update)
-		ap.PATCH("/:id/status", airports.UpdateStatus)
-		ap.DELETE("/:id", airports.Delete)
+		ap.PATCH("/:id", middleware.RequireRole("ADMIN"), airports.Update)
+		ap.PATCH("/:id/status", middleware.RequireRole("ADMIN"), airports.UpdateStatus)
+		ap.DELETE("/:id", middleware.RequireRole("ADMIN"), airports.Delete)
 	}
 
 	// ==========================================
-	// AIRLINES (Tuần 2 - CRUD)
+	// AIRLINES (CRUD & Status)
 	// ==========================================
 	al := api.Group("/airlines")
 	{
 		al.GET("", airlines.List)
-		al.POST("", airlines.Create)
+		al.POST("", middleware.RequireRole("ADMIN"), airlines.Create)
 		al.GET("/:id", airlines.GetByID)
-		al.PATCH("/:id", airlines.Update)
-		al.PATCH("/:id/status", airlines.UpdateStatus)
-		al.DELETE("/:id", airlines.Delete)
+		al.PATCH("/:id", middleware.RequireRole("ADMIN"), airlines.Update)
+		al.PATCH("/:id/status", middleware.RequireRole("ADMIN"), airlines.UpdateStatus)
+		al.DELETE("/:id", middleware.RequireRole("ADMIN"), airlines.Delete)
 	}
 
 	// ==========================================
-	// PLANES (Tuần 2 - CRUD)
+	// PLANES (CRUD & Status)
 	// ==========================================
 	pl := api.Group("/planes")
 	{
 		pl.GET("", planes.List)
-		pl.POST("", planes.Create)
+		pl.POST("", middleware.RequireRole("ADMIN"), planes.Create)
 		pl.GET("/:id", planes.GetByID)
-		pl.PATCH("/:id", planes.Update)
-		pl.PATCH("/:id/status", planes.UpdateStatus)
-		pl.DELETE("/:id", planes.Delete)
+		pl.PATCH("/:id", middleware.RequireRole("ADMIN"), planes.Update)
+		pl.PATCH("/:id/status", middleware.RequireRole("ADMIN"), planes.UpdateStatus)
+		pl.DELETE("/:id", middleware.RequireRole("ADMIN"), planes.Delete)
 	}
 
 	// ==========================================
-	// FLIGHTS (Tuần 2 - Tra cứu & Quản trị cơ bản)
+	// FLIGHTS (Search, CRUD & Operational Status)
 	// ==========================================
 	fl := api.Group("/flights")
 	{
+		// Public routes
+		fl.GET("/search", flights.Search)
 		fl.GET("", flights.List)
 		fl.GET("/:id", flights.GetByID)
-		fl.DELETE("/:id", flights.Delete)
 
-		// NOTE: [Tuần 3 - Flight Domain] Bỏ comment khi triển khai API Search, Create & UpdateStatus
-		// fl.GET("/search", flights.Search)
-		// fl.POST("", flights.Create)
-		// fl.PATCH("/:id/status", flights.UpdateStatus)
+		// Admin management routes
+		fl.POST("", middleware.RequireRole("ADMIN"), flights.Create)
+		fl.PATCH("/:id", middleware.RequireRole("ADMIN"), flights.Update)
+		fl.PUT("/:id", middleware.RequireRole("ADMIN"), flights.Update)
+		fl.PATCH("/:id/status", middleware.RequireRole("ADMIN"), flights.UpdateStatus)
+		fl.DELETE("/:id", middleware.RequireRole("ADMIN"), flights.Delete)
 	}
 }
-
