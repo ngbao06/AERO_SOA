@@ -1,28 +1,15 @@
-# Tạm thời bỏ qua code các module chưa đến tiến trình Tuần 2 (W3-W5)
+# Tạm thời bỏ qua code các module chưa đến tiến trình (W4-W5)
 # nhưng theo dõi các file .gitkeep để đảm bảo cấu trúc thư mục khớp Folder_Structure.md
 
 # Cho phép Git duyệt vào tất cả thư mục
 !**/
 
-# Bỏ qua toàn bộ file bên trong các module chưa đến tiến trình W2
+# Bỏ qua toàn bộ file bên trong các module chưa đến tiến trình W4 - W5
 /internal/events/**
 !/internal/events/**/
 
 /internal/grpc/**
 !/internal/grpc/**/
-
-/internal/middleware/**
-!/internal/middleware/**/
-
-/internal/repository/redis/**
-!/internal/repository/redis/**/
-
-
-/pkg/**
-!/pkg/**/
-
-/test/**
-!/test/**/
 
 # Giữ lại toàn bộ file .gitkeep trong mọi thư mục
 !**/.gitkeep
@@ -30,6 +17,5 @@
 # Tài liệu helper cá nhân (chỉ dùng nội bộ máy dev)
 /DEV_HELPER.md
 /HELPER.md
-
-
+/SERVICE_HELPER.md
 
