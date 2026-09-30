@@ -15,7 +15,7 @@
 !**/.gitkeep
 
 # Tài liệu helper cá nhân (chỉ dùng nội bộ máy dev)
-/DEV_HELPER.md
-/HELPER.md
-/SERVICE_HELPER.md
+/dev-docs/**
+/dev-docs/
+
 
