@@ -178,6 +178,7 @@ htmlcov/
 # ------------------------------------------------------------------------------
 vendor/
 composer.phar
+composer.lock
 composer.lock.backup
 
 # Laravel storage & cache
