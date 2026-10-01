@@ -1,0 +1,472 @@
+### ==============================================================================
+### AERO_SOA - PAYMENT SERVICE REST API TEST COLLECTION
+### Extension: REST Client (Huachao Mao) for VS Code
+### Service: payment-service (Port 8000 or via API Gateway :80)
+### Specification: shared/docs/APIs.md (Section 6) & shared/contracts/payment_contract.yaml
+### ==============================================================================
+
+@baseUrl = http://localhost:8000/api/v1
+@authToken = Bearer valid-test-token
+@adminToken = Bearer valid-admin-token
+
+# Pre-defined test UUIDs
+@bookingId1 = 3fa85f64-5717-4562-b3fc-2c963f66afa6
+@bookingId2 = 7ba85f64-5717-4562-b3fc-2c963f66afb7
+@nonExistentPaymentId = 00000000-0000-0000-0000-000000000000
+
+### ==============================================================================
+### 1. HEALTH CHECK
+### ==============================================================================
+
+# @name healthCheck
+# Normal: Public health check returning 200 OK
+GET {{baseUrl}}/health
+Accept: application/json
+
+###
+
+### ==============================================================================
+### 2. CREATE PAYMENT (POST /api/v1/payments)
+### ==============================================================================
+
+# @name createPaymentVnpayNormal
+# 2.1 Normal: Create VNPAY payment session (Happy Path)
+# Expected: 201 Created with status PROCESSING, checkoutUrl, expiresAt
+POST {{baseUrl}}/payments
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+Idempotency-Key: vnpay-idem-key-normal-123456789
+
+{
+  "bookingId": "{{bookingId1}}",
+  "method": "VNPAY"
+}
+
+###
+
+# @name createPaymentMomoNormal
+# 2.2 Normal: Create MOMO payment session (Happy Path)
+# Expected: 201 Created with status PROCESSING, checkoutUrl, expiresAt
+POST {{baseUrl}}/payments
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+Idempotency-Key: momo-idem-key-normal-123456789
+
+{
+  "bookingId": "{{bookingId2}}",
+  "method": "MOMO"
+}
+
+###
+
+# @name createPaymentAbnormalNoAuth
+# 2.3 Abnormal: Missing Authorization header
+# Expected: 401 Unauthorized with code AUTHENTICATION_REQUIRED
+POST {{baseUrl}}/payments
+Content-Type: application/json
+Accept: application/json
+Idempotency-Key: vnpay-idem-noauth-123456789
+
+{
+  "bookingId": "{{bookingId1}}",
+  "method": "VNPAY"
+}
+
+###
+
+# @name createPaymentAbnormalNoIdempotency
+# 2.4 Abnormal: Missing Idempotency-Key header
+# Expected: 400 Bad Request with code VALIDATION_ERROR
+POST {{baseUrl}}/payments
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+
+{
+  "bookingId": "{{bookingId1}}",
+  "method": "VNPAY"
+}
+
+###
+
+# @name createPaymentAbnormalMissingBookingId
+# 2.5 Abnormal: Missing bookingId in body
+# Expected: 400 Bad Request with code VALIDATION_ERROR
+POST {{baseUrl}}/payments
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+Idempotency-Key: vnpay-idem-nobooking-123456789
+
+{
+  "method": "VNPAY"
+}
+
+###
+
+# @name createPaymentAbnormalInvalidUuid
+# 2.6 Abnormal: Invalid bookingId format (not UUID)
+# Expected: 400 Bad Request with code VALIDATION_ERROR
+POST {{baseUrl}}/payments
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+Idempotency-Key: vnpay-idem-baduuid-123456789
+
+{
+  "bookingId": "invalid-booking-id-string",
+  "method": "VNPAY"
+}
+
+###
+
+# @name createPaymentBoundaryShortIdempotencyKey
+# 2.7 Boundary: Idempotency-Key length 15 characters (< 16 min length)
+# Expected: 400 Bad Request with code VALIDATION_ERROR
+POST {{baseUrl}}/payments
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+Idempotency-Key: 123456789012345
+
+{
+  "bookingId": "{{bookingId1}}",
+  "method": "VNPAY"
+}
+
+###
+
+# @name createPaymentBoundaryMinLengthIdempotencyKey
+# 2.8 Boundary: Idempotency-Key exactly 16 characters (Minimum boundary)
+# Expected: 201 Created
+POST {{baseUrl}}/payments
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+Idempotency-Key: exactly16chars01
+
+{
+  "bookingId": "{{bookingId1}}",
+  "method": "VNPAY"
+}
+
+###
+
+# @name createPaymentBoundaryMaxLengthIdempotencyKey
+# 2.9 Boundary: Idempotency-Key exactly 100 characters (Maximum boundary)
+# Expected: 201 Created
+POST {{baseUrl}}/payments
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+Idempotency-Key: 1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890
+
+{
+  "bookingId": "{{bookingId1}}",
+  "method": "VNPAY"
+}
+
+###
+
+# @name createPaymentBoundaryExceededLengthIdempotencyKey
+# 2.10 Boundary: Idempotency-Key 101 characters (> 100 max length)
+# Expected: 400 Bad Request with code VALIDATION_ERROR
+POST {{baseUrl}}/payments
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+Idempotency-Key: 12345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901
+
+{
+  "bookingId": "{{bookingId1}}",
+  "method": "VNPAY"
+}
+
+###
+
+# @name createPaymentBoundaryIdempotencyReplay
+# 2.11 Boundary: Repeated request with identical Idempotency-Key and payload
+# Expected: 201 Created returning identical payment session (Idempotent replay)
+POST {{baseUrl}}/payments
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+Idempotency-Key: vnpay-idem-key-normal-123456789
+
+{
+  "bookingId": "{{bookingId1}}",
+  "method": "VNPAY"
+}
+
+###
+
+# @name createPaymentBoundaryIdempotencyConflict
+# 2.12 Boundary: Re-using same Idempotency-Key with DIFFERENT bookingId/method
+# Expected: 409 Conflict with code IDEMPOTENCY_CONFLICT
+POST {{baseUrl}}/payments
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+Idempotency-Key: vnpay-idem-key-normal-123456789
+
+{
+  "bookingId": "{{bookingId2}}",
+  "method": "MOMO"
+}
+
+###
+
+### ==============================================================================
+### 3. GET PAYMENT BY ID (GET /api/v1/payments/{paymentId})
+### ==============================================================================
+
+# Capture paymentId from createPaymentVnpayNormal response
+@createdPaymentId = {{createPaymentVnpayNormal.response.body.$.data.paymentId}}
+
+# @name getPaymentByIdNormal
+# 3.1 Normal: Query status of an existing payment
+# Expected: 200 OK with payment details envelope
+GET {{baseUrl}}/payments/{{createdPaymentId}}
+Accept: application/json
+Authorization: {{authToken}}
+
+###
+
+# @name getPaymentByIdAbnormalNotFound
+# 3.2 Abnormal: Query non-existent payment ID
+# Expected: 404 Not Found with code RESOURCE_NOT_FOUND
+GET {{baseUrl}}/payments/{{nonExistentPaymentId}}
+Accept: application/json
+Authorization: {{authToken}}
+
+###
+
+### ==============================================================================
+### 4. GET BOOKING PAYMENT (GET /api/v1/bookings/{bookingId}/payment)
+### ==============================================================================
+
+# @name getBookingPaymentNormal
+# 4.1 Normal: Query latest payment of a booking
+# Expected: 200 OK with payment details envelope
+GET {{baseUrl}}/bookings/{{bookingId1}}/payment
+Accept: application/json
+Authorization: {{authToken}}
+
+###
+
+# @name getBookingPaymentAbnormalNotFound
+# 4.2 Abnormal: Query payment for non-existent booking
+# Expected: 404 Not Found with code RESOURCE_NOT_FOUND
+GET {{baseUrl}}/bookings/00000000-0000-0000-0000-000000000000/payment
+Accept: application/json
+Authorization: {{authToken}}
+
+###
+
+### ==============================================================================
+### 5. CANCEL PAYMENT (POST /api/v1/payments/{paymentId}/cancel)
+### ==============================================================================
+
+# @name cancelPaymentNormal
+# 5.1 Normal: Cancel a PROCESSING payment session
+# Expected: 200 OK with status CANCELLED
+POST {{baseUrl}}/payments/{{createdPaymentId}}/cancel
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+
+{
+  "reason": "Passenger cancelled order"
+}
+
+###
+
+# @name cancelPaymentAbnormalAlreadyCancelled
+# 5.2 Abnormal: Attempting to cancel already CANCELLED payment
+# Expected: 409 Conflict with code INVALID_STATUS_TRANSITION
+POST {{baseUrl}}/payments/{{createdPaymentId}}/cancel
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+
+{
+  "reason": "Retry cancel"
+}
+
+###
+
+# @name cancelPaymentAbnormalNotFound
+# 5.3 Abnormal: Cancel non-existent payment
+# Expected: 404 Not Found with code RESOURCE_NOT_FOUND
+POST {{baseUrl}}/payments/{{nonExistentPaymentId}}/cancel
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+
+{
+  "reason": "Cancel ghost payment"
+}
+
+###
+
+### ==============================================================================
+### 6. PROVIDER WEBHOOK / IPN (POST /api/v1/payments/providers/{provider}/callback)
+### ==============================================================================
+
+# Create a fresh payment for IPN testing
+# @name createPaymentForIpn
+POST {{baseUrl}}/payments
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+Idempotency-Key: mock-ipn-payment-test-key-01
+
+{
+  "bookingId": "{{bookingId2}}",
+  "method": "VNPAY"
+}
+
+###
+@ipnPaymentId = {{createPaymentForIpn.response.body.$.data.paymentId}}
+
+# @name mockIpnSuccess
+# 6.1 Normal: Mock Provider IPN Callback Success
+# Expected: 200 OK, transitions payment to COMPLETED
+POST {{baseUrl}}/payments/providers/mock/callback
+Content-Type: application/json
+Accept: application/json
+
+{
+  "paymentId": "{{ipnPaymentId}}",
+  "status": "SUCCESS",
+  "amount": 1200000.00,
+  "transactionReference": "MOCK_TXN_VERIFIED_001",
+  "signature": "test_mock_signature_valid"
+}
+
+###
+
+# @name mockIpnInvalidSignature
+# 6.2 Abnormal: IPN Callback with invalid checksum/signature
+# Expected: 400 Bad Request with code INVALID_CHECKSUM
+POST {{baseUrl}}/payments/providers/mock/callback
+Content-Type: application/json
+Accept: application/json
+
+{
+  "paymentId": "{{ipnPaymentId}}",
+  "status": "SUCCESS",
+  "amount": 1200000.00,
+  "signature": "invalid_forged_signature_hash"
+}
+
+###
+
+# @name mockIpnMissingSignature
+# 6.3 Abnormal: IPN Callback without signature
+# Expected: 400 Bad Request with code INVALID_CHECKSUM
+POST {{baseUrl}}/payments/providers/mock/callback
+Content-Type: application/json
+Accept: application/json
+
+{
+  "paymentId": "{{ipnPaymentId}}",
+  "status": "SUCCESS"
+}
+
+###
+
+### ==============================================================================
+### 7. REFUND PAYMENT (POST /api/v1/payments/{paymentId}/refund)
+### ==============================================================================
+
+# @name refundAbnormalPassengerRole
+# 7.1 Abnormal: Passenger attempting refund without ADMIN role
+# Expected: 403 Forbidden with code ROLE_REQUIRED
+POST {{baseUrl}}/payments/{{ipnPaymentId}}/refund
+Content-Type: application/json
+Accept: application/json
+Authorization: {{authToken}}
+
+{
+  "reason": "TICKET_ISSUANCE_FAILED",
+  "amount": "1200000.00"
+}
+
+###
+
+# @name refundAbnormalNotCompleted
+# 7.2 Abnormal: Attempting to refund a CANCELLED (non-COMPLETED) payment
+# Expected: 409 Conflict with code INVALID_STATUS_TRANSITION
+POST {{baseUrl}}/payments/{{createdPaymentId}}/refund
+Content-Type: application/json
+Accept: application/json
+Authorization: {{adminToken}}
+
+{
+  "reason": "TICKET_ISSUANCE_FAILED",
+  "amount": "1200000.00"
+}
+
+###
+
+# @name refundBoundaryExceedingAmount
+# 7.3 Boundary: Refund amount exceeding completed payment amount
+# Expected: 422 Unprocessable Entity with code BUSINESS_RULE_VIOLATION
+POST {{baseUrl}}/payments/{{ipnPaymentId}}/refund
+Content-Type: application/json
+Accept: application/json
+Authorization: {{adminToken}}
+
+{
+  "reason": "TICKET_ISSUANCE_FAILED",
+  "amount": "9999999.00"
+}
+
+###
+
+# @name refundBoundaryZeroAmount
+# 7.4 Boundary: Refund amount zero or negative (< 0.01)
+# Expected: 400 Bad Request with code VALIDATION_ERROR
+POST {{baseUrl}}/payments/{{ipnPaymentId}}/refund
+Content-Type: application/json
+Accept: application/json
+Authorization: {{adminToken}}
+
+{
+  "reason": "TICKET_ISSUANCE_FAILED",
+  "amount": "0.00"
+}
+
+###
+
+# @name refundAbnormalMissingReason
+# 7.5 Abnormal: Missing refund reason
+# Expected: 400 Bad Request with code VALIDATION_ERROR
+POST {{baseUrl}}/payments/{{ipnPaymentId}}/refund
+Content-Type: application/json
+Accept: application/json
+Authorization: {{adminToken}}
+
+{
+  "amount": "1200000.00"
+}
+
+###
+
+# @name refundCompletedNormal
+# 7.6 Normal: Refund COMPLETED payment by ADMIN (Happy Path)
+# Expected: 200 OK with status REFUNDED and refund details
+POST {{baseUrl}}/payments/{{ipnPaymentId}}/refund
+Content-Type: application/json
+Accept: application/json
+Authorization: {{adminToken}}
+
+{
+  "reason": "TICKET_ISSUANCE_FAILED",
+  "amount": "1200000.00"
+}
+
+###
