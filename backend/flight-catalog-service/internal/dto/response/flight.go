@@ -25,6 +25,14 @@ type FlightResponse struct {
 	Airline            *AirlineSummary  `json:"airline,omitempty"`
 	DepartureAirport   *AirportSummary  `json:"departureAirport,omitempty"`
 	ArrivalAirport     *AirportSummary  `json:"arrivalAirport,omitempty"`
+	Plane              *PlaneSummary    `json:"plane,omitempty"`
+}
+
+// PlaneSummary embeds brief plane details.
+type PlaneSummary struct {
+	ID               string `json:"id"`
+	RegistrationCode string `json:"registrationCode"`
+	MaxSeats         int    `json:"maxSeats,omitempty"`
 }
 
 // AirlineSummary embeds brief airline details.
@@ -101,6 +109,13 @@ func ToFlightResponse(f *model.Flight) FlightResponse {
 			Name:      f.ArrivalAirport.Name,
 			City:      f.ArrivalAirport.City,
 			Time:      f.ArrivalTime.UTC().Format(time.RFC3339),
+		}
+	}
+	if f.Plane != nil {
+		res.Plane = &PlaneSummary{
+			ID:               f.Plane.ID,
+			RegistrationCode: f.Plane.RegistrationCode,
+			MaxSeats:         f.Plane.MaxSeats,
 		}
 	}
 

@@ -37,6 +37,8 @@ func (ctrl *Controller) List(c *gin.Context) {
 		c.Query("departureAirportId"),
 		c.Query("arrivalAirportId"),
 		c.Query("status"),
+		c.Query("from"),
+		c.Query("to"),
 		includeDeleted,
 		page,
 		pageSize,
@@ -110,7 +112,7 @@ func (ctrl *Controller) Search(c *gin.Context) {
 		q.PageSize = 20
 	}
 
-	items, total, err := ctrl.svc.Search(c.Request.Context(), q.DepartureAirport, q.ArrivalAirport, q.DepartureDate, q.Page, q.PageSize)
+	items, total, err := ctrl.svc.Search(c.Request.Context(), q.DepartureAirport, q.ArrivalAirport, q.DepartureDate, q.Sort, q.Page, q.PageSize)
 	if err != nil {
 		response.Fail(c, http.StatusInternalServerError, "Failed to search flights", "INTERNAL_ERROR", nil)
 		return

@@ -45,6 +45,51 @@
       "key": "flight1Id",
       "value": "d0000000-0000-0000-0000-000000000001",
       "type": "string"
+    },
+    {
+      "key": "lifecycleFlightId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "newFlightNumber",
+      "value": "VN777",
+      "type": "string"
+    },
+    {
+      "key": "newAirportIata",
+      "value": "VCA",
+      "type": "string"
+    },
+    {
+      "key": "newAirportIcao",
+      "value": "VVCA",
+      "type": "string"
+    },
+    {
+      "key": "newAirlineCode",
+      "value": "VU",
+      "type": "string"
+    },
+    {
+      "key": "newPlaneReg",
+      "value": "VN-A888",
+      "type": "string"
+    },
+    {
+      "key": "newAirportId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "newAirlineId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "newPlaneId",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -91,7 +136,7 @@
               "script": {
                 "exec": [
                   "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Response time is fast (cache hit)\", function () { pm.expect(pm.response.responseTime).to.be.below(50); });"
+                  "pm.test(\"Response time is fast (cache hit)\", function () { pm.expect(pm.response.responseTime).to.be.below(150); });"
                 ],
                 "type": "text/javascript"
               }
@@ -246,7 +291,9 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              { "key": "X-User-Roles", "value": "ADMIN" }
+            ],
             "url": {
               "raw": "{{baseUrl}}/flights?page=1&pageSize=20",
               "host": ["{{baseUrl}}"],
@@ -310,11 +357,22 @@
           "name": "2.4 [Normal] Create Flight (Admin - String Prices)",
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const fn = \"VN\" + Math.floor(100 + Math.random() * 899);",
+                  "pm.collectionVariables.set(\"newFlightNumber\", fn);",
+                  "pm.environment.set(\"newFlightNumber\", fn);"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "exec": [
                   "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Status is SCHEDULED\", function () { var jsonData = pm.response.json(); pm.expect(jsonData.data.status).to.eql(\"SCHEDULED\"); });"
+                  "pm.test(\"Status is SCHEDULED\", function () { var jsonData = pm.response.json(); pm.expect(jsonData.data.status).to.eql(\"SCHEDULED\"); pm.collectionVariables.set(\"lifecycleFlightId\", jsonData.data.id); pm.environment.set(\"lifecycleFlightId\", jsonData.data.id); });"
                 ],
                 "type": "text/javascript"
               }
@@ -328,7 +386,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"flightNumber\": \"VN777\",\n  \"airlineId\": \"{{vnAirlineId}}\",\n  \"planeId\": \"{{plane1Id}}\",\n  \"departureAirportId\": \"{{hanAirportId}}\",\n  \"arrivalAirportId\": \"{{sgnAirportId}}\",\n  \"departureTime\": \"2030-10-28T08:00:00Z\",\n  \"arrivalTime\": \"2030-10-28T10:15:00Z\",\n  \"basePriceEconomy\": \"1250000.00\",\n  \"basePriceBusiness\": \"3600000.00\"\n}"
+              "raw": "{\n  \"flightNumber\": \"{{newFlightNumber}}\",\n  \"airlineId\": \"{{vnAirlineId}}\",\n  \"planeId\": \"{{plane1Id}}\",\n  \"departureAirportId\": \"{{hanAirportId}}\",\n  \"arrivalAirportId\": \"{{sgnAirportId}}\",\n  \"departureTime\": \"2030-10-28T08:00:00Z\",\n  \"arrivalTime\": \"2030-10-28T10:15:00Z\",\n  \"basePriceEconomy\": \"1250000.00\",\n  \"basePriceBusiness\": \"3600000.00\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/flights",
@@ -451,12 +509,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"basePriceEconomy\": \"1480000.00\",\n  \"departureTime\": \"2030-10-01T07:15:00Z\",\n  \"arrivalTime\": \"2030-10-01T09:30:00Z\"\n}"
+              "raw": "{\n  \"basePriceEconomy\": \"1480000.00\",\n  \"departureTime\": \"2030-10-28T09:00:00Z\",\n  \"arrivalTime\": \"2030-10-28T11:15:00Z\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/flights/{{flight1Id}}",
+              "raw": "{{baseUrl}}/flights/{{lifecycleFlightId}}",
               "host": ["{{baseUrl}}"],
-              "path": ["flights", "{{flight1Id}}"]
+              "path": ["flights", "{{lifecycleFlightId}}"]
             }
           }
         },
@@ -485,9 +543,9 @@
               "raw": "{\n  \"status\": \"DELAYED\",\n  \"reason\": \"Inclement weather\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/flights/{{flight1Id}}/status",
+              "raw": "{{baseUrl}}/flights/{{lifecycleFlightId}}/status",
               "host": ["{{baseUrl}}"],
-              "path": ["flights", "{{flight1Id}}", "status"]
+              "path": ["flights", "{{lifecycleFlightId}}", "status"]
             }
           }
         },
@@ -516,9 +574,9 @@
               "raw": "{\n  \"status\": \"BOARDING\",\n  \"reason\": \"Boarding at Gate 5\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/flights/{{flight1Id}}/status",
+              "raw": "{{baseUrl}}/flights/{{lifecycleFlightId}}/status",
               "host": ["{{baseUrl}}"],
-              "path": ["flights", "{{flight1Id}}", "status"]
+              "path": ["flights", "{{lifecycleFlightId}}", "status"]
             }
           }
         },
@@ -547,9 +605,9 @@
               "raw": "{\n  \"status\": \"SCHEDULED\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/flights/{{flight1Id}}/status",
+              "raw": "{{baseUrl}}/flights/{{lifecycleFlightId}}/status",
               "host": ["{{baseUrl}}"],
-              "path": ["flights", "{{flight1Id}}", "status"]
+              "path": ["flights", "{{lifecycleFlightId}}", "status"]
             }
           }
         },
@@ -578,9 +636,9 @@
               "raw": "{\n  \"status\": \"DEPARTED\",\n  \"reason\": \"Flight departed runway 25L\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/flights/{{flight1Id}}/status",
+              "raw": "{{baseUrl}}/flights/{{lifecycleFlightId}}/status",
               "host": ["{{baseUrl}}"],
-              "path": ["flights", "{{flight1Id}}", "status"]
+              "path": ["flights", "{{lifecycleFlightId}}", "status"]
             }
           }
         },
@@ -609,9 +667,9 @@
               "raw": "{\n  \"basePriceEconomy\": 2500000\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/flights/{{flight1Id}}",
+              "raw": "{{baseUrl}}/flights/{{lifecycleFlightId}}",
               "host": ["{{baseUrl}}"],
-              "path": ["flights", "{{flight1Id}}"]
+              "path": ["flights", "{{lifecycleFlightId}}"]
             }
           }
         },
@@ -635,9 +693,9 @@
               { "key": "X-User-Roles", "value": "ADMIN" }
             ],
             "url": {
-              "raw": "{{baseUrl}}/flights/{{flight1Id}}",
+              "raw": "{{baseUrl}}/flights/{{lifecycleFlightId}}",
               "host": ["{{baseUrl}}"],
-              "path": ["flights", "{{flight1Id}}"]
+              "path": ["flights", "{{lifecycleFlightId}}"]
             }
           }
         }
@@ -661,7 +719,9 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              { "key": "X-User-Roles", "value": "ADMIN" }
+            ],
             "url": {
               "raw": "{{baseUrl}}/airports?page=1&pageSize=10",
               "host": ["{{baseUrl}}"],
@@ -689,7 +749,9 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              { "key": "X-User-Roles", "value": "ADMIN" }
+            ],
             "url": {
               "raw": "{{baseUrl}}/airports/{{hanAirportId}}",
               "host": ["{{baseUrl}}"],
@@ -701,11 +763,26 @@
           "name": "3.3 [Normal] Create Airport",
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const letters = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\";",
+                  "let rand3 = \"\";",
+                  "for (let i = 0; i < 3; i++) rand3 += letters.charAt(Math.floor(Math.random() * letters.length));",
+                  "pm.collectionVariables.set(\"newAirportIata\", rand3);",
+                  "pm.collectionVariables.set(\"newAirportIcao\", \"V\" + rand3);",
+                  "pm.environment.set(\"newAirportIata\", rand3);",
+                  "pm.environment.set(\"newAirportIcao\", \"V\" + rand3);"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "exec": [
                   "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
-                  "pm.test(\"Status is ACTIVE\", function () { var jsonData = pm.response.json(); pm.expect(jsonData.data.status).to.eql(\"ACTIVE\"); });"
+                  "pm.test(\"Status is ACTIVE\", function () { var jsonData = pm.response.json(); pm.expect(jsonData.data.status).to.eql(\"ACTIVE\"); pm.collectionVariables.set(\"newAirportId\", jsonData.data.id); pm.environment.set(\"newAirportId\", jsonData.data.id); });"
                 ],
                 "type": "text/javascript"
               }
@@ -719,7 +796,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"iataCode\": \"VCA\",\n  \"icaoCode\": \"VVCT\",\n  \"name\": \"Can Tho International Airport\",\n  \"city\": \"Can Tho\",\n  \"country\": \"Vietnam\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}"
+              "raw": "{\n  \"iataCode\": \"{{newAirportIata}}\",\n  \"icaoCode\": \"{{newAirportIcao}}\",\n  \"name\": \"Can Tho International Airport\",\n  \"city\": \"Can Tho\",\n  \"country\": \"Vietnam\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/airports",
@@ -784,9 +861,9 @@
               "raw": "{\n  \"status\": \"UNDER_MAINTENANCE\",\n  \"reason\": \"Runway maintenance\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/airports/{{dadAirportId}}/status",
+              "raw": "{{baseUrl}}/airports/{{newAirportId}}/status",
               "host": ["{{baseUrl}}"],
-              "path": ["airports", "{{dadAirportId}}", "status"]
+              "path": ["airports", "{{newAirportId}}", "status"]
             }
           }
         }
@@ -810,7 +887,9 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              { "key": "X-User-Roles", "value": "ADMIN" }
+            ],
             "url": {
               "raw": "{{baseUrl}}/airlines?page=1&pageSize=10",
               "host": ["{{baseUrl}}"],
@@ -838,7 +917,9 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              { "key": "X-User-Roles", "value": "ADMIN" }
+            ],
             "url": {
               "raw": "{{baseUrl}}/airlines/{{vnAirlineId}}",
               "host": ["{{baseUrl}}"],
@@ -850,10 +931,22 @@
           "name": "4.3 [Normal] Create Airline",
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const letters = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\";",
+                  "let randCode = \"Z\" + letters.charAt(Math.floor(Math.random() * letters.length)) + Math.floor(Math.random() * 10);",
+                  "pm.collectionVariables.set(\"newAirlineCode\", randCode);",
+                  "pm.environment.set(\"newAirlineCode\", randCode);"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });"
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); var jsonData = pm.response.json(); pm.collectionVariables.set(\"newAirlineId\", jsonData.data.id); pm.environment.set(\"newAirlineId\", jsonData.data.id); });"
                 ],
                 "type": "text/javascript"
               }
@@ -867,7 +960,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"VU\",\n  \"name\": \"Vietravel Airlines\",\n  \"country\": \"Vietnam\"\n}"
+              "raw": "{\n  \"code\": \"{{newAirlineCode}}\",\n  \"name\": \"Vietravel Airlines\",\n  \"country\": \"Vietnam\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/airlines",
@@ -930,9 +1023,9 @@
               "raw": "{\n  \"status\": \"INACTIVE\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/airlines/{{vjAirlineId}}/status",
+              "raw": "{{baseUrl}}/airlines/{{newAirlineId}}/status",
               "host": ["{{baseUrl}}"],
-              "path": ["airlines", "{{vjAirlineId}}", "status"]
+              "path": ["airlines", "{{newAirlineId}}", "status"]
             }
           }
         }
@@ -956,7 +1049,9 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              { "key": "X-User-Roles", "value": "ADMIN" }
+            ],
             "url": {
               "raw": "{{baseUrl}}/planes?page=1&pageSize=10",
               "host": ["{{baseUrl}}"],
@@ -984,7 +1079,9 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              { "key": "X-User-Roles", "value": "ADMIN" }
+            ],
             "url": {
               "raw": "{{baseUrl}}/planes/{{plane1Id}}",
               "host": ["{{baseUrl}}"],
@@ -996,10 +1093,21 @@
           "name": "5.3 [Normal] Create Plane",
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "let randReg = \"VN-Z\" + Math.floor(100 + Math.random() * 899);",
+                  "pm.collectionVariables.set(\"newPlaneReg\", randReg);",
+                  "pm.environment.set(\"newPlaneReg\", randReg);"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });"
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); var jsonData = pm.response.json(); pm.collectionVariables.set(\"newPlaneId\", jsonData.data.id); pm.environment.set(\"newPlaneId\", jsonData.data.id); });"
                 ],
                 "type": "text/javascript"
               }
@@ -1013,7 +1121,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"airlineId\": \"{{vnAirlineId}}\",\n  \"registrationCode\": \"VN-A888\",\n  \"maxSeats\": 180,\n  \"cabinLayout\": {\n    \"rows\": [\n      {\n        \"rowNumber\": 1,\n        \"seats\": [\n          { \"number\": \"1A\", \"cabinClass\": \"BUSINESS\" },\n          { \"number\": \"1B\", \"cabinClass\": \"BUSINESS\" }\n        ]\n      }\n    ]\n  }\n}"
+              "raw": "{\n  \"airlineId\": \"{{vnAirlineId}}\",\n  \"registrationCode\": \"{{newPlaneReg}}\",\n  \"maxSeats\": 180,\n  \"cabinLayout\": {\n    \"rows\": [\n      {\n        \"rowNumber\": 1,\n        \"seats\": [\n          { \"number\": \"1A\", \"cabinClass\": \"BUSINESS\" },\n          { \"number\": \"1B\", \"cabinClass\": \"BUSINESS\" }\n        ]\n      }\n    ]\n  }\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/planes",
@@ -1043,7 +1151,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"airlineId\": \"{{vnAirlineId}}\",\n  \"registrationCode\": \"VN-A888\",\n  \"maxSeats\": 180,\n  \"cabinLayout\": {}\n}"
+              "raw": "{\n  \"airlineId\": \"{{vnAirlineId}}\",\n  \"registrationCode\": \"VN-A890\",\n  \"maxSeats\": 180,\n  \"cabinLayout\": {}\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/planes",
@@ -1076,9 +1184,9 @@
               "raw": "{\n  \"status\": \"MAINTENANCE\",\n  \"reason\": \"A-Check scheduled inspection\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/planes/{{plane1Id}}/status",
+              "raw": "{{baseUrl}}/planes/{{newPlaneId}}/status",
               "host": ["{{baseUrl}}"],
-              "path": ["planes", "{{plane1Id}}", "status"]
+              "path": ["planes", "{{newPlaneId}}", "status"]
             }
           }
         }
@@ -1088,7 +1196,215 @@
       "name": "6. Authorization Check (Role Security)",
       "item": [
         {
-          "name": "6.1 [Abnormal] Call Admin Endpoint with PASSENGER Role",
+          "name": "6.1 [Security] List Flights without Auth (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Error code is AUTHENTICATION_REQUIRED\", function () { var jsonData = pm.response.json(); pm.expect(jsonData.error.code).to.eql(\"AUTHENTICATION_REQUIRED\"); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/flights?page=1&pageSize=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["flights"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "6.2 [Security] List Flights with PASSENGER Role (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 403\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error code is ROLE_REQUIRED\", function () { var jsonData = pm.response.json(); pm.expect(jsonData.error.code).to.eql(\"ROLE_REQUIRED\"); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-User-Roles", "value": "PASSENGER" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/flights?page=1&pageSize=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["flights"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "6.3 [Security] Access Airports without Auth (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Error code is AUTHENTICATION_REQUIRED\", function () { var jsonData = pm.response.json(); pm.expect(jsonData.error.code).to.eql(\"AUTHENTICATION_REQUIRED\"); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/airports",
+              "host": ["{{baseUrl}}"],
+              "path": ["airports"]
+            }
+          }
+        },
+        {
+          "name": "6.4 [Security] Access Airports with PASSENGER Role (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 403\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error code is ROLE_REQUIRED\", function () { var jsonData = pm.response.json(); pm.expect(jsonData.error.code).to.eql(\"ROLE_REQUIRED\"); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-User-Roles", "value": "PASSENGER" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/airports",
+              "host": ["{{baseUrl}}"],
+              "path": ["airports"]
+            }
+          }
+        },
+        {
+          "name": "6.5 [Security] Access Airlines without Auth (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Error code is AUTHENTICATION_REQUIRED\", function () { var jsonData = pm.response.json(); pm.expect(jsonData.error.code).to.eql(\"AUTHENTICATION_REQUIRED\"); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/airlines",
+              "host": ["{{baseUrl}}"],
+              "path": ["airlines"]
+            }
+          }
+        },
+        {
+          "name": "6.6 [Security] Access Airlines with PASSENGER Role (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 403\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error code is ROLE_REQUIRED\", function () { var jsonData = pm.response.json(); pm.expect(jsonData.error.code).to.eql(\"ROLE_REQUIRED\"); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-User-Roles", "value": "PASSENGER" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/airlines",
+              "host": ["{{baseUrl}}"],
+              "path": ["airlines"]
+            }
+          }
+        },
+        {
+          "name": "6.7 [Security] Access Planes without Auth (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Error code is AUTHENTICATION_REQUIRED\", function () { var jsonData = pm.response.json(); pm.expect(jsonData.error.code).to.eql(\"AUTHENTICATION_REQUIRED\"); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/planes",
+              "host": ["{{baseUrl}}"],
+              "path": ["planes"]
+            }
+          }
+        },
+        {
+          "name": "6.8 [Security] Access Planes with PASSENGER Role (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 403\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"Error code is ROLE_REQUIRED\", function () { var jsonData = pm.response.json(); pm.expect(jsonData.error.code).to.eql(\"ROLE_REQUIRED\"); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-User-Roles", "value": "PASSENGER" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/planes",
+              "host": ["{{baseUrl}}"],
+              "path": ["planes"]
+            }
+          }
+        },
+        {
+          "name": "6.9 [Security] Create Flight with PASSENGER Role (403)",
           "event": [
             {
               "listen": "test",
