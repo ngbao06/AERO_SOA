@@ -3,8 +3,6 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
-use App\Enums\PaymentMethod;
 
 class CreatePaymentRequest extends FormRequest
 {
@@ -17,7 +15,18 @@ class CreatePaymentRequest extends FormRequest
     {
         return [
             'bookingId' => ['required', 'uuid'],
-            'method' => ['required', Rule::enum(PaymentMethod::class)],
+            'method' => ['required_without:paymentMethod', 'nullable', 'string'],
+            'paymentMethod' => ['nullable', 'string'],
+            'amount' => ['sometimes', 'numeric', 'min:0'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'bookingId.required' => 'The booking id field is required.',
+            'bookingId.uuid' => 'The booking id must be a valid UUID.',
+            'method.required_without' => 'The payment method field (method or paymentMethod) is required.',
         ];
     }
 }
