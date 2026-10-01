@@ -51,7 +51,7 @@ type SearchCacheResult struct {
 
 // List retrieves flights with pagination and filters.
 func (s *Service) List(
-	flightNumber, airlineID, planeID, depAirportID, arrAirportID, status string,
+	flightNumber, airlineID, planeID, depAirportID, arrAirportID, status, from, to string,
 	includeDeleted bool,
 	page, pageSize int,
 ) (ListResult, error) {
@@ -68,6 +68,8 @@ func (s *Service) List(
 		DepartureAirportID: depAirportID,
 		ArrivalAirportID:   arrAirportID,
 		Status:             status,
+		From:               from,
+		To:                 to,
 		IncludeDeleted:     includeDeleted,
 		Page:               page,
 		PageSize:           pageSize,
@@ -109,7 +111,7 @@ func (s *Service) Delete(id string) (found bool, conflict bool, err error) {
 }
 
 // Search retrieves public flights matching date and route with Redis caching (TTL 60-120s).
-func (s *Service) Search(ctx context.Context, departureAirport, arrivalAirport, departureDate string, page, pageSize int) ([]model.Flight, int64, error) {
+func (s *Service) Search(ctx context.Context, departureAirport, arrivalAirport, departureDate, sort string, page, pageSize int) ([]model.Flight, int64, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -118,12 +120,15 @@ func (s *Service) Search(ctx context.Context, departureAirport, arrivalAirport, 
 	}
 
 	key := s.flightCache.SearchKey(departureAirport, arrivalAirport, departureDate)
+	if sort != "" {
+		key = fmt.Sprintf("%s:s_%s", key, sort)
+	}
 	if page > 1 || pageSize != 20 {
 		key = fmt.Sprintf("%s:p%d:s%d", key, page, pageSize)
 	}
 
 	result, err := redis.GetOrSet(s.flightCache, ctx, key, 90*time.Second, func() (SearchCacheResult, error) {
-		items, total, fetchErr := s.flightRepo.Search(departureAirport, arrivalAirport, departureDate, page, pageSize)
+		items, total, fetchErr := s.flightRepo.Search(departureAirport, arrivalAirport, departureDate, sort, page, pageSize)
 		if fetchErr != nil {
 			return SearchCacheResult{}, fetchErr
 		}

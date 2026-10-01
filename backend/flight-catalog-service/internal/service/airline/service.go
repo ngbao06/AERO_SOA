@@ -99,11 +99,11 @@ func (s *Service) Delete(id string) (found bool, conflict bool, err error) {
 	if a == nil {
 		return false, false, nil
 	}
-	hasPlanes, err := s.repo.HasActivePlanes(id)
+	hasActiveRef, err := s.repo.HasActivePlanesOrFlights(id)
 	if err != nil {
 		return true, false, err
 	}
-	if hasPlanes {
+	if hasActiveRef {
 		return true, true, nil
 	}
 	return true, false, s.repo.SoftDelete(id)

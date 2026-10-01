@@ -25,59 +25,63 @@ func Setup(
 	api := r.Group("/api/v1")
 
 	// ==========================================
-	// AIRPORTS (CRUD & Status)
+	// AIRPORTS (CRUD & Status - Admin Only)
 	// ==========================================
-	ap := api.Group("/airports")
+	ap := api.Group("/airports", middleware.RequireRole("ADMIN"))
 	{
 		ap.GET("", airports.List)
-		ap.POST("", middleware.RequireRole("ADMIN"), airports.Create)
+		ap.POST("", airports.Create)
 		ap.GET("/:id", airports.GetByID)
-		ap.PATCH("/:id", middleware.RequireRole("ADMIN"), airports.Update)
-		ap.PATCH("/:id/status", middleware.RequireRole("ADMIN"), airports.UpdateStatus)
-		ap.DELETE("/:id", middleware.RequireRole("ADMIN"), airports.Delete)
+		ap.PATCH("/:id", airports.Update)
+		ap.PATCH("/:id/status", airports.UpdateStatus)
+		ap.DELETE("/:id", airports.Delete)
 	}
 
 	// ==========================================
-	// AIRLINES (CRUD & Status)
+	// AIRLINES (CRUD & Status - Admin Only)
 	// ==========================================
-	al := api.Group("/airlines")
+	al := api.Group("/airlines", middleware.RequireRole("ADMIN"))
 	{
 		al.GET("", airlines.List)
-		al.POST("", middleware.RequireRole("ADMIN"), airlines.Create)
+		al.POST("", airlines.Create)
 		al.GET("/:id", airlines.GetByID)
-		al.PATCH("/:id", middleware.RequireRole("ADMIN"), airlines.Update)
-		al.PATCH("/:id/status", middleware.RequireRole("ADMIN"), airlines.UpdateStatus)
-		al.DELETE("/:id", middleware.RequireRole("ADMIN"), airlines.Delete)
+		al.PATCH("/:id", airlines.Update)
+		al.PATCH("/:id/status", airlines.UpdateStatus)
+		al.DELETE("/:id", airlines.Delete)
 	}
 
 	// ==========================================
-	// PLANES (CRUD & Status)
+	// PLANES (CRUD & Status - Admin Only)
 	// ==========================================
-	pl := api.Group("/planes")
+	pl := api.Group("/planes", middleware.RequireRole("ADMIN"))
 	{
 		pl.GET("", planes.List)
-		pl.POST("", middleware.RequireRole("ADMIN"), planes.Create)
+		pl.POST("", planes.Create)
 		pl.GET("/:id", planes.GetByID)
-		pl.PATCH("/:id", middleware.RequireRole("ADMIN"), planes.Update)
-		pl.PATCH("/:id/status", middleware.RequireRole("ADMIN"), planes.UpdateStatus)
-		pl.DELETE("/:id", middleware.RequireRole("ADMIN"), planes.Delete)
+		pl.PATCH("/:id", planes.Update)
+		pl.PATCH("/:id/status", planes.UpdateStatus)
+		pl.DELETE("/:id", planes.Delete)
 	}
 
 	// ==========================================
 	// FLIGHTS (Search, CRUD & Operational Status)
 	// ==========================================
+
+	// Public routes (APIs.md Section 4.1)
 	fl := api.Group("/flights")
 	{
-		// Public routes
 		fl.GET("/search", flights.Search)
-		fl.GET("", flights.List)
 		fl.GET("/:id", flights.GetByID)
+	}
 
-		// Admin management routes
-		fl.POST("", middleware.RequireRole("ADMIN"), flights.Create)
-		fl.PATCH("/:id", middleware.RequireRole("ADMIN"), flights.Update)
-		fl.PUT("/:id", middleware.RequireRole("ADMIN"), flights.Update)
-		fl.PATCH("/:id/status", middleware.RequireRole("ADMIN"), flights.UpdateStatus)
-		fl.DELETE("/:id", middleware.RequireRole("ADMIN"), flights.Delete)
+	// Admin management routes (APIs.md Section 4.2.4)
+	flAdmin := api.Group("/flights", middleware.RequireRole("ADMIN"))
+	{
+		flAdmin.GET("", flights.List)
+		flAdmin.POST("", flights.Create)
+		flAdmin.PATCH("/:id", flights.Update)
+		flAdmin.PUT("/:id", flights.Update)
+		flAdmin.PATCH("/:id/status", flights.UpdateStatus)
+		flAdmin.DELETE("/:id", flights.Delete)
 	}
 }
