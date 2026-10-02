@@ -1,10 +1,10 @@
-# Tạm thời bỏ qua code các module chưa đến tiến trình Tuần 2 (W3-W5)
+# Tạm thời bỏ qua code các module chưa đến tiến trình (W4-W5)
 # nhưng theo dõi các file .gitkeep để đảm bảo cấu trúc thư mục khớp Folder_Structure.md
 
 # Cho phép Git duyệt vào tất cả thư mục
 !**/
 
-# Bỏ qua toàn bộ file bên trong các module chưa đến tiến trình W2
+# Bỏ qua toàn bộ file bên trong các module chưa đến tiến trình W4 - W5
 /internal/events/**
 !/internal/events/**/
 

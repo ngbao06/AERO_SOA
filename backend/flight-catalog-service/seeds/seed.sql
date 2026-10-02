@@ -177,7 +177,13 @@ FROM (
         ('d0000000-0000-0000-0000-000000000012'::uuid, 'QH202', 'QH', 'VN-A588', 'HAN', 'CXR',
          (date_trunc('day', now() + interval '2 days') + interval '14 hours'),
          (date_trunc('day', now() + interval '2 days') + interval '15 hours 55 minutes'),
-         1400000.00, 3100000.00)
+         1400000.00, 3100000.00),
+         
+        -- Chuyến bay cố định cho Automation Test (Không bị lỗi Time-bound)
+        ('d0000000-0000-0000-0000-000000000999'::uuid, 'VN888', 'VN', 'VN-A890', 'HAN', 'SGN',
+         '2030-10-01 08:00:00+00',
+         '2030-10-01 10:15:00+00',
+         1500000.00, 3500000.00)
 ) AS f(id, flight_number, airline_code, plane_reg, dep_iata, arr_iata, dep_time, arr_time, eco_price, bus_price)
 JOIN airlines al ON al.code = f.airline_code AND al.deleted_at IS NULL
 JOIN planes pl ON pl.registration_code = f.plane_reg AND pl.deleted_at IS NULL
