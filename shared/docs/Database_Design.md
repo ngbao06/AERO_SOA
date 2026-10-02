@@ -20,7 +20,7 @@
 | `identity_db` | `users` | `notification_logs` | refresh token, JWT blacklist, gate session |
 | `flight_db` | `airports`, `airlines`, `planes`, `flights` | `flight_status_updates` | flight search cache |
 | `booking_db` | `seats`, `bookings`, `tickets` | `saga_instance_states`, `activity_logs` | seat locks |
-| `payment_db` | `payments` | - | payment idempotency |
+| `payment_db` | `payments`, `payment_transactions`, `refunds` | - | payment idempotency |
 | `loyalty_db` | `loyalty_members`, `vouchers`, `tier_rules` | `loyalty_transaction_history` | - |
 | `reporting_db` | - | `report_snapshots` | - |
 
@@ -41,6 +41,9 @@ CREATE TYPE booking_status AS ENUM ('PENDING_PAYMENT', 'CONFIRMED', 'PAYMENT_FAI
 CREATE TYPE ticket_status AS ENUM ('LOCKED', 'ISSUED', 'VOIDED', 'USED');
 CREATE TYPE payment_method AS ENUM ('BANK_TRANSFER', 'VNPAY', 'MOMO');
 CREATE TYPE payment_status AS ENUM ('PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED', 'REFUNDED');
+CREATE TYPE transaction_type AS ENUM ('PAYMENT', 'REFUND');
+CREATE TYPE transaction_status AS ENUM ('PENDING', 'SUCCESS', 'FAILED');
+CREATE TYPE refund_status AS ENUM ('PENDING', 'COMPLETED', 'FAILED');
 CREATE TYPE discount_type AS ENUM ('PERCENT', 'FIXED');
 CREATE TYPE voucher_status AS ENUM ('AVAILABLE', 'USED', 'EXPIRED', 'CANCELLED');
 CREATE TYPE loyalty_tier AS ENUM ('SILVER', 'GOLD', 'DIAMOND');
@@ -180,14 +183,46 @@ PostgreSQL lưu trữ dữ liệu nghiệp vụ lõi, đòi hỏi tính toàn v�
 | Cột | Kiểu dữ liệu | Ràng buộc |
 | --- | --- | --- |
 | id | UUID | PK |
-| booking_id | UUID | FK → bookings(id), NOT NULL |
+| booking_id | UUID | External reference tới `booking_db.bookings(id)`, NOT NULL |
 | idempotency_key | VARCHAR(100) | UNIQUE, NOT NULL |
-| amount | NUMERIC(12,2) | NOT NULL |
+| amount | NUMERIC(12,2) | NOT NULL, CHECK (amount >= 0) |
 | method | `payment_method` | NOT NULL |
 | status | `payment_status` | NOT NULL, DEFAULT 'PROCESSING' |
+| provider_transaction_id | VARCHAR(255) | Mã giao dịch từ cổng thanh toán (VNPay/MoMo) |
+| expires_at | TIMESTAMPTZ | NOT NULL |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
 | deleted_at | TIMESTAMPTZ | NULL — soft delete |
-| **Index:** | | `idx_payments_booking_id`, `idx_payments_idempotency_key` (UNIQUE) |
+| **Index:** | | `uq_payments_idempotency_active` (UNIQUE), `idx_payments_booking_status` |
+
+**Bảng `payment_transactions`**
+
+| Cột | Kiểu dữ liệu | Ràng buộc |
+| --- | --- | --- |
+| id | UUID | PK |
+| payment_id | UUID | FK → payments(id), NOT NULL |
+| type | `transaction_type` | NOT NULL ('PAYMENT', 'REFUND') |
+| amount | NUMERIC(12,2) | NOT NULL, CHECK (amount >= 0) |
+| status | `transaction_status` | NOT NULL, DEFAULT 'PENDING' |
+| provider_transaction_id | VARCHAR(255) | Mã giao dịch đối soát từ cổng |
+| raw_response | JSONB | Payload phản hồi từ cổng thanh toán (IPN/webhook) |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() — append-only audit trail |
+| **Index:** | | `idx_payment_transactions_payment_id`, `idx_payment_transactions_provider_tx` |
+
+**Bảng `refunds`**
+
+| Cột | Kiểu dữ liệu | Ràng buộc |
+| --- | --- | --- |
+| id | UUID | PK (tương ứng `refundReference` trong API response) |
+| payment_id | UUID | FK → payments(id), NOT NULL, UNIQUE (1 payment chỉ refund 1 lần duy nhất) |
+| amount | NUMERIC(12,2) | NOT NULL, CHECK (amount > 0) — hoàn toàn bộ số tiền |
+| reason | VARCHAR(255) | NOT NULL — lý do hoàn tiền (FR-PAY-05) |
+| status | `refund_status` | NOT NULL, DEFAULT 'PENDING' |
+| provider_refund_id | VARCHAR(255) | Mã giao dịch hoàn tiền từ cổng đối tác |
+| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
+| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
+| deleted_at | TIMESTAMPTZ | NULL — soft delete |
+| **Index:** | | `uq_refunds_payment_id_active` (UNIQUE), `idx_refunds_status` |
 
 **Bảng `vouchers`**
 
@@ -385,12 +420,15 @@ CREATE INDEX idx_tickets_booking_status ON tickets (booking_id, status) WHERE de
 
 ### 4.4 `payment_db`
 
-`booking_id` là external reference tới `booking_db`; số tiền luôn lấy từ booking snapshot do Payment Service xác minh, không lấy từ request client.
+`booking_id` là external reference tới `booking_db`; số tiền luôn lấy từ booking snapshot do Payment Service xác minh, không lấy từ request client. Bảng `payment_transactions` lưu vết lịch sử giao dịch (audit log), bảng `refunds` quản lý hoàn tiền (chỉ cho phép refund 1 lần toàn bộ tiền theo ràng buộc UNIQUE trên `payment_id`).
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE TYPE payment_method AS ENUM ('BANK_TRANSFER', 'VNPAY', 'MOMO');
 CREATE TYPE payment_status AS ENUM ('PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED', 'REFUNDED');
+CREATE TYPE transaction_type AS ENUM ('PAYMENT', 'REFUND');
+CREATE TYPE transaction_status AS ENUM ('PENDING', 'SUCCESS', 'FAILED');
+CREATE TYPE refund_status AS ENUM ('PENDING', 'COMPLETED', 'FAILED');
 
 CREATE TABLE payments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -407,6 +445,33 @@ CREATE TABLE payments (
 );
 CREATE UNIQUE INDEX uq_payments_idempotency_active ON payments (idempotency_key) WHERE deleted_at IS NULL;
 CREATE INDEX idx_payments_booking_status ON payments (booking_id, status) WHERE deleted_at IS NULL;
+
+CREATE TABLE payment_transactions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  payment_id UUID NOT NULL REFERENCES payments(id),
+  type transaction_type NOT NULL,
+  amount NUMERIC(12, 2) NOT NULL CHECK (amount >= 0),
+  status transaction_status NOT NULL DEFAULT 'PENDING',
+  provider_transaction_id VARCHAR(255),
+  raw_response JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_payment_transactions_payment_id ON payment_transactions (payment_id);
+CREATE INDEX idx_payment_transactions_provider_tx ON payment_transactions (provider_transaction_id);
+
+CREATE TABLE refunds (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  payment_id UUID NOT NULL REFERENCES payments(id),
+  amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
+  reason VARCHAR(255) NOT NULL,
+  status refund_status NOT NULL DEFAULT 'PENDING',
+  provider_refund_id VARCHAR(255),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX uq_refunds_payment_id_active ON refunds (payment_id) WHERE deleted_at IS NULL;
+CREATE INDEX idx_refunds_status ON refunds (status) WHERE deleted_at IS NULL;
 ```
 
 ### 4.5 `loyalty_db`
@@ -996,6 +1061,29 @@ erDiagram
     TIMESTAMPTZ deleted_at
   }
 
+  PAYMENT_TRANSACTIONS {
+    UUID id PK
+    UUID payment_id FK
+    transaction_type type
+    NUMERIC amount
+    transaction_status status
+    VARCHAR provider_transaction_id
+    JSONB raw_response
+    TIMESTAMPTZ created_at
+  }
+
+  REFUNDS {
+    UUID id PK
+    UUID payment_id FK,UK
+    NUMERIC amount
+    VARCHAR reason
+    refund_status status
+    VARCHAR provider_refund_id
+    TIMESTAMPTZ created_at
+    TIMESTAMPTZ updated_at
+    TIMESTAMPTZ deleted_at
+  }
+
   LOYALTY_MEMBERS {
     UUID id PK
     UUID user_id
@@ -1034,6 +1122,9 @@ erDiagram
   FLIGHTS ||--o{ SEATS : contains
   BOOKINGS ||--o{ TICKETS : includes
   SEATS ||--o| TICKETS : assigned_to
+
+  PAYMENTS ||--o{ PAYMENT_TRANSACTIONS : logs
+  PAYMENTS ||--o| REFUNDS : "refunds (1-1)"
 
   USERS ||..o{ BOOKINGS : "external user_id"
   FLIGHTS ||..o{ BOOKINGS : "external flight_id"
