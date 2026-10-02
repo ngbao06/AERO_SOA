@@ -3,6 +3,10 @@ import app from '../src/server.js';
 import jwt from 'jsonwebtoken';
 import { env } from '../src/config/env.js';
 import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
+import { userRepository } from '../src/repositories/user.repository.js';
+import { tokenRepository } from '../src/repositories/token.repository.js';
+import { notificationLogRepository } from '../src/repositories/notificationLog.repository.js';
 
 async function runTests() {
   console.log('=== COMPREHENSIVE TESTING IDENTITY & NOTIFICATION API FRAMEWORK & MIDDLEWARES ===\n');
@@ -23,8 +27,35 @@ async function runTests() {
     }
   }
 
+  // Khởi tạo in-memory repositories để test độc lập
+  userRepository.setUseMemory(true);
+  tokenRepository.setUseMemory(true);
+  notificationLogRepository.setUseMemory(true);
+  userRepository.clearMemory();
+  tokenRepository.clearMemory();
+  notificationLogRepository.clearMemory();
+
   // Tokens with RFC 4122 compliant UUIDs
   const passengerUserId = crypto.randomUUID();
+  const passengerHash = await bcrypt.hash('OldPassword!123', 10);
+  await userRepository.create({
+    id: passengerUserId,
+    email: 'passenger@example.com',
+    password_hash: passengerHash,
+    full_name: 'Le Van B',
+    role: 'PASSENGER',
+    status: 'ACTIVE',
+    email_verified_at: new Date().toISOString()
+  });
+
+  const targetUserId = crypto.randomUUID();
+  await userRepository.create({
+    id: targetUserId,
+    email: 'target@example.com',
+    role: 'PASSENGER',
+    status: 'ACTIVE'
+  });
+
   const passengerToken = jwt.sign(
     { userId: passengerUserId, email: 'passenger@example.com', role: 'PASSENGER', roles: ['PASSENGER'], jti: crypto.randomUUID() },
     env.JWT.ACCESS_SECRET,
@@ -118,14 +149,14 @@ async function runTests() {
   assert(resChangeEmail.status === 202 && resChangeEmail.body.data.maskedEmail, 'POST /api/v1/users/me/change-email returns 202 masked email', resChangeEmail);
 
   // POST /me/verify-email-change
+  const otpRecord = await tokenRepository.getEmailVerificationToken(`email_change:${passengerUserId}`);
   const resVerifyEmailChange = await request(app)
     .post('/api/v1/users/me/verify-email-change')
     .set('Authorization', `Bearer ${passengerToken}`)
-    .send({ otp: '123456' });
+    .send({ otp: otpRecord?.otp || '123456' });
   assert(resVerifyEmailChange.status === 200 && resVerifyEmailChange.body.data.email, 'POST /api/v1/users/me/verify-email-change returns 200', resVerifyEmailChange);
 
   // 5. Admin User Management Routes (/api/v1/users)
-  const targetUserId = crypto.randomUUID();
 
   // GET /users (as Admin)
   const resGetUsers = await request(app).get('/api/v1/users?page=1&limit=10').set('Authorization', `Bearer ${adminToken}`);
@@ -160,6 +191,14 @@ async function runTests() {
 
   // GET /notifications/:notificationId (Passenger - without providerResponse)
   const notifId = crypto.randomUUID();
+  await notificationLogRepository.create({
+    id: notifId,
+    userId: passengerUserId,
+    channel: 'EMAIL',
+    template: 'TICKET_ISSUED',
+    status: 'SENT',
+    providerResponse: { messageId: 'mock-smtp-123' }
+  });
   const resGetNotifPass = await request(app).get(`/api/v1/notifications/${notifId}`).set('Authorization', `Bearer ${passengerToken}`);
   assert(resGetNotifPass.status === 200 && resGetNotifPass.body.data.providerResponse === undefined, 'GET /api/v1/notifications/:id (Passenger) redacts providerResponse', resGetNotifPass);
 

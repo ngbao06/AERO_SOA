@@ -68,5 +68,10 @@ func requestID(c *gin.Context) string {
 	if id := c.GetHeader("X-Request-Id"); id != "" {
 		return id
 	}
+	if val, exists := c.Get("requestId"); exists {
+		if s, ok := val.(string); ok && s != "" {
+			return s
+		}
+	}
 	return ""
 }

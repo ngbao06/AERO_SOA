@@ -8,6 +8,10 @@ CREATE TYPE payment_status AS ENUM (
     'CANCELLED',
     'REFUNDED'
 );
+CREATE TYPE transaction_type AS ENUM ('PAYMENT', 'REFUND');
+CREATE TYPE transaction_status AS ENUM ('PENDING', 'SUCCESS', 'FAILED');
+CREATE TYPE refund_status AS ENUM ('PENDING', 'COMPLETED', 'FAILED');
+
 CREATE TABLE payments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     booking_id UUID NOT NULL,
@@ -24,4 +28,33 @@ CREATE TABLE payments (
 CREATE UNIQUE INDEX uq_payments_idempotency_active ON payments (idempotency_key)
 WHERE deleted_at IS NULL;
 CREATE INDEX idx_payments_booking_status ON payments (booking_id, status)
+WHERE deleted_at IS NULL;
+
+CREATE TABLE payment_transactions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    payment_id UUID NOT NULL REFERENCES payments(id),
+    type transaction_type NOT NULL,
+    amount NUMERIC(12, 2) NOT NULL CHECK (amount >= 0),
+    status transaction_status NOT NULL DEFAULT 'PENDING',
+    provider_transaction_id VARCHAR(255),
+    raw_response JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_payment_transactions_payment_id ON payment_transactions (payment_id);
+CREATE INDEX idx_payment_transactions_provider_tx ON payment_transactions (provider_transaction_id);
+
+CREATE TABLE refunds (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    payment_id UUID NOT NULL REFERENCES payments(id),
+    amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
+    reason VARCHAR(255) NOT NULL,
+    status refund_status NOT NULL DEFAULT 'PENDING',
+    provider_refund_id VARCHAR(255),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX uq_refunds_payment_id_active ON refunds (payment_id)
+WHERE deleted_at IS NULL;
+CREATE INDEX idx_refunds_status ON refunds (status)
 WHERE deleted_at IS NULL;

@@ -85,11 +85,13 @@ func (r *AirlineRepo) SoftDelete(id string) error {
 	).Error
 }
 
-// HasActivePlanes checks whether any non-deleted plane still references this airline.
-func (r *AirlineRepo) HasActivePlanes(id string) (bool, error) {
+// HasActivePlanesOrFlights checks whether any non-deleted plane or flight still references this airline.
+func (r *AirlineRepo) HasActivePlanesOrFlights(id string) (bool, error) {
 	var count int64
 	err := r.db.Raw(
-		"SELECT count(*) FROM planes WHERE airline_id = ? AND deleted_at IS NULL", id,
+		`SELECT (SELECT count(*) FROM planes WHERE airline_id = ? AND deleted_at IS NULL) +
+		        (SELECT count(*) FROM flights WHERE airline_id = ? AND deleted_at IS NULL)`,
+		id, id,
 	).Scan(&count).Error
 	return count > 0, err
 }

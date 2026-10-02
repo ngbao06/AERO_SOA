@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
-import { redisClient } from '../config/redis.js';
+import { tokenService } from '../services/auth/token.service.js';
 import { ApiResponse } from '../dto/response/api.response.js';
 
 /**
@@ -27,7 +27,7 @@ export const authenticate = async (req, res, next) => {
     // 2. Kiểm tra Redis Blacklist nếu token có jti (Token Revocation / Logout)
     if (decoded.jti) {
       try {
-        const isBlacklisted = await redisClient.get(`token:blacklist:${decoded.jti}`);
+        const isBlacklisted = await tokenService.isAccessTokenBlacklisted(decoded.jti);
         if (isBlacklisted) {
           return ApiResponse.error(res, {
             statusCode: 401,
@@ -89,7 +89,7 @@ export const optionalAuthenticate = async (req, res, next) => {
 
     if (decoded.jti) {
       try {
-        const isBlacklisted = await redisClient.get(`token:blacklist:${decoded.jti}`);
+        const isBlacklisted = await tokenService.isAccessTokenBlacklisted(decoded.jti);
         if (isBlacklisted) return next();
       } catch {
         // bỏ qua lỗi redis ở optional
