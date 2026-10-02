@@ -3,6 +3,7 @@ package postgres
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/aero-soa/flight-catalog-service/internal/model"
 	"gorm.io/gorm"
@@ -26,6 +27,8 @@ type ListFlightFilter struct {
 	DepartureAirportID string
 	ArrivalAirportID   string
 	Status             string
+	From               string
+	To                 string
 	IncludeDeleted     bool
 	Page               int
 	PageSize           int
@@ -60,6 +63,20 @@ func (r *FlightRepo) List(f ListFlightFilter) ([]model.Flight, int64, error) {
 	}
 	if f.Status != "" {
 		q = q.Where("status = ?", f.Status)
+	}
+	if f.From != "" {
+		if t, err := time.Parse(time.RFC3339, f.From); err == nil {
+			q = q.Where("departure_time >= ?", t)
+		} else if t, err := time.Parse("2006-01-02", f.From); err == nil {
+			q = q.Where("departure_time >= ?", t)
+		}
+	}
+	if f.To != "" {
+		if t, err := time.Parse(time.RFC3339, f.To); err == nil {
+			q = q.Where("departure_time <= ?", t)
+		} else if t, err := time.Parse("2006-01-02", f.To); err == nil {
+			q = q.Where("departure_time < ?", t.Add(24*time.Hour))
+		}
 	}
 
 	var total int64
@@ -121,26 +138,28 @@ func (r *FlightRepo) SoftDelete(id string) error {
 	).Error
 }
 
-// NOTE: [Tuần 3 - Flight Domain] Bỏ comment khi triển khai chức năng tra cứu công khai & đổi trạng thái chuyến bay
-/*
-// Search queries flights based on departure/arrival airport and departure date.
-func (r *FlightRepo) Search(departureAirport, arrivalAirport, departureDate string, page, pageSize int) ([]model.Flight, int64, error) {
+// Search queries flights based on departure/arrival airport, departure date, and sort options.
+func (r *FlightRepo) Search(departureAirport, arrivalAirport, departureDate, sort string, page, pageSize int) ([]model.Flight, int64, error) {
 	db := r.db.Model(&model.Flight{}).
 		Preload("Airline").
 		Preload("DepartureAirport").
 		Preload("ArrivalAirport").
 		Preload("Plane").
 		Where("deleted_at IS NULL").
-		Where("status IN ('SCHEDULED', 'DELAYED')")
+		Where("status IN ('SCHEDULED', 'DELAYED')").
+		Where("airline_id IN (SELECT id FROM airlines WHERE deleted_at IS NULL AND status = 'ACTIVE')").
+		Where("plane_id IN (SELECT id FROM planes WHERE deleted_at IS NULL AND status = 'ACTIVE')")
 
-	db = db.Where(
-		"departure_airport_id = ? OR departure_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL)",
-		departureAirport, departureAirport,
-	)
-	db = db.Where(
-		"arrival_airport_id = ? OR arrival_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL)",
-		arrivalAirport, arrivalAirport,
-	)
+	if len(departureAirport) == 36 {
+		db = db.Where("departure_airport_id = ?", departureAirport)
+	} else {
+		db = db.Where("departure_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL)", departureAirport)
+	}
+	if len(arrivalAirport) == 36 {
+		db = db.Where("arrival_airport_id = ?", arrivalAirport)
+	} else {
+		db = db.Where("arrival_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL)", arrivalAirport)
+	}
 
 	if t, err := time.Parse("2006-01-02", departureDate); err == nil {
 		startOfDay := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
@@ -161,8 +180,20 @@ func (r *FlightRepo) Search(departureAirport, arrivalAirport, departureDate stri
 	}
 	offset := (page - 1) * pageSize
 
+	// Apply sorting per APIs.md Section 4.1
+	switch strings.ToLower(strings.TrimSpace(sort)) {
+	case "price:asc", "price_asc":
+		db = db.Order("base_price_economy ASC")
+	case "price:desc", "price_desc":
+		db = db.Order("base_price_economy DESC")
+	case "departuretime:desc", "departure_time:desc", "departure_desc":
+		db = db.Order("departure_time DESC")
+	default:
+		db = db.Order("departure_time ASC")
+	}
+
 	var flights []model.Flight
-	err := db.Order("departure_time ASC").Limit(pageSize).Offset(offset).Find(&flights).Error
+	err := db.Limit(pageSize).Offset(offset).Find(&flights).Error
 	return flights, total, err
 }
 
@@ -182,4 +213,3 @@ func (r *FlightRepo) UpdateStatus(id, status string) error {
 	}
 	return nil
 }
-*/

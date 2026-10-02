@@ -3,14 +3,10 @@ package router
 import (
 	airlineCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airline"
 	airportCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airport"
-	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
-	"github.com/gin-gonic/gin"
-
-	// NOTE: [Tuần 3 - Token Security & Logic] Bỏ comment khi tích hợp middleware auth/request_id
-	// "github.com/aero-soa/flight-catalog-service/internal/middleware"
-
-	// Flight controller
 	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
+	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
+	"github.com/aero-soa/flight-catalog-service/internal/middleware"
+	"github.com/gin-gonic/gin"
 )
 
 // Setup registers all routes on the provided Gin engine.
@@ -21,17 +17,17 @@ func Setup(
 	planes *planeCtrl.Controller,
 	flights *flightCtrl.Controller,
 ) {
-	// NOTE: [Tuần 3 - Middleware]
-	// r.Use(middleware.RequestID())
-	// r.Use(middleware.RecoveryMiddleware())
-	// r.Use(middleware.Authenticate())
+	// Global middlewares
+	r.Use(middleware.RequestID())
+	r.Use(middleware.RecoveryMiddleware())
+	r.Use(middleware.Authenticate())
 
 	api := r.Group("/api/v1")
 
 	// ==========================================
-	// AIRPORTS (Tuần 2 - CRUD)
+	// AIRPORTS (CRUD & Status - Admin Only)
 	// ==========================================
-	ap := api.Group("/airports")
+	ap := api.Group("/airports", middleware.RequireRole("ADMIN"))
 	{
 		ap.GET("", airports.List)
 		ap.POST("", airports.Create)
@@ -42,9 +38,9 @@ func Setup(
 	}
 
 	// ==========================================
-	// AIRLINES (Tuần 2 - CRUD)
+	// AIRLINES (CRUD & Status - Admin Only)
 	// ==========================================
-	al := api.Group("/airlines")
+	al := api.Group("/airlines", middleware.RequireRole("ADMIN"))
 	{
 		al.GET("", airlines.List)
 		al.POST("", airlines.Create)
@@ -55,9 +51,9 @@ func Setup(
 	}
 
 	// ==========================================
-	// PLANES (Tuần 2 - CRUD)
+	// PLANES (CRUD & Status - Admin Only)
 	// ==========================================
-	pl := api.Group("/planes")
+	pl := api.Group("/planes", middleware.RequireRole("ADMIN"))
 	{
 		pl.GET("", planes.List)
 		pl.POST("", planes.Create)
@@ -68,18 +64,24 @@ func Setup(
 	}
 
 	// ==========================================
-	// FLIGHTS (Tuần 2 - Tra cứu & Quản trị cơ bản)
+	// FLIGHTS (Search, CRUD & Operational Status)
 	// ==========================================
+
+	// Public routes (APIs.md Section 4.1)
 	fl := api.Group("/flights")
 	{
-		fl.GET("", flights.List)
+		fl.GET("/search", flights.Search)
 		fl.GET("/:id", flights.GetByID)
-		fl.DELETE("/:id", flights.Delete)
+	}
 
-		// NOTE: [Tuần 3 - Flight Domain] Bỏ comment khi triển khai API Search, Create & UpdateStatus
-		// fl.GET("/search", flights.Search)
-		// fl.POST("", flights.Create)
-		// fl.PATCH("/:id/status", flights.UpdateStatus)
+	// Admin management routes (APIs.md Section 4.2.4)
+	flAdmin := api.Group("/flights", middleware.RequireRole("ADMIN"))
+	{
+		flAdmin.GET("", flights.List)
+		flAdmin.POST("", flights.Create)
+		flAdmin.PATCH("/:id", flights.Update)
+		flAdmin.PUT("/:id", flights.Update)
+		flAdmin.PATCH("/:id/status", flights.UpdateStatus)
+		flAdmin.DELETE("/:id", flights.Delete)
 	}
 }
-
