@@ -15,14 +15,14 @@
 
 ## 2. Ownership và ánh xạ lưu trữ
 
-| Database/service | PostgreSQL | MongoDB | Redis |
-| --- | --- | --- | --- |
-| `identity_db` | `users` | `notification_logs` | refresh token, JWT blacklist, gate session |
-| `flight_db` | `airports`, `airlines`, `planes`, `flights` | `flight_status_updates` | flight search cache |
-| `booking_db` | `seats`, `bookings`, `tickets` | `saga_instance_states`, `activity_logs` | seat locks |
-| `payment_db` | `payments` | - | payment idempotency |
-| `loyalty_db` | `loyalty_members`, `vouchers`, `tier_rules` | `loyalty_transaction_history` | - |
-| `reporting_db` | - | `report_snapshots` | - |
+| Database/service | PostgreSQL                                  | MongoDB                                 | Redis                                      |
+| ---------------- | ------------------------------------------- | --------------------------------------- | ------------------------------------------ |
+| `identity_db`    | `users`                                     | `notification_logs`                     | refresh token, JWT blacklist, gate session |
+| `flight_db`      | `airports`, `airlines`, `planes`, `flights` | `flight_status_updates`                 | flight search cache                        |
+| `booking_db`     | `seats`, `bookings`, `tickets`              | `saga_instance_states`, `activity_logs` | seat locks                                 |
+| `payment_db`     | `payments`                                  | -                                       | payment idempotency                        |
+| `loyalty_db`     | `loyalty_members`, `vouchers`, `tier_rules` | `loyalty_transaction_history`           | -                                          |
+| `reporting_db`   | -                                           | `report_snapshots`                      | -                                          |
 
 ## 3. PostgreSQL enum catalog
 
@@ -63,155 +63,155 @@ PostgreSQL lưu trữ dữ liệu nghiệp vụ lõi, đòi hỏi tính toàn v�
 
 **Bảng `users`**
 
-| Cột | Kiểu dữ liệu | Ràng buộc |
-| --- | --- | --- |
-| id | UUID | PK |
-| email | VARCHAR(255) | UNIQUE, NOT NULL |
-| password_hash | VARCHAR(255) | NULL (nếu chỉ đăng nhập Google) |
-| full_name | VARCHAR(255) | NOT NULL |
-| role | `user_role` | NOT NULL, DEFAULT 'PASSENGER' |
-| status | `user_status` | NOT NULL, DEFAULT 'PENDING_VERIFICATION' |
-| google_id | VARCHAR(255) | UNIQUE, NULL |
-| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
-| deleted_at | TIMESTAMPTZ | NULL — soft delete |
-| **Index:** | | `idx_users_email` (UNIQUE), `idx_users_role` |
+| Cột           | Kiểu dữ liệu  | Ràng buộc                                    |
+| ------------- | ------------- | -------------------------------------------- |
+| id            | UUID          | PK                                           |
+| email         | VARCHAR(255)  | UNIQUE, NOT NULL                             |
+| password_hash | VARCHAR(255)  | NULL (nếu chỉ đăng nhập Google)              |
+| full_name     | VARCHAR(255)  | NOT NULL                                     |
+| role          | `user_role`   | NOT NULL, DEFAULT 'PASSENGER'                |
+| status        | `user_status` | NOT NULL, DEFAULT 'PENDING_VERIFICATION'     |
+| google_id     | VARCHAR(255)  | UNIQUE, NULL                                 |
+| created_at    | TIMESTAMPTZ   | NOT NULL, DEFAULT now()                      |
+| deleted_at    | TIMESTAMPTZ   | NULL — soft delete                           |
+| **Index:**    |               | `idx_users_email` (UNIQUE), `idx_users_role` |
 
 **Bảng `airports`**
 
-| Cột | Kiểu dữ liệu | Ràng buộc |
-| --- | --- | --- |
-| id | UUID | PK |
-| iata_code | CHAR(3) | UNIQUE, NOT NULL |
-| icao_code | CHAR(4) | UNIQUE, NOT NULL |
-| name | VARCHAR(255) | NOT NULL |
-| city | VARCHAR(100) | NOT NULL |
-| country | VARCHAR(100) | NOT NULL |
-| status | `airport_status` | NOT NULL, DEFAULT 'ACTIVE' |
-| deleted_at | TIMESTAMPTZ | NULL — soft delete |
+| Cột        | Kiểu dữ liệu     | Ràng buộc                  |
+| ---------- | ---------------- | -------------------------- |
+| id         | UUID             | PK                         |
+| iata_code  | CHAR(3)          | UNIQUE, NOT NULL           |
+| icao_code  | CHAR(4)          | UNIQUE, NOT NULL           |
+| name       | VARCHAR(255)     | NOT NULL                   |
+| city       | VARCHAR(100)     | NOT NULL                   |
+| country    | VARCHAR(100)     | NOT NULL                   |
+| status     | `airport_status` | NOT NULL, DEFAULT 'ACTIVE' |
+| deleted_at | TIMESTAMPTZ      | NULL — soft delete         |
 
 **Bảng `airlines`**
 
-| Cột | Kiểu dữ liệu | Ràng buộc |
-| --- | --- | --- |
-| id | UUID | PK |
-| code | VARCHAR(10) | UNIQUE, NOT NULL |
-| name | VARCHAR(255) | NOT NULL |
-| country | VARCHAR(100) | NOT NULL |
-| status | `airline_status` | NOT NULL, DEFAULT 'ACTIVE' |
-| deleted_at | TIMESTAMPTZ | NULL — soft delete |
+| Cột        | Kiểu dữ liệu     | Ràng buộc                  |
+| ---------- | ---------------- | -------------------------- |
+| id         | UUID             | PK                         |
+| code       | VARCHAR(10)      | UNIQUE, NOT NULL           |
+| name       | VARCHAR(255)     | NOT NULL                   |
+| country    | VARCHAR(100)     | NOT NULL                   |
+| status     | `airline_status` | NOT NULL, DEFAULT 'ACTIVE' |
+| deleted_at | TIMESTAMPTZ      | NULL — soft delete         |
 
 **Bảng `planes`**
 
-| Cột | Kiểu dữ liệu | Ràng buộc |
-| --- | --- | --- |
-| id | UUID | PK |
-| airline_id | UUID | FK → airlines(id), NOT NULL |
-| registration_code | VARCHAR(20) | UNIQUE, NOT NULL |
-| max_seats | INTEGER | NOT NULL, CHECK (max_seats > 0) |
-| cabin_layout | JSONB | NOT NULL — sơ đồ hàng/cột theo hạng ghế |
-| status | `plane_status` | NOT NULL, DEFAULT 'ACTIVE' |
-| deleted_at | TIMESTAMPTZ | NULL — soft delete |
-| **Index:** | | `idx_planes_airline_id` |
+| Cột               | Kiểu dữ liệu   | Ràng buộc                               |
+| ----------------- | -------------- | --------------------------------------- |
+| id                | UUID           | PK                                      |
+| airline_id        | UUID           | FK → airlines(id), NOT NULL             |
+| registration_code | VARCHAR(20)    | UNIQUE, NOT NULL                        |
+| max_seats         | INTEGER        | NOT NULL, CHECK (max_seats > 0)         |
+| cabin_layout      | JSONB          | NOT NULL — sơ đồ hàng/cột theo hạng ghế |
+| status            | `plane_status` | NOT NULL, DEFAULT 'ACTIVE'              |
+| deleted_at        | TIMESTAMPTZ    | NULL — soft delete                      |
+| **Index:**        |                | `idx_planes_airline_id`                 |
 
 **Bảng `flights`**
 
-| Cột | Kiểu dữ liệu | Ràng buộc |
-| --- | --- | --- |
-| id | UUID | PK |
-| flight_number | VARCHAR(10) | NOT NULL |
-| airline_id | UUID | FK → airlines(id), NOT NULL |
-| plane_id | UUID | FK → planes(id), NOT NULL |
-| departure_airport_id | UUID | FK → airports(id), NOT NULL |
-| arrival_airport_id | UUID | FK → airports(id), NOT NULL |
-| departure_time | TIMESTAMPTZ | NOT NULL |
-| arrival_time | TIMESTAMPTZ | NOT NULL, CHECK (arrival_time > departure_time) |
-| status | `flight_status` | NOT NULL, DEFAULT 'SCHEDULED' |
-| base_price_economy | NUMERIC(12,2) | NOT NULL |
-| base_price_business | NUMERIC(12,2) | NOT NULL |
-| deleted_at | TIMESTAMPTZ | NULL — soft delete |
-| **Index:** | | `idx_flights_departure_airport_time` (composite: departure_airport_id, departure_time), `idx_flights_status` |
+| Cột                  | Kiểu dữ liệu    | Ràng buộc                                                                                                    |
+| -------------------- | --------------- | ------------------------------------------------------------------------------------------------------------ |
+| id                   | UUID            | PK                                                                                                           |
+| flight_number        | VARCHAR(10)     | NOT NULL                                                                                                     |
+| airline_id           | UUID            | FK → airlines(id), NOT NULL                                                                                  |
+| plane_id             | UUID            | FK → planes(id), NOT NULL                                                                                    |
+| departure_airport_id | UUID            | FK → airports(id), NOT NULL                                                                                  |
+| arrival_airport_id   | UUID            | FK → airports(id), NOT NULL                                                                                  |
+| departure_time       | TIMESTAMPTZ     | NOT NULL                                                                                                     |
+| arrival_time         | TIMESTAMPTZ     | NOT NULL, CHECK (arrival_time > departure_time)                                                              |
+| status               | `flight_status` | NOT NULL, DEFAULT 'SCHEDULED'                                                                                |
+| base_price_economy   | NUMERIC(12,2)   | NOT NULL                                                                                                     |
+| base_price_business  | NUMERIC(12,2)   | NOT NULL                                                                                                     |
+| deleted_at           | TIMESTAMPTZ     | NULL — soft delete                                                                                           |
+| **Index:**           |                 | `idx_flights_departure_airport_time` (composite: departure_airport_id, departure_time), `idx_flights_status` |
 
 **Bảng `seats`**
 
-| Cột | Kiểu dữ liệu | Ràng buộc |
-| --- | --- | --- |
-| id | UUID | PK |
-| flight_id | UUID | External reference tới `flight_db.flights(id)`, NOT NULL |
-| seat_number | VARCHAR(5) | NOT NULL |
-| cabin_class | `cabin_class` | NOT NULL |
-| status | `seat_status` | NOT NULL, DEFAULT 'AVAILABLE' |
-| lock_token | UUID | Nullable; ownership/fencing token của Redis lock |
-| locked_until | TIMESTAMPTZ | Nullable; thời điểm hết hạn được DB xác nhận |
-| version | BIGINT | NOT NULL, DEFAULT 0; optimistic-lock version |
-| deleted_at | TIMESTAMPTZ | NULL — soft delete |
-| **Constraint:** | | UNIQUE (flight_id, seat_number) |
-| **Index:** | | `idx_seats_flight_status` (composite: flight_id, status) — tối ưu truy vấn sơ đồ ghế trống |
+| Cột             | Kiểu dữ liệu  | Ràng buộc                                                                                  |
+| --------------- | ------------- | ------------------------------------------------------------------------------------------ |
+| id              | UUID          | PK                                                                                         |
+| flight_id       | UUID          | External reference tới `flight_db.flights(id)`, NOT NULL                                   |
+| seat_number     | VARCHAR(5)    | NOT NULL                                                                                   |
+| cabin_class     | `cabin_class` | NOT NULL                                                                                   |
+| status          | `seat_status` | NOT NULL, DEFAULT 'AVAILABLE'                                                              |
+| lock_token      | UUID          | Nullable; ownership/fencing token của Redis lock                                           |
+| locked_until    | TIMESTAMPTZ   | Nullable; thời điểm hết hạn được DB xác nhận                                               |
+| version         | BIGINT        | NOT NULL, DEFAULT 0; optimistic-lock version                                               |
+| deleted_at      | TIMESTAMPTZ   | NULL — soft delete                                                                         |
+| **Constraint:** |               | UNIQUE (flight_id, seat_number)                                                            |
+| **Index:**      |               | `idx_seats_flight_status` (composite: flight_id, status) — tối ưu truy vấn sơ đồ ghế trống |
 
 **Bảng `bookings`**
 
-| Cột | Kiểu dữ liệu | Ràng buộc |
-| --- | --- | --- |
-| id | UUID | PK |
-| user_id | UUID | External reference tới `identity_db.users(id)`, NOT NULL |
-| flight_id | UUID | External reference tới `flight_db.flights(id)`, NOT NULL |
-| voucher_id | UUID | External reference tới `loyalty_db.vouchers(id)`, NULL |
-| status | `booking_status` | NOT NULL, DEFAULT 'PENDING_PAYMENT' |
-| total_amount | NUMERIC(12,2) | NOT NULL |
-| saga_id | UUID | NOT NULL — tham chiếu instance Saga tương ứng |
-| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
-| deleted_at | TIMESTAMPTZ | NULL — soft delete |
-| **Index:** | | `idx_bookings_user_id`, `idx_bookings_status` |
+| Cột          | Kiểu dữ liệu     | Ràng buộc                                                |
+| ------------ | ---------------- | -------------------------------------------------------- |
+| id           | UUID             | PK                                                       |
+| user_id      | UUID             | External reference tới `identity_db.users(id)`, NOT NULL |
+| flight_id    | UUID             | External reference tới `flight_db.flights(id)`, NOT NULL |
+| voucher_id   | UUID             | External reference tới `loyalty_db.vouchers(id)`, NULL   |
+| status       | `booking_status` | NOT NULL, DEFAULT 'PENDING_PAYMENT'                      |
+| total_amount | NUMERIC(12,2)    | NOT NULL                                                 |
+| saga_id      | UUID             | NOT NULL — tham chiếu instance Saga tương ứng            |
+| created_at   | TIMESTAMPTZ      | NOT NULL, DEFAULT now()                                  |
+| deleted_at   | TIMESTAMPTZ      | NULL — soft delete                                       |
+| **Index:**   |                  | `idx_bookings_user_id`, `idx_bookings_status`            |
 
 **Bảng `tickets`**
 
-| Cột | Kiểu dữ liệu | Ràng buộc |
-| --- | --- | --- |
-| id | UUID | PK |
-| booking_id | UUID | FK → bookings(id), NOT NULL |
-| seat_id | UUID | FK → seats(id), UNIQUE, NOT NULL — đảm bảo 1 ghế = 1 vé |
-| pnr_code | VARCHAR(10) | UNIQUE, NOT NULL |
-| status | `ticket_status` | NOT NULL, DEFAULT 'LOCKED' |
-| cabin_class | `cabin_class` | NOT NULL |
-| deleted_at | TIMESTAMPTZ | NULL — soft delete |
-| **Index:** | | `idx_tickets_pnr` (UNIQUE), `idx_tickets_booking_id` |
+| Cột         | Kiểu dữ liệu    | Ràng buộc                                               |
+| ----------- | --------------- | ------------------------------------------------------- |
+| id          | UUID            | PK                                                      |
+| booking_id  | UUID            | FK → bookings(id), NOT NULL                             |
+| seat_id     | UUID            | FK → seats(id), UNIQUE, NOT NULL — đảm bảo 1 ghế = 1 vé |
+| pnr_code    | VARCHAR(10)     | UNIQUE, NOT NULL                                        |
+| status      | `ticket_status` | NOT NULL, DEFAULT 'LOCKED'                              |
+| cabin_class | `cabin_class`   | NOT NULL                                                |
+| deleted_at  | TIMESTAMPTZ     | NULL — soft delete                                      |
+| **Index:**  |                 | `idx_tickets_pnr` (UNIQUE), `idx_tickets_booking_id`    |
 
 **Bảng `payments`**
 
-| Cột | Kiểu dữ liệu | Ràng buộc |
-| --- | --- | --- |
-| id | UUID | PK |
-| booking_id | UUID | FK → bookings(id), NOT NULL |
-| idempotency_key | VARCHAR(100) | UNIQUE, NOT NULL |
-| amount | NUMERIC(12,2) | NOT NULL |
-| method | `payment_method` | NOT NULL |
-| status | `payment_status` | NOT NULL, DEFAULT 'PROCESSING' |
-| created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
-| deleted_at | TIMESTAMPTZ | NULL — soft delete |
-| **Index:** | | `idx_payments_booking_id`, `idx_payments_idempotency_key` (UNIQUE) |
+| Cột             | Kiểu dữ liệu     | Ràng buộc                                                          |
+| --------------- | ---------------- | ------------------------------------------------------------------ |
+| id              | UUID             | PK                                                                 |
+| booking_id      | UUID             | FK → bookings(id), NOT NULL                                        |
+| idempotency_key | VARCHAR(100)     | UNIQUE, NOT NULL                                                   |
+| amount          | NUMERIC(12,2)    | NOT NULL                                                           |
+| method          | `payment_method` | NOT NULL                                                           |
+| status          | `payment_status` | NOT NULL, DEFAULT 'PROCESSING'                                     |
+| created_at      | TIMESTAMPTZ      | NOT NULL, DEFAULT now()                                            |
+| deleted_at      | TIMESTAMPTZ      | NULL — soft delete                                                 |
+| **Index:**      |                  | `idx_payments_booking_id`, `idx_payments_idempotency_key` (UNIQUE) |
 
 **Bảng `vouchers`**
 
-| Cột | Kiểu dữ liệu | Ràng buộc |
-| --- | --- | --- |
-| id | UUID | PK |
-| code | VARCHAR(30) | UNIQUE, NOT NULL |
-| discount_type | `discount_type` | NOT NULL |
-| discount_value | NUMERIC(12,2) | NOT NULL |
-| status | `voucher_status` | NOT NULL, DEFAULT 'AVAILABLE' |
-| expires_at | TIMESTAMPTZ | NOT NULL |
-| owner_user_id | UUID | External reference tới `identity_db.users(id)`, NULL (NULL = voucher công khai) |
-| deleted_at | TIMESTAMPTZ | NULL — soft delete |
+| Cột            | Kiểu dữ liệu     | Ràng buộc                                                                       |
+| -------------- | ---------------- | ------------------------------------------------------------------------------- |
+| id             | UUID             | PK                                                                              |
+| code           | VARCHAR(30)      | UNIQUE, NOT NULL                                                                |
+| discount_type  | `discount_type`  | NOT NULL                                                                        |
+| discount_value | NUMERIC(12,2)    | NOT NULL                                                                        |
+| status         | `voucher_status` | NOT NULL, DEFAULT 'AVAILABLE'                                                   |
+| expires_at     | TIMESTAMPTZ      | NOT NULL                                                                        |
+| owner_user_id  | UUID             | External reference tới `identity_db.users(id)`, NULL (NULL = voucher công khai) |
+| deleted_at     | TIMESTAMPTZ      | NULL — soft delete                                                              |
 
 **Bảng `loyalty_members`**
 
-| Cột | Kiểu dữ liệu | Ràng buộc |
-| --- | --- | --- |
-| id | UUID | PK |
-| user_id | UUID | External reference tới `identity_db.users(id)`, UNIQUE, NOT NULL |
-| tier | `loyalty_tier` | NOT NULL, DEFAULT 'SILVER' |
-| points_balance | INTEGER | NOT NULL, DEFAULT 0, CHECK (points_balance >= 0) — ràng buộc điểm không âm ngay ở tầng DB |
-| updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
-| deleted_at | TIMESTAMPTZ | NULL — soft delete |
+| Cột            | Kiểu dữ liệu   | Ràng buộc                                                                                 |
+| -------------- | -------------- | ----------------------------------------------------------------------------------------- |
+| id             | UUID           | PK                                                                                        |
+| user_id        | UUID           | External reference tới `identity_db.users(id)`, UNIQUE, NOT NULL                          |
+| tier           | `loyalty_tier` | NOT NULL, DEFAULT 'SILVER'                                                                |
+| points_balance | INTEGER        | NOT NULL, DEFAULT 0, CHECK (points_balance >= 0) — ràng buộc điểm không âm ngay ở tầng DB |
+| updated_at     | TIMESTAMPTZ    | NOT NULL, DEFAULT now()                                                                   |
+| deleted_at     | TIMESTAMPTZ    | NULL — soft delete                                                                        |
 
 Các block sau chạy trong database tương ứng. `CREATE EXTENSION` cần quyền quản trị hoặc được chuẩn bị trong migration bootstrap.
 
@@ -381,6 +381,20 @@ CREATE TABLE tickets (
 CREATE UNIQUE INDEX uq_tickets_seat_active ON tickets (seat_id) WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX uq_tickets_pnr_active ON tickets (pnr_code) WHERE deleted_at IS NULL;
 CREATE INDEX idx_tickets_booking_status ON tickets (booking_id, status) WHERE deleted_at IS NULL;
+
+-- Passenger identity is stored in the booking bounded context. The identity
+-- document is ciphertext only and is never returned by public ticket APIs.
+CREATE TABLE passengers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  booking_id UUID NOT NULL REFERENCES bookings(id),
+  ticket_id UUID NOT NULL REFERENCES tickets(id),
+  full_name VARCHAR(255) NOT NULL,
+  identity_document_ciphertext VARCHAR(2048),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX uq_passengers_ticket_active ON passengers (ticket_id) WHERE deleted_at IS NULL;
+CREATE INDEX idx_passengers_booking_active ON passengers (booking_id) WHERE deleted_at IS NULL;
 ```
 
 ### 4.4 `payment_db`
@@ -468,7 +482,7 @@ MongoDB lưu trữ dữ liệu có lược đồ linh hoạt, tần suất ghi c
 
 **Collection `flight_status_updates`**
 
-``` json
+```json
 {
   "_id": "ObjectId",
   "flight_id": "UUID (ref PostgreSQL)",
@@ -562,234 +576,269 @@ Các schema dưới đây dùng Mongoose 8+. Các field lõi là required/enumer
 ### 5.1 `flight_status_updates`
 
 ```javascript
-const { Schema, model } = require('mongoose');
+const { Schema, model } = require("mongoose");
 
-const stepSchema = new Schema({
-  step: {
-    type: String,
-    enum: ['SEAT_LOCKED', 'VOUCHER_APPLIED', 'PAYMENT_PROCESSING', 'TICKET_ISSUED', 'POINTS_CREDITED', 'NOTIFIED'],
-    required: true
+const stepSchema = new Schema(
+  {
+    step: {
+      type: String,
+      enum: [
+        "SEAT_LOCKED",
+        "VOUCHER_APPLIED",
+        "PAYMENT_PROCESSING",
+        "TICKET_ISSUED",
+        "POINTS_CREDITED",
+        "NOTIFIED",
+      ],
+      required: true,
+    },
+    timestamp: {
+      type: Date,
+      required: true,
+    },
+    result: {
+      type: String,
+      enum: ["SUCCESS", "FAILED", "COMPENSATED"],
+      required: true,
+    },
   },
-  timestamp: {
-    type: Date,
-    required: true
+  {
+    _id: false,
   },
-  result: {
-    type: String,
-    enum: ['SUCCESS', 'FAILED', 'COMPENSATED'],
-    required: true
-  }
-}, {
-  _id: false
-});
+);
 
-const flightStatusUpdateSchema = new Schema({
-  flight_id: {
-    type: String,
-    required: true,
-    index: true
+const flightStatusUpdateSchema = new Schema(
+  {
+    flight_id: {
+      type: String,
+      required: true,
+      index: true,
+    },
+    previous_status: {
+      type: String,
+      enum: ["SCHEDULED", "DELAYED", "BOARDING", "DEPARTED", "CANCELLED"],
+      required: true,
+    },
+    new_status: {
+      type: String,
+      enum: ["SCHEDULED", "DELAYED", "BOARDING", "DEPARTED", "CANCELLED"],
+      required: true,
+    },
+    old_data: {
+      type: Schema.Types.Mixed,
+    },
+    new_data: {
+      type: Schema.Types.Mixed,
+    },
+    reason: String,
+    changed_by: {
+      type: String,
+      required: true,
+    },
+    timestamp: {
+      type: Date,
+      default: Date.now,
+      immutable: true,
+    },
   },
-  previous_status: {
-    type: String,
-    enum: ['SCHEDULED', 'DELAYED', 'BOARDING', 'DEPARTED', 'CANCELLED'],
-    required: true
+  {
+    collection: "flight_status_updates",
+    versionKey: false,
   },
-  new_status: {
-    type: String,
-    enum: ['SCHEDULED', 'DELAYED', 'BOARDING', 'DEPARTED', 'CANCELLED'],
-    required: true
-  },
-  old_data: {
-    type: Schema.Types.Mixed
-  },
-  new_data: {
-    type: Schema.Types.Mixed
-  },
-  reason: String,
-  changed_by: {
-    type: String,
-    required: true
-  },
-  timestamp: {
-    type: Date,
-    default: Date.now,
-    immutable: true
-  }
-}, {
-  collection: 'flight_status_updates',
-  versionKey: false
-});
+);
 flightStatusUpdateSchema.index({ flight_id: 1, timestamp: -1 });
 ```
 
 ### 5.2 `activity_logs`
 
-``` javascript
-const activityLogSchema = new Schema({
-  actor_id: {
-    type: String,
-    required: true
+```javascript
+const activityLogSchema = new Schema(
+  {
+    actor_id: {
+      type: String,
+      required: true,
+    },
+    actor_role: {
+      type: String,
+      enum: ["ADMIN", "GATE_AGENT", "PASSENGER", "SYSTEM"],
+      required: true,
+    },
+    action: {
+      type: String,
+      required: true,
+    },
+    target_entity: {
+      type: String,
+      required: true,
+    },
+    target_id: String,
+    metadata: {
+      type: Schema.Types.Mixed,
+    },
+    timestamp: {
+      type: Date,
+      default: Date.now,
+      immutable: true,
+    },
   },
-  actor_role: {
-    type: String,
-    enum: ['ADMIN', 'GATE_AGENT', 'PASSENGER', 'SYSTEM'],
-    required: true
+  {
+    collection: "activity_logs",
+    versionKey: false,
   },
-  action: {
-    type: String,
-    required: true
-  },
-  target_entity: {
-    type: String,
-    required: true
-  },
-  target_id: String,
-  metadata: {
-    type: Schema.Types.Mixed
-  },
-  timestamp: {
-    type: Date,
-    default: Date.now,
-    immutable: true
-  }
-}, {
-  collection: 'activity_logs',
-  versionKey: false
-});
+);
 activityLogSchema.index({ actor_id: 1, timestamp: -1 });
 activityLogSchema.index({ target_entity: 1, target_id: 1, timestamp: -1 });
 ```
 
 ### 5.3 `saga_instance_states`
 
-``` javascript
-const sagaSchema = new Schema({
-  _id: {
-    type: String
+```javascript
+const sagaSchema = new Schema(
+  {
+    _id: {
+      type: String,
+    },
+    booking_id: {
+      type: String,
+      required: true,
+      index: true,
+    },
+    current_step: {
+      type: String,
+      enum: [
+        "SEAT_LOCKED",
+        "VOUCHER_APPLIED",
+        "PAYMENT_PROCESSING",
+        "TICKET_ISSUED",
+        "POINTS_CREDITED",
+        "NOTIFIED",
+      ],
+      required: true,
+    },
+    status: {
+      type: String,
+      enum: ["IN_PROGRESS", "COMPLETED", "COMPENSATING", "FAILED"],
+      required: true,
+      index: true,
+    },
+    step_history: {
+      type: [stepSchema],
+      default: [],
+    },
+    compensation_log: {
+      type: [Schema.Types.Mixed],
+      default: [],
+    },
+    created_at: {
+      type: Date,
+      default: Date.now,
+      immutable: true,
+    },
+    updated_at: {
+      type: Date,
+      default: Date.now,
+    },
   },
-  booking_id: {
-    type: String,
-    required: true,
-    index: true
+  {
+    collection: "saga_instance_states",
+    versionKey: false,
   },
-  current_step: {
-    type: String,
-    enum: ['SEAT_LOCKED', 'VOUCHER_APPLIED', 'PAYMENT_PROCESSING', 'TICKET_ISSUED', 'POINTS_CREDITED', 'NOTIFIED'],
-    required: true
-  },
-  status: {
-    type: String,
-    enum: ['IN_PROGRESS', 'COMPLETED', 'COMPENSATING', 'FAILED'],
-    required: true,
-    index: true
-  },
-  step_history: {
-    type: [stepSchema],
-    default: []
-  },
-  compensation_log: {
-    type: [Schema.Types.Mixed],
-    default: []
-  },
-  created_at: {
-    type: Date,
-    default: Date.now,
-    immutable: true
-  },
-  updated_at: {
-    type: Date,
-    default: Date.now
-  }
-}, {
-  collection: 'saga_instance_states',
-  versionKey: false
-});
+);
 sagaSchema.index({ status: 1, updated_at: 1 });
 ```
 
 ### 5.4 `loyalty_transaction_history`
 
-``` javascript
-const loyaltyHistorySchema = new Schema({
-  user_id: {
-    type: String,
-    required: true,
-    index: true
+```javascript
+const loyaltyHistorySchema = new Schema(
+  {
+    user_id: {
+      type: String,
+      required: true,
+      index: true,
+    },
+    type: {
+      type: String,
+      enum: ["EARN", "REDEEM", "REFUND"],
+      required: true,
+    },
+    points: {
+      type: Number,
+      required: true,
+      validate: Number.isInteger,
+    },
+    balance_after: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    reference_booking_id: String,
+    timestamp: {
+      type: Date,
+      default: Date.now,
+      immutable: true,
+    },
   },
-  type: {
-    type: String,
-    enum: ['EARN', 'REDEEM', 'REFUND'],
-    required: true
+  {
+    collection: "loyalty_transaction_history",
+    versionKey: false,
   },
-  points: {
-    type: Number,
-    required: true,
-    validate: Number.isInteger
-  },
-  balance_after: {
-    type: Number,
-    required: true,
-    min: 0
-  },
-  reference_booking_id: String,
-  timestamp: {
-    type: Date,
-    default: Date.now,
-    immutable: true
-  }
-}, {
-  collection: 'loyalty_transaction_history',
-  versionKey: false
-});
+);
 loyaltyHistorySchema.index({ user_id: 1, timestamp: -1 });
 ```
 
 ### 5.5 `notification_logs`
 
-``` javascript
-const notificationLogSchema = new Schema({
-  user_id: {
-    type: String,
-    required: true,
-    index: true
+```javascript
+const notificationLogSchema = new Schema(
+  {
+    user_id: {
+      type: String,
+      required: true,
+      index: true,
+    },
+    channel: {
+      type: String,
+      enum: ["EMAIL", "SMS"],
+      required: true,
+    },
+    template: {
+      type: String,
+      required: true,
+    },
+    status: {
+      type: String,
+      enum: ["SENT", "FAILED", "RETRYING"],
+      required: true,
+    },
+    provider_response: {
+      type: Schema.Types.Mixed,
+    },
+    timestamp: {
+      type: Date,
+      default: Date.now,
+      immutable: true,
+    },
   },
-  channel: {
-    type: String,
-    enum: ['EMAIL', 'SMS'],
-    required: true
+  {
+    collection: "notification_logs",
+    versionKey: false,
   },
-  template: {
-    type: String,
-    required: true
-  },
-  status: {
-    type: String,
-    enum: ['SENT', 'FAILED', 'RETRYING'],
-    required: true
-  },
-  provider_response: {
-    type: Schema.Types.Mixed
-  },
-  timestamp: {
-    type: Date,
-    default: Date.now,
-    immutable: true
-  }
-}, {
-  collection: 'notification_logs',
-  versionKey: false
-});
+);
 notificationLogSchema.index({ user_id: 1, timestamp: -1 });
 ```
 
-``` javascript
+```javascript
 module.exports = {
-  FlightStatusUpdate: model('FlightStatusUpdate', flightStatusUpdateSchema),
-  ActivityLog: model('ActivityLog', activityLogSchema),
-  SagaInstanceState: model('SagaInstanceState', sagaSchema),
-  LoyaltyTransactionHistory: model('LoyaltyTransactionHistory', loyaltyHistorySchema),
-  NotificationLog: model('NotificationLog', notificationLogSchema),
-  ReportSnapshot: model('ReportSnapshot', reportSnapshotSchema)
+  FlightStatusUpdate: model("FlightStatusUpdate", flightStatusUpdateSchema),
+  ActivityLog: model("ActivityLog", activityLogSchema),
+  SagaInstanceState: model("SagaInstanceState", sagaSchema),
+  LoyaltyTransactionHistory: model(
+    "LoyaltyTransactionHistory",
+    loyaltyHistorySchema,
+  ),
+  NotificationLog: model("NotificationLog", notificationLogSchema),
+  ReportSnapshot: model("ReportSnapshot", reportSnapshotSchema),
 };
 ```
 
@@ -797,14 +846,14 @@ module.exports = {
 
 Redis key/value conventions are part of the service contract. UUIDs, token IDs and hashes must be URL-safe; values containing JSON use UTF-8 JSON and should include a `schema_version`.
 
-| Key | Type/value | TTL | Owner and rule |
-| --- | --- | ---: | --- |
-| `token:refresh:{user_id}:{token_id}` | String: hashed refresh token + metadata | 604800s | Identity; revoke by `DEL` or token rotation |
-| `token:blacklist:{jti}` | String: `1` | remaining access-token lifetime | Identity; a hit rejects the JWT |
-| `cache:flight_search:{query_hash}` | String JSON `{schema_version,data,cached_at}` | 60–120s | Flight; invalidate on relevant catalog change |
-| `lock:seat:{flight_id}:{seat_number}` | String: random ownership token | **300s** | Booking; acquire with `SET ... NX PX 300000` |
-| `idempotency:payment:{idempotency_key}` | String JSON `{status,payment_id,response}` | 86400s | Payment; same key returns original result |
-| `session:gate_agent:{agent_id}` | Hash: `airport_id`, `shift_id`, `last_seen_at` | 28800s | Identity/Booking; refresh during active shift |
+| Key                                     | Type/value                                     |                             TTL | Owner and rule                                |
+| --------------------------------------- | ---------------------------------------------- | ------------------------------: | --------------------------------------------- |
+| `token:refresh:{user_id}:{token_id}`    | String: hashed refresh token + metadata        |                         604800s | Identity; revoke by `DEL` or token rotation   |
+| `token:blacklist:{jti}`                 | String: `1`                                    | remaining access-token lifetime | Identity; a hit rejects the JWT               |
+| `cache:flight_search:{query_hash}`      | String JSON `{schema_version,data,cached_at}`  |                         60–120s | Flight; invalidate on relevant catalog change |
+| `lock:seat:{flight_id}:{seat_number}`   | String: random ownership token                 |                        **300s** | Booking; acquire with `SET ... NX PX 300000`  |
+| `idempotency:payment:{idempotency_key}` | String JSON `{status,payment_id,response}`     |                          86400s | Payment; same key returns original result     |
+| `session:gate_agent:{agent_id}`         | Hash: `airport_id`, `shift_id`, `last_seen_at` |                          28800s | Identity/Booking; refresh during active shift |
 
 ### Seat lock commands
 
@@ -865,16 +914,16 @@ The first request writes the result with `SET key JSON NX EX 86400`. A repeated 
 
 ## 7. Status transition rules
 
-| Aggregate | Allowed business transitions |
-| --- | --- |
-| User | `PENDING_VERIFICATION -> ACTIVE`, `ACTIVE -> SUSPENDED/INACTIVE`, `SUSPENDED -> ACTIVE` |
-| Flight | `SCHEDULED -> DELAYED/BOARDING/CANCELLED`, `DELAYED -> BOARDING/CANCELLED`, `BOARDING -> DEPARTED/CANCELLED` |
-| Seat | `AVAILABLE -> LOCKED/BLOCKED`, `LOCKED -> AVAILABLE/SOLD`, `SOLD -> AVAILABLE` only for a valid upgrade before departure |
-| Booking | `PENDING_PAYMENT -> CONFIRMED/PAYMENT_FAILED/EXPIRED/CANCELLED` |
-| Ticket | `LOCKED -> ISSUED/VOIDED`, `ISSUED -> USED/VOIDED`; after `DEPARTED`, no new booking/cancel/upgrade |
-| Payment | `PROCESSING -> COMPLETED/FAILED/CANCELLED`, `COMPLETED -> REFUNDED` |
-| Voucher | `AVAILABLE -> USED/EXPIRED/CANCELLED`, `USED -> AVAILABLE` only by Saga compensation if still valid |
-| Tier rule | `ACTIVE <-> INACTIVE` |
+| Aggregate | Allowed business transitions                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------------------------ |
+| User      | `PENDING_VERIFICATION -> ACTIVE`, `ACTIVE -> SUSPENDED/INACTIVE`, `SUSPENDED -> ACTIVE`                                  |
+| Flight    | `SCHEDULED -> DELAYED/BOARDING/CANCELLED`, `DELAYED -> BOARDING/CANCELLED`, `BOARDING -> DEPARTED/CANCELLED`             |
+| Seat      | `AVAILABLE -> LOCKED/BLOCKED`, `LOCKED -> AVAILABLE/SOLD`, `SOLD -> AVAILABLE` only for a valid upgrade before departure |
+| Booking   | `PENDING_PAYMENT -> CONFIRMED/PAYMENT_FAILED/EXPIRED/CANCELLED`                                                          |
+| Ticket    | `LOCKED -> ISSUED/VOIDED`, `ISSUED -> USED/VOIDED`; after `DEPARTED`, no new booking/cancel/upgrade                      |
+| Payment   | `PROCESSING -> COMPLETED/FAILED/CANCELLED`, `COMPLETED -> REFUNDED`                                                      |
+| Voucher   | `AVAILABLE -> USED/EXPIRED/CANCELLED`, `USED -> AVAILABLE` only by Saga compensation if still valid                      |
+| Tier rule | `ACTIVE <-> INACTIVE`                                                                                                    |
 
 ## 8. Migration and integrity requirements
 

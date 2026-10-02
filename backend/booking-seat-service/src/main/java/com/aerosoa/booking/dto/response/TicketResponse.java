@@ -16,6 +16,7 @@ public class TicketResponse {
     private String seatNumber;
     private CabinClass cabinClass;
     private String pnrCode;
+    private String qrCode;
     private TicketStatus status;
     private OffsetDateTime issuedAt;
     private OffsetDateTime usedAt;

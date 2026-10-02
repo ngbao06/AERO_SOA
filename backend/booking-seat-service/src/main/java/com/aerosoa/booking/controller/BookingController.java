@@ -1,8 +1,14 @@
 package com.aerosoa.booking.controller;
 
 import com.aerosoa.booking.dto.request.BookingCreateRequest;
-import com.aerosoa.booking.dto.respone.ApiResponse;
-import com.aerosoa.booking.dto.respone.BookingResponse;
+import com.aerosoa.booking.dto.request.BookingCancelRequest;
+import com.aerosoa.booking.dto.request.BookingInitiateRequest;
+import com.aerosoa.booking.dto.response.ApiResponse;
+import com.aerosoa.booking.dto.response.BookingInitiateResponse;
+import com.aerosoa.booking.dto.response.BookingResponse;
+import com.aerosoa.booking.dto.response.BookingStatusResponse;
+import com.aerosoa.booking.dto.response.BookingPaymentResponse;
+import com.aerosoa.booking.dto.response.PageResponse;
 import com.aerosoa.booking.model.enums.BookingStatus;
 import com.aerosoa.booking.service.BookingService;
 import jakarta.validation.Valid;
@@ -11,40 +17,130 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/bookings")
 public class BookingController {
     private final BookingService bookingService;
-    public BookingController(BookingService bookingService) { this.bookingService = bookingService; }
 
+    public BookingController(BookingService bookingService) {
+        this.bookingService = bookingService;
+    }
+
+    /**
+     * POST /api/v1/bookings/initiate
+     * Xác thực yêu cầu → Giành Redlock → Lưu PENDING vào PostgreSQL
+     */
+    @PostMapping("/initiate")
+    public ResponseEntity<ApiResponse<BookingInitiateResponse>> initiate(
+            @Valid @RequestBody BookingInitiateRequest request,
+            @RequestHeader("X-User-Id") UUID userId,
+            @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
+        BookingInitiateResponse result = bookingService.initiate(request, userId);
+        return ResponseEntity.status(201).body(response("Booking initiated successfully", result, requestId));
+    }
+
+    /**
+     * POST /api/v1/bookings — standard booking with existing lock
+     */
     @PostMapping
-    public ResponseEntity<ApiResponse<BookingResponse>> create(@Valid @RequestBody BookingCreateRequest request, @RequestHeader("X-User-Id") UUID userId, @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
+    public ResponseEntity<ApiResponse<BookingResponse>> create(
+            @Valid @RequestBody BookingCreateRequest request,
+            @RequestHeader("X-User-Id") UUID userId,
+            @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
         return ResponseEntity.status(201).body(response("Booking created successfully", bookingService.create(request, userId), requestId));
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<BookingResponse>>> list(@RequestHeader("X-User-Id") UUID userId, @RequestParam(required = false) BookingStatus status) {
-        return ResponseEntity.ok(response("Bookings retrieved successfully", bookingService.list(userId, status), null));
+    public ResponseEntity<ApiResponse<PageResponse<BookingResponse>>> list(
+            @RequestHeader("X-User-Id") UUID userId,
+            @RequestParam(required = false) BookingStatus status,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        if (page < 1 || pageSize < 1 || pageSize > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be >= 1 and pageSize must be between 1 and 100");
+        }
+        Page<BookingResponse> result = bookingService.list(userId, status, page, pageSize);
+        PageResponse<BookingResponse> data = PageResponse.<BookingResponse>builder()
+                .items(result.getContent())
+                .page(result.getNumber() + 1)
+                .pageSize(result.getSize())
+                .totalItems(result.getTotalElements())
+                .totalPages(result.getTotalPages())
+                .build();
+        return ResponseEntity.ok(response("Bookings retrieved successfully", data, null));
     }
 
     @GetMapping("/{bookingId}")
-    public ResponseEntity<ApiResponse<BookingResponse>> get(@PathVariable UUID bookingId, @RequestHeader("X-User-Id") UUID userId) {
+    public ResponseEntity<ApiResponse<BookingResponse>> get(
+            @PathVariable UUID bookingId,
+            @RequestHeader("X-User-Id") UUID userId) {
         return ResponseEntity.ok(response("Booking retrieved successfully", bookingService.get(bookingId, userId), null));
     }
 
+    /**
+     * GET /api/v1/bookings/{bookingId}/status
+     * Returns bookingStatus, sagaId, sagaStatus, currentStep, expiresAt per APIs.md section 12.2
+     */
     @GetMapping("/{bookingId}/status")
-    public ResponseEntity<ApiResponse<BookingStatus>> status(@PathVariable UUID bookingId, @RequestHeader("X-User-Id") UUID userId) {
-        return ResponseEntity.ok(response("Booking status retrieved successfully", bookingService.get(bookingId, userId).getStatus(), null));
+    public ResponseEntity<ApiResponse<BookingStatusResponse>> status(
+            @PathVariable UUID bookingId,
+            @RequestHeader("X-User-Id") UUID userId) {
+        BookingResponse booking = bookingService.get(bookingId, userId);
+        BookingStatusResponse statusResponse = BookingStatusResponse.builder()
+                .bookingId(booking.getBookingId())
+                .bookingStatus(booking.getStatus())
+                .sagaId(booking.getSagaId())
+                .sagaStatus(bookingService.getSagaStatus(booking.getSagaId()))
+                .currentStep(bookingService.getSagaCurrentStep(booking.getSagaId()))
+                .expiresAt(booking.getExpiresAt())
+                .build();
+        return ResponseEntity.ok(response("Booking status retrieved successfully", statusResponse, null));
     }
 
+    /**
+     * POST /api/v1/bookings/{bookingId}/cancel
+     * Returns 202 Accepted with bookingId, bookingStatus, operationStatus, compensationStarted per APIs.md
+     */
     @PostMapping("/{bookingId}/cancel")
-    public ResponseEntity<ApiResponse<BookingResponse>> cancel(@PathVariable UUID bookingId, @RequestHeader("X-User-Id") UUID userId) {
-        return ResponseEntity.ok(response("Booking cancellation started", bookingService.cancel(bookingId, userId), null));
+    public ResponseEntity<ApiResponse<Map<String, Object>>> cancel(
+            @PathVariable UUID bookingId,
+            @RequestHeader("X-User-Id") UUID userId,
+            @Valid @RequestBody BookingCancelRequest body) {
+        BookingResponse booking = bookingService.cancel(bookingId, userId, body.getReason());
+        Map<String, Object> result = Map.of(
+                "bookingId", booking.getBookingId(),
+                "bookingStatus", booking.getStatus(),
+                "operationStatus", "COMPENSATING",
+                "compensationStarted", true
+        );
+        return ResponseEntity.status(202).body(response("Booking cancellation started", result, null));
+    }
+
+    /**
+     * GET /api/v1/bookings/{bookingId}/payment
+     * Mock response per APIs.md section 12.3
+     */
+    @GetMapping("/{bookingId}/payment")
+    public ResponseEntity<ApiResponse<BookingPaymentResponse>> getPayment(
+            @PathVariable UUID bookingId,
+            @RequestHeader("X-User-Id") UUID userId) {
+        bookingService.get(bookingId, userId);
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found for booking");
     }
 
     private <T> ApiResponse<T> response(String message, T data, String requestId) {
-        return ApiResponse.<T>builder().success(true).message(message).data(data).timestamp(OffsetDateTime.now()).requestId(requestId == null ? UUID.randomUUID().toString() : requestId).build();
+        return ApiResponse.<T>builder()
+                .success(true)
+                .message(message)
+                .data(data)
+                .timestamp(OffsetDateTime.now())
+                .requestId(requestId == null ? UUID.randomUUID().toString() : requestId)
+                .build();
     }
 }
