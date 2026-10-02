@@ -1,0 +1,36 @@
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+from typing import Optional
+from uuid import UUID
+from datetime import datetime
+from app.models.postgres_models import LoyaltyMember, LoyaltyTierEnum
+
+class LoyaltyMemberRepository:
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    async def get_by_user_id(self, user_id: UUID) -> Optional[LoyaltyMember]:
+        stmt = (
+            select(LoyaltyMember)
+            .where(LoyaltyMember.user_id == user_id)
+            .where(LoyaltyMember.deleted_at.is_(None))
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().first()
+
+    async def create(self, user_id: UUID) -> LoyaltyMember:
+        member = LoyaltyMember(
+            user_id=user_id,
+            tier=LoyaltyTierEnum.SILVER,
+            points_balance=0
+        )
+        self.session.add(member)
+        await self.session.commit()
+        await self.session.refresh(member)
+        return member
+
+    async def update(self, member: LoyaltyMember) -> LoyaltyMember:
+        member.updated_at = datetime.utcnow()
+        await self.session.commit()
+        await self.session.refresh(member)
+        return member

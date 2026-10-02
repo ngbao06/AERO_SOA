@@ -1,0 +1,43 @@
+{
+  "name": "identity-notification-service",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node tests/auth.test.js && node tests/user.test.js && node tests/notification.test.js && node tests/skeleton.test.js",
+    "test:auth": "node tests/auth.test.js",
+    "test:user": "node tests/user.test.js",
+    "test:notification": "node tests/notification.test.js",
+    "test:skeleton": "node tests/skeleton.test.js",
+    "test:conn": "node tests/check-connections.js",
+    "dev": "nodemon index.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "amqplib": "^2.0.1",
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "helmet": "^8.3.0",
+    "ioredis": "^6.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.10.1",
+    "nodemailer": "^10.0.10",
+    "pdfkit": "^0.20.2",
+    "pg": "^8.23.0",
+    "qrcode": "^1.5.4",
+    "sequelize": "^6.37.5",
+    "socket.io": "^4.8.3",
+    "uuid": "^14.0.2",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "jest": "^30.5.1",
+    "nodemon": "^3.1.14",
+    "supertest": "^7.2.2"
+  }
+}

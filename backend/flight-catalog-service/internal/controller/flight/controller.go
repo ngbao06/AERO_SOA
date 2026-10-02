@@ -285,3 +285,6 @@ func (ctrl *Controller) UpdateStatus(c *gin.Context) {
 
 	response.OK(c, http.StatusOK, "Flight status updated successfully", response.ToFlightResponse(flight))
 }
+	// triển khai chuyển đổi trạng thái (phát Saga events qua RabbitMQ khi DEPARTED)
+}
+*/
