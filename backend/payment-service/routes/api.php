@@ -20,15 +20,56 @@ Route::prefix('v1')->group(function () {
         Route::post('/payments/create-url', [PaymentController::class, 'createUrl'])
             ->middleware(EnsureIdempotency::class);
 
+        // Fallback for missing paymentId
+        Route::get('/payments', function () {
+            return response()->json([
+                'success' => false,
+                'message' => 'Payment ID is required',
+                'data' => null,
+                'error' => [
+                    'code' => 'VALIDATION_ERROR',
+                    'details' => [['field' => 'paymentId', 'issue' => 'Missing paymentId in URL']],
+                ],
+                'timestamp' => now()->toIso8601ZuluString(),
+                'requestId' => (string) \Illuminate\Support\Str::uuid(),
+            ], 400);
+        });
+
         // Status queries
         Route::get('/payments/{paymentId}', [PaymentController::class, 'show']);
         Route::get('/payments/{paymentId}/status', [PaymentController::class, 'show']);
         Route::get('/bookings/{bookingId}/payment', [PaymentController::class, 'getBookingPayment']);
 
         // Cancel payment (PROCESSING only)
+        Route::post('/payments/cancel', function () {
+            return response()->json([
+                'success' => false,
+                'message' => 'Payment ID is required',
+                'data' => null,
+                'error' => [
+                    'code' => 'VALIDATION_ERROR',
+                    'details' => [['field' => 'paymentId', 'issue' => 'Missing paymentId in URL']],
+                ],
+                'timestamp' => now()->toIso8601ZuluString(),
+                'requestId' => (string) \Illuminate\Support\Str::uuid(),
+            ], 400);
+        });
         Route::post('/payments/{paymentId}/cancel', [PaymentController::class, 'cancel']);
 
         // Refund payment (ADMIN or internal Saga)
+        Route::post('/payments/refund', function () {
+            return response()->json([
+                'success' => false,
+                'message' => 'Payment ID is required',
+                'data' => null,
+                'error' => [
+                    'code' => 'VALIDATION_ERROR',
+                    'details' => [['field' => 'paymentId', 'issue' => 'Missing paymentId in URL']],
+                ],
+                'timestamp' => now()->toIso8601ZuluString(),
+                'requestId' => (string) \Illuminate\Support\Str::uuid(),
+            ], 400);
+        });
         Route::post('/payments/{paymentId}/refund', [PaymentController::class, 'refund'])
             ->middleware(RequireAdminRole::class);
     });
