@@ -13,14 +13,12 @@ DECLARE
 
     v_seat_id     UUID;
     v_ticket_id   UUID;
-    v_passenger_id UUID;
     v_booking_id  UUID;
     v_pnr         VARCHAR(10);
     v_seat_status seat_status;
     v_booking_user UUID;
 BEGIN
     -- Clean previous seeder data for this flight
-    DELETE FROM passengers WHERE booking_id IN (SELECT id FROM bookings WHERE flight_id = dummy_flight_id);
     DELETE FROM tickets WHERE booking_id IN (SELECT id FROM bookings WHERE flight_id = dummy_flight_id);
     DELETE FROM bookings WHERE flight_id = dummy_flight_id;
     DELETE FROM seats WHERE flight_id = dummy_flight_id;
@@ -58,7 +56,7 @@ BEGIN
             INSERT INTO seats (id, flight_id, seat_number, cabin_class, status, version, created_at, updated_at)
             VALUES (v_seat_id, dummy_flight_id, row_idx || seat_letter, c_class, v_seat_status, 0, now(), now());
 
-            -- 2. Insert booking + ticket + passenger only for SOLD seats
+            -- 2. Insert booking + ticket only for SOLD seats (passenger data now stored in tickets)
             IF v_seat_status = 'SOLD' THEN
                 -- Determine owner
                 IF row_idx <= 5 THEN
@@ -88,6 +86,7 @@ BEGIN
 
                 INSERT INTO tickets (
                     id, booking_id, seat_id, pnr_code, status, cabin_class,
+                    passenger_full_name, passenger_identity_document,
                     issued_at, created_at, updated_at
                 )
                 VALUES (
@@ -97,22 +96,10 @@ BEGIN
                     v_pnr,
                     CASE WHEN row_idx <= 5 THEN 'ISSUED'::ticket_status ELSE 'LOCKED'::ticket_status END,
                     c_class,
+                    'Seed Passenger ' || row_idx || seat_letter,
+                    'enc:seed-document:' || v_ticket_id::TEXT,
                     CASE WHEN row_idx <= 5 THEN now() ELSE NULL END,
                     now(), now()
-                );
-
-                v_passenger_id := md5('passenger-' || v_booking_id::TEXT)::UUID;
-
-                INSERT INTO passengers (
-                    id, booking_id, ticket_id, full_name, identity_document_ciphertext, created_at
-                )
-                VALUES (
-                    v_passenger_id,
-                    v_booking_id,
-                    v_ticket_id,
-                    'Seed Passenger ' || row_idx || seat_letter,
-                    'enc:seed-document:' || v_passenger_id::TEXT,
-                    now()
                 );
             END IF;
         END LOOP;

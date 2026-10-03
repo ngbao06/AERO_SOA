@@ -55,6 +55,8 @@ CREATE TABLE tickets (
     pnr_code VARCHAR(10) NOT NULL,
     status ticket_status NOT NULL DEFAULT 'LOCKED',
     cabin_class cabin_class NOT NULL,
+    passenger_full_name VARCHAR(255) NOT NULL,
+    passenger_identity_document VARCHAR(2048),
     issued_at TIMESTAMPTZ,
     used_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -66,17 +68,4 @@ WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX uq_tickets_pnr_active ON tickets (pnr_code)
 WHERE deleted_at IS NULL;
 CREATE INDEX idx_tickets_booking_status ON tickets (booking_id, status)
-WHERE deleted_at IS NULL;
-CREATE TABLE passengers (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    booking_id UUID NOT NULL REFERENCES bookings(id),
-    ticket_id UUID NOT NULL REFERENCES tickets(id),
-    full_name VARCHAR(255) NOT NULL,
-    identity_document_ciphertext VARCHAR(2048),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    deleted_at TIMESTAMPTZ
-);
-CREATE UNIQUE INDEX uq_passengers_ticket_active ON passengers (ticket_id)
-WHERE deleted_at IS NULL;
-CREATE INDEX idx_passengers_booking_active ON passengers (booking_id)
 WHERE deleted_at IS NULL;
