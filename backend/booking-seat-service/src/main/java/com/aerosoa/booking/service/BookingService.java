@@ -9,14 +9,12 @@ import com.aerosoa.booking.dto.response.BookingResponse;
 import com.aerosoa.booking.model.entity.Booking;
 import com.aerosoa.booking.model.entity.Seat;
 import com.aerosoa.booking.model.entity.Ticket;
-import com.aerosoa.booking.model.entity.Passenger;
 import com.aerosoa.booking.model.enums.BookingStatus;
 import com.aerosoa.booking.model.enums.SeatStatus;
 import com.aerosoa.booking.model.enums.TicketStatus;
 import com.aerosoa.booking.model.repository.BookingRepository;
 import com.aerosoa.booking.model.repository.SeatRepository;
 import com.aerosoa.booking.model.repository.TicketRepository;
-import com.aerosoa.booking.model.repository.PassengerRepository;
 import com.aerosoa.booking.config.SensitiveDataEncryptionService;
 import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
@@ -37,26 +35,24 @@ import com.aerosoa.booking.model.repository.SagaInstanceStateRepository;
 
 @Service
 public class BookingService {
+    // TODO: lấy giá từ Flight Service, không hard-code
     private static final BigDecimal PRICE_PER_PASSENGER = new BigDecimal("1200000.00");
     private final BookingRepository bookingRepository;
     private final SeatRepository seatRepository;
     private final TicketRepository ticketRepository;
     private final SeatLockManager seatLockManager;
     private final SagaInstanceStateRepository sagaInstanceStateRepository;
-    private final PassengerRepository passengerRepository;
     private final SensitiveDataEncryptionService encryptionService;
 
     public BookingService(BookingRepository bookingRepository, SeatRepository seatRepository,
                           TicketRepository ticketRepository, SeatLockManager seatLockManager,
                           SagaInstanceStateRepository sagaInstanceStateRepository,
-                          PassengerRepository passengerRepository,
                           SensitiveDataEncryptionService encryptionService) {
         this.bookingRepository = bookingRepository;
         this.seatRepository = seatRepository;
         this.ticketRepository = ticketRepository;
         this.seatLockManager = seatLockManager;
         this.sagaInstanceStateRepository = sagaInstanceStateRepository;
-        this.passengerRepository = passengerRepository;
         this.encryptionService = encryptionService;
     }
 
@@ -131,17 +127,19 @@ public class BookingService {
                     .build();
             sagaInstanceStateRepository.save(sagaState);
 
-            // 8. Create tickets for each seat
+            // 8. Create tickets for each seat (passenger data stored directly in ticket)
             for (int i = 0; i < seats.size(); i++) {
                 Seat seat = seats.get(i);
-                Ticket ticket = ticketRepository.save(Ticket.builder()
+                PassengerRequest passengerReq = request.getPassengers().get(i);
+                ticketRepository.save(Ticket.builder()
                         .bookingId(booking.getId())
                         .seatId(seat.getId())
                         .pnrCode(generatePnr())
                         .status(TicketStatus.LOCKED)
                         .cabinClass(seat.getCabinClass())
+                        .passengerFullName(passengerReq.getFullName())
+                        .passengerIdentityDocument(encryptionService.encrypt(passengerReq.getIdentityDocument()))
                         .build());
-                    savePassenger(booking.getId(), ticket.getId(), request.getPassengers().get(i));
             }
 
             // 9. Build response
@@ -211,18 +209,19 @@ public class BookingService {
 
         for (int index = 0; index < seats.size(); index++) {
             Seat seat = seats.get(index);
-            seat.setStatus(SeatStatus.SOLD);
-            seat.setLockToken(null);
-            seat.setLockedUntil(null);
+            // Seat remains LOCKED (NOT SOLD) — transition to SOLD only after payment success.
+            // Do NOT clear lockToken/lockedUntil; they are needed for lock expiry/release.
             seatRepository.save(seat);
-                Ticket ticket = ticketRepository.save(Ticket.builder()
+            PassengerRequest passengerReq = request.getPassengers().get(index);
+            ticketRepository.save(Ticket.builder()
                     .bookingId(booking.getId())
                     .seatId(seat.getId())
                     .pnrCode(generatePnr())
                     .status(TicketStatus.LOCKED)
                     .cabinClass(seat.getCabinClass())
+                    .passengerFullName(passengerReq.getFullName())
+                    .passengerIdentityDocument(encryptionService.encrypt(passengerReq.getIdentityDocument()))
                     .build());
-                    savePassenger(booking.getId(), ticket.getId(), request.getPassengers().get(index));
         }
         return toResponse(booking);
     }
@@ -326,14 +325,5 @@ public class BookingService {
 
     private String generatePnr() {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
-    }
-
-    private void savePassenger(UUID bookingId, UUID ticketId, PassengerRequest request) {
-        passengerRepository.save(Passenger.builder()
-                .bookingId(bookingId)
-                .ticketId(ticketId)
-                .fullName(request.getFullName())
-                .identityDocumentCiphertext(encryptionService.encrypt(request.getIdentityDocument()))
-                .build());
     }
 }

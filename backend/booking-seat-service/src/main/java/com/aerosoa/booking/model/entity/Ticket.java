@@ -38,6 +38,12 @@ public class Ticket {
     @Column(name = "cabin_class", nullable = false)
     private CabinClass cabinClass;
 
+    @Column(name = "passenger_full_name", nullable = false, length = 255)
+    private String passengerFullName;
+
+    @Column(name = "passenger_identity_document", length = 2048)
+    private String passengerIdentityDocument;
+
     @Column(name = "issued_at")
     private OffsetDateTime issuedAt;
 

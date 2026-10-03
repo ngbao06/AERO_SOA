@@ -46,7 +46,7 @@ public class TicketController {
                 .totalItems(tickets.size())
                 .totalPages((int) Math.ceil((double) tickets.size() / pageSize))
                 .build();
-        return ResponseEntity.ok(success("Tickets retrieved successfully", data));
+        return ResponseEntity.ok(success(userId, "Tickets retrieved successfully", data));
     }
 
     @GetMapping("/{ticketId}")
@@ -54,7 +54,7 @@ public class TicketController {
             @PathVariable UUID ticketId,
             @RequestHeader("X-User-Id") UUID userId,
             @RequestHeader(value = "X-User-Roles", required = false) String roles) {
-        return ResponseEntity.ok(success("Ticket retrieved successfully", ticketService.get(ticketId, userId, hasPrivilegedRole(roles))));
+        return ResponseEntity.ok(success(ticketId, "Ticket retrieved successfully", ticketService.get(ticketId, userId, hasPrivilegedRole(roles))));
     }
 
     @GetMapping("/pnr/{pnrCode}")
@@ -62,7 +62,8 @@ public class TicketController {
             @PathVariable String pnrCode,
             @RequestHeader(value = "X-User-Roles", required = false) String roles) {
         requireGateOrAdmin(roles);
-        return ResponseEntity.ok(success("Ticket retrieved successfully", ticketService.getByPnr(pnrCode)));
+        PnrTicketResponse result = ticketService.getByPnr(pnrCode);
+        return ResponseEntity.ok(success(result.getTicketId(), "Ticket retrieved successfully", result));
     }
 
     @PostMapping("/verify")
@@ -70,8 +71,9 @@ public class TicketController {
             @Valid @RequestBody TicketVerifyRequest request,
             @RequestHeader(value = "X-User-Roles", required = false) String roles) {
         requireGateOrAdmin(roles);
-        return ResponseEntity.ok(success("Ticket verification completed",
-                ticketService.verify(request.getPnrCode(), request.getQrCode(), request.getFlightId())));
+        Map<String, Object> result = ticketService.verify(request.getPnrCode(), request.getQrCode(), request.getFlightId());
+        UUID ticketId = (UUID) result.get("ticketId");
+        return ResponseEntity.ok(success(ticketId, "Ticket verification completed", result));
     }
 
     @PostMapping("/{ticketId}/use")
@@ -79,7 +81,7 @@ public class TicketController {
             @PathVariable UUID ticketId,
             @RequestHeader(value = "X-User-Roles", required = false) String roles) {
         requireGateOrAdmin(roles);
-        return ResponseEntity.ok(success("Ticket marked as used", ticketService.use(ticketId)));
+        return ResponseEntity.ok(success(ticketId, "Ticket marked as used", ticketService.use(ticketId)));
     }
 
     @PostMapping("/{ticketId}/upgrade")
@@ -88,8 +90,8 @@ public class TicketController {
             @Valid @RequestBody TicketUpgradeRequest request,
             @RequestHeader(value = "X-User-Roles", required = false) String roles) {
         requireGateOrAdmin(roles);
-        return ResponseEntity.ok(success("Ticket upgraded successfully",
-                ticketService.upgrade(ticketId, request.getTargetCabinClass())));
+        return ResponseEntity.ok(success(ticketId, "Ticket upgraded successfully",
+                ticketService.upgrade(ticketId, request.getTargetCabinClass(), request.getReason(), request.getPaymentReference())));
     }
 
     private boolean hasPrivilegedRole(String roles) {
@@ -103,8 +105,8 @@ public class TicketController {
         }
     }
 
-    private <T> ApiResponse<T> success(String message, T data) {
+    private <T> ApiResponse<T> success(UUID id, String message, T data) {
         return ApiResponse.<T>builder().success(true).message(message).data(data)
-                .timestamp(OffsetDateTime.now()).requestId(UUID.randomUUID().toString()).build();
+                .timestamp(OffsetDateTime.now()).requestId(id.toString()).build();
     }
 }

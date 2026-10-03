@@ -6,14 +6,12 @@ import com.aerosoa.booking.config.TicketQrCodeService;
 import com.aerosoa.booking.model.entity.Booking;
 import com.aerosoa.booking.model.entity.Seat;
 import com.aerosoa.booking.model.entity.Ticket;
-import com.aerosoa.booking.model.entity.Passenger;
 import com.aerosoa.booking.model.enums.CabinClass;
 import com.aerosoa.booking.model.enums.SeatStatus;
 import com.aerosoa.booking.model.enums.TicketStatus;
 import com.aerosoa.booking.model.repository.SeatRepository;
 import com.aerosoa.booking.model.repository.BookingRepository;
 import com.aerosoa.booking.model.repository.TicketRepository;
-import com.aerosoa.booking.model.repository.PassengerRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,17 +28,15 @@ public class TicketService {
     private final SeatRepository seatRepository;
     private final BookingRepository bookingRepository;
     private final TicketQrCodeService ticketQrCodeService;
-    private final PassengerRepository passengerRepository;
     private final SeatLockManager seatLockManager;
 
     public TicketService(TicketRepository ticketRepository, SeatRepository seatRepository, BookingRepository bookingRepository,
-                         TicketQrCodeService ticketQrCodeService, PassengerRepository passengerRepository,
+                         TicketQrCodeService ticketQrCodeService,
                          SeatLockManager seatLockManager) {
         this.ticketRepository = ticketRepository;
         this.seatRepository = seatRepository;
         this.bookingRepository = bookingRepository;
         this.ticketQrCodeService = ticketQrCodeService;
-        this.passengerRepository = passengerRepository;
         this.seatLockManager = seatLockManager;
     }
 
@@ -64,13 +60,11 @@ public class TicketService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found"));
         Seat seat = seatRepository.findById(ticket.getSeatId()).orElseThrow(
             () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket seat not found"));
-        Passenger passenger = passengerRepository.findByTicketIdAndDeletedAtIsNull(ticket.getId()).orElseThrow(
-            () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket passenger not found"));
         return PnrTicketResponse.builder()
             .ticketId(ticket.getId())
             .pnrCode(ticket.getPnrCode())
             .flightId(seat.getFlightId())
-            .passenger(PnrTicketResponse.PassengerSummary.builder().fullName(passenger.getFullName()).build())
+            .passenger(PnrTicketResponse.PassengerSummary.builder().fullName(ticket.getPassengerFullName()).build())
             .cabinClass(ticket.getCabinClass())
             .seatNumber(seat.getSeatNumber())
             .status(ticket.getStatus())
@@ -90,14 +84,12 @@ public class TicketService {
         if (!ticketQrCodeService.verify(qrCode, ticket, flightId)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Ticket QR code is invalid");
         }
-        Passenger passenger = passengerRepository.findByTicketIdAndDeletedAtIsNull(ticket.getId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Ticket passenger record is missing"));
         return Map.of(
             "valid", true,
             "ticketId", ticket.getId(),
             "pnrCode", ticket.getPnrCode(),
             "ticketStatus", ticket.getStatus(),
-            "passengerName", passenger.getFullName(),
+            "passengerName", ticket.getPassengerFullName(),
             "cabinClass", ticket.getCabinClass(),
             "seatNumber", seat.getSeatNumber(),
             "flightId", seat.getFlightId()
@@ -117,7 +109,7 @@ public class TicketService {
     }
 
     @Transactional
-    public Map<String, Object> upgrade(UUID ticketId, CabinClass targetCabinClass) {
+    public Map<String, Object> upgrade(UUID ticketId, CabinClass targetCabinClass, String reason, String paymentReference) {
         Ticket ticket = findTicket(ticketId);
         if (targetCabinClass != CabinClass.BUSINESS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only BUSINESS cabin upgrades are supported");
@@ -128,6 +120,18 @@ public class TicketService {
         if (ticket.getCabinClass() == CabinClass.BUSINESS) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ticket is already BUSINESS class");
         }
+
+        // TODO: bỏ comment và triển khai khi kết nối được với Flight Service
+        // --- Kiểm tra flight status: không cho upgrade nếu chuyến bay đã bay / hoàn thành / bị hủy ---
+        // Seat currentSeatForFlightCheck = seatRepository.findById(ticket.getSeatId())
+        //         .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Seat not found"));
+        // UUID flightIdForCheck = currentSeatForFlightCheck.getFlightId();
+        // String flightStatus = flightServiceClient.getFlightStatus(flightIdForCheck);
+        // if ("DEPARTED".equals(flightStatus) || "COMPLETED".equals(flightStatus) || "CANCELLED".equals(flightStatus)) {
+        //     throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+        //             "Cannot upgrade ticket: flight is " + flightStatus);
+        // }
+        // --- End flight status check ---
         
         Seat currentSeat = seatRepository.findById(ticket.getSeatId()).orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Seat not found"));
         
@@ -171,7 +175,9 @@ public class TicketService {
                         "oldSeatNumber", oldSeatNumber,
                         "seatNumber", newSeat.getSeatNumber(),
                         "cabinClass", ticket.getCabinClass(),
-                        "status", ticket.getStatus());
+                        "status", ticket.getStatus(),
+                        "reason", reason != null ? reason : "",
+                        "paymentReference", paymentReference != null ? paymentReference : "");
             } catch (RuntimeException exception) {
                 seatLockManager.release(lock);
                 throw exception;
