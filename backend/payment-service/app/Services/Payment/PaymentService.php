@@ -244,7 +244,7 @@ class PaymentService
 
             // 2. Only 1 full refund allowed per payment
             $existingRefund = Refund::where('payment_id', $payment->id)
-                ->whereIn('status', [RefundStatus::COMPLETED, RefundStatus::PENDING, 'REFUNDED'])
+                ->whereIn('status', [RefundStatus::COMPLETED, RefundStatus::PENDING])
                 ->first();
 
             if ($existingRefund || $payment->status === PaymentStatus::REFUNDED) {
