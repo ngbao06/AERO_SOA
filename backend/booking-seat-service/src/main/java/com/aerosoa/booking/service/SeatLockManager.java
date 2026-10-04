@@ -1,0 +1,86 @@
+package com.aerosoa.booking.service;
+
+import org.redisson.api.RScript;
+import org.redisson.api.RedissonClient;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+
+@Component
+public class SeatLockManager {
+    public static final Duration LOCK_TTL = Duration.ofSeconds(300);
+    private static final String LOCK_KEY_PREFIX = "lock:seat:";
+
+    private static final String ACQUIRE_SCRIPT = """
+            for i = 1, #KEYS do
+                if redis.call('exists', KEYS[i]) == 1 then return 0 end
+            end
+            for i = 1, #KEYS do
+                redis.call('psetex', KEYS[i], ARGV[2], ARGV[1])
+            end
+            return 1
+            """;
+
+    private static final String RELEASE_SCRIPT = """
+            local released = 0
+            for i = 1, #KEYS do
+                if redis.call('get', KEYS[i]) == ARGV[1] then
+                    redis.call('del', KEYS[i])
+                    released = released + 1
+                end
+            end
+            return released
+            """;
+
+    private final RedissonClient redissonClient;
+
+    public SeatLockManager(RedissonClient redissonClient) {
+        this.redissonClient = redissonClient;
+    }
+
+    public LockHandle tryAcquire(UUID flightId, List<String> seatNumbers) {
+        UUID ownerToken = UUID.randomUUID();
+        List<Object> keys = seatNumbers.stream()
+            .map(seatNumber -> (Object) (LOCK_KEY_PREFIX + flightId + ":" + seatNumber))
+                .toList();
+        Long acquired = redissonClient.getScript(org.redisson.client.codec.StringCodec.INSTANCE).eval(
+                RScript.Mode.READ_WRITE,
+                ACQUIRE_SCRIPT,
+                RScript.ReturnType.INTEGER,
+                keys,
+                ownerToken.toString(),
+                String.valueOf(LOCK_TTL.toMillis()));
+        if (acquired == null || acquired != 1L) {
+            return null;
+        }
+        return new LockHandle(ownerToken, keys);
+    }
+
+    public void release(LockHandle lock) {
+        if (lock == null) {
+            return;
+        }
+        redissonClient.getScript(org.redisson.client.codec.StringCodec.INSTANCE).eval(
+                RScript.Mode.READ_WRITE,
+                RELEASE_SCRIPT,
+                RScript.ReturnType.INTEGER,
+                lock.keys(),
+                lock.ownerToken().toString());
+    }
+
+        public LockHandle handle(UUID flightId, List<String> seatNumbers, UUID ownerToken) {
+            List<Object> keys = seatNumbers.stream()
+                    .map(seatNumber -> (Object) key(flightId, seatNumber))
+                    .toList();
+            return new LockHandle(ownerToken, keys);
+        }
+
+        private String key(UUID flightId, String seatNumber) {
+            return LOCK_KEY_PREFIX + flightId + ":" + seatNumber;
+        }
+
+    public record LockHandle(UUID ownerToken, List<Object> keys) {
+    }
+}

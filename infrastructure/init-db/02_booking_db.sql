@@ -55,6 +55,8 @@ CREATE TABLE tickets (
     pnr_code VARCHAR(10) NOT NULL,
     status ticket_status NOT NULL DEFAULT 'LOCKED',
     cabin_class cabin_class NOT NULL,
+    passenger_full_name VARCHAR(255) NOT NULL,
+    passenger_identity_document VARCHAR(2048),
     issued_at TIMESTAMPTZ,
     used_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

@@ -2,8 +2,10 @@ package com.aerosoa.booking.controller;
 
 import com.aerosoa.booking.dto.request.LockSeatsRequest;
 import com.aerosoa.booking.dto.response.SeatLockResponse;
+import com.aerosoa.booking.dto.response.SeatMapResponse;
 import com.aerosoa.booking.dto.response.SeatResponse;
-import com.aerosoa.booking.dto.respone.ApiResponse;
+import com.aerosoa.booking.dto.response.ApiResponse;
+import com.aerosoa.booking.model.enums.CabinClass;
 import com.aerosoa.booking.service.SeatService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -20,8 +22,11 @@ public class SeatController {
     public SeatController(SeatService seatService) { this.seatService = seatService; }
 
     @GetMapping("/flights/{flightId}/seats")
-    public ResponseEntity<ApiResponse<List<SeatResponse>>> list(@PathVariable UUID flightId) {
-        return ResponseEntity.ok(response("Seats retrieved successfully", seatService.list(flightId), null));
+    public ResponseEntity<ApiResponse<SeatMapResponse>> list(
+            @PathVariable UUID flightId,
+            @RequestParam(required = false) CabinClass cabinClass,
+            @RequestParam(defaultValue = "true") boolean includeTemporaryLocks) {
+        return ResponseEntity.ok(response("Seats retrieved successfully", seatService.list(flightId, cabinClass, includeTemporaryLocks), null));
     }
 
     @PostMapping("/seats/locks")

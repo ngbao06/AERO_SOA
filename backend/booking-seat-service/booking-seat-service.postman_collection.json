@@ -1,0 +1,1663 @@
+{
+  "info": {
+    "name": "Booking & Seat Service - Complete Test Suite",
+    "description": "Comprehensive Postman collection for booking-seat-service. Default local server: http://localhost:8081",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "45b964b3-7a80-4705-9120-3ba49c75d0b1"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "userId",
+      "value": "b8d81f96-d354-4704-a1bc-223f34b1f0d0"
+    },
+    {
+      "key": "userId2",
+      "value": "978e7614-883b-46c0-8048-0c62e51427d1"
+    },
+    {
+      "key": "flightId",
+      "value": "4f66e925-466a-486c-b85c-827747cd24e2"
+    },
+    {
+      "key": "sessionId",
+      "value": "85a5c2c6-1b14-4d87-99cd-8d342c78094c"
+    },
+    {
+      "key": "lockId",
+      "value": ""
+    },
+    {
+      "key": "bookingId",
+      "value": ""
+    },
+    {
+      "key": "sagaId",
+      "value": "f750f502-3181-4cfb-b377-08811a14c296"
+    },
+    {
+      "key": "ticketId",
+      "value": ""
+    },
+    {
+      "key": "pnrCode",
+      "value": ""
+    },
+    {
+      "key": "initiateBookingId",
+      "value": ""
+    },
+    {
+      "key": "initiateLockId",
+      "value": ""
+    },
+    {
+      "key": "seedPnrCode",
+      "value": "KMLC01"
+    },
+    {
+      "key": "seedLockedPnrCode",
+      "value": "KMLC31"
+    },
+    {
+      "key": "issuedTicketId",
+      "value": "5dd99e32-8017-c079-ccbd-9344ecdd0652"
+    },
+    {
+      "key": "issuedTicketQrCode",
+      "value": ""
+    },
+    {
+      "key": "lockedTicketId",
+      "value": "167cb56b-dc59-146c-5ef7-1d6043edc065"
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('X-Request-Id matches the response envelope', function () {",
+          "  const requestId = pm.response.headers.get('X-Request-Id');",
+          "  pm.expect(requestId).to.be.a('string').and.not.empty;",
+          "  if (pm.response.code !== 204) {",
+          "    pm.expect(pm.response.json().requestId).to.eql(requestId);",
+          "  }",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Seat Management",
+      "description": "Endpoints for listing seats per flight",
+      "item": [
+        {
+          "name": "1.1 List seats for flight (Normal)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/flights/{{flightId}}/seats"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope valid', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.success).to.be.true;",
+                  "  pm.expect(json.message).to.be.a('string');",
+                  "  pm.expect(json.data.flightId).to.eql(pm.collectionVariables.get('flightId'));",
+                  "  pm.expect(json.data.items).to.be.an('array');",
+                  "  pm.expect(json).to.have.property('timestamp');",
+                  "  pm.expect(json).to.have.property('requestId');",
+                  "});",
+                  "pm.test('Seat objects have required fields', () => {",
+                  "  const json = pm.response.json();",
+                  "  if (json.data.items.length > 0) {",
+                  "    const seat = json.data.items[0];",
+                  "    pm.expect(seat).to.have.property('id');",
+                  "    pm.expect(seat).to.have.property('seatNumber');",
+                  "    pm.expect(seat).to.have.property('cabinClass');",
+                  "    pm.expect(seat).to.have.property('status');",
+                  "  }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.2 List seats - invalid flightId (Abnormal)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/flights/not-a-uuid/seats"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.3 List seats - non-existent flightId (Boundary)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/flights/00000000-0000-0000-0000-000000000000/seats"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 with empty seat items', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data.items).to.be.an('array');",
+                  "  pm.expect(json.data.items.length).to.equal(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Seat Lock Management",
+      "description": "Lock and release seats via Redis Distributed Lock (Redlock)",
+      "item": [
+        {
+          "name": "2.1 Lock seats (Normal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{flightId}}\",\n  \"seatNumbers\": [\"12A\", \"12B\"],\n  \"sessionId\": \"{{sessionId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Response has correct lock fields', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.success).to.be.true;",
+                  "  pm.expect(json.message).to.equal('Seats locked successfully');",
+                  "  pm.expect(json.data).to.have.property('lockId');",
+                  "  pm.expect(json.data).to.have.property('flightId');",
+                  "  pm.expect(json.data).to.have.property('seatNumbers');",
+                  "  pm.expect(json.data.seatNumbers).to.be.an('array').with.lengthOf(2);",
+                  "  pm.expect(json.data).to.have.property('expiresAt');",
+                  "});",
+                  "pm.test('Save lockId to variable', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('lockId', json.data.lockId);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.2 Lock same seats again - conflict (Abnormal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{flightId}}\",\n  \"seatNumbers\": [\"12A\"],\n  \"sessionId\": \"{{sessionId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409 Conflict - SEAT_ALREADY_LOCKED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.success).to.be.false;",
+                  "  pm.expect(json.error).to.have.property('code');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.3 Lock seats - missing flightId (Abnormal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seatNumbers\": [\"1A\"],\n  \"sessionId\": \"{{sessionId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 Validation Error', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.4 Lock seats - empty seatNumbers array (Boundary)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{flightId}}\",\n  \"seatNumbers\": [],\n  \"sessionId\": \"{{sessionId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 - seatNumbers cannot be empty', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.5 Release lock (Normal)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/seats/locks/{{lockId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.6 Release non-existent lock (Abnormal)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/seats/locks/00000000-0000-0000-0000-000000000000"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Booking - Initiate (Redlock Flow)",
+      "description": "POST /api/v1/bookings/initiate - validates, acquires Redlock, saves PENDING_PAYMENT",
+      "item": [
+        {
+          "name": "3.1 Initiate booking (Normal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{flightId}}\",\n  \"seatNumbers\": [\"14A\"],\n  \"passengers\": [\n    {\n      \"fullName\": \"Nguyen Van A\",\n      \"identityDocument\": \"ENC:TEST-CIPHERTEXT-001\"\n    }\n  ],\n  \"voucherCode\": null\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/initiate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Response has correct initiate fields', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.success).to.be.true;",
+                  "  pm.expect(json.message).to.equal('Booking initiated successfully');",
+                  "  const d = json.data;",
+                  "  pm.expect(d).to.have.property('id');",
+                  "  pm.expect(d).to.have.property('userId');",
+                  "  pm.expect(d).to.have.property('flightId');",
+                  "  pm.expect(d.status).to.equal('PENDING_PAYMENT');",
+                  "  pm.expect(d).to.have.property('subtotalAmount');",
+                  "  pm.expect(d).to.have.property('totalAmount');",
+                  "  pm.expect(d).to.have.property('sagaId');",
+                  "  pm.expect(d).to.have.property('lockId');",
+                  "  pm.expect(d).to.have.property('lockedSeats');",
+                  "  pm.expect(d.lockedSeats).to.be.an('array');",
+                  "  pm.expect(d).to.have.property('expiresAt');",
+                  "  pm.expect(d).to.have.property('paymentDeadline');",
+                  "  pm.expect(d).to.have.property('tickets');",
+                  "});",
+                  "pm.test('Save variables for downstream tests', () => {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.collectionVariables.set('initiateBookingId', d.id);",
+                  "  pm.collectionVariables.set('bookingId', d.id);",
+                  "  pm.collectionVariables.set('initiateLockId', d.lockId);",
+                  "  pm.collectionVariables.set('sagaId', d.sagaId);",
+                  "  if (d.tickets && d.tickets.length > 0) {",
+                  "    pm.collectionVariables.set('ticketId', d.tickets[0].id);",
+                  "    pm.collectionVariables.set('pnrCode', d.tickets[0].pnrCode);",
+                  "  }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.2 Initiate - same seats again (Race condition test)",
+          "description": "Attempting to lock the same seats that 3.1 already locked. Expected: 409 Conflict.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId2}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{flightId}}\",\n  \"seatNumbers\": [\"14A\"],\n  \"passengers\": [\n    {\n      \"fullName\": \"Tran Van B\",\n      \"identityDocument\": \"ID789012\"\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/initiate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409 Conflict - seat already locked', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.success).to.be.false;",
+                  "  pm.expect(json.error.code).to.be.oneOf(['SEAT_ALREADY_LOCKED', 'SEAT_LOCK_CONFLICT', 'RESOURCE_CONFLICT']);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.3 Initiate - missing X-User-Id header (Abnormal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{flightId}}\",\n  \"seatNumbers\": [\"15A\"],\n  \"passengers\": [{\"fullName\": \"Test User\"}]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/initiate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 - missing required header', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.4 Initiate - empty passengers (Boundary)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{flightId}}\",\n  \"seatNumbers\": [\"15A\"],\n  \"passengers\": []\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/initiate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 - passengers cannot be empty', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.5 Initiate - passenger count mismatch (Boundary)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{flightId}}\",\n  \"seatNumbers\": [\"15A\", \"15B\"],\n  \"passengers\": [{\"fullName\": \"Solo Traveler\"}]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/initiate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 - passenger count must match seat count', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.6 Initiate - missing flightId (Abnormal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seatNumbers\": [\"15A\"],\n  \"passengers\": [{\"fullName\": \"Test User\"}]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/initiate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 - VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.success).to.be.false;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Booking - Standard (with seatLockId)",
+      "description": "POST /api/v1/bookings - create booking using an existing lock",
+      "item": [
+        {
+          "name": "4.1 Pre-setup: Lock seats for booking",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{flightId}}\",\n  \"seatNumbers\": [\"16A\"],\n  \"sessionId\": \"{{sessionId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Lock created', () => pm.response.to.have.status(201));",
+                  "pm.test('Save lockId', () => {",
+                  "  pm.collectionVariables.set('lockId', pm.response.json().data.lockId);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.2 Create booking (Normal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{flightId}}\",\n  \"seatLockId\": \"{{lockId}}\",\n  \"passengers\": [\n    {\n      \"fullName\": \"Nguyen Van C\",\n      \"identityDocument\": \"ENC:TEST-CIPHERTEXT-002\"\n    }\n  ],\n  \"voucherCode\": null\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Booking has required fields', () => {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d).to.have.property('id');",
+                  "  pm.expect(d).to.have.property('userId');",
+                  "  pm.expect(d).to.have.property('flightId');",
+                  "  pm.expect(d.status).to.equal('PENDING_PAYMENT');",
+                  "  pm.expect(d).to.have.property('subtotalAmount');",
+                  "  pm.expect(d).to.have.property('totalAmount');",
+                  "  pm.expect(d).to.have.property('sagaId');",
+                  "  pm.expect(d).to.have.property('expiresAt');",
+                  "  pm.expect(d).to.have.property('paymentDeadline');",
+                  "  pm.expect(d).to.have.property('tickets');",
+                  "});",
+                  "pm.test('Save bookingId', () => {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.collectionVariables.set('bookingId', d.id);",
+                  "  pm.collectionVariables.set('sagaId', d.sagaId);",
+                  "  if (d.tickets && d.tickets.length > 0) {",
+                  "    pm.collectionVariables.set('ticketId', d.tickets[0].id);",
+                  "    pm.collectionVariables.set('pnrCode', d.tickets[0].pnrCode);",
+                  "  }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.3 Create booking - expired lock (Abnormal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{flightId}}\",\n  \"seatLockId\": \"00000000-0000-0000-0000-000000000000\",\n  \"passengers\": [{\"fullName\": \"Test User\"}]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409 - lock expired or invalid', () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Booking - Query",
+      "description": "GET bookings, booking detail, booking status",
+      "item": [
+        {
+          "name": "5.1 List bookings (Normal)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Paginated data has items and metadata', () => {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.items).to.be.an('array');",
+                  "  pm.expect(d.page).to.equal(1);",
+                  "  pm.expect(d.pageSize).to.equal(20);",
+                  "  pm.expect(d).to.have.property('totalItems');",
+                  "  pm.expect(d).to.have.property('totalPages');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.2 List bookings with status filter (Normal)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings?status=PENDING_PAYMENT"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('All bookings have PENDING_PAYMENT status', () => {",
+                  "  const data = pm.response.json().data.items;",
+                  "  data.forEach(b => pm.expect(b.status).to.equal('PENDING_PAYMENT'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.3 Get booking by ID (Normal)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Booking detail has correct structure', () => {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.id).to.equal(pm.collectionVariables.get('bookingId'));",
+                  "  pm.expect(d).to.have.property('flightId');",
+                  "  pm.expect(d).to.have.property('status');",
+                  "  pm.expect(d).to.have.property('subtotalAmount');",
+                  "  pm.expect(d).to.have.property('totalAmount');",
+                  "  pm.expect(d).to.have.property('sagaId');",
+                  "  pm.expect(d).to.have.property('tickets');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.4 Get booking - wrong user (Abnormal)",
+          "description": "Different X-User-Id should get 404 to not disclose ownership",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId2}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404 - ownership not disclosed', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.5 Get booking - non-existent ID (Boundary)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/00000000-0000-0000-0000-000000000000"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.6 Get booking status (Normal)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}/status"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status response has API-spec fields', () => {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d).to.have.property('bookingId');",
+                  "  pm.expect(d).to.have.property('bookingStatus');",
+                  "  pm.expect(d).to.have.property('sagaId');",
+                  "  pm.expect(d).to.have.property('sagaStatus');",
+                  "  pm.expect(d).to.have.property('currentStep');",
+                  "  pm.expect(d).to.have.property('expiresAt');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.7 Get booking payment when no payment exists (Abnormal)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}/payment"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404 when payment is not found', () => pm.response.to.have.status(404));",
+                  "pm.test('Standard error envelope returned', () => { const json = pm.response.json(); pm.expect(json.success).to.be.false; pm.expect(json.error.code).to.eql('RESOURCE_NOT_FOUND'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Booking - Cancel",
+      "description": "POST /api/v1/bookings/{bookingId}/cancel",
+      "item": [
+        {
+          "name": "6.1 Cancel booking (Normal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Passenger requested cancellation\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 202 Accepted', () => pm.response.to.have.status(202));",
+                  "pm.test('Cancel response has correct fields', () => {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d).to.have.property('bookingId');",
+                  "  pm.expect(d).to.have.property('bookingStatus');",
+                  "  pm.expect(d).to.have.property('operationStatus');",
+                  "  pm.expect(d.operationStatus).to.equal('COMPENSATING');",
+                  "  pm.expect(d).to.have.property('compensationStarted');",
+                  "  pm.expect(d.compensationStarted).to.be.true;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.2 Cancel already cancelled booking (Abnormal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Second cancel attempt\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409 - cannot cancel again', () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "6.3 Cancel - wrong user (Abnormal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId2}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Unauthorized cancel\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404 - booking not found for this user', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Ticket Management",
+      "description": "List, get, PNR lookup, verify, upgrade, use tickets",
+      "item": [
+        {
+          "name": "7.1 List tickets (Normal)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets?page=1&pageSize=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Paginated ticket response has items', () => { const d = pm.response.json().data; pm.expect(d.items).to.be.an('array'); pm.expect(d.page).to.equal(1); pm.expect(d.pageSize).to.equal(20); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.2 Get ticket by ID (Normal)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/{{ticketId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Ticket has required fields', () => {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d).to.have.property('id');",
+                  "  pm.expect(d).to.have.property('bookingId');",
+                  "  pm.expect(d).to.have.property('pnrCode');",
+                  "  pm.expect(d).to.have.property('status');",
+                  "  pm.expect(d).to.have.property('cabinClass');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.3 Get ticket - non-existent (Abnormal)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/00000000-0000-0000-0000-000000000000"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.4 Get ticket by PNR (Normal)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Roles",
+                "value": "GATE_AGENT"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/pnr/{{seedPnrCode}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('PNR matches', () => {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.pnrCode).to.equal(pm.collectionVariables.get('seedPnrCode'));",
+                  "  pm.expect(d.ticketId).to.be.a('string');",
+                  "  pm.expect(d.passenger.fullName).to.be.a('string');",
+                  "  pm.collectionVariables.set('issuedTicketId', d.ticketId);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.4.1 Read seeded issued ticket QR",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "GATE_AGENT"
+              },
+              {
+                "key": "X-Request-Id",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/{{issuedTicketId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 and issued ticket QR exists', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data.status).to.eql('ISSUED');",
+                  "  pm.expect(data.qrCode).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('issuedTicketQrCode', data.qrCode);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.4.2 Find seeded LOCKED ticket by PNR",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Roles",
+                "value": "GATE_AGENT"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/pnr/{{seedLockedPnrCode}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 and ticket is LOCKED', () => { pm.response.to.have.status(200); const d = pm.response.json().data; pm.expect(d.status).to.eql('LOCKED'); pm.collectionVariables.set('lockedTicketId', d.ticketId); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.5 Get ticket by PNR - not found (Abnormal)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Roles",
+                "value": "GATE_AGENT"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/pnr/INVALIDPNR"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.6 Verify ticket (Normal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "GATE_AGENT"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pnrCode\": \"{{seedPnrCode}}\",\n  \"qrCode\": \"{{issuedTicketQrCode}}\",\n  \"flightId\": \"{{flightId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/verify"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Verify response has required fields', () => {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d).to.have.property('valid');",
+                  "  pm.expect(d.valid).to.be.true;",
+                  "  pm.expect(d).to.have.property('ticketId');",
+                  "  pm.expect(d).to.have.property('pnrCode');",
+                  "  pm.expect(d.ticketStatus).to.equal('ISSUED');",
+                  "  pm.expect(d).to.have.property('passengerName');",
+                  "  pm.expect(d).to.have.property('cabinClass');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.7 Verify ticket - missing pnrCode (Abnormal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "GATE_AGENT"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrCode\": \"invalid\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/verify"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 - required verify fields', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.7.1 Verify ticket - invalid QR (Abnormal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "GATE_AGENT"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pnrCode\": \"{{seedPnrCode}}\",\n  \"qrCode\": \"tampered-qr\",\n  \"flightId\": \"{{flightId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/verify"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422 for invalid signed QR', () => pm.response.to.have.status(422));",
+                  "pm.test('Business error envelope returned', () => { const json = pm.response.json(); pm.expect(json.success).to.be.false; pm.expect(json.error.code).to.eql('BUSINESS_RULE_VIOLATION'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.7.2 Verify ticket - wrong flight (Abnormal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "GATE_AGENT"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pnrCode\": \"{{seedPnrCode}}\",\n  \"qrCode\": \"{{issuedTicketQrCode}}\",\n  \"flightId\": \"00000000-0000-0000-0000-000000000099\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/verify"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 422 for flight mismatch', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.8 Upgrade ticket (Normal - requires ISSUED status)",
+          "description": "Uses the seeded KMLC01 ISSUED Economy ticket and the seeded available Business seat 3F.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "GATE_AGENT"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/{{issuedTicketId}}/upgrade"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 and upgraded to BUSINESS', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.ticketId).to.eql(pm.collectionVariables.get('issuedTicketId'));",
+                  "  pm.expect(d.oldSeatNumber).to.eql('1A');",
+                  "  pm.expect(d.seatNumber).to.eql('3F');",
+                  "  pm.expect(d.cabinClass).to.eql('BUSINESS');",
+                  "  pm.expect(d.status).to.eql('ISSUED');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.8.1 Upgrade LOCKED ticket (Abnormal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "GATE_AGENT"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/{{lockedTicketId}}/upgrade"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409 for a LOCKED ticket', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.8.2 Upgrade without Gate/Admin role (Security)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "PASSENGER"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/{{issuedTicketId}}/upgrade"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 403 without Gate/Admin role', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.9 Use ticket (Normal - requires ISSUED status)",
+          "description": "Uses the seeded ISSUED ticket after upgrade.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "X-User-Roles",
+                "value": "GATE_AGENT"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/{{issuedTicketId}}/use"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 and ticket is USED', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.ticketId).to.eql(pm.collectionVariables.get('issuedTicketId'));",
+                  "  pm.expect(d.status).to.eql('USED');",
+                  "  pm.expect(d.usedAt).to.exist;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.10 Use ticket - non-existent (Abnormal)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Roles",
+                "value": "GATE_AGENT"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/00000000-0000-0000-0000-000000000000/use"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Race Condition - Concurrent Lock Test",
+      "description": "Sequential replay confirms that only the first owner can hold one seat. For actual simultaneous requests, run scripts/seat-lock-race.js with k6.",
+      "item": [
+        {
+          "name": "8.1 Seat owner A acquires 20A (Normal)",
+          "description": "Uses seeded AVAILABLE seat 20A. This request runs before 8.2 in collection order.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{flightId}}\",\n  \"seatNumbers\": [\"20A\"],\n  \"passengers\": [{\"fullName\": \"User A\", \"identityDocument\": \"ENC:TEST-RACE-A\"}]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/initiate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201 or 409', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 409]);",
+                  "  if (pm.response.code === 201) {",
+                  "    pm.test('Got the lock - booking created', () => {",
+                  "      pm.expect(pm.response.json().data.status).to.equal('PENDING_PAYMENT');",
+                  "    });",
+                  "  } else {",
+                  "    pm.test('Lost the race - seat already locked', () => {",
+                  "      pm.expect(pm.response.json().success).to.be.false;",
+                  "    });",
+                  "  }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "8.2 Seat owner B conflicts on 20A (Abnormal)",
+          "description": "Companion to 8.1. Same flightId/seat, different userId. Run simultaneously with 8.1.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{userId2}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{flightId}}\",\n  \"seatNumbers\": [\"20A\"],\n  \"passengers\": [{\"fullName\": \"User B\"}]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/initiate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201 or 409 (exactly one wins)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 409]);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

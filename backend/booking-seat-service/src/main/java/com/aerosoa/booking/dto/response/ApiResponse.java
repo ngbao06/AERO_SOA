@@ -1,4 +1,4 @@
-package com.aerosoa.booking.dto.respone;
+package com.aerosoa.booking.dto.response;
 
 import lombok.Builder;
 import lombok.Data;

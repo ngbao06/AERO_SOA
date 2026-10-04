@@ -1,6 +1,12 @@
 server:
   port: 8081
 
+booking:
+  qr:
+    secret: ${TICKET_QR_SECRET:local-ticket-qr-signing-secret-change-in-production}
+  identity:
+    encryption-key: ${BOOKING_IDENTITY_ENCRYPTION_KEY:local-booking-identity-encryption-key-change-in-production}
+
 spring:
   application:
     name: booking-seat-service
@@ -25,16 +31,17 @@ spring:
     baseline-on-migrate: true
 
   mongodb:
-    uri: mongodb://${MONGO_BOOKING_USER:booking_service_user}:${MONGO_BOOKING_PASSWORD:booking_mongo_secret_123}@localhost:${MONGO_PORT:27017}/booking_db?authSource=admin
+    uri: mongodb://${MONGO_BOOKING_USER:booking_service_user}:${MONGO_BOOKING_PASSWORD:booking_mongo_secret_123}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/booking_mongo?authSource=admin&uuidRepresentation=standard
+    uuid-representation: standard
 
   data:
     redis:
-      host: ${REDIS_HOST:redis}
+      host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       timeout: 2s
 
   rabbitmq:
-    host: ${RABBITMQ_HOST:message-broker}
+    host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_DEFAULT_USER:aero_admin}
     password: ${RABBITMQ_DEFAULT_PASS:rabbit_dev_secret_123}
