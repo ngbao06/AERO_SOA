@@ -356,26 +356,33 @@ class PaymentService
 
         $providerTxnId = $parsed['transactionReference'] ?? null;
 
-        // 3. Deduplication: check if already processed
+        // 3. Deduplication: check if already finalized or if this callback was already processed for this payment
+        if (in_array($payment->status, [PaymentStatus::COMPLETED, PaymentStatus::REFUNDED], true)) {
+            return [
+                'isSuccess' => true,
+                'duplicate' => true,
+                'payment' => $payment,
+                'message' => 'Payment callback already processed (deduplicated)',
+                'provider' => $payment->method->value,
+                'transactionReference' => $providerTxnId ?? $payment->provider_transaction_id,
+            ];
+        }
+
         if ($providerTxnId) {
-            $existingTx = PaymentTransaction::where('provider_transaction_id', $providerTxnId)->first();
-            if ($existingTx || in_array($payment->status, [PaymentStatus::COMPLETED, PaymentStatus::REFUNDED], true)) {
+            $existingTx = PaymentTransaction::where('payment_id', $payment->id)
+                ->where('provider_transaction_id', $providerTxnId)
+                ->first();
+
+            if ($existingTx) {
                 return [
                     'isSuccess' => true,
+                    'duplicate' => true,
                     'payment' => $payment,
                     'message' => 'Payment callback already processed (deduplicated)',
                     'provider' => $payment->method->value,
                     'transactionReference' => $providerTxnId,
                 ];
             }
-        } elseif (in_array($payment->status, [PaymentStatus::COMPLETED, PaymentStatus::REFUNDED], true)) {
-            return [
-                'isSuccess' => true,
-                'payment' => $payment,
-                'message' => 'Payment already completed (deduplicated)',
-                'provider' => $payment->method->value,
-                'transactionReference' => $payment->provider_transaction_id,
-            ];
         }
 
         // 4. Expiration check
