@@ -113,9 +113,7 @@ class PaymentService
             // Generate gateway checkout URL
             $gateway = $this->gatewayFactory->make($method);
             $checkoutUrl = $gateway->generatePaymentUrl($payment);
-            $payment = $this->paymentRepository->update($payment, [
-                'checkout_url' => $checkoutUrl,
-            ]);
+            $payment->checkout_url = $checkoutUrl;
 
             // Log transaction audit
             $this->paymentRepository->logTransaction([
