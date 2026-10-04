@@ -11,11 +11,18 @@ class RequireAdminRole
 {
     public function handle(Request $request, Closure $next): Response
     {
-        // Internal Saga call
-        if ($request->header('X-Internal-Service') === 'booking-service' || $request->header('X-Internal-Service') === 'saga-orchestrator') {
-            return $next($request);
+        // 1. Internal Saga call check (MUST be authenticated by internal secret)
+        $internalService = $request->header('X-Internal-Service');
+        $internalSecret = $request->header('X-Internal-Secret');
+        $expectedSecret = (string) env('INTERNAL_SERVICE_SECRET', 'aero_internal_secret_key_2026');
+
+        if ($internalService && $internalSecret && hash_equals($expectedSecret, $internalSecret)) {
+            if (in_array($internalService, ['booking-service', 'saga-orchestrator', 'payment-service'], true)) {
+                return $next($request);
+            }
         }
 
+        // 2. Verified JWT roles check
         $roles = (array) $request->attributes->get('roles', []);
 
         if (!in_array('ADMIN', $roles, true)) {
@@ -26,7 +33,7 @@ class RequireAdminRole
                 'error' => [
                     'code' => 'ROLE_REQUIRED',
                     'details' => [
-                        ['field' => 'role', 'issue' => 'Requires ADMIN role or Saga internal call'],
+                        ['field' => 'role', 'issue' => 'Requires ADMIN role or authenticated Saga internal call'],
                     ],
                 ],
                 'timestamp' => now()->toIso8601ZuluString(),

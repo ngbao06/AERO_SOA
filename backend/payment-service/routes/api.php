@@ -5,88 +5,72 @@ use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Middleware\EnsureIdempotency;
 use App\Http\Middleware\VerifyJwtToken;
 use App\Http\Middleware\RequireAdminRole;
+use Illuminate\Support\Str;
 
 Route::prefix('v1')->group(function () {
-    // Health check (Public)
+    // 1. Health check (Public)
     Route::get('/health', [PaymentController::class, 'health']);
 
-    // Authenticated Passenger / Owner Payment Endpoints
+    // 2. Authenticated Endpoints (Bearer token required)
     Route::middleware([VerifyJwtToken::class])->group(function () {
-        // Create payment session (requires Idempotency-Key)
-        Route::post('/payments', [PaymentController::class, 'store'])
-            ->middleware(EnsureIdempotency::class);
-        Route::post('/payments/create', [PaymentController::class, 'store'])
-            ->middleware(EnsureIdempotency::class);
-        Route::post('/payments/create-url', [PaymentController::class, 'createUrl'])
-            ->middleware(EnsureIdempotency::class);
-
-        // Fallback for missing paymentId
+        // Fallback for missing paymentId in path
         Route::get('/payments', function () {
             return response()->json([
                 'success' => false,
-                'message' => 'Payment ID is required',
+                'message' => 'Payment ID is required in URL path',
                 'data' => null,
                 'error' => [
                     'code' => 'VALIDATION_ERROR',
                     'details' => [['field' => 'paymentId', 'issue' => 'Missing paymentId in URL']],
                 ],
                 'timestamp' => now()->toIso8601ZuluString(),
-                'requestId' => (string) \Illuminate\Support\Str::uuid(),
+                'requestId' => (string) Str::uuid(),
             ], 400);
         });
 
+        // Create payment session (requires Idempotency-Key)
+        Route::post('/payments', [PaymentController::class, 'store'])
+            ->middleware(EnsureIdempotency::class);
+
         // Status queries
         Route::get('/payments/{paymentId}', [PaymentController::class, 'show']);
-        Route::get('/payments/{paymentId}/status', [PaymentController::class, 'show']);
         Route::get('/bookings/{bookingId}/payment', [PaymentController::class, 'getBookingPayment']);
 
         // Cancel payment (PROCESSING only)
         Route::post('/payments/cancel', function () {
             return response()->json([
                 'success' => false,
-                'message' => 'Payment ID is required',
+                'message' => 'Payment ID is required in URL path',
                 'data' => null,
                 'error' => [
                     'code' => 'VALIDATION_ERROR',
                     'details' => [['field' => 'paymentId', 'issue' => 'Missing paymentId in URL']],
                 ],
                 'timestamp' => now()->toIso8601ZuluString(),
-                'requestId' => (string) \Illuminate\Support\Str::uuid(),
+                'requestId' => (string) Str::uuid(),
             ], 400);
         });
         Route::post('/payments/{paymentId}/cancel', [PaymentController::class, 'cancel']);
 
-        // Refund payment (ADMIN or internal Saga)
+        // Refund payment (ADMIN or authenticated Saga internal call)
         Route::post('/payments/refund', function () {
             return response()->json([
                 'success' => false,
-                'message' => 'Payment ID is required',
+                'message' => 'Payment ID is required in URL path',
                 'data' => null,
                 'error' => [
                     'code' => 'VALIDATION_ERROR',
                     'details' => [['field' => 'paymentId', 'issue' => 'Missing paymentId in URL']],
                 ],
                 'timestamp' => now()->toIso8601ZuluString(),
-                'requestId' => (string) \Illuminate\Support\Str::uuid(),
+                'requestId' => (string) Str::uuid(),
             ], 400);
         });
         Route::post('/payments/{paymentId}/refund', [PaymentController::class, 'refund'])
             ->middleware(RequireAdminRole::class);
     });
 
-    // Provider Webhook / IPN Endpoints (Signature-verified, no User JWT)
-    Route::match(['GET', 'POST'], '/payments/providers/{provider}/callback', [PaymentController::class, 'callback']);
-    Route::match(['GET', 'POST'], '/payments/vnpay-ipn', function (\Illuminate\Http\Request $request, PaymentController $controller) {
-        return $controller->callback($request, 'vnpay');
-    });
-    Route::match(['GET', 'POST'], '/payments/momo-ipn', function (\Illuminate\Http\Request $request, PaymentController $controller) {
-        return $controller->callback($request, 'momo');
-    });
-    Route::post('/payments/webhook/ipn', function (\Illuminate\Http\Request $request, PaymentController $controller) {
-        $provider = $request->input('vnp_TxnRef') ? 'vnpay' : ($request->input('orderId') ? 'momo' : 'vnpay');
-        return $controller->callback($request, $provider);
-    });
-
-    // Mock Gateway helper for automated offline testing
-    Route::get('/payments/mock-checkout', [PaymentController::class, 'mockCheckout']);
+    // 3. Provider Webhook / IPN Callback (POST only, signature verified, strictly limited providers)
+    Route::post('/payments/providers/{provider}/callback', [PaymentController::class, 'callback'])
+        ->whereIn('provider', ['vnpay', 'momo', 'bank_transfer', 'mock']);
 });

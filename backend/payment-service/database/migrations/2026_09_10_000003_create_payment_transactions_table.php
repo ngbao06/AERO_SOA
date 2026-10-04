@@ -15,13 +15,12 @@ return new class extends Migration
             Schema::create('payment_transactions', function (Blueprint $table) {
                 $table->uuid('id')->primary();
                 $table->uuid('payment_id')->index();
-                $table->string('provider', 50);
-                $table->string('transaction_reference', 255)->nullable()->index();
-                $table->string('type', 50); // PAYMENT, REFUND, IPN_CALLBACK
+                $table->string('type', 50); // PAYMENT, REFUND
                 $table->decimal('amount', 12, 2);
-                $table->string('status', 50);
-                $table->json('payload')->nullable();
-                $table->timestamps();
+                $table->string('status', 50)->default('PENDING'); // PENDING, SUCCESS, FAILED
+                $table->string('provider_transaction_id', 255)->nullable()->index();
+                $table->json('raw_response')->nullable();
+                $table->timestamp('created_at')->useCurrent();
             });
         }
     }

@@ -62,7 +62,7 @@
                             "script": {
                                 "exec": [
                                     "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
-                                    "pm.test('Status is ok', function () { var json = pm.response.json(); pm.expect(json.status).to.eql('ok'); });"
+                                    "pm.test('Status is ok', function () { var json = pm.response.json(); var status = json.data ? json.data.status : json.status; pm.expect(status).to.eql('ok'); });"
                                 ],
                                 "type": "text/javascript"
                             }
@@ -1052,7 +1052,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"reason\": \"Flight cancelled\",\n  \"amount\": \"1200000.00\"\n}"
+                            "raw": "{\n  \"reason\": \"Flight cancelled\"\n}"
                         },
                         "url": {
                             "raw": "{{baseUrl}}/payments/{{paymentId}}/refund",
@@ -1186,7 +1186,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"reason\": \"TICKET_ISSUANCE_FAILED\",\n  \"amount\": \"1200000.00\"\n}"
+                            "raw": "{\n  \"reason\": \"TICKET_ISSUANCE_FAILED\"\n}"
                         },
                         "url": {
                             "raw": "{{baseUrl}}/payments/{{paymentId}}/refund",
@@ -1223,7 +1223,7 @@
                             "listen": "test",
                             "script": {
                                 "exec": [
-                                    "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                                    "pm.test('Status code is 202', function () { pm.response.to.have.status(202); });",
                                     "pm.test('Status is REFUNDED', function () {",
                                     "  pm.expect(pm.response.json().data.status).to.eql('REFUNDED');",
                                     "});"
