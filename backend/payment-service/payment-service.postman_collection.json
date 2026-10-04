@@ -927,7 +927,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"paymentId\": \"{{paymentId}}\",\n  \"status\": \"SUCCESS\",\n  \"amount\": 1200000.00,\n  \"transactionReference\": \"MOCK_POSTMAN_TXN_01\",\n  \"signature\": \"test_mock_signature_valid\"\n}"
+                            "raw": "{\n  \"paymentId\": \"{{paymentId}}\",\n  \"status\": \"SUCCESS\",\n  \"amount\": 1200000.00,\n  \"transactionReference\": \"MOCK_POSTMAN_TXN_{{$timestamp}}\",\n  \"signature\": \"test_mock_signature_valid\"\n}"
                         },
                         "url": {
                             "raw": "{{baseUrl}}/payments/providers/mock/callback",
