@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use App\Enums\RefundStatus;
 
 class Refund extends Model
 {
@@ -22,6 +23,7 @@ class Refund extends Model
 
     protected $casts = [
         'amount' => 'decimal:2',
+        'status' => RefundStatus::class,
     ];
 
     public function payment(): BelongsTo

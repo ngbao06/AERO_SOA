@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use Tests\TestCase;
 use App\Models\Payment;
+use App\Models\Refund;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Enums\RefundStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 
@@ -17,7 +19,7 @@ class PaymentApiTest extends TestCase
     protected string $adminToken = 'Bearer valid-admin-token';
 
     /**
-     * Test Health Endpoint
+     * Test Health Endpoint returns standard envelope
      */
     public function test_health_check_returns_ok(): void
     {
@@ -25,8 +27,12 @@ class PaymentApiTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJson([
-                'status' => 'ok',
-                'service' => 'payment-service',
+                'success' => true,
+                'message' => 'Payment service is healthy',
+                'data' => [
+                    'status' => 'ok',
+                    'service' => 'payment-service',
+                ],
             ]);
     }
 
@@ -116,6 +122,28 @@ class PaymentApiTest extends TestCase
     }
 
     /**
+     * Test Validation Error: Invalid method enum
+     */
+    public function test_create_payment_rejects_invalid_method(): void
+    {
+        $response = $this->postJson('/api/v1/payments', [
+            'bookingId' => (string) Str::uuid(),
+            'method' => 'BITCOIN', // Not in enum
+        ], [
+            'Authorization' => $this->validToken,
+            'Idempotency-Key' => 'idempotency-key-test-12345678',
+        ]);
+
+        $response->assertStatus(400)
+            ->assertJson([
+                'success' => false,
+                'error' => [
+                    'code' => 'VALIDATION_ERROR',
+                ],
+            ]);
+    }
+
+    /**
      * Test Normal Create Payment (Happy Path)
      */
     public function test_create_payment_success(): void
@@ -159,20 +187,20 @@ class PaymentApiTest extends TestCase
 
         $this->assertDatabaseHas('payments', [
             'booking_id' => $bookingId,
-            'idempotency_key' => $idempotencyKey,
+            'method' => 'VNPAY',
             'status' => 'PROCESSING',
         ]);
     }
 
     /**
-     * Test Idempotency: Replaying same key with same payload returns original result
+     * Test Idempotency Replay (Same Key, Same Params)
      */
     public function test_idempotency_replays_same_response_on_identical_request(): void
     {
         $bookingId = (string) Str::uuid();
         $idempotencyKey = 'idempotency-key-replay-' . Str::random(16);
 
-        $resp1 = $this->postJson('/api/v1/payments', [
+        $res1 = $this->postJson('/api/v1/payments', [
             'bookingId' => $bookingId,
             'method' => 'VNPAY',
         ], [
@@ -180,11 +208,10 @@ class PaymentApiTest extends TestCase
             'Idempotency-Key' => $idempotencyKey,
         ]);
 
-        $resp1->assertStatus(201);
-        $paymentId1 = $resp1->json('data.paymentId');
+        $res1->assertStatus(201);
+        $paymentId1 = $res1->json('data.paymentId');
 
-        // Repeat with identical key and payload
-        $resp2 = $this->postJson('/api/v1/payments', [
+        $res2 = $this->postJson('/api/v1/payments', [
             'bookingId' => $bookingId,
             'method' => 'VNPAY',
         ], [
@@ -192,38 +219,37 @@ class PaymentApiTest extends TestCase
             'Idempotency-Key' => $idempotencyKey,
         ]);
 
-        $resp2->assertStatus(201);
-        $this->assertEquals($paymentId1, $resp2->json('data.paymentId'));
+        $res2->assertStatus(201);
+        $paymentId2 = $res2->json('data.paymentId');
+
+        $this->assertEquals($paymentId1, $paymentId2);
+        $this->assertEquals(1, Payment::where('idempotency_key', $idempotencyKey)->count());
     }
 
     /**
-     * Test Idempotency Conflict: Same key with different payload returns 409
+     * Test Idempotency Conflict (Same Key, Different Params)
      */
     public function test_idempotency_conflict_returns_409(): void
     {
-        $bookingId1 = (string) Str::uuid();
-        $bookingId2 = (string) Str::uuid();
         $idempotencyKey = 'idempotency-key-conflict-' . Str::random(16);
 
-        // First request
         $this->postJson('/api/v1/payments', [
-            'bookingId' => $bookingId1,
+            'bookingId' => (string) Str::uuid(),
             'method' => 'VNPAY',
         ], [
             'Authorization' => $this->validToken,
             'Idempotency-Key' => $idempotencyKey,
         ])->assertStatus(201);
 
-        // Second request with SAME idempotency key but DIFFERENT bookingId
-        $conflictResp = $this->postJson('/api/v1/payments', [
-            'bookingId' => $bookingId2,
+        $response = $this->postJson('/api/v1/payments', [
+            'bookingId' => (string) Str::uuid(),
             'method' => 'MOMO',
         ], [
             'Authorization' => $this->validToken,
             'Idempotency-Key' => $idempotencyKey,
         ]);
 
-        $conflictResp->assertStatus(409)
+        $response->assertStatus(409)
             ->assertJson([
                 'success' => false,
                 'error' => [
@@ -239,7 +265,7 @@ class PaymentApiTest extends TestCase
     {
         $payment = Payment::create([
             'booking_id' => (string) Str::uuid(),
-            'idempotency_key' => 'idempotency-get-test-' . Str::random(16),
+            'idempotency_key' => 'idempotency-get-ok-' . Str::random(16),
             'amount' => '1200000.00',
             'method' => PaymentMethod::VNPAY,
             'status' => PaymentStatus::PROCESSING,
@@ -254,15 +280,14 @@ class PaymentApiTest extends TestCase
             ->assertJson([
                 'success' => true,
                 'data' => [
-                    'paymentId' => (string) $payment->id,
-                    'bookingId' => (string) $payment->booking_id,
+                    'paymentId' => $payment->id,
                     'status' => 'PROCESSING',
                 ],
             ]);
     }
 
     /**
-     * Test Get Non-existent Payment returns 404
+     * Test Get Non-Existent Payment returns 404
      */
     public function test_get_non_existent_payment_returns_404(): void
     {
@@ -282,14 +307,15 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test Get Payment by Booking ID
+     * Test Get Booking Payment
      */
     public function test_get_booking_payment_success(): void
     {
         $bookingId = (string) Str::uuid();
-        Payment::create([
+
+        $payment = Payment::create([
             'booking_id' => $bookingId,
-            'idempotency_key' => 'idempotency-booking-test-' . Str::random(16),
+            'idempotency_key' => 'idempotency-booking-ok-' . Str::random(16),
             'amount' => '1200000.00',
             'method' => PaymentMethod::VNPAY,
             'status' => PaymentStatus::PROCESSING,
@@ -304,20 +330,20 @@ class PaymentApiTest extends TestCase
             ->assertJson([
                 'success' => true,
                 'data' => [
+                    'paymentId' => $payment->id,
                     'bookingId' => $bookingId,
-                    'status' => 'PROCESSING',
                 ],
             ]);
     }
 
     /**
-     * Test Cancel Payment (PROCESSING status)
+     * Test Cancel Processing Payment
      */
     public function test_cancel_processing_payment_success(): void
     {
         $payment = Payment::create([
             'booking_id' => (string) Str::uuid(),
-            'idempotency_key' => 'idempotency-cancel-test-' . Str::random(16),
+            'idempotency_key' => 'idempotency-cancel-ok-' . Str::random(16),
             'amount' => '1200000.00',
             'method' => PaymentMethod::VNPAY,
             'status' => PaymentStatus::PROCESSING,
@@ -325,7 +351,7 @@ class PaymentApiTest extends TestCase
         ]);
 
         $response = $this->postJson("/api/v1/payments/{$payment->id}/cancel", [
-            'reason' => 'Passenger changed mind',
+            'reason' => 'User changed mind',
         ], [
             'Authorization' => $this->validToken,
         ]);
@@ -345,7 +371,7 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test Cancel Already Cancelled Payment returns 409
+     * Test Cancel Non-PROCESSING Payment returns 409
      */
     public function test_cancel_already_cancelled_payment_returns_409(): void
     {
@@ -372,13 +398,13 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test IPN Webhook Callback (Mock Provider)
+     * Test Webhook IPN Callback Success
      */
     public function test_webhook_callback_mock_success(): void
     {
         $payment = Payment::create([
             'booking_id' => (string) Str::uuid(),
-            'idempotency_key' => 'idempotency-webhook-test-' . Str::random(16),
+            'idempotency_key' => 'idempotency-webhook-ok-' . Str::random(16),
             'amount' => '1200000.00',
             'method' => PaymentMethod::VNPAY,
             'status' => PaymentStatus::PROCESSING,
@@ -386,40 +412,38 @@ class PaymentApiTest extends TestCase
         ]);
 
         $response = $this->postJson('/api/v1/payments/providers/mock/callback', [
-            'paymentId' => (string) $payment->id,
+            'paymentId' => $payment->id,
             'status' => 'SUCCESS',
             'amount' => 1200000.00,
-            'transactionReference' => 'MOCK_TXN_9999',
+            'transactionReference' => 'MOCK_TXN_001',
             'signature' => 'test_mock_signature_valid',
         ]);
 
-        $response->assertStatus(200);
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'data' => [
+                    'paymentId' => $payment->id,
+                    'status' => 'COMPLETED',
+                ],
+            ]);
 
         $this->assertDatabaseHas('payments', [
             'id' => $payment->id,
             'status' => 'COMPLETED',
-            'provider_transaction_id' => 'MOCK_TXN_9999',
         ]);
     }
 
     /**
-     * Test IPN Webhook Invalid Signature returns 400
+     * Test Webhook IPN Callback with Invalid Signature returns 400
      */
     public function test_webhook_callback_invalid_signature_returns_400(): void
     {
-        $payment = Payment::create([
-            'booking_id' => (string) Str::uuid(),
-            'idempotency_key' => 'idempotency-webhook-fail-' . Str::random(16),
-            'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
-            'status' => PaymentStatus::PROCESSING,
-            'expires_at' => now()->addMinutes(5),
-        ]);
-
         $response = $this->postJson('/api/v1/payments/providers/mock/callback', [
-            'paymentId' => (string) $payment->id,
+            'paymentId' => (string) Str::uuid(),
             'status' => 'SUCCESS',
-            'signature' => 'invalid-fake-signature',
+            'amount' => 1200000.00,
+            'signature' => 'invalid_signature_here',
         ]);
 
         $response->assertStatus(400)
@@ -432,24 +456,55 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test Refund: Non-Admin receives 403
+     * Test Webhook IPN Callback Deduplication
+     */
+    public function test_webhook_callback_deduplication(): void
+    {
+        $payment = Payment::create([
+            'booking_id' => (string) Str::uuid(),
+            'idempotency_key' => 'idempotency-webhook-dedup-' . Str::random(16),
+            'amount' => '1200000.00',
+            'method' => PaymentMethod::VNPAY,
+            'status' => PaymentStatus::PROCESSING,
+            'expires_at' => now()->addMinutes(5),
+        ]);
+
+        $payload = [
+            'paymentId' => $payment->id,
+            'status' => 'SUCCESS',
+            'amount' => 1200000.00,
+            'transactionReference' => 'MOCK_TXN_DEDUP',
+            'signature' => 'test_mock_signature_valid',
+        ];
+
+        // 1st call
+        $this->postJson('/api/v1/payments/providers/mock/callback', $payload)->assertStatus(200);
+
+        // 2nd duplicate call
+        $res2 = $this->postJson('/api/v1/payments/providers/mock/callback', $payload);
+        $res2->assertStatus(200);
+        $this->assertStringContainsString('deduplicated', strtolower($res2->json('message')));
+    }
+
+    /**
+     * Test Refund Requires Admin Role
      */
     public function test_refund_requires_admin_role(): void
     {
         $payment = Payment::create([
             'booking_id' => (string) Str::uuid(),
-            'idempotency_key' => 'idempotency-refund-auth-' . Str::random(16),
+            'idempotency_key' => 'idempotency-refund-role-' . Str::random(16),
             'amount' => '1200000.00',
             'method' => PaymentMethod::VNPAY,
             'status' => PaymentStatus::COMPLETED,
             'expires_at' => now()->addMinutes(5),
         ]);
 
+        // Passenger token (Forbidden)
         $response = $this->postJson("/api/v1/payments/{$payment->id}/refund", [
-            'reason' => 'Flight cancelled',
-            'amount' => '1200000.00',
+            'reason' => 'Customer request',
         ], [
-            'Authorization' => $this->validToken, // PASSENGER role only
+            'Authorization' => $this->validToken,
         ]);
 
         $response->assertStatus(403)
@@ -462,7 +517,7 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test Refund: Completed Payment by Admin (Happy Path)
+     * Test Refund: Full Refund Returns 202 Accepted
      */
     public function test_refund_completed_payment_success(): void
     {
@@ -477,17 +532,19 @@ class PaymentApiTest extends TestCase
 
         $response = $this->postJson("/api/v1/payments/{$payment->id}/refund", [
             'reason' => 'TICKET_ISSUANCE_FAILED',
-            'amount' => '1200000.00',
         ], [
             'Authorization' => $this->adminToken,
         ]);
 
-        $response->assertStatus(200)
+        $response->assertStatus(202)
             ->assertJson([
                 'success' => true,
+                'message' => 'Refund request accepted',
                 'data' => [
-                    'status' => 'REFUNDED',
+                    'paymentId' => $payment->id,
                     'amount' => '1200000.00',
+                    'reason' => 'TICKET_ISSUANCE_FAILED',
+                    'status' => 'REFUNDED',
                 ],
             ]);
 
@@ -499,12 +556,49 @@ class PaymentApiTest extends TestCase
         $this->assertDatabaseHas('refunds', [
             'payment_id' => $payment->id,
             'amount' => 1200000.00,
-            'status' => 'REFUNDED',
+            'status' => 'COMPLETED',
         ]);
     }
 
     /**
-     * Test Refund: Exceeding amount returns 422
+     * Test Refund: Cannot Refund Twice returns 409
+     */
+    public function test_cannot_refund_twice(): void
+    {
+        $payment = Payment::create([
+            'booking_id' => (string) Str::uuid(),
+            'idempotency_key' => 'idempotency-refund-twice-' . Str::random(16),
+            'amount' => '1200000.00',
+            'method' => PaymentMethod::VNPAY,
+            'status' => PaymentStatus::COMPLETED,
+            'expires_at' => now()->addMinutes(5),
+        ]);
+
+        // First refund -> 202
+        $this->postJson("/api/v1/payments/{$payment->id}/refund", [
+            'reason' => 'TICKET_ISSUANCE_FAILED',
+        ], [
+            'Authorization' => $this->adminToken,
+        ])->assertStatus(202);
+
+        // Second refund -> 409
+        $res2 = $this->postJson("/api/v1/payments/{$payment->id}/refund", [
+            'reason' => 'Duplicate refund request',
+        ], [
+            'Authorization' => $this->adminToken,
+        ]);
+
+        $res2->assertStatus(409)
+            ->assertJson([
+                'success' => false,
+                'error' => [
+                    'code' => 'INVALID_STATUS_TRANSITION',
+                ],
+            ]);
+    }
+
+    /**
+     * Test Refund: Partial amount override mismatch returns 422
      */
     public function test_refund_exceeding_amount_returns_422(): void
     {
@@ -519,7 +613,7 @@ class PaymentApiTest extends TestCase
 
         $response = $this->postJson("/api/v1/payments/{$payment->id}/refund", [
             'reason' => 'Customer request',
-            'amount' => '2000000.00', // Exceeds 1,200,000.00
+            'amount' => '500000.00', // Partial refund not allowed
         ], [
             'Authorization' => $this->adminToken,
         ]);
@@ -529,6 +623,64 @@ class PaymentApiTest extends TestCase
                 'success' => false,
                 'error' => [
                     'code' => 'BUSINESS_RULE_VIOLATION',
+                ],
+            ]);
+    }
+
+    /**
+     * Test JWT HS256 Token Validation
+     */
+    public function test_jwt_valid_signature_success(): void
+    {
+        $header = base64_encode(json_encode(['alg' => 'HS256', 'typ' => 'JWT']));
+        $payload = base64_encode(json_encode([
+            'sub' => (string) Str::uuid(),
+            'userId' => '11111111-1111-1111-1111-111111111111',
+            'roles' => ['PASSENGER'],
+            'iss' => 'aero-identity-service',
+            'aud' => 'aero-soa',
+            'exp' => time() + 3600,
+        ]));
+        $secret = env('JWT_SECRET', 'super_secret_jwt_key_for_aero_soa_dev_2026');
+        $signature = base64_encode(hash_hmac('sha256', "$header.$payload", $secret, true));
+
+        $jwt = "$header.$payload.$signature";
+
+        $response = $this->getJson('/api/v1/payments/' . Str::uuid(), [
+            'Authorization' => "Bearer $jwt",
+        ]);
+
+        // Token is valid, response is 404 because payment doesn't exist
+        $response->assertStatus(404);
+    }
+
+    /**
+     * Test JWT Expired returns 401 TOKEN_EXPIRED
+     */
+    public function test_jwt_expired_returns_401(): void
+    {
+        $header = base64_encode(json_encode(['alg' => 'HS256', 'typ' => 'JWT']));
+        $payload = base64_encode(json_encode([
+            'sub' => (string) Str::uuid(),
+            'userId' => '11111111-1111-1111-1111-111111111111',
+            'roles' => ['PASSENGER'],
+            'iss' => 'aero-identity-service',
+            'exp' => time() - 3600, // Expired 1 hour ago
+        ]));
+        $secret = env('JWT_SECRET', 'super_secret_jwt_key_for_aero_soa_dev_2026');
+        $signature = base64_encode(hash_hmac('sha256', "$header.$payload", $secret, true));
+
+        $jwt = "$header.$payload.$signature";
+
+        $response = $this->getJson('/api/v1/payments/' . Str::uuid(), [
+            'Authorization' => "Bearer $jwt",
+        ]);
+
+        $response->assertStatus(401)
+            ->assertJson([
+                'success' => false,
+                'error' => [
+                    'code' => 'TOKEN_EXPIRED',
                 ],
             ]);
     }

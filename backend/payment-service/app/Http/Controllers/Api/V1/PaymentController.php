@@ -29,11 +29,13 @@ class PaymentController extends Controller
             ?? $request->input('idempotencyKey');
 
         $userId = $request->attributes->get('userId');
+        $roles = (array) $request->attributes->get('roles', []);
 
         $data = $this->paymentService->createPayment(
             $request->validated(),
             $idempotencyKey,
-            $userId
+            $userId,
+            $roles
         );
 
         return $this->successResponse(
@@ -44,19 +46,14 @@ class PaymentController extends Controller
     }
 
     /**
-     * Create payment URL (Week 3 deliverable alias)
-     */
-    public function createUrl(CreatePaymentRequest $request): JsonResponse
-    {
-        return $this->store($request);
-    }
-
-    /**
      * Get payment by ID
      */
-    public function show(string $paymentId): JsonResponse
+    public function show(Request $request, string $paymentId): JsonResponse
     {
-        $payment = $this->paymentService->getPaymentById($paymentId);
+        $userId = $request->attributes->get('userId');
+        $roles = (array) $request->attributes->get('roles', []);
+
+        $payment = $this->paymentService->getPaymentById($paymentId, $userId, $roles);
 
         return $this->successResponse(
             new PaymentResource($payment),
@@ -67,9 +64,12 @@ class PaymentController extends Controller
     /**
      * Get payment by Booking ID
      */
-    public function getBookingPayment(string $bookingId): JsonResponse
+    public function getBookingPayment(Request $request, string $bookingId): JsonResponse
     {
-        $payment = $this->paymentService->getPaymentByBookingId($bookingId);
+        $userId = $request->attributes->get('userId');
+        $roles = (array) $request->attributes->get('roles', []);
+
+        $payment = $this->paymentService->getPaymentByBookingId($bookingId, $userId, $roles);
 
         return $this->successResponse(
             new PaymentResource($payment),
@@ -78,13 +78,18 @@ class PaymentController extends Controller
     }
 
     /**
-     * Cancel payment
+     * Cancel payment (PROCESSING status only)
      */
     public function cancel(Request $request, string $paymentId): JsonResponse
     {
+        $userId = $request->attributes->get('userId');
+        $roles = (array) $request->attributes->get('roles', []);
+
         $payment = $this->paymentService->cancelPayment(
             $paymentId,
-            $request->input('reason')
+            $request->input('reason', 'Cancelled by passenger'),
+            $userId,
+            $roles
         );
 
         return $this->successResponse(
@@ -94,89 +99,70 @@ class PaymentController extends Controller
     }
 
     /**
-     * Refund completed payment
+     * Refund completed payment (ADMIN or internal Saga) -> HTTP 202 Accepted
      */
     public function refund(RefundPaymentRequest $request, string $paymentId): JsonResponse
     {
         $result = $this->paymentService->refundPayment(
             $paymentId,
-            (float) $request->validated('amount'),
-            $request->validated('reason')
+            (string) $request->validated('reason'),
+            $request->filled('amount') ? (float) $request->validated('amount') : null
         );
+
+        $refund = $result['refund'];
 
         return $this->successResponse(
             [
-                'payment' => new PaymentResource($result['payment']),
-                'refundId' => (string) $result['refund']->id,
-                'amount' => number_format((float) $result['refund']->amount, 2, '.', ''),
-                'reason' => $result['refund']->reason,
-                'status' => $result['refund']->status,
+                'paymentId' => (string) $result['payment']->id,
+                'status' => 'REFUNDED',
+                'refundReference' => (string) $refund->id,
+                'refundId' => (string) $refund->id,
+                'amount' => number_format((float) $refund->amount, 2, '.', ''),
+                'reason' => $refund->reason,
+                'providerRefundId' => $refund->provider_refund_id,
+                'createdAt' => $refund->created_at ? $refund->created_at->toIso8601ZuluString() : now()->toIso8601ZuluString(),
             ],
-            'Payment refunded successfully'
+            'Refund request accepted',
+            202
         );
     }
 
     /**
-     * Webhook / IPN callback for third-party gateways (VNPay, MoMo, Mock)
+     * Webhook / IPN callback for third-party gateways (VNPay, MoMo, Bank Transfer, Mock)
      */
     public function callback(Request $request, string $provider): JsonResponse
     {
         $payload = $request->all();
         $result = $this->paymentService->processWebhook($provider, $payload);
 
-        $normalizedProvider = strtolower($provider);
-
-        // VNPay IPN requires RspCode and Message
-        if ($normalizedProvider === 'vnpay') {
-            return response()->json([
-                'RspCode' => $result['isSuccess'] ? '00' : '99',
-                'Message' => $result['isSuccess'] ? 'Confirm Success' : 'Payment Failed',
-                'success' => $result['isSuccess'],
-            ]);
-        }
-
-        // MoMo IPN response
-        if ($normalizedProvider === 'momo') {
-            return response()->json([
-                'resultCode' => $result['isSuccess'] ? 0 : 99,
-                'message' => $result['isSuccess'] ? 'Success' : 'Failed',
-                'success' => $result['isSuccess'],
-            ]);
-        }
-
         return $this->successResponse(
             [
+                'accepted' => true,
+                'duplicate' => $result['duplicate'] ?? false,
                 'paymentId' => (string) $result['payment']->id,
                 'status' => $result['payment']->status->value,
+                'provider' => $result['provider'],
+                'transactionReference' => $result['transactionReference'],
+                'RspCode' => '00',
+                'Message' => 'Confirm Success',
             ],
-            $result['message']
+            $result['message'] ?? 'Callback accepted',
+            200
         );
     }
 
     /**
-     * Health check endpoint
+     * Health check endpoint with standard response envelope
      */
     public function health(): JsonResponse
     {
-        return response()->json([
-            'status' => 'ok',
-            'service' => 'payment-service',
-            'timestamp' => now()->toIso8601ZuluString(),
-        ]);
-    }
-
-    /**
-     * Mock checkout simulator endpoint
-     */
-    public function mockCheckout(Request $request): JsonResponse
-    {
-        $paymentId = $request->query('paymentId');
-        $payment = $this->paymentService->getPaymentById($paymentId);
-
-        return response()->json([
-            'message' => 'Mock checkout gateway page',
-            'payment' => new PaymentResource($payment),
-            'action' => 'Submit IPN callback with paymentId to simulate gateway callback',
-        ]);
+        return $this->successResponse(
+            [
+                'status' => 'ok',
+                'service' => 'payment-service',
+            ],
+            'Payment service is healthy',
+            200
+        );
     }
 }

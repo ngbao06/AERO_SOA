@@ -35,6 +35,10 @@ out/
 .classpath
 .settings/
 
+# Postman local workspace & cache
+/.postman/
+/postman/
+
 # ------------------------------------------------------------------------------
 # 2. File môi trường bí mật & Logs hệ thống chung (Credentials & Root Logs)
 # ------------------------------------------------------------------------------

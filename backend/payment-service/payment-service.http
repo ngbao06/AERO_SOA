@@ -391,8 +391,7 @@ Accept: application/json
 Authorization: {{authToken}}
 
 {
-  "reason": "TICKET_ISSUANCE_FAILED",
-  "amount": "1200000.00"
+  "reason": "TICKET_ISSUANCE_FAILED"
 }
 
 ###
@@ -406,8 +405,7 @@ Accept: application/json
 Authorization: {{adminToken}}
 
 {
-  "reason": "TICKET_ISSUANCE_FAILED",
-  "amount": "1200000.00"
+  "reason": "TICKET_ISSUANCE_FAILED"
 }
 
 ###
@@ -458,15 +456,14 @@ Authorization: {{adminToken}}
 
 # @name refundCompletedNormal
 # 7.6 Normal: Refund COMPLETED payment by ADMIN (Happy Path)
-# Expected: 200 OK with status REFUNDED and refund details
+# Expected: 202 Accepted with status REFUNDED and refund details
 POST {{baseUrl}}/payments/{{ipnPaymentId}}/refund
 Content-Type: application/json
 Accept: application/json
 Authorization: {{adminToken}}
 
 {
-  "reason": "TICKET_ISSUANCE_FAILED",
-  "amount": "1200000.00"
+  "reason": "TICKET_ISSUANCE_FAILED"
 }
 
 ###
