@@ -1,7 +1,50 @@
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { userRepository } from '../../repositories/user.repository.js';
 import { tokenRepository } from '../../repositories/token.repository.js';
 import { AppError } from '../../middlewares/error.middleware.js';
+import { env } from '../../config/env.js';
+
+const ALGORITHM = 'aes-256-gcm';
+
+export function encryptIdentityDocument(text) {
+  if (!text) return text;
+  const iv = crypto.randomBytes(12);
+  const key = Buffer.from(env.ENCRYPTION_KEY, 'utf-8').subarray(0, 32);
+  const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
+  let encrypted = cipher.update(text, 'utf8', 'hex');
+  encrypted += cipher.final('hex');
+  const authTag = cipher.getAuthTag().toString('hex');
+  return `${iv.toString('hex')}:${authTag}:${encrypted}`;
+}
+
+export function decryptIdentityDocument(encryptedData) {
+  if (!encryptedData || !encryptedData.includes(':')) return encryptedData; // fallback
+  try {
+    const parts = encryptedData.split(':');
+    if (parts.length !== 3) return encryptedData;
+    const iv = Buffer.from(parts[0], 'hex');
+    const authTag = Buffer.from(parts[1], 'hex');
+    const encryptedText = Buffer.from(parts[2], 'hex');
+    const key = Buffer.from(env.ENCRYPTION_KEY, 'utf-8').subarray(0, 32);
+    
+    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+    decipher.setAuthTag(authTag);
+    let decrypted = decipher.update(encryptedText, 'hex', 'utf8');
+    decrypted += decipher.final('utf8');
+    return decrypted;
+  } catch (err) {
+    console.error('Failed to decrypt identity document:', err.message);
+    return null;
+  }
+}
+
+const VALID_TRANSITIONS = {
+  PENDING_VERIFICATION: ['ACTIVE', 'SUSPENDED', 'INACTIVE'],
+  ACTIVE: ['SUSPENDED', 'INACTIVE'],
+  SUSPENDED: ['ACTIVE', 'INACTIVE'],
+  INACTIVE: ['ACTIVE', 'SUSPENDED']
+};
 
 /**
  * UserService
@@ -22,6 +65,9 @@ export class UserService {
     if (!user || user.deleted_at) {
       throw new AppError('User profile not found', 404, 'RESOURCE_NOT_FOUND');
     }
+    if (user.identity_document_encrypted) {
+      user.identity_document_encrypted = decryptIdentityDocument(user.identity_document_encrypted);
+    }
     return user;
   }
 
@@ -40,7 +86,7 @@ export class UserService {
     if (updateData.phone !== undefined) payload.phone = updateData.phone;
     if (updateData.dateOfBirth !== undefined) payload.date_of_birth = updateData.dateOfBirth;
     if (updateData.identityDocument !== undefined) {
-      payload.identity_document_encrypted = updateData.identityDocument;
+      payload.identity_document_encrypted = encryptIdentityDocument(updateData.identityDocument);
     }
 
     const updated = await this.userRepository.update(userId, payload);
@@ -73,7 +119,7 @@ export class UserService {
       ]);
     }
 
-    const newHash = await bcrypt.hash(newPassword, 10);
+    const newHash = await bcrypt.hash(newPassword, 12);
     await this.userRepository.update(userId, { password_hash: newHash });
 
     // Thu hồi toàn bộ refresh tokens cũ trong Redis để bảo mật
@@ -149,14 +195,15 @@ export class UserService {
   /**
    * Admin: Danh sách người dùng có phân trang và bộ lọc
    */
-  async getUsers({ page = 1, limit = 20, pageSize, email, role, status }) {
+  async getUsers({ page = 1, limit = 20, pageSize, email, role, status, includeDeleted }) {
     const effectiveLimit = Number(pageSize || limit);
     const result = await this.userRepository.findAll({
       page: Number(page),
       limit: effectiveLimit,
       email,
       role,
-      status
+      status,
+      includeDeleted
     });
 
     return {
@@ -174,6 +221,9 @@ export class UserService {
     const user = await this.userRepository.findById(userId);
     if (!user || user.deleted_at) {
       throw new AppError('User not found', 404, 'RESOURCE_NOT_FOUND');
+    }
+    if (user.identity_document_encrypted) {
+      user.identity_document_encrypted = decryptIdentityDocument(user.identity_document_encrypted);
     }
     return user;
   }
@@ -202,6 +252,17 @@ export class UserService {
     const user = await this.userRepository.findById(userId);
     if (!user || user.deleted_at) {
       throw new AppError('User not found', 404, 'RESOURCE_NOT_FOUND');
+    }
+
+    if (user.status !== status) {
+      const allowedNextStates = VALID_TRANSITIONS[user.status] || [];
+      if (!allowedNextStates.includes(status)) {
+        throw new AppError(
+          `Invalid status transition from ${user.status} to ${status}`,
+          400,
+          'VALIDATION_ERROR'
+        );
+      }
     }
 
     await this.userRepository.update(userId, { status });

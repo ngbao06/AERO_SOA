@@ -34,12 +34,17 @@ export const registerSchema = z
       .max(255, 'Full name cannot exceed 255 characters')
       .trim(),
     phone: z
-      .string()
-      .regex(phoneRegex, 'Invalid phone number format')
-      .optional(),
+      .string({ required_error: 'Phone is required' })
+      .regex(phoneRegex, 'Invalid phone number format'),
     dateOfBirth: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be in YYYY-MM-DD format')
+      .refine((val) => {
+        const date = new Date(val);
+        if (isNaN(date.getTime())) return false;
+        return date.toISOString().startsWith(val); // Ensures it's a real calendar date (e.g., avoids Feb 30)
+      }, { message: 'Invalid date of birth' })
+      .refine((val) => new Date(val) < new Date(), { message: 'Date of birth cannot be in the future' })
       .optional(),
     identityDocument: z
       .string()
@@ -55,22 +60,9 @@ export const registerSchema = z
  * Schema xác thực email (POST /api/v1/auth/verify-email)
  * Hỗ trợ cả { token: "..." } theo APIs.md line 249 và { email: "...", code: "..." }
  */
-export const verifyEmailSchema = z.union([
-  z.object({
-    token: z.string({ required_error: 'Verification token is required' }).min(1, 'Token cannot be empty')
-  }),
-  z.object({
-    email: z
-      .string({ required_error: 'Email is required' })
-      .email('Invalid email address')
-      .transform((val) => val.toLowerCase().trim()),
-    code: z
-      .string({ required_error: 'Verification code is required' })
-      .min(4, 'Code must be at least 4 characters')
-      .max(10, 'Code cannot exceed 10 characters')
-      .trim()
-  })
-]);
+export const verifyEmailSchema = z.object({
+  token: z.string({ required_error: 'Verification token is required' }).min(1, 'Token cannot be empty')
+});
 
 /**
  * Schema đăng nhập truyền thống (POST /api/v1/auth/login)

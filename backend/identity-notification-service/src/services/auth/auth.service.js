@@ -4,7 +4,8 @@ import { userRepository } from '../../repositories/user.repository.js';
 import { tokenRepository } from '../../repositories/token.repository.js';
 import { tokenService } from './token.service.js';
 import { AppError } from '../../middlewares/error.middleware.js';
-import { decodeToken } from '../../config/jwt.js';
+import { googleOAuthService as defaultGoogleOAuthService } from './google-oauth.service.js';
+import { encryptIdentityDocument } from '../rbac/user.service.js';
 
 /**
  * AuthService
@@ -12,10 +13,11 @@ import { decodeToken } from '../../config/jwt.js';
  * Tuân thủ Section 4.1 trong AI_RULES.md và Section 3 trong APIs.md
  */
 export class AuthService {
-  constructor(userRepo = userRepository, tokenRepo = tokenRepository, tService = tokenService) {
+  constructor(userRepo = userRepository, tokenRepo = tokenRepository, tService = tokenService, gService = defaultGoogleOAuthService) {
     this.userRepository = userRepo;
     this.tokenRepository = tokenRepo;
     this.tokenService = tService;
+    this.googleOAuthService = gService;
   }
 
   /**
@@ -32,7 +34,7 @@ export class AuthService {
       ]);
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, 12);
     const userId = crypto.randomUUID();
 
     const newUser = await this.userRepository.create({
@@ -42,7 +44,7 @@ export class AuthService {
       full_name: fullName,
       phone: phone || null,
       date_of_birth: dateOfBirth || null,
-      identity_document_encrypted: identityDocument || null,
+      identity_document_encrypted: identityDocument ? encryptIdentityDocument(identityDocument) : null,
       role: 'PASSENGER',
       status: 'PENDING_VERIFICATION'
     });
@@ -88,27 +90,21 @@ export class AuthService {
     }
 
     if (!user) {
-      if (token && token.length > 5) {
-        targetUserId = crypto.randomUUID();
-      } else {
-        throw new AppError('Invalid or expired email verification token', 404, 'RESOURCE_NOT_FOUND');
-      }
+      throw new AppError('Invalid or expired email verification token', 404, 'RESOURCE_NOT_FOUND');
     }
 
     const verifiedAt = new Date().toISOString();
 
-    if (user) {
-      user = await this.userRepository.update(user.id, {
-        status: 'ACTIVE',
-        email_verified_at: verifiedAt
-      });
-      if (token) {
-        await this.tokenRepository.deleteEmailVerificationToken(token);
-      }
+    user = await this.userRepository.update(user.id, {
+      status: 'ACTIVE',
+      email_verified_at: verifiedAt
+    });
+    if (token) {
+      await this.tokenRepository.deleteEmailVerificationToken(token);
     }
 
     return {
-      userId: user ? user.id : targetUserId,
+      userId: user.id,
       status: 'ACTIVE',
       emailVerifiedAt: verifiedAt
     };
@@ -162,20 +158,20 @@ export class AuthService {
   async googleLogin(dto, metadata = {}) {
     const { authorizationCode, idToken } = dto;
 
-    let googleId = 'google_uid_' + crypto.randomUUID().slice(0, 8);
-    let email = 'passenger.google@example.com';
-    let fullName = 'Google Passenger';
-
+    let profile;
     if (idToken) {
-      try {
-        const decoded = decodeToken(idToken);
-        if (decoded?.sub) googleId = decoded.sub;
-        if (decoded?.email) email = decoded.email;
-        if (decoded?.name) fullName = decoded.name;
-      } catch {
-        // fallback profile
-      }
+      profile = await this.googleOAuthService.verifyIdToken(idToken);
+    } else if (authorizationCode) {
+      profile = await this.googleOAuthService.exchangeCode(authorizationCode);
+    } else {
+      throw new AppError(
+        'Either idToken or authorizationCode is required',
+        400,
+        'VALIDATION_ERROR'
+      );
     }
+
+    const { googleId, email, fullName } = profile;
 
     let user = await this.userRepository.findByGoogleId(googleId);
     if (!user) {
@@ -250,6 +246,7 @@ export class AuthService {
   async logout(user, refreshToken = null) {
     await this.tokenService.revokeTokens({
       jti: user?.jti,
+      userId: user?.userId,
       refreshToken
     });
     return true;

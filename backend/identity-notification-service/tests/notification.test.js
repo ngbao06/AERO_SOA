@@ -41,7 +41,7 @@ async function runNotificationTestSuite() {
     // 2. Tạo dữ liệu người dùng mẫu
     const p1Id = crypto.randomUUID();
     const p1Password = 'Passenger1Password!123';
-    const p1Hash = await bcrypt.hash(p1Password, 10);
+    const p1Hash = await bcrypt.hash(p1Password, 12);
     await userRepository.create({
       id: p1Id,
       email: 'p1@aero.vn',
@@ -54,7 +54,7 @@ async function runNotificationTestSuite() {
 
     const p2Id = crypto.randomUUID();
     const p2Password = 'Passenger2Password!123';
-    const p2Hash = await bcrypt.hash(p2Password, 10);
+    const p2Hash = await bcrypt.hash(p2Password, 12);
     await userRepository.create({
       id: p2Id,
       email: 'p2@aero.vn',
@@ -67,7 +67,7 @@ async function runNotificationTestSuite() {
 
     const adminId = crypto.randomUUID();
     const adminPassword = 'AdminPassword!123';
-    const adminHash = await bcrypt.hash(adminPassword, 10);
+    const adminHash = await bcrypt.hash(adminPassword, 12);
     await userRepository.create({
       id: adminId,
       email: 'admin@aero.vn',

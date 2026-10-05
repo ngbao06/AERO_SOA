@@ -24,6 +24,12 @@ export const updateProfileSchema = z
     dateOfBirth: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be in YYYY-MM-DD format')
+      .refine((val) => {
+        const date = new Date(val);
+        if (isNaN(date.getTime())) return false;
+        return date.toISOString().startsWith(val);
+      }, { message: 'Invalid date of birth' })
+      .refine((val) => new Date(val) < new Date(), { message: 'Date of birth cannot be in the future' })
       .optional(),
     identityDocument: z
       .string()
