@@ -17,13 +17,18 @@ export const env = {
     SERVICE_NAME: 'identity-notification-service',
     CLIENT_URL: process.env.CLIENT_URL || `http://${process.env.GATEWAY_HOST || 'localhost'}:${process.env.CLIENT_PORT || 5173}`,
     ADMIN_URL: process.env.ADMIN_URL || `http://${process.env.GATEWAY_HOST || 'localhost'}:${process.env.ADMIN_PORT || 5174}`,
+    CORS_ORIGINS: process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',') : ['http://localhost:5173', 'http://localhost:5174'],
+    ENCRYPTION_KEY: process.env.ENCRYPTION_KEY || 'super_secret_32_byte_key_for_aes_',
 
     // JWT (Hỗ trợ cả JWT_SECRET và JWT_ACCESS_SECRET)
     JWT: {
         ACCESS_SECRET: process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET || 'super_secret_jwt_key_for_aero_soa_dev_2026',
         ACCESS_EXPIRES_IN: process.env.JWT_ACCESS_EXPIRES_IN || process.env.JWT_EXPIRES_IN || '15m',
         REFRESH_SECRET: process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET || 'super_secret_jwt_key_for_aero_soa_dev_2026',
-        REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN || '7d'
+        REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
+        PRIVATE_KEY: process.env.JWT_PRIVATE_KEY ? process.env.JWT_PRIVATE_KEY.replace(/\\n/g, '\n') : '',
+        PUBLIC_KEY: process.env.JWT_PUBLIC_KEY ? process.env.JWT_PUBLIC_KEY.replace(/\\n/g, '\n') : '',
+        AUDIENCE: process.env.JWT_AUDIENCE || 'aero-client'
     },
 
     // PostgreSQL Database (Hỗ trợ cả POSTGRES_IDENTITY_* và POSTGRES_*)
@@ -97,7 +102,8 @@ export const env = {
     // Google OAuth
     GOOGLE: {
         CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
-        CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || ''
+        CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || '',
+        REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI || ''
     }
 };
 

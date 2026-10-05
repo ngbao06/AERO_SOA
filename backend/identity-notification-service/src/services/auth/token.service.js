@@ -122,7 +122,7 @@ export class TokenService {
   /**
    * Thu hồi token khi Đăng xuất (Logout)
    */
-  async revokeTokens({ accessToken, jti, refreshToken }) {
+  async revokeTokens({ accessToken, jti, refreshToken, userId }) {
     let targetJti = jti;
 
     if (!targetJti && accessToken) {
@@ -136,7 +136,9 @@ export class TokenService {
       await this.tokenRepository.blacklistAccessToken(targetJti, JWT_CONFIG.ACCESS_TTL_SECONDS);
     }
 
-    if (refreshToken) {
+    if (userId) {
+      await this.tokenRepository.revokeAllUserTokens(userId);
+    } else if (refreshToken) {
       try {
         const decodedRefresh = decodeToken(refreshToken);
         if (decodedRefresh?.userId && decodedRefresh?.tokenId) {

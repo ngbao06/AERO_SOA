@@ -39,15 +39,7 @@ export class UserRepository {
    */
   async _exec(dbFn, memoryFn) {
     if (this._useMemory) return memoryFn();
-    try {
-      return await dbFn();
-    } catch (err) {
-      if (this._isConnectionError(err)) {
-        this._useMemory = true;
-        return memoryFn();
-      }
-      throw err;
-    }
+    return await dbFn();
   }
 
   /**
@@ -60,7 +52,7 @@ export class UserRepository {
     const normalizedEmail = email.toLowerCase().trim();
 
     return this._exec(
-      () => this.model.findOne({ where: { email: normalizedEmail } }),
+      () => this.model.findOne({ where: { email: normalizedEmail, deleted_at: null } }),
       () => {
         for (const u of this._memoryStore.values()) {
           if (u.email?.toLowerCase() === normalizedEmail && !u.deleted_at) {
@@ -81,7 +73,7 @@ export class UserRepository {
     if (!id) return null;
 
     return this._exec(
-      () => this.model.findByPk(id),
+      () => this.model.findOne({ where: { id, deleted_at: null } }),
       () => {
         const user = this._memoryStore.get(id);
         return user && !user.deleted_at ? { ...user } : null;
@@ -98,7 +90,7 @@ export class UserRepository {
     if (!googleId) return null;
 
     return this._exec(
-      () => this.model.findOne({ where: { google_id: googleId } }),
+      () => this.model.findOne({ where: { google_id: googleId, deleted_at: null } }),
       () => {
         for (const u of this._memoryStore.values()) {
           if (u.google_id === googleId && !u.deleted_at) {
@@ -200,9 +192,9 @@ export class UserRepository {
 
     return this._exec(
       async () => {
-        const user = await this.model.findByPk(id);
+        const user = await this.model.findOne({ where: { id, deleted_at: null } });
         if (!user) return false;
-        await user.destroy();
+        await user.update({ deleted_at: new Date() });
         return true;
       },
       deleteMemory
@@ -213,11 +205,14 @@ export class UserRepository {
    * Lấy danh sách người dùng có phân trang và bộ lọc
    * @param {Object} queryOptions
    */
-  async findAll({ page = 1, limit = 20, email, role, status }) {
+  async findAll({ page = 1, limit = 20, email, role, status, includeDeleted }) {
     const offset = (page - 1) * limit;
 
     const findMemory = () => {
-      let items = Array.from(this._memoryStore.values()).filter((u) => !u.deleted_at);
+      let items = Array.from(this._memoryStore.values());
+      if (includeDeleted !== 'true' && includeDeleted !== true) {
+        items = items.filter((u) => !u.deleted_at);
+      }
       if (email) items = items.filter((u) => u.email?.includes(email.toLowerCase()));
       if (role) items = items.filter((u) => u.role === role);
       if (status) items = items.filter((u) => u.status === status);
@@ -229,6 +224,9 @@ export class UserRepository {
     return this._exec(
       async () => {
         const where = {};
+        if (includeDeleted !== 'true' && includeDeleted !== true) {
+          where.deleted_at = null;
+        }
         if (email) where.email = { [Op.iLike]: `%${email.toLowerCase().trim()}%` };
         if (role) where.role = role;
         if (status) where.status = status;

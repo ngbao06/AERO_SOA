@@ -1,5 +1,6 @@
 import { ApiResponse } from '../dto/response/api.response.js';
 import { authenticate, optionalAuthenticate } from './auth.middleware.js';
+import { userRepository } from '../repositories/user.repository.js';
 
 export { authenticate, optionalAuthenticate };
 
@@ -9,14 +10,40 @@ export { authenticate, optionalAuthenticate };
  * 
  * @param {...string} allowedRoles - Danh sách các role được phép truy cập (PASSENGER, GATE_AGENT, ADMIN)
  */
-export const authorize = (...allowedRoles) => {
-  return (req, res, next) => {
+export const authorize = (...args) => {
+  const options = typeof args[args.length - 1] === 'object' && args[args.length - 1] !== null ? args.pop() : {};
+  const allowedRoles = args;
+  const strict = options.strict || false;
+
+  return async (req, res, next) => {
     if (!req.user) {
       return ApiResponse.error(res, {
         statusCode: 401,
         code: 'AUTHENTICATION_REQUIRED',
         message: 'Authentication required before authorization check'
       });
+    }
+
+    if (strict) {
+      try {
+        const userInDb = await userRepository.findById(req.user.userId);
+        if (!userInDb || userInDb.deleted_at) {
+           return ApiResponse.error(res, {
+            statusCode: 401,
+            code: 'AUTHENTICATION_REQUIRED',
+            message: 'User no longer exists'
+          });
+        }
+        // Ghi đè role từ DB lên token tạm thời để check
+        req.user.role = userInDb.role;
+        req.user.roles = [userInDb.role];
+      } catch (err) {
+        return ApiResponse.error(res, {
+          statusCode: 500,
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Error verifying user role from database'
+        });
+      }
     }
 
     const hasPermission = allowedRoles.some((role) => {
@@ -47,12 +74,12 @@ export const authorize = (...allowedRoles) => {
 /**
  * Shortcut yêu cầu quyền ADMIN
  */
-export const requireAdmin = authorize('ADMIN');
+export const requireAdmin = authorize('ADMIN', { strict: true });
 
 /**
  * Shortcut yêu cầu quyền GATE_AGENT hoặc ADMIN
  */
-export const requireGateAgentOrAdmin = authorize('GATE_AGENT', 'ADMIN');
+export const requireGateAgentOrAdmin = authorize('GATE_AGENT', 'ADMIN', { strict: true });
 
 /**
  * Middleware kiểm tra quyền sở hữu resource hoặc là ADMIN (Owner or Admin pattern)

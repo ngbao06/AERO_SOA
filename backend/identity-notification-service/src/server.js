@@ -5,6 +5,7 @@ import { correlationMiddleware } from './middlewares/correlation.middleware.js';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
 import apiRouter from './routes/index.js';
 import { ApiResponse } from './dto/response/api.response.js';
+import { env } from './config/env.js';
 
 const app = express();
 
@@ -14,7 +15,7 @@ app.use(helmet());
 // 2. Cấu hình CORS
 app.use(
   cors({
-    origin: '*',
+    origin: env.CORS_ORIGINS,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',

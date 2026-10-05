@@ -1,4 +1,4 @@
-import jwt from 'jsonwebtoken';
+import { verifyAccessToken } from '../config/jwt.js';
 import { env } from '../config/env.js';
 import { tokenService } from '../services/auth/token.service.js';
 import { ApiResponse } from '../dto/response/api.response.js';
@@ -22,7 +22,15 @@ export const authenticate = async (req, res, next) => {
 
   try {
     // 1. Xác minh chữ ký và thời hạn JWT
-    const decoded = jwt.verify(token, env.JWT.ACCESS_SECRET);
+    const decoded = verifyAccessToken(token);
+
+    if (!decoded.sub) {
+      return ApiResponse.error(res, {
+        statusCode: 401,
+        code: 'AUTHENTICATION_REQUIRED',
+        message: 'Missing sub claim in token'
+      });
+    }
 
     // 2. Kiểm tra Redis Blacklist nếu token có jti (Token Revocation / Logout)
     if (decoded.jti) {
@@ -36,8 +44,13 @@ export const authenticate = async (req, res, next) => {
           });
         }
       } catch (redisErr) {
-        // Trong trường hợp Redis tạm ngắt kết nối, log cảnh báo nhưng không làm gián đoạn nếu token vẫn hợp lệ
-        console.warn('[AuthMiddleware] Redis check failed:', redisErr.message);
+        // Bug 8: Trả về 503 nếu Redis sập thay vì fail-open cho route protected
+        console.error('[AuthMiddleware] Redis check failed:', redisErr.message);
+        return ApiResponse.error(res, {
+          statusCode: 503,
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Authentication service temporarily unavailable'
+        });
       }
     }
 
@@ -85,7 +98,9 @@ export const optionalAuthenticate = async (req, res, next) => {
   const token = authHeader.split(' ')[1];
 
   try {
-    const decoded = jwt.verify(token, env.JWT.ACCESS_SECRET);
+    const decoded = verifyAccessToken(token);
+
+    if (!decoded.sub) return next();
 
     if (decoded.jti) {
       try {
