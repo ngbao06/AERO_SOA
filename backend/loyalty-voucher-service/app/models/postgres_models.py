@@ -1,5 +1,5 @@
 import enum
-from sqlalchemy import Column, String, Integer, DateTime, Numeric, Enum, ForeignKey
+from sqlalchemy import Column, String, Integer, DateTime, Numeric, Enum, ForeignKey, Index
 from sqlalchemy.dialects.postgresql import UUID
 from datetime import datetime
 import uuid
@@ -46,6 +46,10 @@ class TierRule(Base):
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index('uix_tier_rules_tier_active', 'tier', unique=True, postgresql_where="status = 'ACTIVE' AND deleted_at IS NULL"),
+    )
 
 class Voucher(Base):
     __tablename__ = 'vouchers'

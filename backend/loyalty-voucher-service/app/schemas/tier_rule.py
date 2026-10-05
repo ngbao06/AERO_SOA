@@ -9,7 +9,6 @@ class TierRuleBase(BaseModel):
     tier: LoyaltyTierEnum
     minimum_points: int = Field(ge=0, serialization_alias="minimumPoints", validation_alias="minimumPoints")
     minimum_flight_miles: int = Field(default=0, ge=0, serialization_alias="minimumFlightMiles", validation_alias="minimumFlightMiles")
-    status: TierRuleStatusEnum = TierRuleStatusEnum.ACTIVE
 
     model_config = ConfigDict(populate_by_name=True, from_attributes=True)
 
@@ -24,12 +23,17 @@ class TierRuleUpdate(BaseModel):
 
 class TierRuleStatusUpdate(BaseModel):
     status: TierRuleStatusEnum
+    reason: str
 
     model_config = ConfigDict(populate_by_name=True)
 
 class TierRuleResponse(TierRuleBase):
+    status: TierRuleStatusEnum = TierRuleStatusEnum.ACTIVE
     id: UUID
     created_at: datetime = Field(serialization_alias="createdAt")
     updated_at: datetime = Field(serialization_alias="updatedAt")
 
     model_config = ConfigDict(populate_by_name=True, from_attributes=True)
+
+class TierRuleListResponse(BaseModel):
+    items: list[TierRuleResponse]
