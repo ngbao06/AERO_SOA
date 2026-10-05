@@ -37,7 +37,7 @@ async function runUserTestSuite() {
     // 2. Tạo dữ liệu mẫu trong In-Memory Store
     const passengerId = crypto.randomUUID();
     const passengerPassword = 'PassengerPassword!123';
-    const passengerHash = await bcrypt.hash(passengerPassword, 10);
+    const passengerHash = await bcrypt.hash(passengerPassword, 12);
 
     await userRepository.create({
       id: passengerId,
@@ -54,7 +54,7 @@ async function runUserTestSuite() {
 
     const adminId = crypto.randomUUID();
     const adminPassword = 'AdminPassword!123';
-    const adminHash = await bcrypt.hash(adminPassword, 10);
+    const adminHash = await bcrypt.hash(adminPassword, 12);
 
     await userRepository.create({
       id: adminId,
@@ -68,7 +68,7 @@ async function runUserTestSuite() {
 
     const targetUserId = crypto.randomUUID();
     const targetPassword = 'TargetPassword!123';
-    const targetHash = await bcrypt.hash(targetPassword, 10);
+    const targetHash = await bcrypt.hash(targetPassword, 12);
 
     await userRepository.create({
       id: targetUserId,

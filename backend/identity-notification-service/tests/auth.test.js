@@ -2,6 +2,7 @@ import request from 'supertest';
 import app from '../src/server.js';
 import { userRepository } from '../src/repositories/user.repository.js';
 import { tokenRepository } from '../src/repositories/token.repository.js';
+import { authService } from '../src/services/auth/auth.service.js';
 
 async function runAuthTestSuite() {
   console.log('================================================================');
@@ -77,7 +78,8 @@ async function runAuthTestSuite() {
       .send({
         email: 'passenger1@aero.vn',
         password: 'StrongPassword!123',
-        fullName: 'Nguyen Van A Duplicate'
+        fullName: 'Nguyen Van A Duplicate',
+        phone: '+84901234567'
       });
     assert(
       resRegDuplicate.status === 409 && resRegDuplicate.body.error?.code === 'RESOURCE_CONFLICT',
@@ -90,11 +92,12 @@ async function runAuthTestSuite() {
     // --------------------------------------------------------------------------
     console.log('\n--- 2. Testing Email Verification (/auth/verify-email) ---');
 
+    await tokenRepository.saveEmailVerificationToken('mock-verify-token-for-auth', { userId: createdUserId, email: 'passenger1@aero.vn' }, 86400);
+
     const resVerifyEmail = await request(app)
       .post('/api/v1/auth/verify-email')
       .send({
-        email: 'passenger1@aero.vn',
-        code: '123456'
+        token: 'mock-verify-token-for-auth'
       });
     assert(
       resVerifyEmail.status === 200 &&
@@ -103,6 +106,19 @@ async function runAuthTestSuite() {
         resVerifyEmail.body.data.emailVerifiedAt,
       'POST /auth/verify-email activates user account with 200 ACTIVE',
       resVerifyEmail
+    );
+
+    // 2.2 Token giả không tồn tại -> 404 RESOURCE_NOT_FOUND (không được fake UUID)
+    const resVerifyFakeToken = await request(app)
+      .post('/api/v1/auth/verify-email')
+      .send({
+        token: 'fake-verification-token-longer-than-5-chars'
+      });
+    assert(
+      resVerifyFakeToken.status === 404 &&
+        resVerifyFakeToken.body.error?.code === 'RESOURCE_NOT_FOUND',
+      'POST /auth/verify-email with fake token returns 404 RESOURCE_NOT_FOUND',
+      resVerifyFakeToken
     );
 
     // --------------------------------------------------------------------------
@@ -165,19 +181,75 @@ async function runAuthTestSuite() {
     // --------------------------------------------------------------------------
     console.log('\n--- 4. Testing Google OAuth2 (/auth/google) ---');
 
-    const resGoogle = await request(app)
+    // 4.1 Chưa cấu hình GOOGLE_CLIENT_ID -> trả 501 GOOGLE_AUTH_NOT_CONFIGURED (không dùng fake data)
+    const resGoogleNotConfigured = await request(app)
       .post('/api/v1/auth/google')
       .send({
         authorizationCode: 'mock-google-code-456'
       });
     assert(
+      resGoogleNotConfigured.status === 501 &&
+        resGoogleNotConfigured.body.error?.code === 'GOOGLE_AUTH_NOT_CONFIGURED',
+      'POST /auth/google without GOOGLE_CLIENT_ID returns 501 GOOGLE_AUTH_NOT_CONFIGURED',
+      resGoogleNotConfigured
+    );
+
+    // 4.2 Với GoogleOAuthService đã xác thực -> trả 200 và cấp token pair
+    const originalGoogleService = authService.googleOAuthService;
+    authService.googleOAuthService = {
+      verifyIdToken: async (idToken) => {
+        if (idToken === 'invalid-google-token') {
+          const { AppError } = await import('../src/middlewares/error.middleware.js');
+          throw new AppError('Google ID token verification failed: Invalid token', 401, 'GOOGLE_AUTH_FAILED');
+        }
+        return {
+          googleId: 'google-sub-verified-123456',
+          email: 'google.passenger@aero.vn',
+          fullName: 'Google Passenger Verified',
+          emailVerified: true
+        };
+      },
+      exchangeCode: async () => {
+        return {
+          googleId: 'google-sub-verified-123456',
+          email: 'google.passenger@aero.vn',
+          fullName: 'Google Passenger Verified',
+          emailVerified: true
+        };
+      }
+    };
+
+    // 4.2a Token không hợp lệ -> 401 GOOGLE_AUTH_FAILED
+    const resGoogleInvalid = await request(app)
+      .post('/api/v1/auth/google')
+      .send({
+        idToken: 'invalid-google-token'
+      });
+    assert(
+      resGoogleInvalid.status === 401 &&
+        resGoogleInvalid.body.error?.code === 'GOOGLE_AUTH_FAILED',
+      'POST /auth/google with invalid idToken returns 401 GOOGLE_AUTH_FAILED',
+      resGoogleInvalid
+    );
+
+    // 4.2b Token hợp lệ -> 200 OK với token pair
+    const resGoogle = await request(app)
+      .post('/api/v1/auth/google')
+      .send({
+        idToken: 'valid-google-id-token-xyz'
+      });
+    assert(
       resGoogle.status === 200 &&
         resGoogle.body.success === true &&
         resGoogle.body.data.accessToken &&
-        resGoogle.body.data.refreshToken,
-      'POST /auth/google returns 200 with token pair',
+        resGoogle.body.data.refreshToken &&
+        resGoogle.body.data.user?.email === 'google.passenger@aero.vn',
+      'POST /auth/google returns 200 with token pair for verified Google user',
       resGoogle
     );
+
+    // Restore original Google OAuth service
+    authService.googleOAuthService = originalGoogleService;
 
     // --------------------------------------------------------------------------
     // 5. TEST: POST /api/v1/auth/refresh & /refresh-token (Token Rotation & Anti-theft)
