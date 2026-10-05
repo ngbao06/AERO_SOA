@@ -5,6 +5,10 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CreatePaymentRequest;
 use App\Http\Requests\RefundPaymentRequest;
+use App\Http\Resources\BookingPaymentResource;
+use App\Http\Resources\CancelPaymentResource;
+use App\Http\Resources\CreatePaymentResource;
+use App\Http\Resources\PaymentDetailResource;
 use App\Http\Resources\PaymentResource;
 use App\Http\Responses\ApiResponse;
 use App\Services\Payment\PaymentService;
@@ -39,14 +43,14 @@ class PaymentController extends Controller
         );
 
         return $this->successResponse(
-            $data,
+            new CreatePaymentResource($data),
             'Payment session created successfully',
             201
         );
     }
 
     /**
-     * Get payment by ID
+     * Get payment by ID (Payment detail)
      */
     public function show(Request $request, string $paymentId): JsonResponse
     {
@@ -56,13 +60,13 @@ class PaymentController extends Controller
         $payment = $this->paymentService->getPaymentById($paymentId, $userId, $roles);
 
         return $this->successResponse(
-            new PaymentResource($payment),
+            new PaymentDetailResource($payment),
             'Payment retrieved successfully'
         );
     }
 
     /**
-     * Get payment by Booking ID
+     * Get payment by Booking ID (Payment summary)
      */
     public function getBookingPayment(Request $request, string $bookingId): JsonResponse
     {
@@ -72,8 +76,8 @@ class PaymentController extends Controller
         $payment = $this->paymentService->getPaymentByBookingId($bookingId, $userId, $roles);
 
         return $this->successResponse(
-            new PaymentResource($payment),
-            'Payment retrieved successfully'
+            new BookingPaymentResource($payment),
+            'Booking payment retrieved successfully'
         );
     }
 
@@ -93,13 +97,13 @@ class PaymentController extends Controller
         );
 
         return $this->successResponse(
-            new PaymentResource($payment),
+            new CancelPaymentResource($payment),
             'Payment cancelled successfully'
         );
     }
 
     /**
-     * Refund completed payment (ADMIN or internal Saga) -> HTTP 202 Accepted
+     * Refund completed payment (ADMIN or internal Saga) -> HTTP 200 OK (Synchronous execution)
      */
     public function refund(RefundPaymentRequest $request, string $paymentId): JsonResponse
     {
@@ -122,8 +126,8 @@ class PaymentController extends Controller
                 'providerRefundId' => $refund->provider_refund_id,
                 'createdAt' => $refund->created_at ? $refund->created_at->toIso8601ZuluString() : now()->toIso8601ZuluString(),
             ],
-            'Refund request accepted',
-            202
+            'Refund processed successfully',
+            200
         );
     }
 

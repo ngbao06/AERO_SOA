@@ -36,7 +36,7 @@ class PaymentService
     public function createPayment(array $data, string $idempotencyKey, ?string $userId = null, array $roles = []): array
     {
         $bookingId = (string) $data['bookingId'];
-        $rawMethod = $data['method'] ?? $data['paymentMethod'] ?? 'VNPAY';
+        $rawMethod = $data['method'] instanceof PaymentMethod ? $data['method']->value : (string) ($data['method'] ?? '');
         $method = strtoupper($rawMethod);
 
         if (!in_array($method, ['BANK_TRANSFER', 'VNPAY', 'MOMO'], true)) {
@@ -61,7 +61,30 @@ class PaymentService
             if ($existingFingerprint !== $currentFingerprint) {
                 throw new IdempotencyConflictException('Idempotency conflict: key already used with different parameters');
             }
-            return $this->formatPaymentResponseData($existingPayment);
+
+            $checkoutUrl = '';
+            $creationTx = $existingPayment->transactions()
+                ->where('type', TransactionType::PAYMENT->value)
+                ->latest()
+                ->first();
+
+            if ($creationTx && is_array($creationTx->raw_response) && !empty($creationTx->raw_response['checkoutUrl'])) {
+                $checkoutUrl = (string) $creationTx->raw_response['checkoutUrl'];
+            } elseif ($existingPayment->isProcessing() && !$existingPayment->isExpired()) {
+                $gateway = $this->gatewayFactory->make($existingPayment->method->value);
+                $checkoutUrl = $gateway->generatePaymentUrl($existingPayment);
+            }
+
+            $responseData = $this->formatCreatePaymentResponse($existingPayment, $checkoutUrl);
+
+            // Store original response in Idempotency cache for replay
+            $this->idempotencyRepository->set($idempotencyKey, [
+                'fingerprint' => $currentFingerprint,
+                'paymentId' => $existingPayment->id,
+                'data' => $responseData,
+            ], (int) config('payment.idempotency_ttl_seconds', 86400));
+
+            return $responseData;
         }
 
         // 3. Verify Booking from Booking & Seat Service
@@ -84,17 +107,11 @@ class PaymentService
             );
         }
 
-        // 6. Fixed price rule: always retrieve verified totalAmount from booking
-        $fixedAmount = number_format((float) ($booking['totalAmount'] ?? 1200000.00), 2, '.', '');
-
-        // If client provided an amount, verify it matches booking amount exactly
-        if (isset($data['amount']) && (float) $data['amount'] > 0) {
-            if (abs((float) $data['amount'] - (float) $fixedAmount) > 0.01) {
-                throw new BusinessRuleViolationException(
-                    "Payment amount ({$data['amount']}) does not match booking total amount ({$fixedAmount})"
-                );
-            }
+        // 6. Fixed price rule: always retrieve verified totalAmount from booking snapshot
+        if (!isset($booking['totalAmount']) || !is_numeric($booking['totalAmount'])) {
+            throw new \RuntimeException("Booking {$bookingId} has no verified totalAmount");
         }
+        $fixedAmount = number_format((float) $booking['totalAmount'], 2, '.', '');
 
         $ttlSeconds = (int) config('payment.ttl_seconds', 300);
         $expiresAt = now()->addSeconds($ttlSeconds);
@@ -110,10 +127,9 @@ class PaymentService
                 'expires_at' => $expiresAt,
             ]);
 
-            // Generate gateway checkout URL
+            // Generate gateway checkout URL (not stored in payments table)
             $gateway = $this->gatewayFactory->make($method);
             $checkoutUrl = $gateway->generatePaymentUrl($payment);
-            $payment->checkout_url = $checkoutUrl;
 
             // Log transaction audit
             $this->paymentRepository->logTransaction([
@@ -125,9 +141,10 @@ class PaymentService
                 'raw_response' => ['checkoutUrl' => $checkoutUrl, 'action' => 'PAYMENT_SESSION_CREATED'],
             ]);
 
-            $responseData = $this->formatPaymentResponseData($payment);
+            // Separate create-payment response from Payment model/database resource
+            $responseData = $this->formatCreatePaymentResponse($payment, $checkoutUrl);
 
-            // Store in Idempotency cache (24 hours TTL)
+            // Store original response in Idempotency cache (24 hours TTL) for replay
             $this->idempotencyRepository->set($idempotencyKey, [
                 'fingerprint' => $currentFingerprint,
                 'paymentId' => $payment->id,
@@ -155,6 +172,7 @@ class PaymentService
         if ($payment->isProcessing() && $payment->isExpired()) {
             $payment = $this->paymentRepository->update($payment, [
                 'status' => PaymentStatus::FAILED,
+                'updated_at' => now(),
             ]);
         }
 
@@ -182,6 +200,7 @@ class PaymentService
         if ($payment->isProcessing() && $payment->isExpired()) {
             $payment = $this->paymentRepository->update($payment, [
                 'status' => PaymentStatus::FAILED,
+                'updated_at' => now(),
             ]);
         }
 
@@ -209,6 +228,7 @@ class PaymentService
 
         $payment = $this->paymentRepository->update($payment, [
             'status' => PaymentStatus::CANCELLED,
+            'updated_at' => now(),
         ]);
 
         $this->paymentRepository->logTransaction([
@@ -228,7 +248,7 @@ class PaymentService
      */
     public function refundPayment(string $paymentId, string $reason, ?float $clientAmount = null): array
     {
-        return DB::transaction(function () use ($paymentId, $reason, $clientAmount) {
+        $result = DB::transaction(function () use ($paymentId, $reason, $clientAmount) {
             /** @var Payment|null $payment */
             $payment = Payment::where('id', $paymentId)->lockForUpdate()->first();
             if (!$payment) {
@@ -265,8 +285,17 @@ class PaymentService
 
             // 4. Gateway refund execution
             $gateway = $this->gatewayFactory->make($payment->method->value);
-            $gatewayResult = $gateway->refund($payment, $fullAmount, $reason);
+            try {
+                $gatewayResult = $gateway->refund($payment, $fullAmount, $reason);
+            } catch (\Throwable $e) {
+                $gatewayResult = [
+                    'isSuccess' => false,
+                    'providerRefundId' => 'REF_' . Str::uuid(),
+                    'message' => $e->getMessage(),
+                ];
+            }
 
+            $isSuccess = (bool) ($gatewayResult['isSuccess'] ?? false);
             $providerRefundId = $gatewayResult['providerRefundId'] ?? ('REF_' . Str::uuid());
 
             // 5. Unique constraint check on provider_refund_id
@@ -274,17 +303,74 @@ class PaymentService
                 throw new BusinessRuleViolationException("Duplicate provider refund reference detected: {$providerRefundId}");
             }
 
-            // 6. Create Refund record with status COMPLETED
-            $refund = $this->paymentRepository->createRefund($payment, [
-                'amount' => $fullAmount,
-                'reason' => $reason,
-                'status' => RefundStatus::COMPLETED,
-                'provider_refund_id' => $providerRefundId,
-            ]);
+            // Check if there was a previous failed refund attempt for this payment to update
+            $existingFailedRefund = Refund::where('payment_id', $payment->id)
+                ->where('status', RefundStatus::FAILED)
+                ->first();
+
+            // When provider fails: record refund as FAILED, log FAILED transaction, do not transition payment
+            if (!$isSuccess) {
+                if ($existingFailedRefund) {
+                    $existingFailedRefund->update([
+                        'reason' => $reason,
+                        'provider_refund_id' => $providerRefundId,
+                    ]);
+                    $refund = $existingFailedRefund;
+                } else {
+                    $refund = $this->paymentRepository->createRefund($payment, [
+                        'amount' => $fullAmount,
+                        'reason' => $reason,
+                        'status' => RefundStatus::FAILED,
+                        'provider_refund_id' => $providerRefundId,
+                    ]);
+                }
+
+                // Log Transaction Audit as FAILED
+                $this->paymentRepository->logTransaction([
+                    'payment_id' => $payment->id,
+                    'type' => TransactionType::REFUND->value,
+                    'amount' => $fullAmount,
+                    'status' => TransactionStatus::FAILED->value,
+                    'provider_transaction_id' => $providerRefundId,
+                    'raw_response' => [
+                        'refundId' => (string) $refund->id,
+                        'reason' => $reason,
+                        'providerRefundId' => $providerRefundId,
+                        'gatewayResult' => $gatewayResult,
+                        'error' => $gatewayResult['message'] ?? 'Gateway refund execution failed',
+                    ],
+                ]);
+
+                // Payment is NOT updated to REFUNDED (remains COMPLETED)
+                return [
+                    'isSuccess' => false,
+                    'payment' => $payment,
+                    'refund' => $refund,
+                    'message' => $gatewayResult['message'] ?? 'Payment gateway refund failed',
+                ];
+            }
+
+            // 6. When provider succeeds: create (or update previous failed) Refund record with status COMPLETED
+            if ($existingFailedRefund) {
+                $existingFailedRefund->update([
+                    'reason' => $reason,
+                    'status' => RefundStatus::COMPLETED,
+                    'provider_refund_id' => $providerRefundId,
+                ]);
+                $refund = $existingFailedRefund;
+            } else {
+                $refund = $this->paymentRepository->createRefund($payment, [
+                    'amount' => $fullAmount,
+                    'reason' => $reason,
+                    'status' => RefundStatus::COMPLETED,
+                    'provider_refund_id' => $providerRefundId,
+                ]);
+            }
 
             // 7. Update Payment status to REFUNDED
             $payment = $this->paymentRepository->update($payment, [
                 'status' => PaymentStatus::REFUNDED,
+                'updated_at' => now(),
             ]);
 
             // 8. Log Transaction Audit
@@ -302,10 +388,19 @@ class PaymentService
             ]);
 
             return [
+                'isSuccess' => true,
                 'payment' => $payment,
                 'refund' => $refund,
             ];
         });
+
+        if (!($result['isSuccess'] ?? true)) {
+            throw new BusinessRuleViolationException(
+                $result['message'] ?? 'Payment gateway refund failed'
+            );
+        }
+
+        return $result;
     }
 
     /**
@@ -331,102 +426,125 @@ class PaymentService
             throw new ResourceNotFoundException('Missing payment reference in webhook payload');
         }
 
-        /** @var Payment|null $payment */
-        $payment = $this->paymentRepository->findById($paymentId);
-        if (!$payment) {
-            throw new ResourceNotFoundException("Payment {$paymentId} not found");
-        }
+        return DB::transaction(function () use ($normalizedProvider, $payload, $parsed, $paymentId) {
+            /** @var Payment|null $payment */
+            $payment = Payment::where('id', $paymentId)->lockForUpdate()->first();
+            if (!$payment) {
+                throw new ResourceNotFoundException("Payment {$paymentId} not found");
+            }
 
-        // 1. Verify provider matches payment method
-        $expectedMethod = strtoupper($normalizedProvider);
-        if ($payment->method->value !== $expectedMethod && $normalizedProvider !== 'mock') {
-            throw new BusinessRuleViolationException(
-                "Provider mismatch: payment {$paymentId} belongs to {$payment->method->value}, received callback for {$expectedMethod}"
-            );
-        }
-
-        // 2. Verify callback amount matches payment amount
-        if (isset($parsed['amount']) && $parsed['amount'] !== null) {
-            if (abs((float) $parsed['amount'] - (float) $payment->amount) > 0.01) {
+            // 1. Verify provider matches payment method
+            $expectedMethod = strtoupper($normalizedProvider);
+            if ($payment->method->value !== $expectedMethod && $normalizedProvider !== 'mock') {
                 throw new BusinessRuleViolationException(
-                    "Callback amount mismatch: expected {$payment->amount}, received {$parsed['amount']}"
+                    "Provider mismatch: payment {$paymentId} belongs to {$payment->method->value}, received callback for {$expectedMethod}"
                 );
             }
-        }
 
-        $providerTxnId = $parsed['transactionReference'] ?? null;
+            // 2. Verify callback amount matches payment amount
+            if (isset($parsed['amount']) && $parsed['amount'] !== null) {
+                if (abs((float) $parsed['amount'] - (float) $payment->amount) > 0.01) {
+                    throw new BusinessRuleViolationException(
+                        "Callback amount mismatch: expected {$payment->amount}, received {$parsed['amount']}"
+                    );
+                }
+            }
 
-        // 3. Deduplication: check if already finalized or if this callback was already processed for this payment
-        if (in_array($payment->status, [PaymentStatus::COMPLETED, PaymentStatus::REFUNDED], true)) {
-            return [
-                'isSuccess' => true,
-                'duplicate' => true,
-                'payment' => $payment,
-                'message' => 'Payment callback already processed (deduplicated)',
-                'provider' => $payment->method->value,
-                'transactionReference' => $providerTxnId ?? $payment->provider_transaction_id,
-            ];
-        }
+            $providerTxnId = $parsed['transactionReference'] ?? null;
 
-        if ($providerTxnId) {
-            $existingTx = PaymentTransaction::where('payment_id', $payment->id)
-                ->where('provider_transaction_id', $providerTxnId)
-                ->first();
-
-            if ($existingTx) {
+            // 3. Deduplication: check if already finalized (COMPLETED, REFUNDED, FAILED, CANCELLED) or if this callback was already processed
+            if (in_array($payment->status, [
+                PaymentStatus::COMPLETED,
+                PaymentStatus::REFUNDED,
+                PaymentStatus::FAILED,
+                PaymentStatus::CANCELLED,
+            ], true)) {
                 return [
-                    'isSuccess' => true,
+                    'isSuccess' => $payment->status === PaymentStatus::COMPLETED,
                     'duplicate' => true,
                     'payment' => $payment,
                     'message' => 'Payment callback already processed (deduplicated)',
                     'provider' => $payment->method->value,
-                    'transactionReference' => $providerTxnId,
+                    'transactionReference' => $providerTxnId ?? $payment->provider_transaction_id,
                 ];
             }
-        }
 
-        // 4. Expiration check
-        if ($payment->isExpired() && $payment->isProcessing()) {
+            if ($providerTxnId) {
+                $existingTx = PaymentTransaction::where('provider_transaction_id', $providerTxnId)->first();
+
+                if ($existingTx) {
+                    if ($existingTx->payment_id !== $payment->id) {
+                        throw new BusinessRuleViolationException(
+                            "Provider transaction reference {$providerTxnId} is already associated with another payment"
+                        );
+                    }
+
+                    return [
+                        'isSuccess' => true,
+                        'duplicate' => true,
+                        'payment' => $payment,
+                        'message' => 'Payment callback already processed (deduplicated)',
+                        'provider' => $payment->method->value,
+                        'transactionReference' => $providerTxnId,
+                    ];
+                }
+
+                $existingPaymentWithTx = Payment::where('provider_transaction_id', $providerTxnId)
+                    ->where('id', '!=', $payment->id)
+                    ->first();
+
+                if ($existingPaymentWithTx) {
+                    throw new BusinessRuleViolationException(
+                        "Provider transaction reference {$providerTxnId} is already associated with payment {$existingPaymentWithTx->id}"
+                    );
+                }
+            }
+
+            // 4. Expiration check
+            if ($payment->isExpired() && $payment->isProcessing()) {
+                $payment = $this->paymentRepository->update($payment, [
+                    'status' => PaymentStatus::FAILED,
+                    'updated_at' => now(),
+                ]);
+
+                $this->paymentRepository->logTransaction([
+                    'payment_id' => $payment->id,
+                    'type' => TransactionType::PAYMENT->value,
+                    'amount' => $payment->amount,
+                    'status' => TransactionStatus::FAILED->value,
+                    'provider_transaction_id' => $providerTxnId,
+                    'raw_response' => ['error' => 'Payment session expired prior to IPN callback', 'payload' => $payload],
+                ]);
+
+                throw new BusinessRuleViolationException("Payment session {$paymentId} has expired");
+            }
+
+            // 5. Update payment status
+            $newStatus = $parsed['isSuccess'] ? PaymentStatus::COMPLETED : PaymentStatus::FAILED;
+
             $payment = $this->paymentRepository->update($payment, [
-                'status' => PaymentStatus::FAILED,
+                'status' => $newStatus,
+                'provider_transaction_id' => $providerTxnId,
+                'updated_at' => now(),
             ]);
 
             $this->paymentRepository->logTransaction([
                 'payment_id' => $payment->id,
                 'type' => TransactionType::PAYMENT->value,
-                'amount' => $payment->amount,
-                'status' => TransactionStatus::FAILED->value,
+                'amount' => $parsed['amount'] ?? $payment->amount,
+                'status' => $parsed['isSuccess'] ? TransactionStatus::SUCCESS->value : TransactionStatus::FAILED->value,
                 'provider_transaction_id' => $providerTxnId,
-                'raw_response' => ['error' => 'Payment session expired prior to IPN callback', 'payload' => $payload],
+                'raw_response' => $payload,
             ]);
 
-            throw new BusinessRuleViolationException("Payment session {$paymentId} has expired");
-        }
-
-        // 5. Update payment status
-        $newStatus = $parsed['isSuccess'] ? PaymentStatus::COMPLETED : PaymentStatus::FAILED;
-
-        $payment = $this->paymentRepository->update($payment, [
-            'status' => $newStatus,
-            'provider_transaction_id' => $providerTxnId,
-        ]);
-
-        $this->paymentRepository->logTransaction([
-            'payment_id' => $payment->id,
-            'type' => TransactionType::PAYMENT->value,
-            'amount' => $parsed['amount'] ?? $payment->amount,
-            'status' => $parsed['isSuccess'] ? TransactionStatus::SUCCESS->value : TransactionStatus::FAILED->value,
-            'provider_transaction_id' => $providerTxnId,
-            'raw_response' => $payload,
-        ]);
-
-        return [
-            'isSuccess' => $parsed['isSuccess'],
-            'payment' => $payment,
-            'message' => $parsed['message'],
-            'provider' => $payment->method->value,
-            'transactionReference' => $providerTxnId,
-        ];
+            return [
+                'isSuccess' => $parsed['isSuccess'],
+                'payment' => $payment,
+                'message' => $parsed['message'],
+                'provider' => $payment->method->value,
+                'transactionReference' => $providerTxnId,
+            ];
+        });
     }
 
     /**
@@ -443,18 +561,28 @@ class PaymentService
     }
 
     /**
-     * Format response data matching APIs.md Section 6.1
+     * Format create-payment response separated from Payment model/database resource matching APIs.md Section 6.1
      */
-    public function formatPaymentResponseData(Payment $payment): array
+    public function formatCreatePaymentResponse(Payment $payment, string $checkoutUrl = ''): array
     {
         return [
             'paymentId' => (string) $payment->id,
             'bookingId' => (string) $payment->booking_id,
             'amount' => number_format((float) $payment->amount, 2, '.', ''),
-            'method' => $payment->method->value,
-            'status' => $payment->status->value,
-            'checkoutUrl' => $payment->checkout_url ?? '',
+            'method' => $payment->method instanceof PaymentMethod ? $payment->method->value : (string) $payment->method,
+            'status' => $payment->status instanceof PaymentStatus ? $payment->status->value : (string) $payment->status,
+            'checkoutUrl' => $checkoutUrl,
             'expiresAt' => $payment->expires_at ? $payment->expires_at->toIso8601ZuluString() : '',
         ];
+    }
+
+    /**
+     * Format payment response data
+     *
+     * @deprecated Use formatCreatePaymentResponse instead
+     */
+    public function formatPaymentResponseData(Payment $payment, string $checkoutUrl = ''): array
+    {
+        return $this->formatCreatePaymentResponse($payment, $checkoutUrl);
     }
 }

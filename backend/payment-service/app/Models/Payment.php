@@ -22,8 +22,8 @@ class Payment extends Model
         'method',
         'status',
         'provider_transaction_id',
-        'checkout_url',
         'expires_at',
+        'updated_at',
     ];
 
     protected $casts = [

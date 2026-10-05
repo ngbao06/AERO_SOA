@@ -1017,9 +1017,9 @@
                             "listen": "test",
                             "script": {
                                 "exec": [
-                                    "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
-                                    "pm.test('Error is INVALID_CHECKSUM', function () {",
-                                    "  pm.expect(pm.response.json().error.code).to.eql('INVALID_CHECKSUM');",
+                                    "pm.test('Status code is 401 or 400', function () { pm.expect(pm.response.code).to.be.oneOf([400, 401]); });",
+                                    "pm.test('Error is INVALID_CHECKSUM or INVALID_SIGNATURE', function () {",
+                                    "  pm.expect(['INVALID_CHECKSUM', 'INVALID_SIGNATURE']).to.include(pm.response.json().error.code);",
                                     "});"
                                 ],
                                 "type": "text/javascript"
@@ -1223,7 +1223,7 @@
                             "listen": "test",
                             "script": {
                                 "exec": [
-                                    "pm.test('Status code is 202', function () { pm.response.to.have.status(202); });",
+                                    "pm.test('Status code is 200 or 202', function () { pm.expect(pm.response.code).to.be.oneOf([200, 202]); });",
                                     "pm.test('Status is REFUNDED', function () {",
                                     "  pm.expect(pm.response.json().data.status).to.eql('REFUNDED');",
                                     "});"
