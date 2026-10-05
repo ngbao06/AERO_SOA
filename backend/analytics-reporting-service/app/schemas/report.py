@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional, Any
 from datetime import datetime
 import uuid
@@ -34,26 +34,64 @@ class RoutePopularity(BaseModel):
     
     model_config = ConfigDict(populate_by_name=True)
 
+from enum import Enum
+from pydantic import model_validator
+
+class Period(BaseModel):
+    from_date: datetime = Field(alias="from")
+    to_date: datetime = Field(alias="to")
+    model_config = ConfigDict(populate_by_name=True)
+
+class SnapshotType(str, Enum):
+    DAILY = "DAILY"
+    WEEKLY = "WEEKLY"
+    MONTHLY = "MONTHLY"
+
 class ReportSnapshot(BaseModel):
-    id: str
-    snapshot_type: str # e.g. "DAILY", "WEEKLY", "MONTHLY"
-    period_start: datetime
-    period_end: datetime
-    data: dict[str, Any]
-    created_at: datetime
+    snapshot_type: str = Field(alias="snapshotType")
+    period_start: datetime = Field(alias="periodStart")
+    period_end: datetime = Field(alias="periodEnd")
+    metrics: dict[str, Any]
+    generated_at: datetime = Field(alias="generatedAt")
     
     model_config = ConfigDict(populate_by_name=True)
+
+class RebuildSnapshotRequest(BaseModel):
+    snapshotType: SnapshotType
+    from_date: datetime = Field(alias="from")
+    to_date: datetime = Field(alias="to")
+    
+    @model_validator(mode="after")
+    def check_dates(self) -> 'RebuildSnapshotRequest':
+        if self.from_date and self.to_date and self.from_date > self.to_date:
+            raise ValueError("from must be before or equal to to")
+        return self
 
 # API Response Models
 
 class DashboardMetricsResponse(BaseModel):
-    period: dict[str, datetime]
+    period: Period
     metrics: dict[str, Any]
+    
+    model_config = ConfigDict(populate_by_name=True)
 
 class RevenueResponse(BaseModel):
-    period: dict[str, datetime]
-    revenue_data: list[dict[str, Any]]
+    groupBy: str
+    items: list[dict[str, Any]]
+    from_date: datetime = Field(alias="from")
+    to_date: datetime = Field(alias="to")
+    
+    model_config = ConfigDict(populate_by_name=True)
 
 class LoadFactorResponse(BaseModel):
-    period: dict[str, datetime]
-    load_factors: list[dict[str, Any]]
+    soldSeats: int
+    totalSeats: int
+    loadFactor: float
+    from_date: datetime = Field(alias="from")
+    to_date: datetime = Field(alias="to")
+    flightId: Optional[str] = None
+    
+    model_config = ConfigDict(populate_by_name=True)
+
+class ReportSnapshotResponse(BaseModel):
+    items: list[ReportSnapshot]

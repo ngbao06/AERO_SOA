@@ -1,0 +1,84 @@
+@baseUrl = http://localhost:80/api/v1
+@adminToken = Bearer YOUR_ADMIN_TOKEN_HERE
+
+### ==========================================
+### 1. ANALYTICS DASHBOARD
+### ==========================================
+
+### Lấy dữ liệu tổng quan cho Dashboard (Normal)
+GET {{baseUrl}}/reports/dashboard?preset=TODAY
+Authorization: {{adminToken}}
+
+### Lấy dữ liệu tổng quan Dashboard với khoảng thời gian (Normal)
+GET {{baseUrl}}/reports/dashboard?from=2026-09-01T00:00:00Z&to=2026-09-30T23:59:59Z
+Authorization: {{adminToken}}
+
+### Lấy dữ liệu Dashboard (Abnormal - Thiếu parameter)
+GET {{baseUrl}}/reports/dashboard
+Authorization: {{adminToken}}
+
+
+### ==========================================
+### 2. REVENUE REPORTS
+### ==========================================
+
+### Lấy báo cáo doanh thu theo hãng bay (Normal)
+GET {{baseUrl}}/reports/revenue?from=2026-09-01T00:00:00Z&to=2026-09-30T23:59:59Z&groupBy=airline
+Authorization: {{adminToken}}
+
+### Lấy báo cáo doanh thu theo tuyến bay (Normal)
+GET {{baseUrl}}/reports/revenue?from=2026-09-01T00:00:00Z&to=2026-09-30T23:59:59Z&groupBy=route
+Authorization: {{adminToken}}
+
+### Lấy báo cáo doanh thu theo ngày (Normal)
+GET {{baseUrl}}/reports/revenue?from=2026-09-01T00:00:00Z&to=2026-09-30T23:59:59Z&groupBy=day
+Authorization: {{adminToken}}
+
+### Lấy báo cáo doanh thu (Boundary - from > to)
+GET {{baseUrl}}/reports/revenue?from=2026-10-01T00:00:00Z&to=2026-09-01T00:00:00Z&groupBy=airline
+Authorization: {{adminToken}}
+
+
+### ==========================================
+### 3. LOAD FACTOR (TỶ LỆ LẤP ĐẦY GHẾ)
+### ==========================================
+
+### Lấy báo cáo Load Factor tổng hợp (Normal)
+GET {{baseUrl}}/reports/load-factor?from=2026-09-01T00:00:00Z&to=2026-09-30T23:59:59Z
+Authorization: {{adminToken}}
+
+### Lấy báo cáo Load Factor cho 1 chuyến bay cụ thể (Normal)
+@flightId = 123e4567-e89b-12d3-a456-426614174005
+GET {{baseUrl}}/reports/load-factor?from=2026-09-01T00:00:00Z&to=2026-09-30T23:59:59Z&flightId={{flightId}}
+Authorization: {{adminToken}}
+
+
+### ==========================================
+### 4. REPORT SNAPSHOTS
+### ==========================================
+
+### Xem danh sách các bản Snapshot đã lưu (Normal)
+GET {{baseUrl}}/reports/snapshots?snapshotType=DAILY&from=2026-09-01T00:00:00Z&to=2026-09-30T23:59:59Z
+Authorization: {{adminToken}}
+
+### Kích hoạt Rebuild Report Snapshots (Admin)
+POST {{baseUrl}}/reports/snapshots/rebuild
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+  "snapshotType": "DAILY",
+  "from": "2026-09-01T00:00:00Z",
+  "to": "2026-09-10T23:59:59Z"
+}
+
+### Rebuild Snapshots (Abnormal - Sai snapshotType)
+POST {{baseUrl}}/reports/snapshots/rebuild
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+  "snapshotType": "INVALID_TYPE",
+  "from": "2026-09-01T00:00:00Z",
+  "to": "2026-09-10T23:59:59Z"
+}

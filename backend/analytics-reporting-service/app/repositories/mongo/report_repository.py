@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Optional
 from app.core.database import get_database
 
 class ReportRepository:
@@ -8,6 +9,7 @@ class ReportRepository:
         self.flight_occupancy_col = self.db["flight_occupancy"]
         self.route_popularity_col = self.db["route_popularity"]
         self.report_snapshots_col = self.db["report_snapshots"]
+        self.airline_revenue_col = self.db["airline_revenue"] # Assume this exists for airline grouping
 
     # --- Writers (Event Handlers) ---
     
@@ -124,18 +126,54 @@ class ReportRepository:
             "loadFactor": round(load_factor, 2)
         }
 
-    async def get_revenue_by_date(self, from_date: datetime, to_date: datetime) -> list:
-        pipeline = [
-            {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
-            {"$sort": {"date": 1}},
-            {"$project": {"_id": 0, "date": 1, "total_revenue": 1, "successful_bookings": 1}}
-        ]
-        cursor = self.daily_revenue_col.aggregate(pipeline)
+    async def get_revenue_by_date(self, from_date: datetime, to_date: datetime, group_by: str) -> list:
+        if group_by == "route":
+            pipeline = [
+                {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
+                {"$group": {
+                    "_id": "$route_key",
+                    "revenue": {"$sum": "$total_revenue"},
+                    "bookingCount": {"$sum": "$bookings_count"}
+                }},
+                {"$project": {"_id": 0, "key": "$_id", "revenue": 1, "bookingCount": 1}},
+                {"$sort": {"revenue": -1}}
+            ]
+            cursor = self.route_popularity_col.aggregate(pipeline)
+        elif group_by == "airline":
+            # Assuming airline_revenue collection exists and updated similarly
+            pipeline = [
+                {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
+                {"$group": {
+                    "_id": "$airline_code",
+                    "revenue": {"$sum": "$total_revenue"},
+                    "bookingCount": {"$sum": "$successful_bookings"}
+                }},
+                {"$project": {"_id": 0, "key": "$_id", "revenue": 1, "bookingCount": 1}},
+                {"$sort": {"revenue": -1}}
+            ]
+            cursor = self.airline_revenue_col.aggregate(pipeline)
+        else: # day
+            pipeline = [
+                {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
+                {"$group": {
+                    "_id": "$date",
+                    "revenue": {"$sum": "$total_revenue"},
+                    "bookingCount": {"$sum": "$successful_bookings"}
+                }},
+                {"$project": {"_id": 0, "key": "$_id", "revenue": 1, "bookingCount": 1}},
+                {"$sort": {"key": 1}}
+            ]
+            cursor = self.daily_revenue_col.aggregate(pipeline)
+            
         return await cursor.to_list(length=1000)
 
-    async def get_load_factor(self, from_date: datetime, to_date: datetime) -> list:
+    async def get_load_factor(self, from_date: datetime, to_date: datetime, flight_id: Optional[str] = None) -> list:
+        match_query = {"updated_at": {"$gte": from_date, "$lte": to_date}}
+        if flight_id:
+            match_query["flight_id"] = flight_id
+            
         pipeline = [
-            {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
+            {"$match": match_query},
             {"$project": {
                 "_id": 0,
                 "flight_id": 1,
@@ -155,9 +193,13 @@ class ReportRepository:
         cursor = self.flight_occupancy_col.aggregate(pipeline)
         return await cursor.to_list(length=1000)
     
-    async def get_snapshots(self, from_date: datetime, to_date: datetime) -> list:
+    async def get_snapshots(self, snapshot_type: str, from_date: datetime, to_date: datetime) -> list:
         cursor = self.report_snapshots_col.find(
-            {"created_at": {"$gte": from_date, "$lte": to_date}}
+            {
+                "snapshot_type": snapshot_type,
+                "period_start": {"$gte": from_date},
+                "period_end": {"$lte": to_date}
+            }
         ).sort("created_at", -1)
         return await cursor.to_list(length=100)
         
