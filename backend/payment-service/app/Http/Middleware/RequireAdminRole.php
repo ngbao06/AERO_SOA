@@ -14,9 +14,9 @@ class RequireAdminRole
         // 1. Internal Saga call check (MUST be authenticated by internal secret)
         $internalService = $request->header('X-Internal-Service');
         $internalSecret = $request->header('X-Internal-Secret');
-        $expectedSecret = (string) env('INTERNAL_SERVICE_SECRET', 'aero_internal_secret_key_2026');
+        $expectedSecret = (string) (config('services.booking.internal_secret') ?? env('INTERNAL_SERVICE_SECRET'));
 
-        if ($internalService && $internalSecret && hash_equals($expectedSecret, $internalSecret)) {
+        if (!empty($expectedSecret) && $internalService && $internalSecret && hash_equals($expectedSecret, $internalSecret)) {
             if (in_array($internalService, ['booking-service', 'saga-orchestrator', 'payment-service'], true)) {
                 return $next($request);
             }

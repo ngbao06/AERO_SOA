@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\PaymentMethod;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class CreatePaymentRequest extends FormRequest
 {
@@ -15,9 +17,7 @@ class CreatePaymentRequest extends FormRequest
     {
         return [
             'bookingId' => ['required', 'uuid'],
-            'method' => ['required_without:paymentMethod', 'nullable', 'string', 'in:BANK_TRANSFER,VNPAY,MOMO,bank_transfer,vnpay,momo'],
-            'paymentMethod' => ['nullable', 'string', 'in:BANK_TRANSFER,VNPAY,MOMO,bank_transfer,vnpay,momo'],
-            'amount' => ['sometimes', 'numeric', 'min:0'],
+            'method' => ['required', Rule::enum(PaymentMethod::class)],
         ];
     }
 
@@ -26,9 +26,7 @@ class CreatePaymentRequest extends FormRequest
         return [
             'bookingId.required' => 'The booking id field is required.',
             'bookingId.uuid' => 'The booking id must be a valid UUID.',
-            'method.required_without' => 'The payment method field is required.',
-            'method.in' => 'The payment method must be one of: BANK_TRANSFER, VNPAY, MOMO.',
-            'paymentMethod.in' => 'The payment method must be one of: BANK_TRANSFER, VNPAY, MOMO.',
+            'method.required' => 'The payment method field is required.',
         ];
     }
 }

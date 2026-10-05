@@ -39,6 +39,9 @@ class PaymentRepository implements PaymentRepositoryInterface
 
     public function update(Payment $payment, array $data): Payment
     {
+        if (!isset($data['updated_at'])) {
+            $data['updated_at'] = now();
+        }
         $payment->update($data);
         return $payment->fresh();
     }

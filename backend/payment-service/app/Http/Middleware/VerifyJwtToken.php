@@ -17,9 +17,9 @@ class VerifyJwtToken
         // ONLY trust internal headers if verified by internal secret
         $internalService = $request->header('X-Internal-Service');
         $internalSecret = $request->header('X-Internal-Secret');
-        $expectedSecret = (string) env('INTERNAL_SERVICE_SECRET', 'aero_internal_secret_key_2026');
+        $expectedSecret = (string) (config('services.booking.internal_secret') ?? env('INTERNAL_SERVICE_SECRET'));
 
-        if ($internalService && $internalSecret && hash_equals($expectedSecret, $internalSecret)) {
+        if (!empty($expectedSecret) && $internalService && $internalSecret && hash_equals($expectedSecret, $internalSecret)) {
             $gatewayUserId = $request->header('X-User-Id') ?? (string) Str::uuid();
             $roles = explode(',', (string) $request->header('X-User-Roles', 'ADMIN,PASSENGER'));
             $request->attributes->set('userId', $gatewayUserId);
@@ -81,7 +81,11 @@ class VerifyJwtToken
         }
 
         // 4. Verify Signature (RS256 or HS256)
-        $alg = $header['alg'] ?? 'HS256';
+        $alg = $header['alg'] ?? null;
+        if (!in_array($alg, ['RS256', 'HS256'], true)) {
+            return $this->unauthorizedResponse($request, 'TOKEN_INVALID', 'Invalid token algorithm. Only RS256 and HS256 are supported');
+        }
+
         $dataToVerify = "{$tokenParts[0]}.{$tokenParts[1]}";
         $signatureValid = false;
 
@@ -90,14 +94,19 @@ class VerifyJwtToken
             if (!$publicKey && file_exists(storage_path('oauth-public.key'))) {
                 $publicKey = file_get_contents(storage_path('oauth-public.key'));
             }
-            if ($publicKey) {
-                $signatureValid = openssl_verify($dataToVerify, $rawSignature, $publicKey, OPENSSL_ALGO_SHA256) === 1;
-            } else {
-                // If RS256 requested but no public key configured, reject
+
+            if (!$publicKey) {
                 return $this->unauthorizedResponse($request, 'TOKEN_INVALID', 'RS256 public key not configured');
             }
+
+            $signatureValid = openssl_verify($dataToVerify, $rawSignature, $publicKey, OPENSSL_ALGO_SHA256) === 1;
         } elseif ($alg === 'HS256') {
-            $secret = env('JWT_SECRET', 'super_secret_jwt_key_for_aero_soa_dev_2026');
+            // Strictly use env('JWT_SECRET') with no default value in source code
+            $secret = env('JWT_SECRET');
+            if (!$secret) {
+                return $this->unauthorizedResponse($request, 'TOKEN_INVALID', 'JWT secret not configured');
+            }
+
             $expectedSignature = hash_hmac('sha256', $dataToVerify, $secret, true);
             $signatureValid = hash_equals($expectedSignature, $rawSignature);
         }
@@ -130,16 +139,13 @@ class VerifyJwtToken
         }
 
         // 6. Check Token Blacklist / Revocation in Redis
+        // Contract per Database_Design.md line 868 & Identity Service: token:blacklist:{jti}
         $jti = $payload['jti'] ?? null;
-        try {
-            if ($jti && Redis::get("blacklist:token:{$jti}")) {
-                return $this->unauthorizedResponse($request, 'TOKEN_REVOKED', 'Token has been revoked');
-            }
-            if (Redis::get("blacklist:{$token}")) {
-                return $this->unauthorizedResponse($request, 'TOKEN_REVOKED', 'Token has been revoked');
-            }
-        } catch (\Throwable $e) {
-            // Redis unavailable in unit testing, continue safely
+        if ($jti && Redis::get("token:blacklist:{$jti}")) {
+            return $this->unauthorizedResponse($request, 'TOKEN_REVOKED', 'Token has been revoked');
+        }
+        if (Redis::get("token:blacklist:{$token}")) {
+            return $this->unauthorizedResponse($request, 'TOKEN_REVOKED', 'Token has been revoked');
         }
 
         // 7. Extract User ID and Roles
