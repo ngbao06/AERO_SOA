@@ -132,7 +132,7 @@ class PaymentController extends Controller
     }
 
     /**
-     * Webhook / IPN callback for third-party gateways (VNPay, MoMo, Bank Transfer, Mock)
+     * Webhook / IPN callback for third-party gateways (VNPay, MoMo, Bank Transfer)
      */
     public function callback(Request $request, string $provider): JsonResponse
     {

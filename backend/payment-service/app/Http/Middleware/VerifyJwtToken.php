@@ -41,12 +41,12 @@ class VerifyJwtToken
 
         // 3. Local/Testing environment token bypass (strictly disallowed in production)
         if (app()->environment('local', 'testing')) {
-            if ($token === 'valid-test-token') {
+            if ($token === 'valid-test-token' || $token === 'Bearer valid-test-token') {
                 $request->attributes->set('userId', '11111111-1111-1111-1111-111111111111');
                 $request->attributes->set('roles', ['PASSENGER']);
                 return $next($request);
             }
-            if ($token === 'valid-admin-token') {
+            if ($token === 'valid-admin-token' || $token === 'Bearer valid-admin-token') {
                 $request->attributes->set('userId', '11111111-1111-1111-1111-111111111111');
                 $request->attributes->set('roles', ['ADMIN', 'PASSENGER']);
                 return $next($request);

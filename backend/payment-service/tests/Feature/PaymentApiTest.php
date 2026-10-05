@@ -519,24 +519,24 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test Webhook IPN Callback Success
+     * Test Webhook IPN Callback Success with Bank Transfer
      */
-    public function test_webhook_callback_mock_success(): void
+    public function test_webhook_callback_bank_transfer_success(): void
     {
         $payment = Payment::create([
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-webhook-ok-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::BANK_TRANSFER,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(5),
         ]);
 
-        $response = $this->postJson('/api/v1/payments/providers/mock/callback', [
+        $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', [
             'paymentId' => $payment->id,
             'status' => 'SUCCESS',
             'amount' => 1200000.00,
-            'transactionReference' => 'MOCK_TXN_001',
+            'transactionReference' => 'BT_TXN_001',
             'signature' => 'test_mock_signature_valid',
         ]);
 
@@ -556,11 +556,44 @@ class PaymentApiTest extends TestCase
     }
 
     /**
+     * Test Webhook IPN Callback rejects Provider Mismatch
+     */
+    public function test_webhook_callback_rejects_provider_mismatch(): void
+    {
+        $payment = Payment::create([
+            'booking_id' => (string) Str::uuid(),
+            'idempotency_key' => 'idempotency-webhook-mismatch-' . Str::random(16),
+            'amount' => '1200000.00',
+            'method' => PaymentMethod::VNPAY,
+            'status' => PaymentStatus::PROCESSING,
+            'expires_at' => now()->addMinutes(5),
+        ]);
+
+        $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', [
+            'paymentId' => $payment->id,
+            'status' => 'SUCCESS',
+            'amount' => 1200000.00,
+            'transactionReference' => 'BT_TXN_MISMATCH',
+            'signature' => 'test_mock_signature_valid',
+        ]);
+
+        $response->assertStatus(422)
+            ->assertJson([
+                'success' => false,
+                'error' => [
+                    'code' => 'BUSINESS_RULE_VIOLATION',
+                ],
+            ]);
+
+        $this->assertStringContainsString('Provider mismatch', $response->json('message'));
+    }
+
+    /**
      * Test Webhook IPN Callback with Invalid Signature returns 401
      */
     public function test_webhook_callback_invalid_signature_returns_401(): void
     {
-        $response = $this->postJson('/api/v1/payments/providers/mock/callback', [
+        $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', [
             'paymentId' => (string) Str::uuid(),
             'status' => 'SUCCESS',
             'amount' => 1200000.00,
@@ -585,7 +618,7 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-webhook-dedup-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::BANK_TRANSFER,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(5),
         ]);
@@ -594,15 +627,15 @@ class PaymentApiTest extends TestCase
             'paymentId' => $payment->id,
             'status' => 'SUCCESS',
             'amount' => 1200000.00,
-            'transactionReference' => 'MOCK_TXN_DEDUP',
+            'transactionReference' => 'BT_TXN_DEDUP',
             'signature' => 'test_mock_signature_valid',
         ];
 
         // 1st call
-        $this->postJson('/api/v1/payments/providers/mock/callback', $payload)->assertStatus(200);
+        $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload)->assertStatus(200);
 
         // 2nd duplicate call
-        $res2 = $this->postJson('/api/v1/payments/providers/mock/callback', $payload);
+        $res2 = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload);
         $res2->assertStatus(200);
         $this->assertStringContainsString('deduplicated', strtolower($res2->json('message')));
     }
@@ -616,7 +649,7 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-webhook-cancelled-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::BANK_TRANSFER,
             'status' => PaymentStatus::CANCELLED,
             'expires_at' => now()->addMinutes(5),
         ]);
@@ -625,11 +658,11 @@ class PaymentApiTest extends TestCase
             'paymentId' => $payment->id,
             'status' => 'SUCCESS',
             'amount' => 1200000.00,
-            'transactionReference' => 'MOCK_TXN_CANCELLED',
+            'transactionReference' => 'BT_TXN_CANCELLED',
             'signature' => 'test_mock_signature_valid',
         ];
 
-        $response = $this->postJson('/api/v1/payments/providers/mock/callback', $payload);
+        $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload);
         $response->assertStatus(200);
         $response->assertJson([
             'success' => true,
@@ -653,7 +686,7 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-webhook-failed-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::BANK_TRANSFER,
             'status' => PaymentStatus::FAILED,
             'expires_at' => now()->addMinutes(5),
         ]);
@@ -662,11 +695,11 @@ class PaymentApiTest extends TestCase
             'paymentId' => $payment->id,
             'status' => 'SUCCESS',
             'amount' => 1200000.00,
-            'transactionReference' => 'MOCK_TXN_FAILED',
+            'transactionReference' => 'BT_TXN_FAILED',
             'signature' => 'test_mock_signature_valid',
         ];
 
-        $response = $this->postJson('/api/v1/payments/providers/mock/callback', $payload);
+        $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload);
         $response->assertStatus(200);
         $response->assertJson([
             'success' => true,
@@ -690,7 +723,7 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-webhook-tx1-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::BANK_TRANSFER,
             'status' => PaymentStatus::COMPLETED,
             'provider_transaction_id' => 'TXN_SHARED_123',
             'expires_at' => now()->addMinutes(5),
@@ -700,7 +733,7 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-webhook-tx2-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::BANK_TRANSFER,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(5),
         ]);
@@ -713,7 +746,7 @@ class PaymentApiTest extends TestCase
             'signature' => 'test_mock_signature_valid',
         ];
 
-        $response = $this->postJson('/api/v1/payments/providers/mock/callback', $payload);
+        $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload);
         $response->assertStatus(422);
         $response->assertJson([
             'success' => false,

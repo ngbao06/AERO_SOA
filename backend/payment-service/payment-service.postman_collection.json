@@ -5,6 +5,30 @@
         "description": "Full Postman API collection for Payment Service (PHP/Laravel 11) covering Normal, Abnormal, and Boundary test cases according to APIs.md and payment_contract.yaml.",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
+    "event": [
+        {
+            "listen": "prerequest",
+            "script": {
+                "type": "text/javascript",
+                "exec": [
+                    "var currentAuth = pm.collectionVariables.get('authToken');",
+                    "if (!currentAuth || currentAuth.indexOf('Bearer') !== 0) {",
+                    "    pm.collectionVariables.set('authToken', 'Bearer valid-test-token');",
+                    "}",
+                    "var currentAdmin = pm.collectionVariables.get('adminToken');",
+                    "if (!currentAdmin || currentAdmin.indexOf('Bearer') !== 0) {",
+                    "    pm.collectionVariables.set('adminToken', 'Bearer valid-admin-token');",
+                    "}",
+                    "if (!pm.collectionVariables.get('baseUrl')) {",
+                    "    pm.collectionVariables.set('baseUrl', 'http://localhost:8000/api/v1');",
+                    "}",
+                    "if (!pm.collectionVariables.get('bookingId')) {",
+                    "    pm.collectionVariables.set('bookingId', '3fa85f64-5717-4562-b3fc-2c963f66afa6');",
+                    "}"
+                ]
+            }
+        }
+    ],
     "variable": [
         {
             "key": "baseUrl",
@@ -865,7 +889,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"bookingId\": \"{{bookingId}}\",\n  \"method\": \"VNPAY\"\n}"
+                            "raw": "{\n  \"bookingId\": \"{{bookingId}}\",\n  \"method\": \"BANK_TRANSFER\"\n}"
                         },
                         "url": {
                             "raw": "{{baseUrl}}/payments",
@@ -912,7 +936,7 @@
                     ]
                 },
                 {
-                    "name": "5.2 Mock IPN Success [Normal]",
+                    "name": "5.2 Bank Transfer IPN Success [Normal]",
                     "request": {
                         "method": "POST",
                         "header": [
@@ -927,17 +951,17 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"paymentId\": \"{{paymentId}}\",\n  \"status\": \"SUCCESS\",\n  \"amount\": 1200000.00,\n  \"transactionReference\": \"MOCK_POSTMAN_TXN_{{$timestamp}}\",\n  \"signature\": \"test_mock_signature_valid\"\n}"
+                            "raw": "{\n  \"paymentId\": \"{{paymentId}}\",\n  \"status\": \"SUCCESS\",\n  \"amount\": 1200000.00,\n  \"transactionReference\": \"BT_POSTMAN_TXN_{{$timestamp}}\",\n  \"signature\": \"test_mock_signature_valid\"\n}"
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/payments/providers/mock/callback",
+                            "raw": "{{baseUrl}}/payments/providers/bank_transfer/callback",
                             "host": [
                                 "{{baseUrl}}"
                             ],
                             "path": [
                                 "payments",
                                 "providers",
-                                "mock",
+                                "bank_transfer",
                                 "callback"
                             ]
                         }
@@ -970,7 +994,7 @@
                     ]
                 },
                 {
-                    "name": "5.3 Mock IPN Invalid Signature [Abnormal]",
+                    "name": "5.3 Bank Transfer IPN Invalid Signature [Abnormal]",
                     "request": {
                         "method": "POST",
                         "header": [
@@ -988,14 +1012,14 @@
                             "raw": "{\n  \"paymentId\": \"{{paymentId}}\",\n  \"status\": \"SUCCESS\",\n  \"signature\": \"bad_signature\"\n}"
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/payments/providers/mock/callback",
+                            "raw": "{{baseUrl}}/payments/providers/bank_transfer/callback",
                             "host": [
                                 "{{baseUrl}}"
                             ],
                             "path": [
                                 "payments",
                                 "providers",
-                                "mock",
+                                "bank_transfer",
                                 "callback"
                             ]
                         }
