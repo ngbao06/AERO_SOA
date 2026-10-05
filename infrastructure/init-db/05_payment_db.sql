@@ -27,6 +27,8 @@ CREATE TABLE payments (
 );
 CREATE UNIQUE INDEX uq_payments_idempotency_active ON payments (idempotency_key)
 WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_payments_provider_tx ON payments (provider_transaction_id)
+WHERE provider_transaction_id IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX idx_payments_booking_status ON payments (booking_id, status)
 WHERE deleted_at IS NULL;
 
@@ -41,7 +43,8 @@ CREATE TABLE payment_transactions (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_payment_transactions_payment_id ON payment_transactions (payment_id);
-CREATE INDEX idx_payment_transactions_provider_tx ON payment_transactions (provider_transaction_id);
+CREATE UNIQUE INDEX uq_payment_transactions_provider_tx ON payment_transactions (provider_transaction_id)
+WHERE provider_transaction_id IS NOT NULL;
 
 CREATE TABLE refunds (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

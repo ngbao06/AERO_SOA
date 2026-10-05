@@ -15,7 +15,14 @@ class RefundPaymentRequest extends FormRequest
     {
         return [
             'reason' => ['required', 'string', 'max:255'],
-            'amount' => ['required', 'numeric', 'min:0'],
+            'amount' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'reason.required' => 'The refund reason is required.',
         ];
     }
 }

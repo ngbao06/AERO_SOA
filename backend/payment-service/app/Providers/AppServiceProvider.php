@@ -11,7 +11,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(
+            \App\Repositories\Contracts\PaymentRepositoryInterface::class,
+            \App\Repositories\Postgres\PaymentRepository::class
+        );
+
+        $this->app->bind(
+            \App\Repositories\Contracts\IdempotencyRepositoryInterface::class,
+            \App\Repositories\Redis\IdempotencyRepository::class
+        );
     }
 
     /**

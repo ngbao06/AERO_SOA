@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'booking' => [
+        'url' => env('BOOKING_SERVICE_URL'),
+        'internal_secret' => env('INTERNAL_SERVICE_SECRET'),
+    ],
+
 ];

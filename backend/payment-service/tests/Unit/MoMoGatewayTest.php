@@ -1,0 +1,64 @@
+<?php
+
+namespace Tests\Unit;
+
+use Tests\TestCase;
+use App\Models\Payment;
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentStatus;
+use App\Services\Payment\Gateways\MoMoGateway;
+use Illuminate\Support\Str;
+
+class MoMoGatewayTest extends TestCase
+{
+    public function test_momo_url_generation_contains_hmac_sha256_signature(): void
+    {
+        $gateway = new MoMoGateway();
+        $payment = new Payment([
+            'booking_id' => (string) Str::uuid(),
+            'amount' => 1200000.00,
+            'method' => PaymentMethod::MOMO,
+            'status' => PaymentStatus::PROCESSING,
+            'expires_at' => now()->addMinutes(5),
+        ]);
+        $payment->id = (string) Str::uuid();
+
+        $url = $gateway->generatePaymentUrl($payment);
+
+        $this->assertStringContainsString('partnerCode=', $url);
+        $this->assertStringContainsString('signature=', $url);
+        $this->assertStringContainsString('orderId=' . $payment->id, $url);
+    }
+
+    public function test_momo_signature_verification_success(): void
+    {
+        $gateway = new MoMoGateway();
+        $secret = config('payment.momo.secret_key', 'MOMO_SECRET_KEY_TEST');
+
+        $payload = [
+            'partnerCode' => config('payment.momo.partner_code', 'MOMO_TEST_PARTNER'),
+            'orderId' => (string) Str::uuid(),
+            'requestId' => (string) Str::uuid(),
+            'amount' => '1200000',
+            'orderInfo' => 'Payment for booking',
+            'orderType' => 'momo_wallet',
+            'transId' => '230000999',
+            'resultCode' => '0',
+            'message' => 'Successful.',
+            'payType' => 'qr',
+            'responseTime' => '1690000000000',
+            'extraData' => '',
+            'accessKey' => config('payment.momo.access_key', 'MOMO_ACCESS_KEY_TEST'),
+        ];
+
+        $rawHash = "accessKey={$payload['accessKey']}&amount={$payload['amount']}&extraData={$payload['extraData']}&message={$payload['message']}&orderId={$payload['orderId']}&orderInfo={$payload['orderInfo']}&orderType={$payload['orderType']}&partnerCode={$payload['partnerCode']}&payType={$payload['payType']}&requestId={$payload['requestId']}&responseTime={$payload['responseTime']}&resultCode={$payload['resultCode']}&transId={$payload['transId']}";
+        $payload['signature'] = hash_hmac('sha256', $rawHash, $secret);
+
+        $this->assertTrue($gateway->verifyWebhookSignature($payload));
+
+        $parsed = $gateway->parseWebhookResponse($payload);
+        $this->assertTrue($parsed['isSuccess']);
+        $this->assertEquals(1200000.0, $parsed['amount']);
+        $this->assertEquals('230000999', $parsed['transactionReference']);
+    }
+}
