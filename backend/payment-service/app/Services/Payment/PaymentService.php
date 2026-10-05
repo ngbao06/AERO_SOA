@@ -409,7 +409,7 @@ class PaymentService
     public function processWebhook(string $provider, array $payload): array
     {
         $normalizedProvider = strtolower($provider);
-        if (!in_array($normalizedProvider, ['vnpay', 'momo', 'bank_transfer', 'mock'], true)) {
+        if (!in_array($normalizedProvider, ['vnpay', 'momo', 'bank_transfer'], true)) {
             throw new BusinessRuleViolationException("Unsupported payment provider: {$provider}");
         }
 
@@ -435,7 +435,7 @@ class PaymentService
 
             // 1. Verify provider matches payment method
             $expectedMethod = strtoupper($normalizedProvider);
-            if ($payment->method->value !== $expectedMethod && $normalizedProvider !== 'mock') {
+            if ($payment->method->value !== $expectedMethod) {
                 throw new BusinessRuleViolationException(
                     "Provider mismatch: payment {$paymentId} belongs to {$payment->method->value}, received callback for {$expectedMethod}"
                 );
