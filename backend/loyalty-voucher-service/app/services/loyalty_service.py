@@ -27,6 +27,13 @@ class LoyaltyService:
             member = await self.member_repo.create(user_id)
         return member
 
+    async def get_or_create_member_for_update(self, user_id: UUID) -> LoyaltyMember:
+        member = await self.member_repo.get_by_user_id_for_update(user_id)
+        if not member:
+            member = await self.member_repo.create(user_id)
+            member = await self.member_repo.get_by_user_id_for_update(user_id)
+        return member
+
     async def get_member_by_user_id(self, user_id: UUID) -> LoyaltyMember:
         member = await self.member_repo.get_by_user_id(user_id)
         if not member:
@@ -55,7 +62,7 @@ class LoyaltyService:
     async def adjust_points(
         self, user_id: UUID, dto: LoyaltyAdjustmentRequest
     ) -> LoyaltyMember:
-        member = await self.get_or_create_member(user_id)
+        member = await self.get_or_create_member_for_update(user_id)
 
         if dto.type == AdjustmentTypeEnum.EARN:
             points_change = dto.points
@@ -63,7 +70,7 @@ class LoyaltyService:
         elif dto.type == AdjustmentTypeEnum.REDEEM:
             if member.points_balance < dto.points:
                 raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                     detail=f"Insufficient points. Available: {member.points_balance}, Required: {dto.points}"
                 )
             points_change = -dto.points
@@ -83,6 +90,7 @@ class LoyaltyService:
             user_id=user_id,
             transaction_type=dto.type.value,
             points_change=points_change,
+            balance_after=updated_member.points_balance,
             description=dto.reason,
             booking_id=dto.reference_id,
             metadata={"reference_id": str(dto.reference_id) if dto.reference_id else None}
@@ -90,15 +98,39 @@ class LoyaltyService:
 
         return updated_member
 
-    async def redeem_voucher(self, user_id: UUID, voucher_id: UUID, points_cost: int = 100) -> Voucher:
-        member = await self.get_or_create_member(user_id)
+    async def record_flight(self, user_id: UUID, miles: int, seat_class: str, flight_id: str) -> LoyaltyMember:
+        member = await self.get_or_create_member_for_update(user_id)
+        
+        earned = miles
+        if seat_class and seat_class.lower() == "business":
+            earned = miles * 2
+            
+        member.points_balance += earned
+        
+        await self._evaluate_and_update_tier(member)
+        updated_member = await self.member_repo.update(member)
+
+        # Log
+        await self.history_repo.log_transaction(
+            user_id=user_id,
+            transaction_type=AdjustmentTypeEnum.EARN.value,
+            points_change=earned,
+            balance_after=updated_member.points_balance,
+            description=f"Flight miles completed for flight {flight_id}",
+            booking_id=UUID(flight_id) if flight_id and len(flight_id) == 36 else None,
+            metadata={"reference_id": flight_id, "seat_class": seat_class}
+        )
+        return updated_member
+
+    async def redeem_voucher(self, user_id: UUID, voucher_id: UUID, points_cost: int = 100) -> Tuple[Voucher, LoyaltyMember]:
+        member = await self.get_or_create_member_for_update(user_id)
         if member.points_balance < points_cost:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Insufficient points to redeem voucher. Available: {member.points_balance}, Required: {points_cost}"
             )
 
-        voucher = await self.voucher_repo.get_by_id(voucher_id)
+        voucher = await self.voucher_repo.get_by_id_for_update(voucher_id)
         if not voucher:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -114,19 +146,25 @@ class LoyaltyService:
         # Trừ điểm loyalty
         member.points_balance -= points_cost
         await self._evaluate_and_update_tier(member)
-        await self.member_repo.update(member)
+        await self.member_repo.update(member, auto_commit=False)
 
         # Gán voucher cho user
         voucher.owner_user_id = user_id
-        updated_voucher = await self.voucher_repo.update(voucher)
+        updated_voucher = await self.voucher_repo.update(voucher, auto_commit=False)
+
+        # Commit atomcially
+        await self.member_repo.session.commit()
+        await self.member_repo.session.refresh(member)
+        await self.voucher_repo.session.refresh(updated_voucher)
 
         # Ghi log audit vào MongoDB
         await self.history_repo.log_transaction(
             user_id=user_id,
             transaction_type="REDEEM_VOUCHER",
             points_change=-points_cost,
+            balance_after=member.points_balance,
             description=f"Redeemed voucher {voucher.code}",
             voucher_id=voucher.id
         )
 
-        return updated_voucher
+        return updated_voucher, member

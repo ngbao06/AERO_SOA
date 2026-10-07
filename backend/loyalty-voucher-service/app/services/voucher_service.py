@@ -46,25 +46,38 @@ class VoucherService:
         )
         return await self.repository.create(voucher)
 
-    async def bulk_create_vouchers(self, dto: VoucherBulkCreate) -> List[Voucher]:
-        vouchers_to_create = []
-        for item in dto.vouchers:
-            existing = await self.repository.get_by_code(item.code)
-            if existing:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=f"Voucher code '{item.code}' already exists."
-                )
-            v = Voucher(
-                code=item.code,
-                discount_type=item.discount_type,
-                discount_value=item.discount_value,
-                expires_at=item.expires_at,
-                owner_user_id=item.owner_user_id,
-                status=VoucherStatusEnum.AVAILABLE
-            )
-            vouchers_to_create.append(v)
-        return await self.repository.bulk_create(vouchers_to_create)
+    async def bulk_create_vouchers(self, dto: VoucherBulkCreate) -> dict:
+        import asyncio
+        import uuid
+        
+        campaign_id = uuid.uuid4()
+        
+        # Async task for generating vouchers
+        async def generate_vouchers(app_session_maker, repo_class):
+            async with app_session_maker() as session:
+                repo = repo_class(session)
+                vouchers_to_create = []
+                for i in range(dto.quantity):
+                    code = f"{dto.prefix}{uuid.uuid4().hex[:6].upper()}"
+                    v = Voucher(
+                        code=code,
+                        discount_type=dto.discount_type,
+                        discount_value=dto.discount_value,
+                        expires_at=dto.expires_at,
+                        owner_user_id=dto.owner_user_id,
+                        status=VoucherStatusEnum.AVAILABLE
+                    )
+                    vouchers_to_create.append(v)
+                await repo.bulk_create(vouchers_to_create)
+
+        from app.core.database import AsyncSessionLocal
+        asyncio.create_task(generate_vouchers(AsyncSessionLocal, VoucherRepository))
+        
+        return {
+            "campaign_id": campaign_id,
+            "quantity": dto.quantity,
+            "status": "PROCESSING"
+        }
 
     async def update_status(self, voucher_id: UUID, dto: VoucherStatusUpdate) -> Voucher:
         voucher = await self.repository.get_by_id(voucher_id)
@@ -121,26 +134,10 @@ class VoucherService:
                 detail="Voucher does not belong to the current user."
             )
 
-        order_amount = dto.order_amount or Decimal("0.00")
-        if voucher.discount_type == DiscountTypeEnum.PERCENT:
-            if order_amount > Decimal("0.00"):
-                discount = order_amount * (voucher.discount_value / Decimal("100.00"))
-                final_amount = max(Decimal("0.00"), order_amount - discount)
-            else:
-                discount = voucher.discount_value
-                final_amount = Decimal("0.00")
-        else: # FIXED
-            if order_amount > Decimal("0.00"):
-                discount = min(voucher.discount_value, order_amount)
-                final_amount = max(Decimal("0.00"), order_amount - discount)
-            else:
-                discount = voucher.discount_value
-                final_amount = Decimal("0.00")
-
         return VoucherValidationData(
             voucher_id=voucher.id,
             code=voucher.code,
-            discount_amount=f"{discount:.2f}",
             discount_type=voucher.discount_type.value,
-            final_estimated_amount=f"{final_amount:.2f}"
+            discount_value=voucher.discount_value,
+            expires_at=voucher.expires_at
         )

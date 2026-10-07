@@ -18,6 +18,16 @@ class LoyaltyMemberRepository:
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
+    async def get_by_user_id_for_update(self, user_id: UUID) -> Optional[LoyaltyMember]:
+        stmt = (
+            select(LoyaltyMember)
+            .where(LoyaltyMember.user_id == user_id)
+            .where(LoyaltyMember.deleted_at.is_(None))
+            .with_for_update()
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().first()
+
     async def create(self, user_id: UUID) -> LoyaltyMember:
         member = LoyaltyMember(
             user_id=user_id,
@@ -29,8 +39,11 @@ class LoyaltyMemberRepository:
         await self.session.refresh(member)
         return member
 
-    async def update(self, member: LoyaltyMember) -> LoyaltyMember:
+    async def update(self, member: LoyaltyMember, auto_commit: bool = True) -> LoyaltyMember:
         member.updated_at = datetime.utcnow()
-        await self.session.commit()
-        await self.session.refresh(member)
+        if auto_commit:
+            await self.session.commit()
+            await self.session.refresh(member)
+        else:
+            await self.session.flush()
         return member

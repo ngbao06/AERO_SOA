@@ -30,8 +30,6 @@ class TierRuleStatusUpdate(BaseModel):
 class TierRuleResponse(TierRuleBase):
     status: TierRuleStatusEnum = TierRuleStatusEnum.ACTIVE
     id: UUID
-    created_at: datetime = Field(serialization_alias="createdAt")
-    updated_at: datetime = Field(serialization_alias="updatedAt")
 
     model_config = ConfigDict(populate_by_name=True, from_attributes=True)
 

@@ -6,10 +6,11 @@ from app.services.loyalty_service import LoyaltyService
 from app.schemas.loyalty import (
     LoyaltyMemberResponse,
     LoyaltyAdjustmentRequest,
-    LoyaltyHistoryItem
+    LoyaltyAdjustmentResponse,
+    LoyaltyHistoryItemResponse
 )
 from app.schemas.envelope import APIResponse, PaginatedData, PaginationMeta
-from app.schemas.voucher import VoucherResponse
+from app.schemas.voucher import RedeemVoucherResponse
 
 class LoyaltyController:
     def __init__(self, service: LoyaltyService):
@@ -27,9 +28,17 @@ class LoyaltyController:
     async def get_my_loyalty_history(self, user_id: UUID, page: int, page_size: int, request_id: str):
         items_raw, total = await self.service.get_history(user_id, page, page_size)
         total_pages = math.ceil(total / page_size) if total > 0 else 0
-        items = [LoyaltyHistoryItem.model_validate(item) for item in items_raw]
+        items = []
+        for item in items_raw:
+            items.append(LoyaltyHistoryItemResponse(
+                type=item.get("transaction_type", ""),
+                points=item.get("points_change", 0),
+                balance_after=item.get("balance_after", 0),
+                reference_booking_id=item.get("booking_id"),
+                timestamp=item.get("timestamp")
+            ))
 
-        paginated = PaginatedData[LoyaltyHistoryItem](
+        paginated = PaginatedData[LoyaltyHistoryItemResponse](
             items=items,
             pagination=PaginationMeta(
                 page=page,
@@ -55,7 +64,14 @@ class LoyaltyController:
 
     async def adjust_user_loyalty(self, user_id: UUID, dto: LoyaltyAdjustmentRequest, request_id: str):
         updated = await self.service.adjust_points(user_id, dto)
-        data = LoyaltyMemberResponse.model_validate(updated)
+        data = LoyaltyAdjustmentResponse(
+            user_id=user_id,
+            type=dto.type.value,
+            points=dto.points,
+            balance_after=updated.points_balance,
+            reference_id=dto.reference_id,
+            timestamp=updated.updated_at
+        )
         return APIResponse.ok(
             data=data,
             message="Loyalty adjustment recorded",
@@ -63,12 +79,20 @@ class LoyaltyController:
         )
 
     async def redeem_voucher(self, voucher_id: UUID, points_cost: int, user_id: UUID, request_id: str):
-        voucher = await self.service.redeem_voucher(
+        voucher, member = await self.service.redeem_voucher(
             user_id=user_id,
             voucher_id=voucher_id,
             points_cost=points_cost
         )
-        data = VoucherResponse.model_validate(voucher)
+        data = RedeemVoucherResponse(
+            voucher_id=voucher.id,
+            code=voucher.code,
+            points_spent=points_cost,
+            remaining_points=member.points_balance,
+            status=voucher.status.value,
+            expires_at=voucher.expires_at,
+            ledger_reference=voucher.id
+        )
         return APIResponse.ok(
             data=data,
             message="Voucher redeemed successfully",

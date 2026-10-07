@@ -182,15 +182,15 @@ async def handle_flight_completed(payload: Dict[str, Any], session: AsyncSession
     for p in passengers:
         user_id_str = p.get("userId")
         miles = int(p.get("miles", 100)) # Mặc định cộng điểm dặm bay
+        seat_class = p.get("seatClass", "Economy")
         if user_id_str:
             try:
                 user_id = UUID(user_id_str)
-                req = LoyaltyAdjustmentRequest(
-                    type=AdjustmentTypeEnum.EARN,
-                    points=miles,
-                    reason=f"Flight miles completed for flight {flight_id}",
-                    referenceId=UUID(flight_id) if flight_id and len(flight_id) == 36 else None
+                await loyalty_service.record_flight(
+                    user_id=user_id,
+                    miles=miles,
+                    seat_class=seat_class,
+                    flight_id=flight_id
                 )
-                await loyalty_service.adjust_points(user_id, req)
             except Exception as e:
                 logger.error(f"Error awarding miles to passenger {user_id_str}: {e}")

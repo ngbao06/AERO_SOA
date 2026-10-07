@@ -11,12 +11,18 @@ from app.controllers.voucher_controller import VoucherController
 from app.schemas.voucher import (
     VoucherCreate,
     VoucherBulkCreate,
+    VoucherBulkResponse,
     VoucherStatusUpdate,
     VoucherResponse,
     ValidateVoucherRequest,
-    VoucherValidationData
+    VoucherValidationData,
+    RedeemVoucherRequest,
+    RedeemVoucherResponse,
+    VoucherCreateResponse,
+    VoucherStatusUpdateResponse
 )
 from app.schemas.envelope import APIResponse, PaginatedData
+from fastapi import Response
 
 router = APIRouter(prefix="/api/v1/vouchers", tags=["Vouchers"])
 
@@ -53,7 +59,7 @@ async def get_voucher_detail(
 ):
     return await controller.get_voucher_detail(voucher_id, user.user_id, user.is_admin(), request_id)
 
-@router.post("", response_model=APIResponse[VoucherResponse], status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=APIResponse[VoucherCreateResponse], status_code=status.HTTP_201_CREATED)
 async def create_voucher(
     dto: VoucherCreate,
     admin: AuthUser = Depends(require_admin),
@@ -62,7 +68,7 @@ async def create_voucher(
 ):
     return await controller.create_voucher(dto, request_id)
 
-@router.post("/bulk", response_model=APIResponse[List[VoucherResponse]], status_code=status.HTTP_201_CREATED)
+@router.post("/bulk", response_model=APIResponse[VoucherBulkResponse], status_code=status.HTTP_202_ACCEPTED)
 async def bulk_create_vouchers(
     dto: VoucherBulkCreate,
     admin: AuthUser = Depends(require_admin),
@@ -71,7 +77,7 @@ async def bulk_create_vouchers(
 ):
     return await controller.bulk_create_vouchers(dto, request_id)
 
-@router.patch("/{voucher_id}/status", response_model=APIResponse[VoucherResponse])
+@router.patch("/{voucher_id}/status", response_model=APIResponse[VoucherStatusUpdateResponse])
 async def update_voucher_status(
     voucher_id: UUID,
     dto: VoucherStatusUpdate,
@@ -81,14 +87,15 @@ async def update_voucher_status(
 ):
     return await controller.update_voucher_status(voucher_id, dto, request_id)
 
-@router.delete("/{voucher_id}", response_model=APIResponse[None])
+@router.delete("/{voucher_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_voucher(
     voucher_id: UUID,
     admin: AuthUser = Depends(require_admin),
     controller: VoucherController = Depends(get_voucher_controller),
     request_id: str = Depends(get_request_id)
 ):
-    return await controller.delete_voucher(voucher_id, request_id)
+    await controller.delete_voucher(voucher_id, request_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 @router.post("/{voucher_id}/restore", response_model=APIResponse[None])
 async def restore_voucher(
@@ -99,10 +106,10 @@ async def restore_voucher(
 ):
     return await controller.restore_voucher(voucher_id, request_id)
 
-@router.post("/{voucher_id}/redeem", response_model=APIResponse[VoucherResponse])
+@router.post("/{voucher_id}/redeem", response_model=APIResponse[RedeemVoucherResponse], status_code=status.HTTP_201_CREATED)
 async def redeem_voucher(
     voucher_id: UUID,
-    points_cost: int = Query(100, ge=1, description="Points required to redeem"),
+    dto: RedeemVoucherRequest,
     user: AuthUser = Depends(get_current_user),
     session: AsyncSession = Depends(get_db_session),
     request_id: str = Depends(get_request_id)
@@ -110,4 +117,4 @@ async def redeem_voucher(
     # This remains slightly special since it cross-cuts with LoyaltyService
     from app.api.v1.loyalty import get_loyalty_controller
     loyalty_controller = get_loyalty_controller(session)
-    return await loyalty_controller.redeem_voucher(voucher_id, points_cost, user.user_id, request_id)
+    return await loyalty_controller.redeem_voucher(voucher_id, dto.points, user.user_id, request_id)
