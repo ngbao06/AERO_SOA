@@ -257,13 +257,13 @@
                                 "type": "text/javascript",
                                 "exec": [
                                     "",
-                                    "pm.test(\"Status is 200\", function () {",
-                                    "    pm.response.to.have.status(200);",
+                                    "pm.test(\"Status is 422\", function () {",
+                                    "    pm.response.to.have.status(422);",
                                     "});",
                                     "",
-                                    "pm.test(\"Response is successful\", function () {",
+                                    "pm.test(\"Response is not successful\", function () {",
                                     "    var jsonData = pm.response.json();",
-                                    "    pm.expect(jsonData.success).to.be.true;",
+                                    "    pm.expect(jsonData.success).to.be.false;",
                                     "});",
                                     ""
                                 ]

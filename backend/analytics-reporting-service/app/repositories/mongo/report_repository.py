@@ -152,7 +152,7 @@ class ReportRepository:
                 {"$sort": {"revenue": -1}}
             ]
             cursor = self.airline_revenue_col.aggregate(pipeline)
-        else: # day
+        elif group_by == "day":
             pipeline = [
                 {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
                 {"$group": {
@@ -164,6 +164,8 @@ class ReportRepository:
                 {"$sort": {"key": 1}}
             ]
             cursor = self.daily_revenue_col.aggregate(pipeline)
+        else:
+            raise ValueError(f"Invalid group_by value: {group_by}. Allowed values are 'airline', 'route', 'day'.")
             
         return await cursor.to_list(length=1000)
 

@@ -12,7 +12,9 @@ from app.schemas.report import (
     LoadFactorResponse, 
     SnapshotListResponse, 
     SnapshotRebuildResponse,
-    SnapshotRebuildRequest
+    SnapshotRebuildRequest,
+    GroupByEnum,
+    SnapshotTypeEnum
 )
 
 router = APIRouter(prefix="/reports", tags=["Analytics & Reporting"])
@@ -41,7 +43,7 @@ async def get_dashboard(
 async def get_revenue(
     from_date: Optional[datetime] = Query(None, alias="from"),
     to_date: Optional[datetime] = Query(None, alias="to"),
-    group_by: Optional[str] = Query("day", alias="groupBy"),
+    group_by: GroupByEnum = Query(GroupByEnum.day, alias="groupBy"),
     admin=Depends(require_admin),
     controller: ReportController = Depends(get_report_controller)
 ):
@@ -51,7 +53,7 @@ async def get_revenue(
     if not from_date:
         from_date = now - timedelta(days=30)
         
-    return await controller.get_revenue(from_date, to_date, group_by)
+    return await controller.get_revenue(from_date, to_date, group_by.value)
 
 @router.get("/load-factor", response_model=APIResponse[LoadFactorResponse])
 async def get_load_factor(
@@ -71,7 +73,7 @@ async def get_load_factor(
 
 @router.get("/snapshots", response_model=APIResponse[SnapshotListResponse])
 async def get_snapshots(
-    snapshot_type: Optional[str] = Query(None, alias="snapshotType"),
+    snapshot_type: Optional[SnapshotTypeEnum] = Query(None, alias="snapshotType"),
     from_date: Optional[datetime] = Query(None, alias="from"),
     to_date: Optional[datetime] = Query(None, alias="to"),
     admin=Depends(require_admin),
@@ -83,7 +85,7 @@ async def get_snapshots(
     if not from_date:
         from_date = now - timedelta(days=30)
         
-    return await controller.get_snapshots(from_date, to_date, snapshot_type)
+    return await controller.get_snapshots(from_date, to_date, snapshot_type.value if snapshot_type else None)
 
 @router.post("/snapshots/rebuild", response_model=APIResponse[SnapshotRebuildResponse], status_code=status.HTTP_202_ACCEPTED)
 async def rebuild_snapshots(
@@ -91,4 +93,4 @@ async def rebuild_snapshots(
     admin=Depends(require_admin),
     controller: ReportController = Depends(get_report_controller)
 ):
-    return await controller.rebuild_snapshots(dto.snapshotType, dto.from_date, dto.to_date)
+    return await controller.rebuild_snapshots(dto.snapshotType.value, dto.from_date, dto.to_date)

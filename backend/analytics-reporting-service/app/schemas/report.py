@@ -89,8 +89,20 @@ class SnapshotListResponse(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
+from enum import Enum
+
+class GroupByEnum(str, Enum):
+    day = "day"
+    airline = "airline"
+    route = "route"
+
+class SnapshotTypeEnum(str, Enum):
+    DAILY = "DAILY"
+    WEEKLY = "WEEKLY"
+    MONTHLY = "MONTHLY"
+
 class SnapshotRebuildRequest(BaseModel):
-    snapshotType: str
+    snapshotType: SnapshotTypeEnum
     from_date: datetime = Field(alias="from")
     to_date: datetime = Field(alias="to")
 

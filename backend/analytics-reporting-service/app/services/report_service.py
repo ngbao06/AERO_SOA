@@ -20,22 +20,13 @@ class ReportService:
         )
 
     async def get_revenue(self, from_date: datetime, to_date: datetime, group_by: str) -> APIResponse:
-        # Mocking data to match APIs.md exactly if needed, or mapping DB data
-        revenue_data = await self.repo.get_revenue_by_date(from_date, to_date)
+        revenue_data = await self.repo.get_revenue_by_date(from_date, to_date, group_by)
         items = []
         for i, item in enumerate(revenue_data):
             items.append({
-                "key": item.get("date", f"VN{i}"), # Mock mapping
-                "revenue": f"{item.get('total_revenue', 0):.2f}",
-                "bookingCount": item.get("successful_bookings", 0)
-            })
-        
-        # If DB returns nothing, add a dummy to match the example
-        if not items:
-            items.append({
-                "key": "VN",
-                "revenue": "125000000.00",
-                "bookingCount": 120
+                "key": item.get("key"),
+                "revenue": f"{item.get('revenue', 0):.2f}",
+                "bookingCount": item.get("bookingCount", 0)
             })
 
         return success_response(
@@ -48,21 +39,16 @@ class ReportService:
         )
 
     async def get_load_factor(self, from_date: datetime, to_date: datetime, flight_id: str = None) -> APIResponse:
-        load_factors = await self.repo.get_load_factor(from_date, to_date)
+        load_factors = await self.repo.get_load_factor(from_date, to_date, flight_id)
         sold = sum(f.get("sold_seats", 0) for f in load_factors)
         total = sum(f.get("total_seats", 0) for f in load_factors)
-        
-        # fallback to example if no data
-        if total == 0:
-            sold = 180
-            total = 240
             
-        lf = sold / total if total > 0 else 0
+        lf = sold / total if total > 0 else 0.0
         
         data = {
             "soldSeats": sold,
             "totalSeats": total,
-            "loadFactor": lf,
+            "loadFactor": round(lf, 2),
             "from": from_date.isoformat(),
             "to": to_date.isoformat()
         }
@@ -72,7 +58,7 @@ class ReportService:
         return success_response(data=data)
         
     async def get_snapshots(self, from_date: datetime, to_date: datetime, snapshot_type: str = None) -> APIResponse:
-        snapshots = await self.repo.get_snapshots(from_date, to_date)
+        snapshots = await self.repo.get_snapshots(snapshot_type, from_date, to_date)
         items = []
         for s in snapshots:
             items.append({
@@ -81,16 +67,6 @@ class ReportService:
                 "periodEnd": s.get("period_end", to_date),
                 "generatedAt": s.get("created_at", datetime.now(timezone.utc)),
                 "metrics": s.get("data", {})
-            })
-            
-        # fallback to example
-        if not items:
-            items.append({
-                "snapshotType": snapshot_type or "DAILY",
-                "periodStart": from_date,
-                "periodEnd": to_date,
-                "generatedAt": datetime.now(timezone.utc),
-                "metrics": {}
             })
             
         return success_response(data={"items": items})
