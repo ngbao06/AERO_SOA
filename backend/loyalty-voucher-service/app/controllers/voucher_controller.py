@@ -6,12 +6,15 @@ from app.services.voucher_service import VoucherService
 from app.schemas.voucher import (
     VoucherCreate,
     VoucherBulkCreate,
+    VoucherBulkResponse,
     VoucherStatusUpdate,
     VoucherResponse,
     ValidateVoucherRequest,
-    VoucherValidationData
+    VoucherValidationData,
+    VoucherStatusUpdateResponse,
+    VoucherCreateResponse
 )
-from app.schemas.envelope import APIResponse, PaginatedData, PaginationMeta
+from app.schemas.envelope import APIResponse, PaginatedData
 
 class VoucherController:
     def __init__(self, service: VoucherService):
@@ -32,12 +35,10 @@ class VoucherController:
 
         paginated_data = PaginatedData[VoucherResponse](
             items=items,
-            pagination=PaginationMeta(
-                page=page,
-                pageSize=page_size,
-                total=total,
-                totalPages=total_pages
-            )
+            page=page,
+            pageSize=page_size,
+            totalItems=total,
+            totalPages=total_pages
         )
         return APIResponse.ok(
             data=paginated_data,
@@ -60,7 +61,14 @@ class VoucherController:
 
     async def create_voucher(self, dto: VoucherCreate, request_id: str):
         voucher = await self.service.create_voucher(dto)
-        data = VoucherResponse.model_validate(voucher)
+        data = VoucherCreateResponse(
+            id=voucher.id,
+            code=voucher.code,
+            discount_type=voucher.discount_type.value,
+            discount_value=voucher.discount_value,
+            status=voucher.status.value,
+            expires_at=voucher.expires_at
+        )
         return APIResponse.ok(
             data=data,
             message="Voucher created successfully",
@@ -68,17 +76,21 @@ class VoucherController:
         )
 
     async def bulk_create_vouchers(self, dto: VoucherBulkCreate, request_id: str):
-        vouchers = await self.service.bulk_create_vouchers(dto)
-        data = [VoucherResponse.model_validate(v) for v in vouchers]
+        result_dict = await self.service.bulk_create_vouchers(dto)
+        data = VoucherBulkResponse.model_validate(result_dict)
         return APIResponse.ok(
             data=data,
-            message=f"{len(data)} vouchers created successfully",
+            message="Bulk voucher issuance queued",
             request_id=request_id
         )
 
     async def update_voucher_status(self, voucher_id: UUID, dto: VoucherStatusUpdate, request_id: str):
         voucher = await self.service.update_status(voucher_id, dto)
-        data = VoucherResponse.model_validate(voucher)
+        data = VoucherStatusUpdateResponse(
+            voucher_id=voucher.id,
+            status=voucher.status.value,
+            updated_at=voucher.updated_at
+        )
         return APIResponse.ok(
             data=data,
             message="Voucher status updated successfully",
@@ -87,11 +99,7 @@ class VoucherController:
 
     async def delete_voucher(self, voucher_id: UUID, request_id: str):
         await self.service.delete_voucher(voucher_id)
-        return APIResponse.ok(
-            data=None,
-            message="Voucher deleted successfully",
-            request_id=request_id
-        )
+        # 204 handled by router
 
     async def restore_voucher(self, voucher_id: UUID, request_id: str):
         # Called via internal saga for compensation

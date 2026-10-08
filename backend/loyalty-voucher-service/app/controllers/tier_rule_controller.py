@@ -13,7 +13,7 @@ class TierRuleController:
         rules = await self.service.get_active_rules()
         data = [TierRuleResponse.model_validate(r) for r in rules]
         return APIResponse.ok(
-            data=data,
+            data={"items": data},
             message="Active tier rules retrieved successfully",
             request_id=request_id
         )
@@ -47,8 +47,4 @@ class TierRuleController:
 
     async def delete_tier_rule(self, rule_id: UUID, request_id: str):
         await self.service.delete_rule(rule_id)
-        return APIResponse.ok(
-            data=None,
-            message="Tier rule deleted successfully",
-            request_id=request_id
-        )
+        # Controller doesn't return anything for 204, router handles it

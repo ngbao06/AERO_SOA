@@ -1,0 +1,208 @@
+@baseUrl = http://localhost:80/api/v1
+@token = Bearer YOUR_ACCESS_TOKEN_HERE
+@adminToken = Bearer YOUR_ADMIN_TOKEN_HERE
+
+### ==========================================
+### 1. LOYALTY SUMMARY & HISTORY (PASSENGER)
+### ==========================================
+
+### Lấy thông tin loyalty của User đang đăng nhập (Normal)
+GET {{baseUrl}}/loyalty/me
+Authorization: {{token}}
+
+### Lấy thông tin loyalty (Abnormal - Không có token)
+GET {{baseUrl}}/loyalty/me
+
+### Lấy lịch sử giao dịch điểm của User (Normal)
+GET {{baseUrl}}/loyalty/me/history
+Authorization: {{token}}
+
+### Lấy thông tin loyalty của User khác bằng userId (Admin)
+@userId = 123e4567-e89b-12d3-a456-426614174000
+GET {{baseUrl}}/loyalty/users/{{userId}}
+Authorization: {{adminToken}}
+
+### Điều chỉnh điểm Loyalty cho User (Admin)
+POST {{baseUrl}}/loyalty/users/{{userId}}/adjustments
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+  "type": "EARN",
+  "points": 100,
+  "referenceId": "123e4567-e89b-12d3-a456-426614174001"
+}
+
+### Điều chỉnh điểm Loyalty (Abnormal - Số điểm âm)
+POST {{baseUrl}}/loyalty/users/{{userId}}/adjustments
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+  "type": "EARN",
+  "points": -50,
+  "referenceId": "123e4567-e89b-12d3-a456-426614174001"
+}
+
+
+### ==========================================
+### 2. VOUCHER MANAGEMENT
+### ==========================================
+
+### Xem danh sách Voucher (Normal)
+GET {{baseUrl}}/vouchers
+Authorization: {{token}}
+
+### Lấy thông tin chi tiết 1 Voucher (Normal)
+@voucherId = 123e4567-e89b-12d3-a456-426614174002
+GET {{baseUrl}}/vouchers/{{voucherId}}
+Authorization: {{token}}
+
+### Admin phát hành 1 Voucher mới (Normal)
+POST {{baseUrl}}/vouchers
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+  "code": "WELCOME10",
+  "discountType": "PERCENT",
+  "discountValue": "10.00",
+  "ownerUserId": "{{userId}}",
+  "expiresAt": "2026-12-31T23:59:59Z"
+}
+
+### Admin phát hành Voucher (Boundary - Percent > 100%)
+POST {{baseUrl}}/vouchers
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+  "code": "WELCOME200",
+  "discountType": "PERCENT",
+  "discountValue": "200.00",
+  "ownerUserId": "{{userId}}",
+  "expiresAt": "2026-12-31T23:59:59Z"
+}
+
+### Admin phát hành Voucher hàng loạt (Normal)
+POST {{baseUrl}}/vouchers/bulk
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+  "quantity": 100,
+  "prefix": "SEASON",
+  "discountType": "FIXED",
+  "discountValue": "100000.00",
+  "ownerUserId": null,
+  "expiresAt": "2026-12-31T23:59:59Z"
+}
+
+### Kiểm tra Voucher hợp lệ (Normal)
+POST {{baseUrl}}/vouchers/validate
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "code": "WELCOME10",
+  "bookingAmount": 500000.00,
+  "flightId": "123e4567-e89b-12d3-a456-426614174003"
+}
+
+### Kiểm tra Voucher hợp lệ (Abnormal - Mã sai)
+POST {{baseUrl}}/vouchers/validate
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "code": "WRONG_CODE",
+  "bookingAmount": 500000.00,
+  "flightId": "123e4567-e89b-12d3-a456-426614174003"
+}
+
+### Đổi điểm lấy Voucher (Normal)
+POST {{baseUrl}}/vouchers/{{voucherId}}/redeem
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "points": 500
+}
+
+### Đổi điểm (Abnormal - Không đủ điểm)
+POST {{baseUrl}}/vouchers/{{voucherId}}/redeem
+Authorization: {{token}}
+Content-Type: application/json
+
+{
+  "points": 999999
+}
+
+### Cập nhật trạng thái Voucher (Admin)
+PATCH {{baseUrl}}/vouchers/{{voucherId}}/status
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+  "status": "CANCELLED",
+  "reason": "Campaign withdrawn"
+}
+
+### Xóa mềm Voucher (Admin)
+DELETE {{baseUrl}}/vouchers/{{voucherId}}
+Authorization: {{adminToken}}
+
+
+### ==========================================
+### 3. TIER RULES MANAGEMENT
+### ==========================================
+
+### Xem danh sách Tier Rules (Public)
+GET {{baseUrl}}/tier-rules
+
+### Tạo Tier Rule mới (Admin)
+POST {{baseUrl}}/tier-rules
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+  "tier": "GOLD",
+  "minimumPoints": 10000,
+  "minimumFlightMiles": 5000
+}
+
+### Tạo Tier Rule (Abnormal - Trùng hạng tier đang Active)
+POST {{baseUrl}}/tier-rules
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+  "tier": "GOLD",
+  "minimumPoints": 15000,
+  "minimumFlightMiles": 7000
+}
+
+### Cập nhật thông số Tier Rule (Admin)
+@ruleId = 123e4567-e89b-12d3-a456-426614174004
+PATCH {{baseUrl}}/tier-rules/{{ruleId}}
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+  "minimumPoints": 12000,
+  "minimumFlightMiles": 6000
+}
+
+### Đổi trạng thái Tier Rule (Admin)
+PATCH {{baseUrl}}/tier-rules/{{ruleId}}/status
+Authorization: {{adminToken}}
+Content-Type: application/json
+
+{
+  "status": "INACTIVE",
+  "reason": "Policy revision"
+}
+
+### Xóa mềm Tier Rule (Admin)
+DELETE {{baseUrl}}/tier-rules/{{ruleId}}
+Authorization: {{adminToken}}

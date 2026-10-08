@@ -14,7 +14,8 @@ from app.controllers.loyalty_controller import LoyaltyController
 from app.schemas.loyalty import (
     LoyaltyMemberResponse,
     LoyaltyAdjustmentRequest,
-    LoyaltyHistoryItem
+    LoyaltyAdjustmentResponse,
+    LoyaltyHistoryItemResponse
 )
 from app.schemas.envelope import APIResponse, PaginatedData
 
@@ -37,7 +38,7 @@ async def get_my_loyalty(
 ):
     return await controller.get_my_loyalty(user.user_id, request_id)
 
-@router.get("/me/history", response_model=APIResponse[PaginatedData[LoyaltyHistoryItem]])
+@router.get("/me/history", response_model=APIResponse[PaginatedData[LoyaltyHistoryItemResponse]])
 async def get_my_loyalty_history(
     page: int = Query(1, ge=1, description="Page number"),
     pageSize: int = Query(20, ge=1, le=100, description="Items per page"),
@@ -56,7 +57,7 @@ async def get_user_loyalty(
 ):
     return await controller.get_user_loyalty(user_id, request_id)
 
-@router.post("/users/{user_id}/adjustments", response_model=APIResponse[LoyaltyMemberResponse])
+@router.post("/users/{user_id}/adjustments", response_model=APIResponse[LoyaltyAdjustmentResponse], status_code=status.HTTP_201_CREATED)
 async def adjust_user_loyalty(
     user_id: UUID,
     dto: LoyaltyAdjustmentRequest,

@@ -21,13 +21,61 @@ class VoucherBase(BaseModel):
         return self
 
 class VoucherCreate(VoucherBase):
-    pass
+    @model_validator(mode="after")
+    def validate_expiry(self):
+        if self.expires_at.replace(tzinfo=None) <= datetime.utcnow():
+            raise ValueError("Expires at must be in the future")
+        return self
 
 class VoucherBulkCreate(BaseModel):
-    vouchers: List[VoucherCreate]
+    quantity: int = Field(gt=0, le=1000)
+    prefix: str
+    discount_type: DiscountTypeEnum = Field(validation_alias="discountType")
+    discount_value: Decimal = Field(gt=0, validation_alias="discountValue")
+    owner_user_id: Optional[UUID] = Field(default=None, validation_alias="ownerUserId")
+    expires_at: datetime = Field(validation_alias="expiresAt")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    @model_validator(mode="after")
+    def validate_percent_constraint(self):
+        if self.discount_type == DiscountTypeEnum.PERCENT and self.discount_value > 100:
+            raise ValueError("Discount value cannot exceed 100 when discount type is PERCENT")
+        return self
+
+    @model_validator(mode="after")
+    def validate_expiry(self):
+        if self.expires_at.replace(tzinfo=None) <= datetime.utcnow():
+            raise ValueError("Expires at must be in the future")
+        return self
+
+class VoucherBulkResponse(BaseModel):
+    campaign_id: UUID = Field(serialization_alias="campaignId")
+    quantity: int
+    status: str
+
+    model_config = ConfigDict(populate_by_name=True, from_attributes=True)
 
 class VoucherStatusUpdate(BaseModel):
     status: VoucherStatusEnum
+    reason: str = Field(min_length=3, max_length=255)
+
+    model_config = ConfigDict(populate_by_name=True)
+
+class VoucherStatusUpdateResponse(BaseModel):
+    voucher_id: UUID = Field(serialization_alias="voucherId")
+    status: str
+    updated_at: datetime = Field(serialization_alias="updatedAt")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+class VoucherCreateResponse(BaseModel):
+    id: UUID
+    code: str
+    discount_type: str = Field(serialization_alias="discountType")
+    discount_value: Decimal = Field(serialization_alias="discountValue")
+    status: str
+    expires_at: datetime = Field(serialization_alias="expiresAt")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -51,8 +99,24 @@ class ValidateVoucherRequest(BaseModel):
 class VoucherValidationData(BaseModel):
     voucher_id: UUID = Field(serialization_alias="voucherId")
     code: str
-    discount_amount: str = Field(serialization_alias="discountAmount")
     discount_type: str = Field(serialization_alias="discountType")
-    final_estimated_amount: str = Field(serialization_alias="finalEstimatedAmount")
+    discount_value: Decimal = Field(serialization_alias="discountValue")
+    expires_at: datetime = Field(serialization_alias="expiresAt")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+class RedeemVoucherRequest(BaseModel):
+    points: int = Field(gt=0)
+
+    model_config = ConfigDict(populate_by_name=True)
+
+class RedeemVoucherResponse(BaseModel):
+    voucher_id: UUID = Field(serialization_alias="voucherId")
+    code: str
+    points_spent: int = Field(serialization_alias="pointsSpent")
+    remaining_points: int = Field(serialization_alias="remainingPoints")
+    status: str
+    expires_at: datetime = Field(serialization_alias="expiresAt")
+    ledger_reference: UUID = Field(serialization_alias="ledgerReference")
 
     model_config = ConfigDict(populate_by_name=True)
