@@ -52,6 +52,21 @@ app.add_middleware(
 
 app.add_middleware(AuthMiddleware)
 
+from fastapi.exceptions import RequestValidationError
+from datetime import datetime, timezone
+
+def get_error_code(status_code: int) -> str:
+    mapping = {
+        400: "VALIDATION_ERROR",
+        401: "UNAUTHORIZED",
+        403: "FORBIDDEN",
+        404: "RESOURCE_NOT_FOUND",
+        409: "RESOURCE_CONFLICT",
+        422: "BUSINESS_RULE_VIOLATION",
+        500: "INTERNAL_ERROR"
+    }
+    return mapping.get(status_code, "HTTP_EXCEPTION")
+
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
     request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
@@ -60,7 +75,25 @@ async def http_exception_handler(request: Request, exc: HTTPException):
         content={
             "success": False,
             "message": exc.detail,
-            "error": {"code": "HTTP_EXCEPTION", "details": []},
+            "data": None,
+            "error": {"code": get_error_code(exc.status_code), "details": []},
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "requestId": request_id
+        }
+    )
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
+    details = [{"field": ".".join(map(str, err["loc"])), "issue": err["msg"]} for err in exc.errors()]
+    return JSONResponse(
+        status_code=400,
+        content={
+            "success": False,
+            "message": "Validation failed",
+            "data": None,
+            "error": {"code": "VALIDATION_ERROR", "details": details},
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "requestId": request_id
         }
     )

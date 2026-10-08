@@ -1,7 +1,9 @@
 from datetime import datetime, timezone
+from typing import Optional
 import uuid
 from app.repositories.mongo.report_repository import ReportRepository
 from app.schemas.envelope import APIResponse, success_response
+from app.schemas.report import RebuildSnapshotRequest
 
 class ReportService:
     def __init__(self):
@@ -19,65 +21,62 @@ class ReportService:
             }
         )
 
-    async def get_revenue(self, from_date: datetime, to_date: datetime, group_by: str) -> APIResponse:
+    async def get_revenue(self, from_date: datetime, to_date: datetime, group_by: Optional[str] = "day") -> APIResponse:
         revenue_data = await self.repo.get_revenue_by_date(from_date, to_date, group_by)
-        items = []
-        for i, item in enumerate(revenue_data):
-            items.append({
-                "key": item.get("key"),
-                "revenue": f"{item.get('revenue', 0):.2f}",
-                "bookingCount": item.get("bookingCount", 0)
-            })
-
         return success_response(
+            message="Revenue report retrieved successfully",
             data={
                 "groupBy": group_by,
-                "items": items,
+                "items": revenue_data,
                 "from": from_date.isoformat(),
                 "to": to_date.isoformat()
             }
         )
 
-    async def get_load_factor(self, from_date: datetime, to_date: datetime, flight_id: str = None) -> APIResponse:
-        load_factors = await self.repo.get_load_factor(from_date, to_date, flight_id)
-        sold = sum(f.get("sold_seats", 0) for f in load_factors)
-        total = sum(f.get("total_seats", 0) for f in load_factors)
-            
-        lf = sold / total if total > 0 else 0.0
+    async def get_load_factor(self, from_date: datetime, to_date: datetime, flight_id: Optional[str] = None) -> APIResponse:
+        # Get load factors for flights
+        sold_seats, total_seats = await self.repo.get_load_factor(from_date, to_date, flight_id)
         
+        load_factor = 0.0
+        if total_seats > 0:
+            load_factor = sold_seats / total_seats
+            
         data = {
-            "soldSeats": sold,
-            "totalSeats": total,
-            "loadFactor": round(lf, 2),
+            "soldSeats": sold_seats,
+            "totalSeats": total_seats,
+            "loadFactor": load_factor,
             "from": from_date.isoformat(),
             "to": to_date.isoformat()
         }
         if flight_id:
             data["flightId"] = flight_id
             
-        return success_response(data=data)
+        return success_response(
+            message="Load factor report retrieved successfully",
+            data=data
+        )
         
-    async def get_snapshots(self, from_date: datetime, to_date: datetime, snapshot_type: str = None) -> APIResponse:
+    async def get_snapshots(self, snapshot_type: str, from_date: datetime, to_date: datetime) -> APIResponse:
         snapshots = await self.repo.get_snapshots(snapshot_type, from_date, to_date)
-        items = []
+        formatted_snapshots = []
         for s in snapshots:
-            items.append({
-                "snapshotType": s.get("snapshot_type", "DAILY"),
-                "periodStart": s.get("period_start", from_date),
-                "periodEnd": s.get("period_end", to_date),
-                "generatedAt": s.get("created_at", datetime.now(timezone.utc)),
+            formatted_snapshots.append({
+                "snapshotType": s.get("snapshot_type", snapshot_type),
+                "periodStart": s.get("period_start", "").isoformat() if isinstance(s.get("period_start"), datetime) else s.get("period_start"),
+                "periodEnd": s.get("period_end", "").isoformat() if isinstance(s.get("period_end"), datetime) else s.get("period_end"),
+                "generatedAt": s.get("created_at", "").isoformat() if isinstance(s.get("created_at"), datetime) else s.get("created_at"),
                 "metrics": s.get("data", {})
             })
-            
-        return success_response(data={"items": items})
+        return success_response(
+            message="Report snapshots retrieved successfully",
+            data={"items": formatted_snapshots}
+        )
         
-    async def rebuild_snapshot(self, snapshot_type: str, from_date: datetime, to_date: datetime) -> APIResponse:
+    async def rebuild_snapshots(self, request: RebuildSnapshotRequest) -> APIResponse:
+        # Mocking the async queue mechanism
         job_id = str(uuid.uuid4())
         
-        # Async background logic would go here
-        
-        return APIResponse(
-            success=True,
+        return success_response(
             message="Report rebuild queued",
             data={
                 "jobId": job_id,

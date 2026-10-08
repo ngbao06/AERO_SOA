@@ -35,12 +35,11 @@ class RoutePopularity(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
 class ReportSnapshot(BaseModel):
-    id: str
-    snapshot_type: str # e.g. "DAILY", "WEEKLY", "MONTHLY"
-    period_start: datetime
-    period_end: datetime
-    data: dict[str, Any]
-    created_at: datetime
+    snapshotType: str
+    periodStart: datetime
+    periodEnd: datetime
+    generatedAt: datetime
+    metrics: dict[str, Any]
     
     model_config = ConfigDict(populate_by_name=True)
 
@@ -55,61 +54,34 @@ class RevenueItem(BaseModel):
     revenue: str
     bookingCount: int
 
-    model_config = ConfigDict(populate_by_name=True)
-
 class RevenueResponse(BaseModel):
     groupBy: str
     items: list[RevenueItem]
-    from_date: str = Field(alias="from")
-    to_date: str = Field(alias="to")
-
+    from_: datetime = Field(..., alias="from")
+    to: datetime
+    
     model_config = ConfigDict(populate_by_name=True)
 
 class LoadFactorResponse(BaseModel):
     soldSeats: int
     totalSeats: int
     loadFactor: float
-    from_date: str = Field(alias="from")
-    to_date: str = Field(alias="to")
+    from_: datetime = Field(..., alias="from")
+    to: datetime
     flightId: Optional[str] = None
-
-    model_config = ConfigDict(populate_by_name=True)
-
-class SnapshotItem(BaseModel):
-    snapshotType: str
-    periodStart: datetime
-    periodEnd: datetime
-    generatedAt: datetime
-    metrics: dict[str, Any]
-
+    
     model_config = ConfigDict(populate_by_name=True)
 
 class SnapshotListResponse(BaseModel):
-    items: list[SnapshotItem]
+    items: list[ReportSnapshot]
 
+class RebuildSnapshotRequest(BaseModel):
+    snapshotType: str
+    from_: datetime = Field(..., alias="from")
+    to: datetime
+    
     model_config = ConfigDict(populate_by_name=True)
 
-from enum import Enum
-
-class GroupByEnum(str, Enum):
-    day = "day"
-    airline = "airline"
-    route = "route"
-
-class SnapshotTypeEnum(str, Enum):
-    DAILY = "DAILY"
-    WEEKLY = "WEEKLY"
-    MONTHLY = "MONTHLY"
-
-class SnapshotRebuildRequest(BaseModel):
-    snapshotType: SnapshotTypeEnum
-    from_date: datetime = Field(alias="from")
-    to_date: datetime = Field(alias="to")
-
-    model_config = ConfigDict(populate_by_name=True)
-
-class SnapshotRebuildResponse(BaseModel):
+class RebuildSnapshotResponse(BaseModel):
     jobId: str
     status: str
-
-    model_config = ConfigDict(populate_by_name=True)
