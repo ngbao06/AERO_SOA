@@ -7,6 +7,7 @@ import {
   verifyEmailSchema,
   loginSchema,
   googleLoginSchema,
+  googleCallbackSchema,
   refreshTokenSchema,
   logoutSchema
 } from '../dto/request/auth.request.js';
@@ -20,6 +21,9 @@ router.post('/verify-email', validate(verifyEmailSchema), authController.verifyE
 // 2. Đăng nhập truyền thống & Google OAuth2
 router.post('/login', validate(loginSchema), authController.login);
 router.post('/google', validate(googleLoginSchema), authController.googleLogin);
+router.get('/google', authController.startGoogleLogin);
+router.get(['/callback/google', '/google/callback'], validate(googleCallbackSchema, 'query'), authController.googleCallback);
+router.post(['/callback/google', '/google/callback'], validate(googleCallbackSchema), authController.googleCallback);
 
 // 3. Làm mới Token (hỗ trợ cả /refresh theo APIs.md và /refresh-token theo OpenAPI contract)
 router.post(['/refresh', '/refresh-token'], validate(refreshTokenSchema), authController.refreshToken);

@@ -1,4 +1,5 @@
 import { OAuth2Client } from 'google-auth-library';
+import crypto from 'node:crypto';
 import { env } from '../../config/env.js';
 import { AppError } from '../../middlewares/error.middleware.js';
 
@@ -10,10 +11,12 @@ import { AppError } from '../../middlewares/error.middleware.js';
  *   2. authorizationCode → getToken() đổi code lấy tokens, rồi verify id_token
  */
 export class GoogleOAuthService {
-  constructor() {
-    const clientId = env.GOOGLE.CLIENT_ID;
-    const clientSecret = env.GOOGLE.CLIENT_SECRET;
-    const redirectUri = env.GOOGLE.REDIRECT_URI;
+  constructor(config = env.GOOGLE) {
+    const clientId = config.CLIENT_ID?.trim();
+    const clientSecret = config.CLIENT_SECRET?.trim();
+    const redirectUri = config.REDIRECT_URI?.trim();
+    this.clientSecret = clientSecret;
+    this.redirectUri = redirectUri;
 
     if (!clientId) {
       // ponytail: defer crash to call-time, don't block startup for services not using Google
@@ -31,7 +34,7 @@ export class GoogleOAuthService {
    * @param {string} idToken - JWT ID Token từ Google Sign-In
    * @returns {Promise<{googleId: string, email: string, fullName: string, emailVerified: boolean}>}
    */
-  async verifyIdToken(idToken) {
+  async verifyIdToken(idToken, nonce) {
     this._ensureEnabled();
     try {
       const ticket = await this.client.verifyIdToken({
@@ -39,11 +42,14 @@ export class GoogleOAuthService {
         audience: this.clientId
       });
       const payload = ticket.getPayload();
+      if (nonce && payload?.nonce !== nonce) {
+        throw new AppError('Invalid Google ID token nonce', 401, 'GOOGLE_AUTH_FAILED');
+      }
       return this._extractProfile(payload);
     } catch (err) {
       if (err instanceof AppError) throw err;
       throw new AppError(
-        `Google ID token verification failed: ${err.message}`,
+        'Google ID token verification failed',
         401,
         'GOOGLE_AUTH_FAILED'
       );
@@ -55,20 +61,46 @@ export class GoogleOAuthService {
    * @param {string} code - Authorization Code từ Google OAuth consent
    * @returns {Promise<{googleId: string, email: string, fullName: string, emailVerified: boolean}>}
    */
-  async exchangeCode(code) {
-    this._ensureEnabled();
+  async exchangeCode(code, { codeVerifier, nonce } = {}) {
+    this._ensureCodeFlowConfigured();
     try {
-      const { tokens } = await this.client.getToken(code);
+      const { tokens } = await this.client.getToken(codeVerifier
+        ? { code, codeVerifier, redirect_uri: this.redirectUri }
+        : code);
       if (!tokens.id_token) {
         throw new Error('No id_token returned from Google');
       }
-      return await this.verifyIdToken(tokens.id_token);
+      return await this.verifyIdToken(tokens.id_token, nonce);
     } catch (err) {
       if (err instanceof AppError) throw err;
       throw new AppError(
-        `Google authorization code exchange failed: ${err.message}`,
+        'Google authorization code exchange failed',
         401,
         'GOOGLE_AUTH_FAILED'
+      );
+    }
+  }
+
+  async createAuthorizationRequest() {
+    this._ensureCodeFlowConfigured();
+    const state = crypto.randomBytes(32).toString('base64url');
+    const nonce = crypto.randomBytes(32).toString('base64url');
+    const { codeVerifier, codeChallenge } = await this.client.generateCodeVerifierAsync();
+    const url = this.client.generateAuthUrl({
+      scope: ['openid', 'email', 'profile'],
+      state, nonce,
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256'
+    });
+    return { url, state, nonce, codeVerifier };
+  }
+
+  _ensureCodeFlowConfigured() {
+    this._ensureEnabled();
+    if (!this.clientSecret || !this.redirectUri) {
+      throw new AppError(
+        'Google authorization code flow is not configured. Set GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI in environment.',
+        501, 'GOOGLE_AUTH_NOT_CONFIGURED'
       );
     }
   }
@@ -77,9 +109,12 @@ export class GoogleOAuthService {
     if (!payload?.sub || !payload?.email) {
       throw new AppError('Google token payload missing required fields', 401, 'GOOGLE_AUTH_FAILED');
     }
+    if (payload.email_verified !== true) {
+      throw new AppError('Google email is not verified', 401, 'GOOGLE_AUTH_FAILED');
+    }
     return {
       googleId: payload.sub,
-      email: payload.email,
+      email: payload.email.trim().toLowerCase(),
       fullName: payload.name || payload.email.split('@')[0],
       emailVerified: payload.email_verified ?? false
     };
