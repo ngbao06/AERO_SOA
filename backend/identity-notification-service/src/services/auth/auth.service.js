@@ -152,17 +152,40 @@ export class AuthService {
   }
 
   /**
-   * Đăng nhập / Đăng ký qua Google OAuth2
-   * POST /api/v1/auth/google
+   * Bắt đầu luồng redirect Google OAuth2 (GET /api/v1/auth/google).
    */
-  async googleLogin(dto, metadata = {}) {
+  async startGoogleLogin() {
+    const { url, state, nonce, codeVerifier } = await this.googleOAuthService.createAuthorizationRequest();
+    const browserToken = crypto.randomBytes(32).toString('base64url');
+    const browserHash = crypto.createHash('sha256').update(browserToken).digest('hex');
+    await this.tokenRepository.saveGoogleOAuthState(state, { browserHash, nonce, codeVerifier });
+    return { url, browserToken };
+  }
+
+  async googleCallback(dto, browserToken, metadata = {}) {
+    if (!browserToken) {
+      throw new AppError('Missing Google OAuth browser session', 401, 'GOOGLE_AUTH_FAILED');
+    }
+    const browserHash = crypto.createHash('sha256').update(browserToken).digest('hex');
+    const context = await this.tokenRepository.consumeGoogleOAuthState(dto.state, browserHash);
+    if (!context) {
+      throw new AppError('Invalid, expired or reused Google OAuth state', 401, 'GOOGLE_AUTH_FAILED');
+    }
+    if (dto.error) {
+      throw new AppError('Google authorization was denied or failed', 401, 'GOOGLE_AUTH_FAILED');
+    }
+    return this.googleLogin({ authorizationCode: dto.code }, metadata, context);
+  }
+
+  /** Đăng nhập / Đăng ký qua credentials đã được Google xác minh. */
+  async googleLogin(dto, metadata = {}, oauthContext = {}) {
     const { authorizationCode, idToken } = dto;
 
     let profile;
     if (idToken) {
       profile = await this.googleOAuthService.verifyIdToken(idToken);
     } else if (authorizationCode) {
-      profile = await this.googleOAuthService.exchangeCode(authorizationCode);
+      profile = await this.googleOAuthService.exchangeCode(authorizationCode, oauthContext);
     } else {
       throw new AppError(
         'Either idToken or authorizationCode is required',
@@ -171,7 +194,11 @@ export class AuthService {
       );
     }
 
-    const { googleId, email, fullName } = profile;
+    if (profile.emailVerified !== true) {
+      throw new AppError('Google email is not verified', 401, 'GOOGLE_AUTH_FAILED');
+    }
+    const { googleId, fullName } = profile;
+    const email = profile.email.trim().toLowerCase();
 
     let user = await this.userRepository.findByGoogleId(googleId);
     if (!user) {
@@ -179,8 +206,18 @@ export class AuthService {
     }
 
     if (user) {
-      if (!user.google_id) {
-        user = await this.userRepository.update(user.id, { google_id: googleId });
+      if (user.status === 'SUSPENDED' || user.status === 'INACTIVE') {
+        throw new AppError('Account suspended or inactive', 403, 'FORBIDDEN');
+      }
+      if (user.google_id && user.google_id !== googleId) {
+        throw new AppError('Account is linked to a different Google identity', 409, 'RESOURCE_CONFLICT');
+      }
+      if (!user.google_id || !user.email_verified_at || user.status === 'PENDING_VERIFICATION') {
+        user = await this.userRepository.update(user.id, {
+          google_id: googleId,
+          email_verified_at: user.email_verified_at || new Date().toISOString(),
+          status: 'ACTIVE'
+        });
       }
     } else {
       user = await this.userRepository.create({

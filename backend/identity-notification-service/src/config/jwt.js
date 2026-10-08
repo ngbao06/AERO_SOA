@@ -47,7 +47,7 @@ export const signAccessToken = ({ userId, email, role, roles = null, jti }) => {
         {
         expiresIn: JWT_CONFIG.ACCESS_EXPIRES_IN,
         issuer: JWT_CONFIG.ISSUER,
-        audience: JWT_CONFIG.AUDIENCE,
+        ...(JWT_CONFIG.AUDIENCE && { audience: JWT_CONFIG.AUDIENCE }),
         ...(JWT_CONFIG.USE_RS256 && { algorithm: 'RS256' })
         }
     );
@@ -71,7 +71,7 @@ export const signRefreshToken = ({ userId, tokenId }) => {
         {
         expiresIn: JWT_CONFIG.REFRESH_EXPIRES_IN,
         issuer: JWT_CONFIG.ISSUER,
-        audience: JWT_CONFIG.AUDIENCE,
+        ...(JWT_CONFIG.AUDIENCE && { audience: JWT_CONFIG.AUDIENCE }),
         ...(JWT_CONFIG.USE_RS256 && { algorithm: 'RS256' })
         }
     );
@@ -88,7 +88,7 @@ export const verifyAccessToken = (token) => {
         JWT_CONFIG.USE_RS256 ? JWT_CONFIG.ACCESS_PUBLIC_KEY : JWT_CONFIG.ACCESS_SECRET, 
         {
             issuer: JWT_CONFIG.ISSUER,
-            audience: JWT_CONFIG.AUDIENCE,
+            ...(JWT_CONFIG.AUDIENCE && { audience: JWT_CONFIG.AUDIENCE }),
             ...(JWT_CONFIG.USE_RS256 && { algorithms: ['RS256'] })
         }
     );
@@ -105,7 +105,7 @@ export const verifyRefreshToken = (token) => {
         JWT_CONFIG.USE_RS256 ? JWT_CONFIG.REFRESH_PUBLIC_KEY : JWT_CONFIG.REFRESH_SECRET, 
         {
             issuer: JWT_CONFIG.ISSUER,
-            audience: JWT_CONFIG.AUDIENCE,
+            ...(JWT_CONFIG.AUDIENCE && { audience: JWT_CONFIG.AUDIENCE }),
             ...(JWT_CONFIG.USE_RS256 && { algorithms: ['RS256'] })
         }
     );

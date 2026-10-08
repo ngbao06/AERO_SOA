@@ -90,6 +90,14 @@ export const googleLoginSchema = z.union([
   })
 ]);
 
+export const googleCallbackSchema = z.object({
+  code: z.string().trim().min(1).max(4096).optional(),
+  state: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid OAuth state'),
+  error: z.string().min(1).max(255).optional()
+}).refine(({ code, error }) => Boolean(code) !== Boolean(error), {
+  message: 'Exactly one of code or error is required'
+});
+
 /**
  * Schema làm mới token (POST /api/v1/auth/refresh)
  * Tuân thủ APIs.md line 1186

@@ -12,14 +12,50 @@ export class TokenRepository {
     this.client = client;
     this._memoryStore = new Map();
     this._useMemory = false;
+    this._oauthUseMemory = false;
   }
 
   setUseMemory(useMemory = true) {
     this._useMemory = useMemory;
+    this._oauthUseMemory = useMemory;
   }
 
   clearMemory() {
     this._memoryStore.clear();
+  }
+
+  // OAuth state must fail closed on Redis errors; memory is only enabled explicitly in tests.
+  async saveGoogleOAuthState(state, data, ttlSeconds = 600) {
+    const key = `token:oauth:google:${state}`;
+    const value = JSON.stringify(data);
+    if (this._oauthUseMemory) {
+      this._memoryStore.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
+      return;
+    }
+    await this.client.set(key, value, 'EX', ttlSeconds);
+  }
+
+  async consumeGoogleOAuthState(state, browserHash) {
+    const key = `token:oauth:google:${state}`;
+    if (this._oauthUseMemory) {
+      const entry = this._memoryStore.get(key);
+      if (!entry || entry.expiresAt <= Date.now()) {
+        this._memoryStore.delete(key);
+        return null;
+      }
+      const data = JSON.parse(entry.value);
+      if (data.browserHash !== browserHash) return null;
+      this._memoryStore.delete(key);
+      return data;
+    }
+    const value = await this.client.eval(`
+      local value = redis.call('GET', KEYS[1])
+      if not value then return nil end
+      if cjson.decode(value).browserHash ~= ARGV[1] then return nil end
+      redis.call('DEL', KEYS[1])
+      return value
+    `, 1, key, browserHash);
+    return value ? JSON.parse(value) : null;
   }
 
   /**

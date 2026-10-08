@@ -3,6 +3,7 @@ import app from '../src/server.js';
 import { userRepository } from '../src/repositories/user.repository.js';
 import { tokenRepository } from '../src/repositories/token.repository.js';
 import { authService } from '../src/services/auth/auth.service.js';
+import { GoogleOAuthService } from '../src/services/auth/google-oauth.service.js';
 
 async function runAuthTestSuite() {
   console.log('================================================================');
@@ -182,6 +183,8 @@ async function runAuthTestSuite() {
     console.log('\n--- 4. Testing Google OAuth2 (/auth/google) ---');
 
     // 4.1 Chưa cấu hình GOOGLE_CLIENT_ID -> trả 501 GOOGLE_AUTH_NOT_CONFIGURED (không dùng fake data)
+    const originalGoogleService = authService.googleOAuthService;
+    authService.googleOAuthService = new GoogleOAuthService({});
     const resGoogleNotConfigured = await request(app)
       .post('/api/v1/auth/google')
       .send({
@@ -195,8 +198,12 @@ async function runAuthTestSuite() {
     );
 
     // 4.2 Với GoogleOAuthService đã xác thực -> trả 200 và cấp token pair
-    const originalGoogleService = authService.googleOAuthService;
+    const configuredGoogleService = new GoogleOAuthService({
+      CLIENT_ID: 'test.apps.googleusercontent.com', CLIENT_SECRET: 'test-secret',
+      REDIRECT_URI: 'http://localhost/api/v1/auth/google/callback'
+    });
     authService.googleOAuthService = {
+      createAuthorizationRequest: () => configuredGoogleService.createAuthorizationRequest(),
       verifyIdToken: async (idToken) => {
         if (idToken === 'invalid-google-token') {
           const { AppError } = await import('../src/middlewares/error.middleware.js');
@@ -209,7 +216,11 @@ async function runAuthTestSuite() {
           emailVerified: true
         };
       },
-      exchangeCode: async () => {
+      exchangeCode: async (code) => {
+        if (code !== 'valid-google-callback-code') {
+          const { AppError } = await import('../src/middlewares/error.middleware.js');
+          throw new AppError('Invalid Google authorization code', 401, 'GOOGLE_AUTH_FAILED');
+        }
         return {
           googleId: 'google-sub-verified-123456',
           email: 'google.passenger@aero.vn',
@@ -247,6 +258,82 @@ async function runAuthTestSuite() {
       'POST /auth/google returns 200 with token pair for verified Google user',
       resGoogle
     );
+
+    for (const payload of [{}, { code: '' }, { code: '   ' }, { code: 123 }, { idToken: 'token' }]) {
+      const res = await request(app).post('/api/v1/auth/callback/google').send(payload);
+      assert(
+        res.status === 400 && res.body.error?.code === 'VALIDATION_ERROR',
+        `POST /auth/callback/google rejects invalid payload ${JSON.stringify(payload)}`,
+        res
+      );
+    }
+
+    const resCallbackInvalid = await request(app)
+      .post('/api/v1/auth/callback/google')
+      .send({ code: 'invalid-code', state: 'a'.repeat(43) });
+    assert(
+      resCallbackInvalid.status === 401 && resCallbackInvalid.body.error?.code === 'GOOGLE_AUTH_FAILED',
+      'POST /auth/callback/google rejects missing browser session',
+      resCallbackInvalid
+    );
+
+    for (const contentType of ['json', 'form']) {
+      const browser = request.agent(app);
+      const resStart = await browser.get('/api/v1/auth/google');
+      assert(resStart.status === 302, 'GET /auth/google redirects to Google', resStart);
+      const authUrl = new URL(resStart.headers.location);
+      assert(
+        authUrl.hostname === 'accounts.google.com' && authUrl.searchParams.get('code_challenge_method') === 'S256' &&
+          authUrl.searchParams.get('scope') === 'openid email profile' && authUrl.searchParams.get('nonce') &&
+          resStart.headers['set-cookie']?.[0].includes('HttpOnly'),
+        'Google authorization request includes PKCE, nonce, scopes and browser cookie', resStart
+      );
+      const state = authUrl.searchParams.get('state');
+      const resCallback = await browser
+        .post('/api/v1/auth/callback/google')
+        .type(contentType)
+        .send({ code: 'valid-google-callback-code', state });
+      assert(
+        resCallback.status === 200 && resCallback.body.success === true &&
+          resCallback.body.data?.accessToken && resCallback.body.data?.refreshToken &&
+          resCallback.body.data?.user.id === resGoogle.body.data?.user.id,
+        `POST /auth/callback/google accepts ${contentType} code and returns tokens for existing Google user`,
+        resCallback
+      );
+      const replay = await browser.post('/api/v1/auth/callback/google')
+        .send({ code: 'valid-google-callback-code', state });
+      assert(replay.status === 401, 'Google callback rejects replay', replay);
+    }
+
+    const redirectBrowser = request.agent(app);
+    const redirectStart = await redirectBrowser.get('/api/v1/auth/google');
+    const redirectState = new URL(redirectStart.headers.location).searchParams.get('state');
+    const wrongBrowser = await request(app).get('/api/v1/auth/callback/google')
+      .query({ code: 'valid-google-callback-code', state: redirectState });
+    assert(wrongBrowser.status === 401, 'Google redirect rejects callback from another browser', wrongBrowser);
+    const redirectCallback = await redirectBrowser.get('/api/v1/auth/google/callback')
+      .query({ code: 'valid-google-callback-code', state: redirectState });
+    assert(
+      redirectCallback.status === 200 && redirectCallback.body.data?.accessToken &&
+        redirectCallback.headers['cache-control'] === 'no-store',
+      'GET /auth/callback/google completes redirect flow and returns JSON tokens', redirectCallback
+    );
+
+    const deniedBrowser = request.agent(app);
+    const deniedStart = await deniedBrowser.get('/api/v1/auth/google');
+    const deniedCallback = await deniedBrowser.get('/api/v1/auth/callback/google').query({
+      error: 'access_denied', state: new URL(deniedStart.headers.location).searchParams.get('state')
+    });
+    assert(deniedCallback.status === 401 && deniedCallback.body.error?.code === 'GOOGLE_AUTH_FAILED',
+      'Google access_denied returns authentication error', deniedCallback);
+
+    const invalidCodeBrowser = request.agent(app);
+    const invalidCodeStart = await invalidCodeBrowser.get('/api/v1/auth/google');
+    const invalidCodeCallback = await invalidCodeBrowser.get('/api/v1/auth/callback/google').query({
+      code: 'invalid-code', state: new URL(invalidCodeStart.headers.location).searchParams.get('state')
+    });
+    assert(invalidCodeCallback.status === 401 && invalidCodeCallback.body.error?.code === 'GOOGLE_AUTH_FAILED',
+      'Google callback rejects invalid authorization code after validating state', invalidCodeCallback);
 
     // Restore original Google OAuth service
     authService.googleOAuthService = originalGoogleService;

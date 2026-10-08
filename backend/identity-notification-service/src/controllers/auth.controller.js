@@ -1,5 +1,6 @@
 import { authService } from '../services/auth/auth.service.js';
 import { ApiResponse } from '../dto/response/api.response.js';
+import { env } from '../config/env.js';
 import {
   toRegisterResponse,
   toVerifyEmailResponse,
@@ -11,6 +12,12 @@ const getClientMeta = (req) => ({
   ip: req.ip || req.connection?.remoteAddress,
   userAgent: req.headers['user-agent']
 });
+
+const googleCookieName = 'aero_google_oauth';
+const googleCookieOptions = {
+  httpOnly: true, secure: env.NODE_ENV === 'production',
+  sameSite: 'lax', path: '/api/v1/auth'
+};
 
 /**
  * Controller xử lý luồng Xác thực (Authentication)
@@ -60,7 +67,35 @@ export class AuthController {
     }
   };
 
+  startGoogleLogin = async (req, res, next) => {
+    try {
+      const { url, browserToken } = await this.authService.startGoogleLogin();
+      res.setHeader('Cache-Control', 'no-store');
+      res.cookie(googleCookieName, browserToken, { ...googleCookieOptions, maxAge: 600000 });
+      return res.redirect(302, url);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  googleCallback = async (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.clearCookie(googleCookieName, googleCookieOptions);
+    try {
+      const browserToken = req.headers.cookie?.match(/(?:^|;\s*)aero_google_oauth=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
+      const dto = req.method === 'GET' ? req.query : req.body;
+      const result = await this.authService.googleCallback(dto, browserToken, getClientMeta(req));
+      return ApiResponse.success(res, {
+        statusCode: 200, message: 'Google login successful', data: toLoginResponse(result)
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   googleLogin = async (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
     try {
       const result = await this.authService.googleLogin(req.body, getClientMeta(req));
       return ApiResponse.success(res, {
