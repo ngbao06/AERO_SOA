@@ -1,0 +1,887 @@
+{
+  "info": {
+    "name": "Layer 3 — Cross-Service Booking Saga",
+    "description": "Happy path and payment-failure compensation with bounded eventual-consistency polling (4 retries x 1 second). Configure mockServerUrl so the mock forwards signed provider outcomes into Payment Service.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"Response time is below 1500 ms\", function () {",
+          "  pm.expect(pm.response.responseTime).to.be.below(1500);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Bootstrap authentication",
+      "item": [
+        {
+          "name": "Login passenger and save token",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.clear();",
+                  "const n = Date.now();",
+                  "pm.collectionVariables.set(\"runId\", String(n));",
+                  "pm.collectionVariables.set(\"runSuffix\", String(n).slice(-7));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.environment.set(\"passengerToken\", jsonData.data.accessToken);",
+                  "  pm.environment.set(\"passengerTokenRefresh\", jsonData.data.refreshToken);",
+                  "  pm.environment.set(\"token\", jsonData.data.accessToken);",
+                  "  pm.test(\"JWT and refresh token are returned\", function () {",
+                  "    pm.expect(jsonData.data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(jsonData.data.refreshToken).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"passenger1@aero.test\",\n  \"password\": \"{{seedPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - Test data discovery",
+      "item": [
+        {
+          "name": "Discover two currently available seats",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const available = pm.response.json().data.items.filter(s => s.status === \"AVAILABLE\" && !s.temporarilyLocked);",
+                  "  pm.test(\"At least two seats are available for Saga tests\", () => pm.expect(available.length).to.be.at.least(2));",
+                  "  if (available.length >= 2) { pm.environment.set(\"happySeat\", available[0].seatNumber); pm.environment.set(\"compSeat\", available[1].seatNumber); }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/4f66e925-466a-486c-b85c-827747cd24e2/seats?includeTemporaryLocks=true",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Happy path",
+      "item": [
+        {
+          "name": "Happy — lock selected seat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "if (pm.response.code === 201) pm.environment.set(\"happyLockId\", pm.response.json().data.lockId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"4f66e925-466a-486c-b85c-827747cd24e2\",\n  \"seatNumbers\": [\n    \"{{happySeat}}\"\n  ],\n  \"sessionId\": \"{{$randomUUID}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks",
+            "description": ""
+          }
+        },
+        {
+          "name": "Happy — create pending booking",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"happyCitizenId\", `079${String(Date.now()).slice(-9)}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "if (pm.response.code === 201) pm.environment.set(\"happyBookingId\", pm.response.json().data.id || pm.response.json().data.bookingId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"4f66e925-466a-486c-b85c-827747cd24e2\",\n  \"seatLockId\": \"{{happyLockId}}\",\n  \"passengers\": [\n    {\n      \"fullName\": \"Saga Happy Passenger\",\n      \"identityDocument\": \"{{happyCitizenId}}\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings",
+            "description": ""
+          }
+        },
+        {
+          "name": "Happy — initiate payment idempotently",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"happyIdempotencyKey\", pm.variables.replaceIn(\"{{$randomUUID}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "if (pm.response.code === 201) pm.environment.set(\"happyPaymentId\", pm.response.json().data.paymentId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{happyIdempotencyKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": \"{{happyBookingId}}\",\n  \"method\": \"VNPAY\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/payments",
+            "description": ""
+          }
+        },
+        {
+          "name": "Happy — payment provider mock returns success",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Mock-Scenario",
+                "value": "PAYMENT_SUCCESS",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentId\": \"{{happyPaymentId}}\",\n  \"bookingId\": \"{{happyBookingId}}\",\n  \"providerTransactionId\": \"{{$randomUUID}}\",\n  \"responseCode\": \"00\",\n  \"callbackUrl\": \"{{baseUrl}}/api/v1/payments/providers/vnpay/callback\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{mockServerUrl}}/payments/success",
+            "description": ""
+          }
+        },
+        {
+          "name": "Happy — poll booking Saga status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "const jsonData = pm.response.json();",
+                  "let retryCount = Number(pm.environment.get(\"happy_saga_retry_count\") || 0);",
+                  "const maxRetries = 4;",
+                  "const pollInterval = 1000;",
+                  "const bookingStatus = jsonData.data.bookingStatus || jsonData.data.status;",
+                  "if ([\"PENDING_PAYMENT\"].includes(bookingStatus) && retryCount < maxRetries) {",
+                  "  pm.environment.set(\"happy_saga_retry_count\", retryCount + 1);",
+                  "  const setNext = pm.execution && pm.execution.setNextRequest ? pm.execution.setNextRequest.bind(pm.execution) : postman.setNextRequest;",
+                  "  setTimeout(function () { setNext(pm.info.requestName); }, pollInterval);",
+                  "} else {",
+                  "  pm.environment.unset(\"happy_saga_retry_count\");",
+                  "  pm.test(\"Happy Saga reaches CONFIRMED\", function () { pm.expect(bookingStatus).to.be.oneOf([\"CONFIRMED\"]); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/{{happyBookingId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "Happy — ticket is eventually issued",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "if (pm.response.code === 200) pm.test(\"Issued ticket exists for Saga booking\", function () { const items=pm.response.json().data.items; pm.expect(items.some(t => (t.bookingId === pm.environment.get(\"happyBookingId\")) && t.status === \"ISSUED\")).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets?page=1&pageSize=100&flightId={{e2eFlightId}}",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Payment failure compensation",
+      "item": [
+        {
+          "name": "Compensation — lock second selected seat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "if (pm.response.code === 201) pm.environment.set(\"compLockId\", pm.response.json().data.lockId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"4f66e925-466a-486c-b85c-827747cd24e2\",\n  \"seatNumbers\": [\n    \"{{compSeat}}\"\n  ],\n  \"sessionId\": \"{{$randomUUID}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks",
+            "description": ""
+          }
+        },
+        {
+          "name": "Compensation — create valid pending booking",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"compCitizenId\", `079${String(Date.now()).slice(-9)}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "if (pm.response.code === 201) pm.environment.set(\"compBookingId\", pm.response.json().data.id || pm.response.json().data.bookingId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"4f66e925-466a-486c-b85c-827747cd24e2\",\n  \"seatLockId\": \"{{compLockId}}\",\n  \"passengers\": [\n    {\n      \"fullName\": \"Saga Compensation Passenger\",\n      \"identityDocument\": \"{{compCitizenId}}\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings",
+            "description": ""
+          }
+        },
+        {
+          "name": "Compensation — initiate payment",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"compIdempotencyKey\", pm.variables.replaceIn(\"{{$randomUUID}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "if (pm.response.code === 201) pm.environment.set(\"compPaymentId\", pm.response.json().data.paymentId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{compIdempotencyKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": \"{{compBookingId}}\",\n  \"method\": \"VNPAY\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/payments",
+            "description": ""
+          }
+        },
+        {
+          "name": "Compensation — provider mock returns insufficient funds",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Mock-Scenario",
+                "value": "INSUFFICIENT_FUNDS",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentId\": \"{{compPaymentId}}\",\n  \"bookingId\": \"{{compBookingId}}\",\n  \"providerTransactionId\": \"{{$randomUUID}}\",\n  \"responseCode\": \"51\",\n  \"callbackUrl\": \"{{baseUrl}}/api/v1/payments/providers/vnpay/callback\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{mockServerUrl}}/payments/failure",
+            "description": ""
+          }
+        },
+        {
+          "name": "Compensation — poll failed booking status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "const jsonData = pm.response.json();",
+                  "let retryCount = Number(pm.environment.get(\"comp_saga_retry_count\") || 0);",
+                  "const maxRetries = 4;",
+                  "const pollInterval = 1000;",
+                  "const bookingStatus = jsonData.data.bookingStatus || jsonData.data.status;",
+                  "if ([\"PENDING_PAYMENT\"].includes(bookingStatus) && retryCount < maxRetries) {",
+                  "  pm.environment.set(\"comp_saga_retry_count\", retryCount + 1);",
+                  "  const setNext = pm.execution && pm.execution.setNextRequest ? pm.execution.setNextRequest.bind(pm.execution) : postman.setNextRequest;",
+                  "  setTimeout(function () { setNext(pm.info.requestName); }, pollInterval);",
+                  "} else {",
+                  "  pm.environment.unset(\"comp_saga_retry_count\");",
+                  "  pm.test(\"Compensating Saga reaches PAYMENT_FAILED or CANCELLED\", function () { pm.expect(bookingStatus).to.be.oneOf([\"PAYMENT_FAILED\",\"CANCELLED\"]); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/{{compBookingId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "Compensation — seat becomes available again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "if (pm.response.code === 200) pm.test(\"Compensated seat is AVAILABLE\", function () { const seat=pm.response.json().data.items.find(s => s.seatNumber === pm.environment.get(\"compSeat\")); pm.expect(seat).to.exist; pm.expect(seat.status).to.eql(\"AVAILABLE\"); pm.expect(seat.temporarilyLocked).to.eql(false); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/4f66e925-466a-486c-b85c-827747cd24e2/seats?includeTemporaryLocks=true",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "99 - Repeatability cleanup",
+      "item": [
+        {
+          "name": "Cleanup — cancel happy-path booking",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 202\", function () { pm.response.to.have.status(202); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Postman repeatability cleanup\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/{{happyBookingId}}/cancel",
+            "description": ""
+          }
+        }
+      ]
+    }
+  ]
+}
