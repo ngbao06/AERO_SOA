@@ -31,11 +31,23 @@ class VoucherBulkCreate(BaseModel):
     quantity: int = Field(gt=0, le=1000)
     prefix: str
     discount_type: DiscountTypeEnum = Field(validation_alias="discountType")
-    discount_value: Decimal = Field(validation_alias="discountValue")
+    discount_value: Decimal = Field(gt=0, validation_alias="discountValue")
     owner_user_id: Optional[UUID] = Field(default=None, validation_alias="ownerUserId")
     expires_at: datetime = Field(validation_alias="expiresAt")
 
     model_config = ConfigDict(populate_by_name=True)
+
+    @model_validator(mode="after")
+    def validate_percent_constraint(self):
+        if self.discount_type == DiscountTypeEnum.PERCENT and self.discount_value > 100:
+            raise ValueError("Discount value cannot exceed 100 when discount type is PERCENT")
+        return self
+
+    @model_validator(mode="after")
+    def validate_expiry(self):
+        if self.expires_at.replace(tzinfo=None) <= datetime.utcnow():
+            raise ValueError("Expires at must be in the future")
+        return self
 
 class VoucherBulkResponse(BaseModel):
     campaign_id: UUID = Field(serialization_alias="campaignId")

@@ -25,3 +25,11 @@ def require_admin(request: Request) -> AuthUser:
             detail="Forbidden: Admin permission required."
         )
     return user
+
+def require_internal(request: Request) -> bool:
+    if request.headers.get("x-internal-service") != "true":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Internal service credential required."
+        )
+    return True

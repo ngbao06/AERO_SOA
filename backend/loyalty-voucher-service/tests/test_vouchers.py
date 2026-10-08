@@ -17,22 +17,21 @@ def test_create_voucher(client: TestClient):
     with patch("app.services.voucher_service.VoucherService.create_voucher") as mock_create:
         from datetime import datetime
         test_id = str(uuid.uuid4())
-        mock_create.return_value = {
-            "id": test_id,
-            "code": "TEST100",
-            "discount_type": "PERCENT",
-            "discount_value": 10.0,
-            "expires_at": datetime.utcnow().isoformat(),
-            "status": "AVAILABLE",
-            "created_at": datetime.utcnow().isoformat(),
-            "updated_at": datetime.utcnow().isoformat()
-        }
+        import unittest.mock as mock
+        mock_voucher = mock.MagicMock()
+        mock_voucher.id = test_id
+        mock_voucher.code = "TEST100"
+        mock_voucher.discount_type.value = "PERCENT"
+        mock_voucher.discount_value = 10.0
+        mock_voucher.expires_at = datetime.utcnow()
+        mock_voucher.status.value = "AVAILABLE"
+        mock_create.return_value = mock_voucher
         
         payload = {
             "code": "TEST100",
             "discountType": "PERCENT",
             "discountValue": 10.0,
-            "expiresAt": "2024-12-31T23:59:59Z"
+            "expiresAt": "2030-12-31T23:59:59Z"
         }
         
         response = client.post("/api/v1/vouchers", json=payload)

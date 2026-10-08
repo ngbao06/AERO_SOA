@@ -4,7 +4,7 @@ from typing import List
 from uuid import UUID
 
 from app.core.database import get_db_session
-from app.core.dependencies import get_current_user, require_admin, get_request_id, AuthUser
+from app.core.dependencies import get_current_user, require_admin, get_request_id, AuthUser, require_internal
 from app.repositories.postgres.voucher_repository import VoucherRepository
 from app.services.voucher_service import VoucherService
 from app.controllers.voucher_controller import VoucherController
@@ -101,6 +101,7 @@ async def delete_voucher(
 async def restore_voucher(
     voucher_id: UUID,
     # This is an internal endpoint called via Saga compensation
+    internal_guard: bool = Depends(require_internal),
     controller: VoucherController = Depends(get_voucher_controller),
     request_id: str = Depends(get_request_id)
 ):

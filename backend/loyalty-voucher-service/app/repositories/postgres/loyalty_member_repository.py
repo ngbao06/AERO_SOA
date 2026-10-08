@@ -29,15 +29,23 @@ class LoyaltyMemberRepository:
         return result.scalars().first()
 
     async def create(self, user_id: UUID) -> LoyaltyMember:
+        from sqlalchemy.exc import IntegrityError
         member = LoyaltyMember(
             user_id=user_id,
             tier=LoyaltyTierEnum.SILVER,
             points_balance=0
         )
         self.session.add(member)
-        await self.session.commit()
-        await self.session.refresh(member)
-        return member
+        try:
+            await self.session.commit()
+            await self.session.refresh(member)
+            return member
+        except IntegrityError:
+            await self.session.rollback()
+            existing = await self.get_by_user_id(user_id)
+            if existing:
+                return existing
+            raise
 
     async def update(self, member: LoyaltyMember, auto_commit: bool = True) -> LoyaltyMember:
         member.updated_at = datetime.utcnow()

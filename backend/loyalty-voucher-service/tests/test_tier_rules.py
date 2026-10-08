@@ -10,7 +10,7 @@ def test_get_tier_rules_empty(client: TestClient):
         assert response.status_code == 200
         data = response.json()
         assert data["success"] is True
-        assert data["data"] == []
+        assert data["data"] == {"items": []}
 
 def test_create_tier_rule(client: TestClient):
     with patch("app.services.tier_rule_service.TierRuleService.create_rule") as mock_create:

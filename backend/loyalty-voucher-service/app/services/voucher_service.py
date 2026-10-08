@@ -86,7 +86,32 @@ class VoucherService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Voucher not found."
             )
+        
+        from datetime import datetime, timezone
+        if dto.status == VoucherStatusEnum.AVAILABLE:
+            if voucher.status in [VoucherStatusEnum.USED, VoucherStatusEnum.CANCELLED]:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Cannot transition voucher from {voucher.status.value} to AVAILABLE."
+                )
+            if voucher.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Cannot transition expired voucher to AVAILABLE."
+                )
+                
         voucher.status = dto.status
+        return await self.repository.update(voucher)
+
+    async def restore_voucher_internal(self, voucher_id: UUID) -> Voucher:
+        voucher = await self.repository.get_by_id(voucher_id)
+        if not voucher:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Voucher not found."
+            )
+        # Saga compensation allows restoring USED -> AVAILABLE
+        voucher.status = VoucherStatusEnum.AVAILABLE
         return await self.repository.update(voucher)
 
     async def delete_voucher(self, voucher_id: UUID) -> None:

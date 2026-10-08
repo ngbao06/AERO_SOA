@@ -54,8 +54,11 @@ class LoyaltyService:
         # Sắp xếp các rule theo minimum_points giảm dần để tìm bậc cao nhất thoả mãn
         sorted_rules = sorted(active_rules, key=lambda r: r.minimum_points, reverse=True)
         
+        # TODO: Fetch actual flight miles for member in future sprints (Saga/CQRS)
+        current_flight_miles = getattr(member, 'flight_miles', 0)
+        
         for rule in sorted_rules:
-            if member.points_balance >= rule.minimum_points:
+            if member.points_balance >= rule.minimum_points and current_flight_miles >= rule.minimum_flight_miles:
                 member.tier = rule.tier
                 break
 
@@ -107,6 +110,8 @@ class LoyaltyService:
             
         member.points_balance += earned
         
+        # Flight miles are tracked elsewhere or will be added in future sprints
+        
         await self._evaluate_and_update_tier(member)
         updated_member = await self.member_repo.update(member)
 
@@ -126,7 +131,7 @@ class LoyaltyService:
         member = await self.get_or_create_member_for_update(user_id)
         if member.points_balance < points_cost:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Insufficient points to redeem voucher. Available: {member.points_balance}, Required: {points_cost}"
             )
 
@@ -141,6 +146,12 @@ class LoyaltyService:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Voucher is not available for redemption. Current status: {voucher.status.value}"
+            )
+
+        if voucher.owner_user_id and voucher.owner_user_id != user_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Voucher is personalized and belongs to another user."
             )
 
         from datetime import datetime, timezone

@@ -9,7 +9,7 @@ from app.schemas.loyalty import (
     LoyaltyAdjustmentResponse,
     LoyaltyHistoryItemResponse
 )
-from app.schemas.envelope import APIResponse, PaginatedData, PaginationMeta
+from app.schemas.envelope import APIResponse, PaginatedData
 from app.schemas.voucher import RedeemVoucherResponse
 
 class LoyaltyController:
@@ -40,12 +40,10 @@ class LoyaltyController:
 
         paginated = PaginatedData[LoyaltyHistoryItemResponse](
             items=items,
-            pagination=PaginationMeta(
-                page=page,
-                pageSize=page_size,
-                total=total,
-                totalPages=total_pages
-            )
+            page=page,
+            pageSize=page_size,
+            totalItems=total,
+            totalPages=total_pages
         )
         return APIResponse.ok(
             data=paginated,

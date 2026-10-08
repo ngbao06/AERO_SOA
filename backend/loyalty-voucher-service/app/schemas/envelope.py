@@ -13,15 +13,12 @@ class APIError(BaseModel):
     code: str
     details: List[Any] = Field(default_factory=list)
 
-class PaginationMeta(BaseModel):
-    page: int
-    pageSize: int
-    total: int
-    totalPages: int
-
 class PaginatedData(BaseModel, Generic[T]):
     items: List[T]
-    pagination: PaginationMeta
+    page: int
+    pageSize: int
+    totalItems: int
+    totalPages: int
 
 class APIResponse(BaseModel, Generic[T]):
     success: bool
