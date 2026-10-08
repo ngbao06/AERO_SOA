@@ -124,40 +124,47 @@ class ReportRepository:
             "loadFactor": round(load_factor, 2)
         }
 
-    async def get_revenue_by_date(self, from_date: datetime, to_date: datetime) -> list:
+    async def get_revenue_by_date(self, from_date: datetime, to_date: datetime, group_by: str = "day") -> list:
+        # Currently we only have daily_revenue, so we group by day
+        # For a full implementation, we'd need route/airline data joined here
         pipeline = [
             {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
             {"$sort": {"date": 1}},
-            {"$project": {"_id": 0, "date": 1, "total_revenue": 1, "successful_bookings": 1}}
+            {"$project": {
+                "_id": 0, 
+                "key": "$date", 
+                "revenue": {"$toString": "$total_revenue"}, 
+                "bookingCount": "$successful_bookings"
+            }}
         ]
         cursor = self.daily_revenue_col.aggregate(pipeline)
         return await cursor.to_list(length=1000)
 
-    async def get_load_factor(self, from_date: datetime, to_date: datetime) -> list:
+    async def get_load_factor(self, from_date: datetime, to_date: datetime, flight_id: str = None) -> tuple:
+        match_stage = {"updated_at": {"$gte": from_date, "$lte": to_date}}
+        if flight_id:
+            match_stage["flight_id"] = flight_id
+            
         pipeline = [
-            {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
-            {"$project": {
-                "_id": 0,
-                "flight_id": 1,
-                "total_seats": 1,
-                "sold_seats": 1,
-                "status": 1,
-                "load_factor": {
-                    "$cond": [
-                        {"$eq": ["$total_seats", 0]},
-                        0,
-                        {"$divide": ["$sold_seats", "$total_seats"]}
-                    ]
-                }
-            }},
-            {"$sort": {"load_factor": -1}}
+            {"$match": match_stage},
+            {"$group": {
+                "_id": None,
+                "sold_seats": {"$sum": "$sold_seats"},
+                "total_seats": {"$sum": "$total_seats"}
+            }}
         ]
         cursor = self.flight_occupancy_col.aggregate(pipeline)
-        return await cursor.to_list(length=1000)
+        result = await cursor.to_list(length=1)
+        if result:
+            return result[0]["sold_seats"], result[0]["total_seats"]
+        return 0, 0
     
-    async def get_snapshots(self, from_date: datetime, to_date: datetime) -> list:
+    async def get_snapshots(self, snapshot_type: str, from_date: datetime, to_date: datetime) -> list:
         cursor = self.report_snapshots_col.find(
-            {"created_at": {"$gte": from_date, "$lte": to_date}}
+            {
+                "snapshot_type": snapshot_type,
+                "created_at": {"$gte": from_date, "$lte": to_date}
+            }
         ).sort("created_at", -1)
         return await cursor.to_list(length=100)
         

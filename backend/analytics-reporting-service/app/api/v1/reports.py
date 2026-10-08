@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, status, HTTPException
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
@@ -6,7 +6,7 @@ from app.core.dependencies import require_admin
 from app.services.report_service import ReportService
 from app.controllers.report_controller import ReportController
 from app.schemas.envelope import APIResponse
-from app.schemas.report import DashboardMetricsResponse, RevenueResponse, LoadFactorResponse, ReportSnapshot
+from app.schemas.report import DashboardMetricsResponse, RevenueResponse, LoadFactorResponse, SnapshotListResponse, RebuildSnapshotRequest, RebuildSnapshotResponse
 
 router = APIRouter(prefix="/reports", tags=["Analytics & Reporting"])
 
@@ -23,64 +23,57 @@ async def get_dashboard(
     controller: ReportController = Depends(get_report_controller)
 ):
     now = datetime.now(timezone.utc)
-    if not to_date:
-        to_date = now
-    if not from_date:
-        from_date = now - timedelta(days=30)
+    if preset:
+        if preset == "TODAY":
+            from_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            to_date = now
+        elif preset == "YESTERDAY":
+            from_date = (now - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            to_date = from_date + timedelta(days=1) - timedelta(microseconds=1)
+        elif preset == "LAST_WEEK":
+            from_date = (now - timedelta(days=7)).replace(hour=0, minute=0, second=0, microsecond=0)
+            to_date = now
+        else:
+            raise HTTPException(status_code=400, detail="Invalid preset. Allowed values: TODAY, YESTERDAY, LAST_WEEK")
+    elif not from_date or not to_date:
+        raise HTTPException(status_code=400, detail="Either 'from' and 'to' or 'preset' must be provided")
         
     return await controller.get_dashboard(from_date, to_date)
 
 @router.get("/revenue", response_model=APIResponse[RevenueResponse])
 async def get_revenue(
-    from_date: Optional[datetime] = Query(None, alias="from"),
-    to_date: Optional[datetime] = Query(None, alias="to"),
+    from_date: datetime = Query(..., alias="from"),
+    to_date: datetime = Query(..., alias="to"),
     group_by: Optional[str] = Query("day", alias="groupBy"),
     admin=Depends(require_admin),
     controller: ReportController = Depends(get_report_controller)
 ):
-    now = datetime.now(timezone.utc)
-    if not to_date:
-        to_date = now
-    if not from_date:
-        from_date = now - timedelta(days=30)
-        
-    return await controller.get_revenue(from_date, to_date)
+    return await controller.get_revenue(from_date, to_date, group_by)
 
 @router.get("/load-factor", response_model=APIResponse[LoadFactorResponse])
 async def get_load_factor(
-    from_date: Optional[datetime] = Query(None, alias="from"),
-    to_date: Optional[datetime] = Query(None, alias="to"),
+    from_date: datetime = Query(..., alias="from"),
+    to_date: datetime = Query(..., alias="to"),
     flight_id: Optional[str] = Query(None, alias="flightId"),
     admin=Depends(require_admin),
     controller: ReportController = Depends(get_report_controller)
 ):
-    now = datetime.now(timezone.utc)
-    if not to_date:
-        to_date = now
-    if not from_date:
-        from_date = now - timedelta(days=30)
-        
-    return await controller.get_load_factor(from_date, to_date)
+    return await controller.get_load_factor(from_date, to_date, flight_id)
 
-@router.get("/snapshots", response_model=APIResponse[List[ReportSnapshot]])
+@router.get("/snapshots", response_model=APIResponse[SnapshotListResponse])
 async def get_snapshots(
-    snapshot_type: Optional[str] = Query(None, alias="snapshotType"),
-    from_date: Optional[datetime] = Query(None, alias="from"),
-    to_date: Optional[datetime] = Query(None, alias="to"),
+    snapshot_type: str = Query(..., alias="snapshotType"),
+    from_date: datetime = Query(..., alias="from"),
+    to_date: datetime = Query(..., alias="to"),
     admin=Depends(require_admin),
     controller: ReportController = Depends(get_report_controller)
 ):
-    now = datetime.now(timezone.utc)
-    if not to_date:
-        to_date = now
-    if not from_date:
-        from_date = now - timedelta(days=30)
-        
-    return await controller.get_snapshots(from_date, to_date)
+    return await controller.get_snapshots(snapshot_type, from_date, to_date)
 
-@router.post("/snapshots/rebuild", response_model=APIResponse[ReportSnapshot], status_code=status.HTTP_201_CREATED)
+@router.post("/snapshots/rebuild", response_model=APIResponse[RebuildSnapshotResponse], status_code=status.HTTP_202_ACCEPTED)
 async def rebuild_snapshots(
+    request: RebuildSnapshotRequest,
     admin=Depends(require_admin),
     controller: ReportController = Depends(get_report_controller)
 ):
-    return await controller.rebuild_snapshots()
+    return await controller.rebuild_snapshots(request)

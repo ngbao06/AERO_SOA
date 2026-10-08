@@ -13,6 +13,7 @@ async def process_event(event_name: str, payload: dict[str, Any]):
     repo = ReportRepository()
     
     if event_name == "PaymentCompleted":
+        # FIXME: (Sprint 7) Deduplicate by eventId to achieve idempotency
         # payload: eventId, paymentId, bookingId, amount
         amount = payload.get("amount", 0.0)
         today_str = datetime.utcnow().strftime("%Y-%m-%d")
@@ -20,6 +21,7 @@ async def process_event(event_name: str, payload: dict[str, Any]):
         logger.info(f"Updated daily_revenue for {today_str} with amount {amount}")
 
     elif event_name == "TicketIssued":
+        # FIXME: (Sprint 7) Deduplicate by eventId to achieve idempotency
         # payload: eventId, ticketId, bookingId, pnrCode, (flightId should be there or in Booking)
         # Assuming payload contains flightId
         flight_id = payload.get("flightId")
@@ -41,11 +43,20 @@ async def process_event(event_name: str, payload: dict[str, Any]):
             await repo.update_flight_status(flight_id, "DEPARTED")
             logger.info(f"Updated flight {flight_id} status to DEPARTED")
 
+    elif event_name == "FlightCompleted":
+        flight_id = payload.get("flightId")
+        if flight_id:
+            await repo.update_flight_status(flight_id, "COMPLETED")
+            logger.info(f"Updated flight {flight_id} status to COMPLETED")
+
     elif event_name == "BookingCreated":
         # payload: eventId, bookingId, sagaId, flightId, departureTime, totalSeats (optional details for init)
         flight_id = payload.get("flightId")
         departure_time_str = payload.get("departureTime")
-        total_seats = payload.get("totalSeats", 240)
+        total_seats = payload.get("totalSeats")
+        if not total_seats:
+            logger.warning(f"BookingCreated event {payload.get('eventId')} missing totalSeats, using fallback 240. FIXME: CQRS deduplication and accurate seats.")
+            total_seats = 240
         
         if flight_id and departure_time_str:
             # We initialize flight occupancy if not exist
@@ -75,6 +86,7 @@ async def start_consumer():
         "TicketIssued",
         "FlightStatusChanged",
         "FlightDeparted",
+        "FlightCompleted",
         "BookingCreated"
     ]
     
@@ -85,12 +97,14 @@ async def start_consumer():
 
     async with queue.iterator() as queue_iter:
         async for message in queue_iter:
-            async with message.process():
+            try:
                 event_name = message.routing_key
                 body = message.body.decode()
-                try:
-                    payload = json.loads(body)
-                    logger.info(f"Received event {event_name}: {payload}")
-                    await process_event(event_name, payload)
-                except Exception as e:
-                    logger.error(f"Error processing event {event_name}: {e}", exc_info=True)
+                payload = json.loads(body)
+                logger.info(f"Received event {event_name}: {payload}")
+                await process_event(event_name, payload)
+                await message.ack()
+            except Exception as e:
+                logger.error(f"Error processing event {message.routing_key}: {e}", exc_info=True)
+                # Reject without requeue (to DLQ if configured)
+                await message.reject(requeue=False)

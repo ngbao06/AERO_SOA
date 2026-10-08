@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional, Any
 from datetime import datetime
 import uuid
@@ -35,12 +35,11 @@ class RoutePopularity(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
 class ReportSnapshot(BaseModel):
-    id: str
-    snapshot_type: str # e.g. "DAILY", "WEEKLY", "MONTHLY"
-    period_start: datetime
-    period_end: datetime
-    data: dict[str, Any]
-    created_at: datetime
+    snapshotType: str
+    periodStart: datetime
+    periodEnd: datetime
+    generatedAt: datetime
+    metrics: dict[str, Any]
     
     model_config = ConfigDict(populate_by_name=True)
 
@@ -50,10 +49,39 @@ class DashboardMetricsResponse(BaseModel):
     period: dict[str, datetime]
     metrics: dict[str, Any]
 
+class RevenueItem(BaseModel):
+    key: str
+    revenue: str
+    bookingCount: int
+
 class RevenueResponse(BaseModel):
-    period: dict[str, datetime]
-    revenue_data: list[dict[str, Any]]
+    groupBy: str
+    items: list[RevenueItem]
+    from_: datetime = Field(..., alias="from")
+    to: datetime
+    
+    model_config = ConfigDict(populate_by_name=True)
 
 class LoadFactorResponse(BaseModel):
-    period: dict[str, datetime]
-    load_factors: list[dict[str, Any]]
+    soldSeats: int
+    totalSeats: int
+    loadFactor: float
+    from_: datetime = Field(..., alias="from")
+    to: datetime
+    flightId: Optional[str] = None
+    
+    model_config = ConfigDict(populate_by_name=True)
+
+class SnapshotListResponse(BaseModel):
+    items: list[ReportSnapshot]
+
+class RebuildSnapshotRequest(BaseModel):
+    snapshotType: str
+    from_: datetime = Field(..., alias="from")
+    to: datetime
+    
+    model_config = ConfigDict(populate_by_name=True)
+
+class RebuildSnapshotResponse(BaseModel):
+    jobId: str
+    status: str

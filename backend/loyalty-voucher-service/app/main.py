@@ -51,12 +51,13 @@ app.add_middleware(AuthMiddleware)
 async def http_exception_handler(request: Request, exc: HTTPException):
     request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
     code_map = {
-        400: "BAD_REQUEST",
+        400: "VALIDATION_ERROR",
         401: "UNAUTHORIZED",
         403: "FORBIDDEN",
-        404: "NOT_FOUND",
-        409: "CONFLICT",
-        422: "UNPROCESSABLE_ENTITY"
+        404: "RESOURCE_NOT_FOUND",
+        409: "RESOURCE_CONFLICT",
+        422: "BUSINESS_RULE_VIOLATION",
+        500: "INTERNAL_ERROR"
     }
     error_code = code_map.get(exc.status_code, "ERROR")
     return JSONResponse(
@@ -82,7 +83,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         field = " -> ".join(str(loc) for loc in err["loc"])
         details.append({"field": field, "message": err["msg"]})
     return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_400_BAD_REQUEST,
         content={
             "success": False,
             "message": "Validation error",
