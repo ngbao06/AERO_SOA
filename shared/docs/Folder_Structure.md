@@ -1,241 +1,106 @@
-# AERO_SOA - Cấu trúc thư mục chuẩn
+# AERO_SOA — Cấu trúc thư mục dự án
 
-Cây thư mục này là quy ước kiến trúc cho toàn bộ monorepo. Mọi request đồng bộ đi theo luồng:
-`api (route / router) -> middleware -> controller -> service -> repository / model`.
+Tài liệu mô tả cấu trúc hiện có trong workspace. Mã nguồn ứng dụng nằm trong `src/`; hạ tầng, hợp đồng và tài liệu nằm ở các thư mục riêng tại gốc monorepo. Chi tiết nội bộ từng backend service được tách thành [tài liệu riêng](#tài-liệu-cấu-trúc-backend).
 
-Các thư mục `events`, `grpc`, `config`, `database`, `migrations`, `tests` và `infrastructure` là adapter hoặc phần hỗ trợ của service; chúng không được đưa business logic vào để phá vỡ luồng layer chính.
+Cây dưới đây lược bỏ dependencies, build output, cache và cấu hình môi trường cục bộ.
+
+## Cấu trúc tổng quan
 
 ```text
 AERO_SOA/
-├── .gitignore                                                   # Quy tắc loại trừ file sinh ra và secret cục bộ
-├── README.md                                                    # Hướng dẫn chạy, phát triển và tích hợp hệ thống
-├── docker-compose.yml                                           # Compose entrypoint cho toàn bộ hệ thống cục bộ
-│
-├── frontend/                                                    # Các ứng dụng giao diện người dùng
-│   ├── web-client/                                              # React/Vite: đặt vé và hồ sơ khách hàng
-│   │   ├── src/
-│   │   │   ├── api/                                              # HTTP client gọi API Gateway
-│   │   │   ├── components/                                       # SeatSelector, FlightCard, VoucherList
-│   │   │   ├── pages/                                            # Home, Flights, Booking, Payment, LoyaltyProfile
-│   │   │   └── stores/                                            # Redux Toolkit hoặc Zustand state
-│   │   ├── package.json                                          # Dependencies và scripts frontend
-│   │   └── Dockerfile                                             # Image build/serve web client
-│   └── web-admin/                                                # React/Vite: vận hành và Gate Agent
-│       ├── src/
-│       │   ├── api/                                               # HTTP client gọi API Gateway
-│       │   ├── components/                                        # Thành phần dashboard dùng lại
-│       │   ├── pages/                                             # GateAgentDashboard, FlightManager, ReportAnalytics
-│       │   └── stores/                                             # State phiên đăng nhập và nghiệp vụ quản trị
-│       ├── package.json                                           # Dependencies và scripts frontend
-│       └── Dockerfile                                              # Image build/serve web admin
-│
-├── gateway/                                                      # Cổng vào tập trung
-│   └── api-gateway/                                               # Nginx reverse proxy và JWT pre-check
-│       ├── nginx.conf                                             # Định tuyến đến các backend service
-│       └── Dockerfile                                              # Image API Gateway
-│
-├── backend/                                                      # Sáu bounded context backend
-│   ├── flight-catalog-service/                                   # Go + Gin: Flight & Catalog
-│   │   ├── cmd/server/                                            # Bootstrap, config và dependency injection
-│   │   ├── internal/
-│   │   │   ├── router/                                            # Khai báo Gin routes và gắn middleware/controller
-│   │   │   ├── middleware/                                        # Gin HandlerFunc: JWT, RBAC, logging, recovery
-│   │   │   ├── controller/                                        # Bind/validate DTO và format response
-│   │   │   │   ├── airport/                                       # CRUD và trạng thái sân bay
-│   │   │   │   ├── airline/                                       # Quản lý hãng bay
-│   │   │   │   ├── plane/                                         # Tàu bay, sơ đồ khoang và sức chứa
-│   │   │   │   └── flight/                                        # Tìm kiếm, lịch trình và trạng thái chuyến bay
-│   │   │   ├── service/                                           # Luật nghiệp vụ và điều phối use case
-│   │   │   │   ├── airport/                                       # Validate IATA/ICAO và bảo trì sân bay
-│   │   │   │   ├── airline/                                       # Kiểm tra thẩm quyền khai thác
-│   │   │   │   ├── plane/                                         # Kiểm tra cấu hình và sức chứa
-│   │   │   │   └── flight/                                        # Tra cứu, DEPARTED và phát event
-│   │   │   ├── repository/                                        # Data access, không chứa business rule
-│   │   │   │   ├── postgres/                                      # PostgreSQL flight_db
-│   │   │   │   │   └── migrations/                                # Phiên bản schema danh mục/lịch bay
-│   │   │   │   └── redis/                                         # Cache tìm kiếm TTL 60-120 giây
-│   │   │   ├── model/                                             # Struct Flight, Airport, Plane
-│   │   │   ├── dto/                                               # Request/response DTO và envelope chuẩn
-│   │   │   │   ├── request/                                       # DTO input tìm kiếm và đổi trạng thái
-│   │   │   │   └── response/                                      # DTO output danh mục và chuyến bay
-│   │   │   ├── grpc/                                              # Server gRPC nội bộ cho Booking
-│   │   │   │   ├── pb/                                            # Protobuf generated interfaces
-│   │   │   │   └── server/                                        # VerifyFlightStatusRPC
-│   │   │   ├── events/                                            # RabbitMQ publisher/consumer và DLQ
-│   │   │   │   ├── publisher/                                     # FlightDeparted, FlightStatusChanged
-│   │   │   │   └── consumer/                                      # Consumer event/DLQ
-│   │   │   └── config/                                            # Environment và connection pools
-│   │   ├── pkg/                                                   # Helper nội bộ phạm vi service
-│   │   ├── test/                                                  # Unit và integration test/Testcontainers
-│   │   ├── go.mod                                                 # Go module, dùng github.com/gin-gonic/gin
-│   │   ├── go.sum                                                 # Go dependency checksums
-│   │   ├── Dockerfile                                              # Image flight service
-│   │   └── README.md                                               # Hướng dẫn service
-│   │
-│   ├── booking-seat-service/                                     # Java Spring Boot: Booking & Seat
-│   │   ├── src/main/java/com/aerosoa/booking/
-│   │   │   ├── config/                                            # Spring, RabbitMQ, Redis và gRPC config
-│   │   │   ├── controller/                                        # REST controllers, gồm command/query method
-│   │   │   ├── middleware/                                        # Filter/Interceptor: JWT, RBAC, correlation ID
-│   │   │   ├── service/                                           # Business logic và orchestration
-│   │   │   │   ├── booking/                                       # Tạo booking, xuất vé và PNR
-│   │   │   │   ├── seat/                                          # Seat lock, race condition và overbooking
-│   │   │   │   ├── upgrade/                                       # Gate Agent/Admin nâng hạng ghế
-│   │   │   │   └── saga/                                          # Saga orchestrator, state và compensation
-│   │   │   │       ├── orchestrator/                              # LockSeat -> Voucher -> Pay -> Issue -> Points
-│   │   │   │       ├── state/                                     # Saga state trong MongoDB
-│   │   │   │       └── compensator/                               # Release seat, refund, restore voucher
-│   │   │   ├── repository/                                        # Spring Data/JPA và Redis repositories
-│   │   │   │   ├── postgres/                                      # booking_db repositories
-│   │   │   │   └── redis/                                         # Redlock TTL 300 giây và Lua release
-│   │   │   ├── model/                                             # Booking, Seat, Ticket và persistence model
-│   │   │   ├── dto/                                               # Request/response DTO và mapper
-│   │   │   ├── grpc/client/                                       # Client gọi Flight Catalog
-│   │   │   ├── events/                                            # RabbitMQ publisher/listener
-│   │   │   │   ├── publisher/                                     # BookingInitiated, SeatLocked, TicketIssued
-│   │   │   │   └── listener/                                      # PaymentCompleted, PaymentFailed, FlightDeparted
-│   │   │   ├── scheduler/                                         # Đối soát booking PENDING quá TTL
-│   │   │   └── exception/                                         # GlobalExceptionHandler và exceptions
-│   │   ├── src/main/resources/                                   # application.yml và Flyway migrations
-│   │   ├── src/test/java/com/aerosoa/booking/                    # Unit/integration Saga và seat lock tests
-│   │   ├── pom.xml                                                # Maven dependencies và build
-│   │   ├── Dockerfile                                              # Image booking service
-│   │   └── README.md                                               # Hướng dẫn service
-│   │
-│   ├── payment-service/                                          # PHP Laravel: Payment
-│   │   ├── routes/
-│   │   │   └── api.php                                             # API route và middleware chain
-│   │   ├── app/
-│   │   │   ├── Http/Middleware/                                   # JWT, webhook signature và idempotency
-│   │   │   ├── Http/Controllers/                                  # Payment, callback IPN và refund controller
-│   │   │   ├── Http/Requests/                                     # Validate request và fixed-price input
-│   │   │   ├── Services/                                           # Payment business logic và compensation
-│   │   │   │   ├── Payment/                                       # Adapter VNPAY/MoMo
-│   │   │   │   ├── Saga/                                          # RefundPaymentAction
-│   │   │   │   └── Security/                                      # Idempotency-Key TTL 24 giờ
-│   │   │   ├── Repositories/                                      # Data access abstraction
-│   │   │   │   ├── Contracts/                                     # Repository interfaces
-│   │   │   │   ├── Postgres/                                      # Eloquent payment_db access
-│   │   │   │   └── Redis/                                         # Idempotency key storage
-│   │   │   ├── Models/                                            # Payment và TransactionAudit models
-│   │   │   ├── Events/                                            # PaymentSucceeded và PaymentFailed
-│   │   │   ├── Listeners/                                         # Đẩy domain event ra RabbitMQ
-│   │   │   └── Jobs/                                              # Job hủy payment sau TTL 5 phút
-│   │   ├── database/migrations/                                  # Schema payments và audit
-│   │   ├── config/                                                # Credentials gateway và queue worker
-│   │   ├── tests/                                                 # Unit idempotency và IPN feature test
-│   │   ├── composer.json                                          # PHP dependencies
-│   │   ├── Dockerfile                                              # Image payment service
-│   │   └── README.md                                               # Hướng dẫn service
-│   │
-│   ├── loyalty-voucher-service/                                  # C# ASP.NET Core: Loyalty & Voucher
-│   │   ├── Controllers/                                           # Web API controllers, chỉ điều phối request
-│   │   ├── Middlewares/                                           # JWT, RBAC, exception và correlation ID
-│   │   ├── Services/                                              # Tier, points, voucher và Saga business logic
-│   │   ├── Repositories/                                          # EF Core/Mongo data access
-│   │   │   ├── Postgres/                                          # loyalty_db và migrations
-│   │   │   └── Mongo/                                             # Immutable mileage audit ledger
-│   │   ├── Models/                                                # MemberProfile, Voucher, TierRule và entities
-│   │   ├── Dtos/                                                  # Request/response DTO và mapping
-│   │   ├── Messaging/                                             # MassTransit/RabbitMQ adapters
-│   │   │   ├── Consumers/                                         # UserRegistered, FlightCompleted
-│   │   │   └── Publishers/                                        # VoucherApplied, TierUpgraded
-│   │   ├── Migrations/                                            # EF Core schema migrations
-│   │   ├── tests/                                                 # Unit tier và integration voucher tests
-│   │   ├── appsettings.json                                       # Cấu hình runtime không chứa secret
-│   │   ├── LoyaltyVoucherService.csproj                           # .NET dependencies và build
-│   │   ├── Dockerfile                                              # Image loyalty service
-│   │   └── README.md                                               # Hướng dẫn service
-│   │
-│   ├── identity-notification-service/                             # Node.js/Express: Identity & Notification
-│   │   ├── src/
-│   │   │   ├── routes/                                            # Express routes và route composition
-│   │   │   ├── middlewares/                                       # JWT, RBAC, validation và error handler
-│   │   │   ├── controllers/                                       # Auth, token và user controllers
-│   │   │   ├── services/                                          # Auth, notification và RBAC business logic
-│   │   │   │   ├── auth/                                          # JWT access/refresh và OAuth
-│   │   │   │   ├── notification/                                  # Email, PDF e-ticket, SMS OTP, WebSocket
-│   │   │   │   └── rbac/                                          # Passenger, Gate Agent, Admin rules
-│   │   │   ├── repositories/                                      # PostgreSQL/Mongo/Redis data access
-│   │   │   │   ├── user/                                          # identity_db user và roles
-│   │   │   │   ├── notification/                                  # notification_logs và templates
-│   │   │   │   └── token/                                         # Refresh whitelist và blacklist
-│   │   │   ├── models/                                            # Sequelize và Mongoose models
-│   │   │   ├── dto/                                               # Joi/Zod request/response schemas
-│   │   │   ├── events/                                            # RabbitMQ consumers/publishers
-│   │   │   │   ├── consumers/                                     # TicketIssued -> gửi e-ticket
-│   │   │   │   └── publishers/                                    # UserRegistered -> Loyalty
-│   │   │   ├── config/                                            # Environment và connection setup
-│   │   │   ├── migrations/                                        # PostgreSQL schema migrations
-│   │   │   └── server.js                                          # Express/Socket.io bootstrap
-│   │   ├── tests/                                                 # Auth token và login integration tests
-│   │   ├── package.json                                           # Node dependencies và scripts
-│   │   ├── Dockerfile                                              # Image identity service
-│   │   └── README.md                                               # Hướng dẫn service
-│   │
-│   └── analytics-reporting-service/                               # Python FastAPI: Analytics & Reporting
-│       ├── app/
-│       │   ├── api/v1/routes/                                     # APIRouter và route registration
-│       │   ├── middlewares/                                       # JWT/RBAC Admin, logging và error handling
-│       │   ├── controllers/                                       # Handler mỏng: nhận request, gọi service
-│       │   ├── services/                                          # Doanh thu, load factor, custom range
-│       │   ├── repositories/                                      # MongoDB read-model/snapshot access
-│       │   │   └── mongo/                                         # reporting_db repositories
-│       │   ├── models/                                            # Pydantic request/response/read models
-│       │   ├── events/                                            # RabbitMQ read-model builders
-│       │   │   └── consumers/                                     # TicketIssued, PaymentCompleted
-│       │   └── core/                                              # Pydantic Settings, logging và app config
-│       ├── tests/                                                 # Unit load factor và API tests
-│       ├── requirements.txt                                       # Python dependencies
-│       ├── Dockerfile                                              # Image analytics service
-│       └── README.md                                               # Hướng dẫn service
-│
-├── shared/                                                        # Hợp đồng dùng chung, không chứa business logic
-│   ├── contracts/                                                 # OpenAPI, Protobuf và event contracts
-│   │   ├── events/                                                # JSON schema cho Saga/RabbitMQ events
-│   │   │   ├── envelope.json                                      # Envelope chung: eventVersion, correlation và causation
-│   │   │   ├── saga-messages.json                                 # Registry version 1 cho toàn bộ Saga commands/events
-│   │   │   ├── booking-created.json
-│   │   │   ├── payment-completed.json
-│   │   │   └── payment-failed.json
-│   │   ├── README.md                                              # Quy ước validate, versioning và consumer contract
-│   │   ├── flight_contract.yaml                                   # Flight API contract
-│   │   ├── flight_contract.proto                                  # Flight gRPC contract cho Booking Service
-│   │   ├── booking_contract.yaml                                  # Booking/seat API contract
-│   │   └── loyalty_contract.yaml                                  # Loyalty/voucher API contract
-│   └── docs/                                                      # SRS, API, database và Saga design docs
-│       ├── SRS.md                                                 # Business requirements
-│       ├── APIs.md                                                # API specification
-│       ├── Database_Design.md                                     # Polyglot persistence design
-│       ├── Saga_Transaction_Flow.md                               # Orchestration và compensation flow
-│       └── Folder_Structure.md                                    # Tài liệu cây thư mục này
-│
-└── infrastructure/                                               # Hạ tầng dùng chung và local runtime
-    ├── docker-compose.yml                                         # Compose override/cấu hình hạ tầng
-    ├── nginx/                                                     # Gateway config dự phòng
-    │   └── default.conf
-    ├── message-broker/                                            # RabbitMQ exchanges, queues, DLQ
-    │   ├── definitions.json
-    │   └── rabbitmq.conf
-    └── init-db/                                                    # Schema riêng từng database
-        ├── 00_init-roles.sh                                      # init user cho từng service
-        ├── 01_flight_db.sql                                       # flight_db
-        ├── 02_booking_db.sql                                      # booking_db
-        ├── 03_loyalty_db.sql                                     # loyalty_db
-        ├── 04_identity_db.sql                                     # identity_db
-        ├── 05_payment_db.sql                                      # payment_db
-        └── 06_init-mongo.js                                      # init mongo db
+├── .agents/skills/                     # Skills coding, backend-service, saga, ui-ux
+├── .github/                            # Workflow và công cụ hỗ trợ nâng cấp Java
+├── AGENTS.md                           # Quy tắc làm việc trong repository
+├── README.md
+├── .env.example                        # Mẫu cấu hình môi trường
+├── .gitattributes
+├── .gitignore
+├── docker-compose.yml                  # File Compose tại gốc
+├── src/                                # Mã nguồn ứng dụng
+│   ├── frontend/
+│   │   ├── web-client/                 # React/Vite: giao diện khách hàng
+│   │   └── web-admin/                  # Hiện chỉ có .gitkeep
+│   ├── gateway/
+│   │   └── api-gateway/                # nginx.conf
+│   └── backend/
+│       ├── flight-catalog-service/     # Go/Gin
+│       ├── booking-seat-service/       # Java/Spring Boot
+│       ├── payment-service/            # PHP/Laravel
+│       ├── loyalty-voucher-service/    # Python/FastAPI
+│       ├── identity-notification-service/ # Node.js/Express
+│       └── analytics-reporting-service/   # Python/FastAPI
+├── shared/
+│   ├── contracts/                     # OpenAPI, Protobuf, JSON Schema
+│   │   ├── README.md
+│   │   ├── flight_contract.yaml
+│   │   ├── flight_contract.proto
+│   │   ├── booking_contract.yaml
+│   │   ├── payment_contract.yaml
+│   │   ├── loyalty_contract.yaml
+│   │   ├── identity_contract.yaml
+│   │   └── events/                    # Envelope và hợp đồng Saga/events
+│   └── docs/
+│       ├── SRS.md
+│       ├── APIs.md
+│       ├── Database_Design.md
+│       ├── Saga_Transaction_Flow.md
+│       ├── PROJECT_PLAN.md
+│       ├── Git_Commit_Convention.md
+│       ├── Folder_Structure.md         # Tổng quan này
+│       └── services/                   # Một tài liệu cho mỗi backend service
+├── infrastructure/
+│   ├── docker-compose.yml             # Gateway, PostgreSQL, MongoDB, Redis, RabbitMQ
+│   ├── nginx/default.conf             # Cấu hình gateway được Compose hạ tầng mount
+│   ├── message-broker/                # rabbitmq.conf, definitions.json
+│   ├── init-db/                       # Schema, roles, quyền và runner seed
+│   └── seed-data/                     # Dữ liệu mẫu PostgreSQL/MongoDB
+└── test/                              # Bộ kiểm thử API xuyên hệ thống
+    ├── 1-isolated-service/            # Postman collections cho từng service
+    ├── 2-contract/                    # Kiểm tra schema/hợp đồng
+    ├── 3-end-to-end/                  # Luồng Saga liên service
+    ├── scripts/                       # Sinh/validate Postman và mock payment provider
+    ├── AERO_SOA.postman_environment.json
+    ├── TEST_MATRIX.md
+    └── README.md
 ```
 
-## Quy ước luồng code
+## Vai trò các khu vực
 
-- `api`: Chỉ khai báo route/router, bind endpoint và gắn middleware; không xử lý nghiệp vụ.
-- `middleware`: Xác thực JWT, RBAC, validation, logging, correlation ID và xử lý lỗi xuyên suốt request.
-- `controller`: Nhận DTO, gọi một service use case và trả REST response envelope thống nhất.
-- `service`: Nơi duy nhất xử lý business rule, transaction, Saga orchestration và compensation.
-- `repository`: Chỉ truy cập database/cache; mỗi service giữ database riêng, không query chéo service.
-- `model`/`entity`: Mô hình persistence của chính service; `dto` là hợp đồng HTTP, không dùng thay model.
-- `events`, `grpc`, `Messaging`: Adapter giao tiếp liên service. RabbitMQ dùng event bất đồng bộ; gRPC/REST dùng gọi đồng bộ.
-- `config`: Chỉ đọc cấu hình và khởi tạo dependency, không chứa business rule.
+| Đường dẫn | Nội dung |
+| --- | --- |
+| `src/frontend/web-client/` | `src/api/`, `components/`, `pages/`, `stores/`, assets và cấu hình Vite. |
+| `src/frontend/web-admin/` | Khung thư mục cho ứng dụng quản trị; chưa có mã nguồn ứng dụng. |
+| `src/gateway/api-gateway/` | Cấu hình Nginx trong khu vực mã nguồn gateway. |
+| `src/backend/` | Sáu bounded context; mỗi service quản lý dữ liệu của mình. |
+| `shared/contracts/` | Hợp đồng API/event/gRPC dùng chung; không chứa business logic riêng của service. |
+| `shared/docs/` | Đặc tả nghiệp vụ, API, dữ liệu, Saga và tài liệu cấu trúc. |
+| `infrastructure/` | Hạ tầng local, cấu hình broker/gateway, khởi tạo database và dữ liệu mẫu. |
+| `test/` | Kiểm thử API theo ba cấp; unit/integration tests nội bộ vẫn nằm trong từng service. |
 
-Các đặc tính bắt buộc vẫn được giữ nguyên: RabbitMQ events và DLQ, gRPC nội bộ, PostgreSQL/MongoDB/Redis theo bounded context, Redis cache/Redlock/idempotency, JWT/RBAC, Saga compensation, fixed-price payment và immutable audit ledger.
+Repository hiện có hai file Compose: [tại gốc](../../docker-compose.yml) và [trong infrastructure](../../infrastructure/docker-compose.yml). File trong `infrastructure/` cấu hình hạ tầng và mount `infrastructure/nginx/default.conf`; `src/gateway/api-gateway/nginx.conf` là một file cấu hình riêng. Khi chạy local, cần xác định file Compose đang dùng vì các đường dẫn mount được viết tương đối.
+
+## Tài liệu cấu trúc backend
+
+Mỗi tài liệu có cây thư mục, vai trò từng lớp, luồng xử lý và ghi chú về các phần còn thiếu hoặc chỉ là khung.
+
+| Service | Mã nguồn | Tài liệu chi tiết |
+| --- | --- | --- |
+| Flight & Catalog | [flight-catalog-service](../../src/backend/flight-catalog-service/) | [Cấu trúc Flight](services/flight-catalog-service.md) |
+| Booking & Seat | [booking-seat-service](../../src/backend/booking-seat-service/) | [Cấu trúc Booking](services/booking-seat-service.md) |
+| Payment | [payment-service](../../src/backend/payment-service/) | [Cấu trúc Payment](services/payment-service.md) |
+| Loyalty & Voucher | [loyalty-voucher-service](../../src/backend/loyalty-voucher-service/) | [Cấu trúc Loyalty](services/loyalty-voucher-service.md) |
+| Identity & Notification | [identity-notification-service](../../src/backend/identity-notification-service/) | [Cấu trúc Identity](services/identity-notification-service.md) |
+| Analytics & Reporting | [analytics-reporting-service](../../src/backend/analytics-reporting-service/) | [Cấu trúc Analytics](services/analytics-reporting-service.md) |
+
+## Quy ước kiến trúc
+
+Luồng phân lớp: `Transport/Controller/Handler → Application/Service → Repository → Database/External Infrastructure`. Tên thư mục thực tế khác nhau theo framework; xem bảng vai trò trong từng tài liệu service.
+
+- Route/controller nhận request, xác thực và kiểm tra dữ liệu đầu vào, gọi service và ánh xạ response.
+- Service xử lý nghiệp vụ, transaction và điều phối; Booking & Seat sở hữu Saga orchestration.
+- Repository truy cập database/cache thuộc service; không truy vấn dữ liệu của service khác trực tiếp.
+- DTO/schema mô tả dữ liệu giao tiếp; model/entity mô tả dữ liệu persistence.
+- REST/gRPC phục vụ giao tiếp đồng bộ; RabbitMQ phục vụ giao tiếp bất đồng bộ.
+- Cấu trúc hiện tại không đồng nghĩa mọi tích hợp đã hoàn thành. Các thư mục khung và file được tham chiếu nhưng chưa có được ghi trong tài liệu từng service.
+
+Quy tắc nghiệp vụ, API, persistence và Saga vẫn theo [SRS](SRS.md), [APIs](APIs.md), [Database Design](Database_Design.md), [Saga Transaction Flow](Saga_Transaction_Flow.md) và [shared contracts](../contracts/README.md).

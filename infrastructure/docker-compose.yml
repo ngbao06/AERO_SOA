@@ -12,6 +12,8 @@ services:
       - "${GATEWAY_PORT:-80}:80"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - aero-network
     depends_on:
@@ -70,8 +72,10 @@ services:
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      # Mount toàn bộ các file SQL và 00_init_roles.sh vào entrypoint của Postgres
+      # Mount toàn bộ schema, roles và runner script vào entrypoint của Postgres
       - ./init-db:/docker-entrypoint-initdb.d
+      # Mount thư mục seed-data để 10_seed_data.sh tự động nạp
+      - ./seed-data:/seed-data:ro
       - postgres_data:/var/lib/postgresql/data
     networks:
       - aero-network
@@ -124,6 +128,7 @@ services:
     volumes:
       # Mount riêng file 06_init-mongo.js vào thư mục entrypoint của Mongo
       - ./init-db/06_init_mongo.js:/docker-entrypoint-initdb.d/06_init_mongo.js:ro
+      - ./seed-data/seed_06_mongo.js:/docker-entrypoint-initdb.d/07_seed_mongo.js:ro
       - mongo_data:/data/db
     networks:
       - aero-network
