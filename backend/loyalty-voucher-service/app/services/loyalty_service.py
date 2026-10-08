@@ -139,8 +139,15 @@ class LoyaltyService:
 
         if voucher.status != VoucherStatusEnum.AVAILABLE:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Voucher is not available for redemption. Current status: {voucher.status.value}"
+            )
+
+        from datetime import datetime, timezone
+        if voucher.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Voucher has expired and cannot be redeemed."
             )
 
         # Trừ điểm loyalty
