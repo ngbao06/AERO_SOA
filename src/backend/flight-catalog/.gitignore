@@ -11,25 +11,11 @@
 /internal/grpc/**
 !/internal/grpc/**/
 
-/internal/middleware/**
-!/internal/middleware/**/
-
-/internal/repository/redis/**
-!/internal/repository/redis/**/
-
-
-/pkg/**
-!/pkg/**/
-
-/test/**
-!/test/**/
-
 # Giữ lại toàn bộ file .gitkeep trong mọi thư mục
 !**/.gitkeep
 
 # Tài liệu helper cá nhân (chỉ dùng nội bộ máy dev)
-/DEV_HELPER.md
-/HELPER.md
-
+/dev-docs/**
+/dev-docs/
 
 

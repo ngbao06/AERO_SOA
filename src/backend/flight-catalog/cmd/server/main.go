@@ -19,18 +19,6 @@ import (
 	planeSvc "github.com/aero-soa/flight-catalog-service/internal/service/plane"
 	"github.com/gin-gonic/gin"
 
-	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
-	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
-	"github.com/aero-soa/flight-catalog-service/internal/router"
-	airlineSvc "github.com/aero-soa/flight-catalog-service/internal/service/airline"
-	airportSvc "github.com/aero-soa/flight-catalog-service/internal/service/airport"
-	planeSvc "github.com/aero-soa/flight-catalog-service/internal/service/plane"
-	"github.com/gin-gonic/gin"
-
-	// Flight domain
-	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
-	flightSvc "github.com/aero-soa/flight-catalog-service/internal/service/flight"
-
 	// NOTE: [Tuần 4 - gRPC Inter-Service] Bỏ comment khi tích hợp gRPC server cho Booking
 	// "net"
 	// "google.golang.org/grpc"
@@ -49,7 +37,7 @@ func main() {
 
 	db := config.DB
 
-	// 1. Repositories (Tuần 2: Airport, Airline, Plane, Flight)
+	// 1. Repositories (Tuần 2 & 3: Postgres & Redis)
 	airportRepo := postgres.NewAirportRepo(db)
 	airlineRepo := postgres.NewAirlineRepo(db)
 	planeRepo := postgres.NewPlaneRepo(db)
@@ -79,7 +67,7 @@ func main() {
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
 
-	// Đăng ký routes CRUD của Tuần 2
+	// Đăng ký routes API
 	router.Setup(r, airportC, airlineC, planeC, flightC)
 
 	// 5. Khởi động HTTP Server
