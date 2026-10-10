@@ -4,12 +4,9 @@
 # Cho phép Git duyệt vào tất cả thư mục
 !**/
 
-# Bỏ qua toàn bộ file bên trong các module chưa đến tiến trình W4 - W5
+# Bỏ qua code module chưa đến tiến trình (W5 - Saga RabbitMQ)
 /internal/events/**
 !/internal/events/**/
-
-/internal/grpc/**
-!/internal/grpc/**/
 
 # Giữ lại toàn bộ file .gitkeep trong mọi thư mục
 !**/.gitkeep
