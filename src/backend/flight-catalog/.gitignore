@@ -17,5 +17,9 @@
 # Tài liệu helper cá nhân (chỉ dùng nội bộ máy dev)
 /dev-docs/**
 /dev-docs/
-
-
+# Bỏ qua toàn bộ test (thư mục test, unit test, binary và kết quả test)
+/test/**
+/test/
+*_test.go
+*.test
+*.out
