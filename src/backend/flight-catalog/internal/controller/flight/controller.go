@@ -285,3 +285,37 @@ func (ctrl *Controller) UpdateStatus(c *gin.Context) {
 
 	response.OK(c, http.StatusOK, "Flight status updated successfully", response.ToFlightResponse(flight))
 }
+
+// GetAvailability godoc: GET /api/v1/flights/:id/availability
+func (ctrl *Controller) GetAvailability(c *gin.Context) {
+	flight, err := ctrl.svc.GetByID(c.Param("id"))
+	if err != nil {
+		response.Fail(c, http.StatusInternalServerError, "Failed to retrieve flight", "INTERNAL_ERROR", nil)
+		return
+	}
+	if flight == nil {
+		response.Fail(c, http.StatusNotFound, "Flight not found", "RESOURCE_NOT_FOUND", nil)
+		return
+	}
+
+	businessTotal, economyTotal := flightSvc.SeatCounts(flight)
+	maxSeats := businessTotal + economyTotal
+
+	availability := gin.H{
+		"flightId":       flight.ID,
+		"flightNumber":   flight.FlightNumber,
+		"status":         flight.Status,
+		"totalSeats":     maxSeats,
+		"availableSeats": maxSeats,
+		"economy": gin.H{
+			"total":     economyTotal,
+			"available": economyTotal,
+		},
+		"business": gin.H{
+			"total":     businessTotal,
+			"available": businessTotal,
+		},
+	}
+
+	response.OK(c, http.StatusOK, "Flight seat availability retrieved successfully", availability)
+}
