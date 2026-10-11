@@ -1,8 +1,14 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
+	"net"
+	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/aero-soa/flight-catalog-service/internal/config"
@@ -10,6 +16,8 @@ import (
 	airportCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airport"
 	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
 	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
+	"github.com/aero-soa/flight-catalog-service/internal/grpc/pb"
+	grpcServer "github.com/aero-soa/flight-catalog-service/internal/grpc/server"
 	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
 	redisRepo "github.com/aero-soa/flight-catalog-service/internal/repository/redis"
 	"github.com/aero-soa/flight-catalog-service/internal/router"
@@ -18,25 +26,7 @@ import (
 	flightSvc "github.com/aero-soa/flight-catalog-service/internal/service/flight"
 	planeSvc "github.com/aero-soa/flight-catalog-service/internal/service/plane"
 	"github.com/gin-gonic/gin"
-
-	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
-	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
-	"github.com/aero-soa/flight-catalog-service/internal/router"
-	airlineSvc "github.com/aero-soa/flight-catalog-service/internal/service/airline"
-	airportSvc "github.com/aero-soa/flight-catalog-service/internal/service/airport"
-	planeSvc "github.com/aero-soa/flight-catalog-service/internal/service/plane"
-	"github.com/gin-gonic/gin"
-
-	// Flight domain
-	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
-	flightSvc "github.com/aero-soa/flight-catalog-service/internal/service/flight"
-
-	// NOTE: [Tuần 4 - gRPC Inter-Service] Bỏ comment khi tích hợp gRPC server cho Booking
-	// "net"
-	// "google.golang.org/grpc"
-	// "github.com/aero-soa/flight-catalog-service/internal/grpc/pb"
-	// grpcServer "github.com/aero-soa/flight-catalog-service/internal/grpc/server"
-
+	"google.golang.org/grpc"
 	// NOTE: [Tuần 5 - Saga Orchestration & RabbitMQ] Bỏ comment khi tích hợp Message Broker
 	// "github.com/aero-soa/flight-catalog-service/internal/events/consumer"
 	// "github.com/aero-soa/flight-catalog-service/internal/events/publisher"
@@ -49,7 +39,7 @@ func main() {
 
 	db := config.DB
 
-	// 1. Repositories (Tuần 2: Airport, Airline, Plane, Flight)
+	// 1. Repositories (Tuần 2 & 3: Postgres & Redis)
 	airportRepo := postgres.NewAirportRepo(db)
 	airlineRepo := postgres.NewAirlineRepo(db)
 	planeRepo := postgres.NewPlaneRepo(db)
@@ -79,7 +69,7 @@ func main() {
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
 
-	// Đăng ký routes CRUD của Tuần 2
+	// Đăng ký routes API
 	router.Setup(r, airportC, airlineC, planeC, flightC)
 
 	// 5. Khởi động HTTP Server
@@ -91,26 +81,50 @@ func main() {
 		port = "8080"
 	}
 
-	// NOTE: [Tuần 4 - gRPC Inter-Service] Khởi động gRPC Server song song khi đến Tuần 4
-	/*
-		grpcPort := os.Getenv("FLIGHT_GRPC_PORT")
-		if grpcPort == "" {
-			grpcPort = "50051"
-		}
-		grpcListener, err := net.Listen("tcp", ":"+grpcPort)
-		if err == nil {
-			s := grpc.NewServer()
-			flightGrpcSrv := grpcServer.NewFlightServer(flightRepo)
-			pb.RegisterFlightCatalogServiceServer(s, flightGrpcSrv)
-			go func() {
-				log.Printf("[gRPC] flight-catalog-service internal gRPC server listening on :%s", grpcPort)
-				_ = s.Serve(grpcListener)
-			}()
-		}
-	*/
+	// [Tuần 4 - gRPC Inter-Service] Khởi động gRPC Server song song
+	grpcPort := os.Getenv("FLIGHT_GRPC_PORT")
+	if grpcPort == "" {
+		grpcPort = "50051"
+	}
+	grpcListener, err := net.Listen("tcp", ":"+grpcPort)
+	if err != nil {
+		log.Fatalf("[gRPC] failed to listen on :%s: %v", grpcPort, err)
+	}
+	grpcSrv := grpc.NewServer()
+	pb.RegisterFlightCatalogServiceServer(grpcSrv, grpcServer.NewFlightServer(flights))
 
-	log.Printf("flight-catalog-service listening on :%s", port)
-	if err := r.Run(":" + port); err != nil {
-		log.Fatalf("server error: %v", err)
+	httpSrv := &http.Server{Addr: ":" + port, Handler: r}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	errCh := make(chan error, 2)
+	go func() {
+		log.Printf("[gRPC] flight-catalog-service internal gRPC server listening on :%s", grpcPort)
+		errCh <- grpcSrv.Serve(grpcListener)
+	}()
+	go func() {
+		log.Printf("flight-catalog-service listening on :%s", port)
+		if err := httpSrv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+	}()
+
+	var runErr error
+	select {
+	case <-ctx.Done():
+		log.Println("shutting down flight-catalog-service")
+	case runErr = <-errCh:
+		log.Printf("server error, shutting down: %v", runErr)
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("http shutdown: %v", err)
+	}
+	grpcSrv.GracefulStop()
+	if runErr != nil {
+		log.Fatalf("server error: %v", runErr)
 	}
 }
