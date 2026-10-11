@@ -210,6 +210,8 @@ docker-compose.override.yml
 
 # Thư mục mount dữ liệu Database cục bộ (tránh commit file data nặng hàng GB)
 data/
+!src/frontend/web-client/src/data/
+!src/frontend/web-client/src/data/**
 db_data/
 mysql_data/
 postgres_data/

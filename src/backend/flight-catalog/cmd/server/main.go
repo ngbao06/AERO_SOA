@@ -19,18 +19,6 @@ import (
 	planeSvc "github.com/aero-soa/flight-catalog-service/internal/service/plane"
 	"github.com/gin-gonic/gin"
 
-	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
-	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
-	"github.com/aero-soa/flight-catalog-service/internal/router"
-	airlineSvc "github.com/aero-soa/flight-catalog-service/internal/service/airline"
-	airportSvc "github.com/aero-soa/flight-catalog-service/internal/service/airport"
-	planeSvc "github.com/aero-soa/flight-catalog-service/internal/service/plane"
-	"github.com/gin-gonic/gin"
-
-	// Flight domain
-	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
-	flightSvc "github.com/aero-soa/flight-catalog-service/internal/service/flight"
-
 	// NOTE: [Tuần 4 - gRPC Inter-Service] Bỏ comment khi tích hợp gRPC server cho Booking
 	// "net"
 	// "google.golang.org/grpc"
