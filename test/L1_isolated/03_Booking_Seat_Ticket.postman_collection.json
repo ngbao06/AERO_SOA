@@ -1270,5 +1270,252 @@
         }
       ]
     }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost",
+      "type": "default"
+    },
+    {
+      "key": "mockServerUrl",
+      "value": "http://localhost:1080",
+      "type": "default"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "adminToken",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "passengerToken",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "passenger2Token",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "gateToken",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "seedPassword",
+      "value": "AdminSecret!123",
+      "type": "secret"
+    },
+    {
+      "key": "adminUserId",
+      "value": "a1b2c3d4-0000-0000-0000-000000000001",
+      "type": "default"
+    },
+    {
+      "key": "gateUserId",
+      "value": "a1b2c3d4-0000-0000-0000-000000000002",
+      "type": "default"
+    },
+    {
+      "key": "passengerUserId",
+      "value": "a1b2c3d4-0000-0000-0000-000000000003",
+      "type": "default"
+    },
+    {
+      "key": "passenger2UserId",
+      "value": "a1b2c3d4-0000-0000-0000-000000000004",
+      "type": "default"
+    },
+    {
+      "key": "pendingUserId",
+      "value": "a1b2c3d4-0000-0000-0000-000000000005",
+      "type": "default"
+    },
+    {
+      "key": "airlineId",
+      "value": "a0000000-0000-0000-0000-000000000001",
+      "type": "default"
+    },
+    {
+      "key": "departureAirportId",
+      "value": "b0000000-0000-0000-0000-000000000002",
+      "type": "default"
+    },
+    {
+      "key": "arrivalAirportId",
+      "value": "b0000000-0000-0000-0000-000000000001",
+      "type": "default"
+    },
+    {
+      "key": "planeId",
+      "value": "c0000000-0000-0000-0000-000000000001",
+      "type": "default"
+    },
+    {
+      "key": "flightId",
+      "value": "f1b2c3d4-0000-0000-0000-000000000123",
+      "type": "default"
+    },
+    {
+      "key": "departedFlightId",
+      "value": "f1b2c3d4-0000-0000-0000-000000000125",
+      "type": "default"
+    },
+    {
+      "key": "e2eFlightId",
+      "value": "4f66e925-466a-486c-b85c-827747cd24e2",
+      "type": "default"
+    },
+    {
+      "key": "bookingId",
+      "value": "b1b2c3d4-0000-0000-0000-000000000001",
+      "type": "default"
+    },
+    {
+      "key": "pendingBookingId",
+      "value": "b1b2c3d4-0000-0000-0000-000000000002",
+      "type": "default"
+    },
+    {
+      "key": "ticketId",
+      "value": "cc1b2c3d-0000-0000-0000-000000000001",
+      "type": "default"
+    },
+    {
+      "key": "paymentId",
+      "value": "ce1b2c3d-0000-0000-0000-000000000001",
+      "type": "default"
+    },
+    {
+      "key": "processingPaymentId",
+      "value": "ce1b2c3d-0000-0000-0000-000000000002",
+      "type": "default"
+    },
+    {
+      "key": "voucherId",
+      "value": "cd1b2c3d-0000-0000-0000-000000000001",
+      "type": "default"
+    },
+    {
+      "key": "expiredVoucherId",
+      "value": "ec000000-0000-0000-0000-000000000005",
+      "type": "default"
+    },
+    {
+      "key": "tierRuleId",
+      "value": "ea000000-0000-0000-0000-000000000002",
+      "type": "default"
+    },
+    {
+      "key": "registeredUserId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "createdAirportId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "createdAirlineId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "createdPlaneId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "createdFlightId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "seatLockId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "bookingSeatLockId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "createdBookingId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "createdPaymentId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "createdVoucherId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "campaignId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "happySeat",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "happyLockId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "happyBookingId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "happyPaymentId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "compSeat",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "compLockId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "compBookingId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "compPaymentId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "happy_saga_retry_count",
+      "value": "0",
+      "type": "default"
+    },
+    {
+      "key": "comp_saga_retry_count",
+      "value": "0",
+      "type": "default"
+    }
   ]
 }

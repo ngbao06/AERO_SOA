@@ -51,3 +51,21 @@ management:
     web:
       exposure:
         include: health,info
+
+# gRPC client — Flight Catalog Service (Go, port 50051)
+grpc:
+  client:
+    flight-catalog:
+      host: ${FLIGHT_GRPC_HOST:localhost}
+      port: ${FLIGHT_GRPC_PORT:50051}
+
+# Resilience4j Circuit Breaker — protect gRPC call to flight-catalog
+resilience4j:
+  circuitbreaker:
+    instances:
+      flightCatalogGrpc:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        register-health-indicator: true
