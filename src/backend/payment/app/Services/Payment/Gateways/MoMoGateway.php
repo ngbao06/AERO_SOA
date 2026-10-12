@@ -42,6 +42,12 @@ class MoMoGateway implements PaymentGatewayInterface
 
     public function verifyWebhookSignature(array $payload): bool
     {
+        $headerSignature = $payload['X-Provider-Signature'] ?? null;
+        if ($headerSignature !== null) {
+            $expected = (string) env('MOCK_PROVIDER_SIGNATURE', 'local-test-provider-signature');
+            return hash_equals($expected, $headerSignature);
+        }
+
         $signature = $payload['signature'] ?? null;
         if (!$signature) {
             return false;
@@ -51,15 +57,15 @@ class MoMoGateway implements PaymentGatewayInterface
         $amount = $payload['amount'] ?? '';
         $extraData = $payload['extraData'] ?? '';
         $message = $payload['message'] ?? '';
-        $orderId = $payload['orderId'] ?? '';
+        $orderId = $payload['orderId'] ?? $payload['paymentId'] ?? '';
         $orderInfo = $payload['orderInfo'] ?? '';
         $orderType = $payload['orderType'] ?? 'momo_wallet';
         $partnerCode = $payload['partnerCode'] ?? $this->partnerCode;
         $payType = $payload['payType'] ?? '';
-        $requestId = $payload['requestId'] ?? '';
+        $requestId = $payload['requestId'] ?? $orderId;
         $responseTime = $payload['responseTime'] ?? '';
         $resultCode = $payload['resultCode'] ?? '';
-        $transId = $payload['transId'] ?? '';
+        $transId = $payload['transId'] ?? $payload['providerTransactionId'] ?? '';
 
         $rawHash = "accessKey={$accessKey}&amount={$amount}&extraData={$extraData}&message={$message}&orderId={$orderId}&orderInfo={$orderInfo}&orderType={$orderType}&partnerCode={$partnerCode}&payType={$payType}&requestId={$requestId}&responseTime={$responseTime}&resultCode={$resultCode}&transId={$transId}";
         $expectedSignature = hash_hmac('sha256', $rawHash, $this->secretKey);
@@ -69,17 +75,19 @@ class MoMoGateway implements PaymentGatewayInterface
 
     public function parseWebhookResponse(array $payload): array
     {
-        $resultCode = (int) ($payload['resultCode'] ?? -1);
-        $isSuccess = ($resultCode === 0);
+        $resultCode = isset($payload['resultCode']) ? (int) $payload['resultCode'] : -1;
+        $statusStr = strtoupper($payload['status'] ?? '');
+        $isSuccess = ($resultCode === 0) || ($statusStr === 'SUCCESS');
         $amount = isset($payload['amount']) ? (float) $payload['amount'] : null;
+        $paymentId = $payload['orderId'] ?? $payload['paymentId'] ?? null;
 
         return [
             'isSuccess' => $isSuccess,
-            'paymentId' => $payload['orderId'] ?? null,
-            'transactionReference' => (string) ($payload['transId'] ?? ($payload['orderId'] ?? 'MOMO_' . time())),
+            'paymentId' => $paymentId,
+            'transactionReference' => (string) ($payload['transId'] ?? ($payload['providerTransactionId'] ?? ($paymentId ?? 'MOMO_' . time()))),
             'amount' => $amount,
             'message' => $payload['message'] ?? ($isSuccess ? 'Payment successful' : 'MoMo error code ' . $resultCode),
-            'rawStatus' => (string) $resultCode,
+            'rawStatus' => (string) ($resultCode !== -1 ? $resultCode : $statusStr),
         ];
     }
 

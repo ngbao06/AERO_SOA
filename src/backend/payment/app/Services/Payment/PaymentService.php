@@ -273,6 +273,17 @@ class PaymentService
                 );
             }
 
+            // 2. Only 1 full refund allowed per payment
+            $existingRefund = Refund::where('payment_id', $payment->id)
+                ->whereIn('status', [RefundStatus::COMPLETED, RefundStatus::PENDING])
+                ->first();
+
+            if ($existingRefund || $payment->status === PaymentStatus::REFUNDED) {
+                throw new InvalidStatusTransitionException(
+                    "Payment {$paymentId} has already been refunded. Multiple refunds are not allowed."
+                );
+            }
+
             // 3. Full refund: amount is always 100% of original payment amount
             $fullAmount = (float) $payment->amount;
 
@@ -409,7 +420,7 @@ class PaymentService
     public function processWebhook(string $provider, array $payload): array
     {
         $normalizedProvider = strtolower($provider);
-        if (!in_array($normalizedProvider, ['vnpay', 'momo', 'bank_transfer'], true)) {
+        if (!in_array($normalizedProvider, ['vnpay', 'momo', 'bank_transfer', 'mock'], true)) {
             throw new BusinessRuleViolationException("Unsupported payment provider: {$provider}");
         }
 
@@ -433,9 +444,9 @@ class PaymentService
                 throw new ResourceNotFoundException("Payment {$paymentId} not found");
             }
 
-            // 1. Verify provider matches payment method
+            // 1. Verify provider matches payment method (mock allows any method)
             $expectedMethod = strtoupper($normalizedProvider);
-            if ($payment->method->value !== $expectedMethod) {
+            if ($normalizedProvider !== 'mock' && $payment->method->value !== $expectedMethod) {
                 throw new BusinessRuleViolationException(
                     "Provider mismatch: payment {$paymentId} belongs to {$payment->method->value}, received callback for {$expectedMethod}"
                 );

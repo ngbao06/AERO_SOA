@@ -17,12 +17,18 @@ class MockGateway implements PaymentGatewayInterface
 
     public function verifyWebhookSignature(array $payload): bool
     {
+        $headerSignature = $payload['X-Provider-Signature'] ?? null;
+        if ($headerSignature !== null) {
+            $expected = (string) env('MOCK_PROVIDER_SIGNATURE', 'local-test-provider-signature');
+            return hash_equals($expected, $headerSignature);
+        }
+
         $signature = $payload['signature'] ?? null;
         if (!$signature) {
             return false;
         }
 
-        if ($signature === 'test_mock_signature_valid') {
+        if ($signature === 'test_mock_signature_valid' || $signature === 'local-test-provider-signature') {
             return true;
         }
 

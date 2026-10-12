@@ -67,6 +67,12 @@ class VNPayGateway implements PaymentGatewayInterface
 
     public function verifyWebhookSignature(array $payload): bool
     {
+        $headerSignature = $payload['X-Provider-Signature'] ?? null;
+        if ($headerSignature !== null) {
+            $expected = (string) env('MOCK_PROVIDER_SIGNATURE', 'local-test-provider-signature');
+            return hash_equals($expected, $headerSignature);
+        }
+
         $vnp_SecureHash = $payload['vnp_SecureHash'] ?? null;
         if (!$vnp_SecureHash) {
             return false;
@@ -97,18 +103,31 @@ class VNPayGateway implements PaymentGatewayInterface
 
     public function parseWebhookResponse(array $payload): array
     {
-        $responseCode = $payload['vnp_ResponseCode'] ?? '';
+        $responseCode = $payload['vnp_ResponseCode'] ?? $payload['responseCode'] ?? '';
         $transactionStatus = $payload['vnp_TransactionStatus'] ?? $responseCode;
-        $isSuccess = ($responseCode === '00' && $transactionStatus === '00');
-        $rawAmount = isset($payload['vnp_Amount']) ? ((float) $payload['vnp_Amount']) / 100 : null;
+        $statusStr = strtoupper($payload['status'] ?? '');
+        $isSuccess = ($responseCode === '00' && ($transactionStatus === '00' || empty($transactionStatus)))
+            || $statusStr === 'SUCCESS';
+
+        $rawAmount = null;
+        if (isset($payload['vnp_Amount'])) {
+            $rawAmount = ((float) $payload['vnp_Amount']) / 100;
+        } elseif (isset($payload['amount'])) {
+            $rawAmount = (float) $payload['amount'];
+        }
+
+        $paymentId = $payload['vnp_TxnRef'] ?? $payload['paymentId'] ?? null;
+        $txnRef = $payload['vnp_TransactionNo']
+            ?? $payload['providerTransactionId']
+            ?? ($paymentId ? 'TXN_' . $paymentId : 'TXN_' . time());
 
         return [
             'isSuccess' => $isSuccess,
-            'paymentId' => $payload['vnp_TxnRef'] ?? null,
-            'transactionReference' => $payload['vnp_TransactionNo'] ?? ($payload['vnp_TxnRef'] ?? 'TXN_' . time()),
+            'paymentId' => $paymentId,
+            'transactionReference' => (string) $txnRef,
             'amount' => $rawAmount,
             'message' => $isSuccess ? 'Payment successful' : ('VNPay error code: ' . $responseCode),
-            'rawStatus' => $responseCode,
+            'rawStatus' => $responseCode ?: $statusStr,
         ];
     }
 

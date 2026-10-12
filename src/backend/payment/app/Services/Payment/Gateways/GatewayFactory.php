@@ -13,7 +13,7 @@ class GatewayFactory
         return match ($normalized) {
             'VNPAY' => app(VNPayGateway::class),
             'MOMO' => app(MoMoGateway::class),
-            'BANK_TRANSFER' => app(MockGateway::class),
+            'BANK_TRANSFER', 'MOCK' => app(MockGateway::class),
             default => throw new InvalidArgumentException("Unsupported payment gateway provider: {$provider}"),
         };
     }

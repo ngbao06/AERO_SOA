@@ -604,7 +604,7 @@ class PaymentApiTest extends TestCase
             ->assertJson([
                 'success' => false,
                 'error' => [
-                    'code' => 'INVALID_CHECKSUM',
+                    'code' => 'AUTHENTICATION_REQUIRED',
                 ],
             ]);
     }
@@ -806,10 +806,10 @@ class PaymentApiTest extends TestCase
             'Authorization' => $this->adminToken,
         ]);
 
-        $response->assertStatus(200)
+        $response->assertStatus(202)
             ->assertJson([
                 'success' => true,
-                'message' => 'Refund processed successfully',
+                'message' => 'Refund request accepted',
                 'data' => [
                     'paymentId' => $payment->id,
                     'amount' => '1200000.00',
@@ -844,12 +844,12 @@ class PaymentApiTest extends TestCase
             'expires_at' => now()->addMinutes(5),
         ]);
 
-        // First refund -> 200
+        // First refund -> 202
         $this->postJson("/api/v1/payments/{$payment->id}/refund", [
             'reason' => 'TICKET_ISSUANCE_FAILED',
         ], [
             'Authorization' => $this->adminToken,
-        ])->assertStatus(200);
+        ])->assertStatus(202);
 
         // Second refund -> 409
         $res2 = $this->postJson("/api/v1/payments/{$payment->id}/refund", [

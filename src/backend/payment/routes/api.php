@@ -70,7 +70,18 @@ Route::prefix('v1')->group(function () {
             ->middleware(RequireAdminRole::class);
     });
 
-    // 3. Provider Webhook / IPN Callback (POST only, signature verified, strictly limited providers)
+    // 3. Provider Webhook / IPN Callback
     Route::post('/payments/providers/{provider}/callback', [PaymentController::class, 'callback'])
         ->whereIn('provider', ['vnpay', 'momo', 'bank_transfer', 'mock']);
+
+    Route::match(['GET', 'POST'], '/payments/vnpay-ipn', [PaymentController::class, 'vnpayIpn']);
+    Route::match(['GET', 'POST'], '/payments/momo-ipn', [PaymentController::class, 'momoIpn']);
+    Route::post('/payments/webhook/ipn', [PaymentController::class, 'vnpayIpn']);
+
+    // 4. Mock Payment Gateway (Sandbox simulation for testing without internet)
+    Route::match(['GET', 'POST'], '/payments/mock-checkout', [PaymentController::class, 'mockCheckout']);
+    Route::post('/payments/mock-simulate', [PaymentController::class, 'mockSimulate']);
+
+    // 5. Auth Login fallback (for isolated service testing)
+    Route::post('/auth/login', [PaymentController::class, 'authLogin']);
 });
