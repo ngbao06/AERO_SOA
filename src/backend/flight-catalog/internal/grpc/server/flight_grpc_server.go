@@ -18,7 +18,7 @@ import (
 
 // flightGetter is the part of the flight service this server needs.
 type flightGetter interface {
-	GetByID(id string) (*model.Flight, error)
+	GetForVerificationByID(id string) (*model.Flight, error)
 }
 
 type FlightServer struct {
@@ -94,7 +94,7 @@ func (s *FlightServer) getFlight(id string) (*model.Flight, error) {
 	if id == "" {
 		return nil, status.Error(codes.InvalidArgument, "flight_id is required")
 	}
-	flight, err := s.flights.GetByID(id)
+	flight, err := s.flights.GetForVerificationByID(id)
 	if err != nil {
 		log.Printf("[gRPC] get flight %s failed: %v", id, err)
 		return nil, status.Error(codes.Internal, "internal error")

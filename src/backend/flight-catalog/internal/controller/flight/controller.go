@@ -12,6 +12,7 @@ import (
 	"github.com/aero-soa/flight-catalog-service/internal/dto/response"
 	flightSvc "github.com/aero-soa/flight-catalog-service/internal/service/flight"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // Controller handles HTTP requests for flights.
@@ -65,6 +66,10 @@ func (ctrl *Controller) List(c *gin.Context) {
 
 // GetByID godoc: GET /api/v1/flights/:id
 func (ctrl *Controller) GetByID(c *gin.Context) {
+	if _, err := uuid.Parse(c.Param("id")); err != nil {
+		response.Fail(c, http.StatusBadRequest, "Invalid flight UUID", "VALIDATION_ERROR", nil)
+		return
+	}
 	flight, err := ctrl.svc.GetByID(c.Param("id"))
 	if err != nil {
 		response.Fail(c, http.StatusInternalServerError, "Failed to retrieve flight", "INTERNAL_ERROR", nil)
@@ -110,6 +115,12 @@ func (ctrl *Controller) Search(c *gin.Context) {
 	}
 	if q.PageSize < 1 || q.PageSize > 100 {
 		q.PageSize = 20
+	}
+	if q.DepartureAirport == q.ArrivalAirport {
+		response.Fail(c, http.StatusBadRequest, "Departure and arrival airports must differ", "VALIDATION_ERROR", []response.ErrDetail{
+			{Field: "arrivalAirport", Issue: "Must differ from departureAirport"},
+		})
+		return
 	}
 
 	items, total, err := ctrl.svc.Search(c.Request.Context(), q.DepartureAirport, q.ArrivalAirport, q.DepartureDate, q.Sort, q.Page, q.PageSize)

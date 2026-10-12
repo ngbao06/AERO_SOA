@@ -82,6 +82,11 @@ func (s *Service) GetByID(id string) (*model.Flight, error) {
 	return s.flightRepo.GetByID(id)
 }
 
+// GetForVerificationByID serves the latency-sensitive booking gRPC path.
+func (s *Service) GetForVerificationByID(id string) (*model.Flight, error) {
+	return s.flightRepo.GetForVerificationByID(id)
+}
+
 // Error definitions for status codes
 var ErrConflict = &serviceError{code: "RESOURCE_CONFLICT"}
 var ErrBusiness = &serviceError{code: "BUSINESS_RULE_VIOLATION"}

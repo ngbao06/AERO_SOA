@@ -26,6 +26,7 @@ import (
 	flightSvc "github.com/aero-soa/flight-catalog-service/internal/service/flight"
 	planeSvc "github.com/aero-soa/flight-catalog-service/internal/service/plane"
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"google.golang.org/grpc"
 	// NOTE: [Tuần 5 - Saga Orchestration & RabbitMQ] Bỏ comment khi tích hợp Message Broker
 	// "github.com/aero-soa/flight-catalog-service/internal/events/consumer"
@@ -33,6 +34,8 @@ import (
 )
 
 func main() {
+	binding.EnableDecoderDisallowUnknownFields = true
+
 	if err := config.InitDB(); err != nil {
 		log.Fatalf("database init failed: %v", err)
 	}
