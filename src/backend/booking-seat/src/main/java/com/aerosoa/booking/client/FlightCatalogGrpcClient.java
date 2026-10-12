@@ -13,6 +13,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.concurrent.TimeUnit;
+
 /**
  * gRPC client for the Flight Catalog Service.
  *
@@ -29,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class FlightCatalogGrpcClient {
 
     private static final Logger log = LoggerFactory.getLogger(FlightCatalogGrpcClient.class);
+    private static final long DEADLINE_SECONDS = 3;
 
     private final FlightCatalogServiceGrpc.FlightCatalogServiceBlockingStub stub;
 
@@ -51,7 +54,9 @@ public class FlightCatalogGrpcClient {
             VerifyFlightStatusRequest request = VerifyFlightStatusRequest.newBuilder()
                     .setFlightId(flightId)
                     .build();
-            VerifyFlightStatusResponse response = stub.verifyFlightStatus(request);
+            VerifyFlightStatusResponse response = stub
+                    .withDeadlineAfter(DEADLINE_SECONDS, TimeUnit.SECONDS)
+                    .verifyFlightStatus(request);
             log.info("[gRPC] VerifyFlightStatus flightId={} status={} took={}ms",
                     flightId, response.getStatus(), System.currentTimeMillis() - start);
             return response;

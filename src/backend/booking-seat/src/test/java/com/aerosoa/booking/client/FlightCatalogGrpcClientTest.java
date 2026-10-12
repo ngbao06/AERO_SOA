@@ -23,6 +23,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import java.util.concurrent.TimeUnit;
+
 /**
  * Unit tests for {@link FlightCatalogGrpcClient}.
  *
@@ -56,6 +58,7 @@ class FlightCatalogGrpcClientTest {
         } catch (Exception e) {
             throw new RuntimeException("Failed to inject mock stub", e);
         }
+        lenient().when(stub.withDeadlineAfter(3, TimeUnit.SECONDS)).thenReturn(stub);
     }
 
     @Test

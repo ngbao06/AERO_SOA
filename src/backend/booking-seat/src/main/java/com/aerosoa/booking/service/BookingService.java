@@ -11,6 +11,7 @@ import com.aerosoa.booking.model.entity.Booking;
 import com.aerosoa.booking.model.entity.Seat;
 import com.aerosoa.booking.model.entity.Ticket;
 import com.aerosoa.booking.model.enums.BookingStatus;
+import com.aerosoa.booking.model.enums.CabinClass;
 import com.aerosoa.booking.model.enums.SeatStatus;
 import com.aerosoa.booking.model.enums.TicketStatus;
 import com.aerosoa.booking.model.repository.BookingRepository;
@@ -78,11 +79,8 @@ public class BookingService {
                     "Flight is not open for booking. Current status: " + flightInfo.getStatus().name());
         }
 
-        // Derive price per seat from flight service; fall back to constant if not provided.
-        BigDecimal pricePerSeat = (flightInfo.getBasePriceEconomy() != null
-                && !flightInfo.getBasePriceEconomy().getAmount().isBlank())
-                ? new BigDecimal(flightInfo.getBasePriceEconomy().getAmount())
-                : PRICE_PER_PASSENGER_FALLBACK;
+        BigDecimal economyPrice = parsePrice(flightInfo.getBasePriceEconomy().getAmount());
+        BigDecimal businessPrice = parsePrice(flightInfo.getBasePriceBusiness().getAmount());
 
         // 1. Validate seats exist and belong to the flight
         List<Seat> seats = request.getSeatNumbers().stream()
@@ -103,7 +101,7 @@ public class BookingService {
         }
 
         // 4. Try to acquire Redlock on all seats (atomic — all or nothing)
-        SeatLockManager.LockHandle lock = seatLockManager.tryAcquire(request.getFlightId(), request.getSeatNumbers());
+        SeatLockManager.LockHandle lock = seatLockManager.tryAcquire(request.getFlightId(), request.getSeatNumbers(), userId);
         if (lock == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Seat already locked by another passenger");
         }
@@ -121,7 +119,9 @@ public class BookingService {
             }
 
             // 6. Create booking with PENDING_PAYMENT status
-            BigDecimal subtotal = pricePerSeat.multiply(BigDecimal.valueOf(seats.size()));
+            BigDecimal subtotal = seats.stream()
+                    .map(seat -> seat.getCabinClass() == CabinClass.BUSINESS ? businessPrice : economyPrice)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
             Booking booking = Booking.builder()
                     .userId(userId)
                     .flightId(request.getFlightId())
@@ -202,11 +202,13 @@ public class BookingService {
         if (effectiveLockId == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "lockId or seatLockId is required");
         }
-        
         List<Seat> seats = seatRepository.findByLockTokenAndDeletedAtIsNull(effectiveLockId);
         if (seats.isEmpty() || seats.stream().anyMatch(seat -> !request.getFlightId().equals(seat.getFlightId())
                 || seat.getLockedUntil() == null || seat.getLockedUntil().isBefore(OffsetDateTime.now()))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Seat lock expired or invalid");
+        }
+        if (!seatLockManager.isOwnedBy(effectiveLockId, userId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Seat lock not found");
         }
         if (request.getPassengers().size() != seats.size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Passenger count must match locked seats");
@@ -264,7 +266,11 @@ public class BookingService {
     }
 
     public BookingResponse get(UUID id, UUID userId) {
-        return toResponse(findOwned(id, userId));
+        return get(id, userId, false);
+    }
+
+    public BookingResponse get(UUID id, UUID userId, boolean privileged) {
+        return toResponse(findAccessible(id, userId, privileged));
     }
 
     public List<BookingResponse> list(UUID userId, BookingStatus status) {
@@ -284,7 +290,12 @@ public class BookingService {
 
     @Transactional
     public BookingResponse cancel(UUID id, UUID userId, String reason) {
-        Booking booking = findOwned(id, userId);
+        return cancel(id, userId, false, reason);
+    }
+
+    @Transactional
+    public BookingResponse cancel(UUID id, UUID userId, boolean privileged, String reason) {
+        Booking booking = findAccessible(id, userId, privileged);
         if (booking.getStatus() == BookingStatus.CANCELLED
                 || booking.getStatus() == BookingStatus.EXPIRED
                 || booking.getStatus() == BookingStatus.PAYMENT_FAILED) {
@@ -319,10 +330,10 @@ public class BookingService {
                 .orElse("UNKNOWN");
     }
 
-    private Booking findOwned(UUID id, UUID userId) {
+    private Booking findAccessible(UUID id, UUID userId, boolean privileged) {
         Booking booking = bookingRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
-        if (!booking.getUserId().equals(userId)) {
+        if (!privileged && !booking.getUserId().equals(userId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
         }
         return booking;
@@ -362,5 +373,19 @@ public class BookingService {
 
     private String generatePnr() {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
+    }
+
+    private BigDecimal parsePrice(String amount) {
+        if (amount == null || amount.isBlank()) {
+            return PRICE_PER_PASSENGER_FALLBACK;
+        }
+        try {
+            return new BigDecimal(amount);
+        } catch (NumberFormatException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Flight catalog returned an invalid ticket price",
+                    ex);
+        }
     }
 }

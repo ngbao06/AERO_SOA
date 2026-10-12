@@ -115,7 +115,7 @@ public class TicketService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only BUSINESS cabin upgrades are supported");
         }
         if (ticket.getStatus() != TicketStatus.ISSUED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only issued tickets can be upgraded");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ticket status must be ISSUED before upgrade");
         }
         if (ticket.getCabinClass() == CabinClass.BUSINESS) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ticket is already BUSINESS class");
