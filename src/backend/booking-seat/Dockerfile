@@ -1,8 +1,10 @@
 # syntax=docker/dockerfile:1.7
-FROM eclipse-temurin:21-jdk-alpine AS builder
+FROM eclipse-temurin:21-jdk-jammy AS builder
 
 WORKDIR /workspace
-RUN apk add --no-cache unzip
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends unzip \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
@@ -10,6 +12,7 @@ RUN --mount=type=cache,target=/root/.m2 \
     chmod +x mvnw \
     && ./mvnw -B -ntp dependency:go-offline
 
+COPY --from=contracts . /shared/contracts
 COPY src src
 RUN --mount=type=cache,target=/root/.m2 \
     ./mvnw -B -ntp -DskipTests package \

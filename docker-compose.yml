@@ -10,7 +10,7 @@ services:
     image: aero/flight-catalog-service:local
     restart: unless-stopped
     stop_grace_period: 20s
-    profiles: ["flight", "backend", "full"]
+    profiles: ["flight", "booking", "backend", "full"]
     environment:
       FLIGHT_PORT: 8081
       GIN_MODE: release
@@ -25,6 +25,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     expose:
       - "8081"
+      - "50051"
     networks:
       - aero-network
     depends_on:
@@ -36,16 +37,20 @@ services:
   booking-seat-service:
     build:
       context: ./src/backend/booking-seat
+      additional_contexts:
+        contracts: ./shared/contracts
     image: aero/booking-seat-service:local
     restart: unless-stopped
     stop_grace_period: 30s
     profiles: ["booking", "backend", "full"]
     environment:
       SERVER_PORT: 8082
+      FLIGHT_GRPC_HOST: flight-catalog-service
+      FLIGHT_GRPC_PORT: 50051
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-db:5432/${POSTGRES_BOOKING_DB:-booking_db}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_BOOKING_USER:-booking_user}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_BOOKING_PASSWORD:-booking_dev_secret_123}
-      SPRING_MONGODB_URI: mongodb://${MONGO_BOOKING_USER:-booking_service_user}:${MONGO_BOOKING_PASSWORD:-booking_mongo_secret_123}@mongo-db:27017/${MONGO_BOOKING_DB:-booking_mongo}?authSource=admin&uuidRepresentation=standard
+      SPRING_DATA_MONGODB_URI: mongodb://${MONGO_BOOKING_USER:-booking_service_user}:${MONGO_BOOKING_PASSWORD:-booking_mongo_secret_123}@mongo-db:27017/${MONGO_BOOKING_DB:-booking_mongo}?authSource=admin&uuidRepresentation=standard
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_RABBITMQ_HOST: message-broker
@@ -64,6 +69,8 @@ services:
     networks:
       - aero-network
     depends_on:
+      flight-catalog-service:
+        condition: service_healthy
       postgres-db:
         condition: service_healthy
       mongo-db:
@@ -103,7 +110,8 @@ services:
       QUEUE_CONNECTION: sync
       BOOKING_SERVICE_URL: http://booking-seat-service:8082
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
-      JWT_SECRET: ${JWT_SECRET:-local-aero-jwt-secret-change-in-production}
+      JWT_SECRET: ${JWT_ACCESS_SECRET:-local-aero-access-secret-change-in-production}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-aero-clients}
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-TESTTMN1}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-replace-with-vnpay-sandbox-secret}
       VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
