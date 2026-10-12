@@ -1,0 +1,3638 @@
+{
+  "info": {
+    "_postman_id": "7a61644e-bc7e-45ce-9b57-f11200000002",
+    "name": "AERO_SOA Sprint 4 - Flight Catalog Isolated",
+    "description": "Isolated contract tests for all 26 Flight Catalog endpoints. Health and Identity login bootstrap requests are excluded from the endpoint count. Run on freshly seeded data.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.collectionVariables.get(\"flightSuiteStartedAt\")) pm.collectionVariables.set(\"flightSuiteStartedAt\", new Date().toISOString());"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const match = pm.info.requestName.match(/^\\[(NORMAL|BOUNDARY|ABNORMAL)\\]\\[(\\d{3})\\](?:\\[ERR:([A-Z0-9_]+)\\])?/);",
+          "pm.test(\"Request name declares expected status\", function () { pm.expect(match).to.not.eql(null); });",
+          "if (match) {",
+          "  const expected = Number(match[2]);",
+          "  const expectedError = match[3];",
+          "  console.log(`[HTTP] ${pm.info.requestName} | expected=${expected} actual=${pm.response.code}`);",
+          "  pm.test(`HTTP status: expected ${expected}, actual ${pm.response.code}`, function () { pm.expect(pm.response.code).to.eql(expected); });",
+          "  pm.test(\"Response time is below 1500 ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1500); });",
+          "  if (expected === 204) {",
+          "    pm.test(\"204 response body is empty\", function () { pm.expect(pm.response.text()).to.eql(\"\"); });",
+          "  } else {",
+          "    pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+          "    let payload;",
+          "    pm.test(\"Response is valid JSON\", function () { payload = pm.response.json(); pm.expect(payload).to.be.an(\"object\"); });",
+          "    if (payload) {",
+          "      pm.test(\"Response envelope follows APIs.md\", function () {",
+          "        pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+          "        pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+          "        pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+          "        pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+          "      });",
+          "      if (expected >= 200 && expected < 300) {",
+          "        pm.test(\"Success envelope is consistent\", function () { pm.expect(payload.success).to.eql(true); pm.expect(payload.data).to.not.eql(null); pm.expect(payload.error).to.eql(null); });",
+          "      } else {",
+          "        pm.test(\"Error envelope is consistent\", function () {",
+          "          pm.expect(payload.success).to.eql(false); pm.expect(payload.data).to.eql(null); pm.expect(payload.error).to.be.an(\"object\");",
+          "          pm.expect(payload.error).to.have.all.keys(\"code\", \"details\"); pm.expect(payload.error.details).to.be.an(\"array\");",
+          "          if (expectedError) pm.expect(payload.error.code).to.eql(expectedError);",
+          "        });",
+          "      }",
+          "    }",
+          "  }",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "flightSuiteStartedAt",
+      "value": ""
+    },
+    {
+      "key": "flightRunUuid",
+      "value": ""
+    },
+    {
+      "key": "departureIata",
+      "value": ""
+    },
+    {
+      "key": "departureIcao",
+      "value": ""
+    },
+    {
+      "key": "arrivalIata",
+      "value": ""
+    },
+    {
+      "key": "arrivalIcao",
+      "value": ""
+    },
+    {
+      "key": "airlineCode",
+      "value": ""
+    },
+    {
+      "key": "injectedIata",
+      "value": ""
+    },
+    {
+      "key": "injectedIcao",
+      "value": ""
+    },
+    {
+      "key": "injectedAirlineCode",
+      "value": ""
+    },
+    {
+      "key": "registrationCode",
+      "value": ""
+    },
+    {
+      "key": "flightNumber",
+      "value": ""
+    },
+    {
+      "key": "sameFlightNumber",
+      "value": ""
+    },
+    {
+      "key": "timeFlightNumber",
+      "value": ""
+    },
+    {
+      "key": "priceFlightNumber",
+      "value": ""
+    },
+    {
+      "key": "dynamicDepartureTime",
+      "value": ""
+    },
+    {
+      "key": "dynamicArrivalTime",
+      "value": ""
+    },
+    {
+      "key": "updatedDepartureTime",
+      "value": ""
+    },
+    {
+      "key": "updatedArrivalTime",
+      "value": ""
+    },
+    {
+      "key": "seedSearchDate",
+      "value": ""
+    },
+    {
+      "key": "lastSkippedPrerequisite",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Health check",
+      "item": [
+        {
+          "name": "[NORMAL][200] Gateway health before Flight tests",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Gateway reports UP\", () => pm.expect(pm.response.json().data).to.deep.eql({ status: \"UP\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/health",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - Bootstrap authentication",
+      "item": [
+        {
+          "name": "[NORMAL][200] Login admin and save token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"adminToken\", data.accessToken);",
+                  "  pm.environment.set(\"adminUserId\", data.user.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Login returns the expected role and token pair\", function () {",
+                  "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.user.role).to.eql(\"ADMIN\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Login passenger for RBAC tests",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"passengerToken\", data.accessToken);",
+                  "  pm.environment.set(\"passengerUserId\", data.user.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Login returns the expected role and token pair\", function () {",
+                  "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.user.role).to.eql(\"PASSENGER\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"passenger1@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject wrong admin password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@aero.test\",\n  \"password\": \"WrongPassword!123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Public flight API",
+      "item": [
+        {
+          "name": "[NORMAL][200] Search scheduled flights",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const date = new Date(Date.now() + 2 * 86400000);",
+                  "pm.collectionVariables.set(\"seedSearchDate\", date.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Search response is paginated\", () => { const d=pm.response.json().data; pm.expect(d.items).to.be.an(\"array\"); pm.expect(d.page).to.eql(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/search?departureAirport=HAN&arrivalAirport=SGN&departureDate={{seedSearchDate}}&passengers=1&cabinClass=ECONOMY&page=1&pageSize=20",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject search without departure date",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/search?departureAirport=HAN&arrivalAirport=SGN",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject search with identical airports",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/search?departureAirport=HAN&arrivalAirport=HAN&departureDate={{seedSearchDate}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][200] Clamp public search pagination",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/search?departureAirport=HAN&arrivalAirport=SGN&departureDate={{seedSearchDate}}&page=0&pageSize=101",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Get seeded flight detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Seed flight is returned\", () => pm.expect(pm.response.json().data.id).to.eql(pm.environment.get(\"flightId\")));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/{{flightId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Get unknown flight",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Get seeded flight availability",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Availability has seat totals\", () => { const d=pm.response.json().data; pm.expect(d.totalSeats).to.be.above(0); pm.expect(d.availableSeats).to.be.at.most(d.totalSeats); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/{{flightId}}/availability",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed flight UUID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/not-a-uuid",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Airport lifecycle",
+      "item": [
+        {
+          "name": "[NORMAL][200] List airports",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Airport list is paginated\", () => pm.expect(pm.response.json().data.items).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airports?page=1&pageSize=20&status=ACTIVE",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][200] Clamp airport pagination",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airports?page=0&pageSize=101",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:ROLE_REQUIRED] Reject passenger listing airports",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airports",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][201] Create departure airport with random codes",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const createUuid = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "const hex = createUuid.replace(/-/g, \"\").toUpperCase();",
+                  "const letters = [...hex].map((c) => String.fromCharCode(65 + parseInt(c, 16))).join(\"\");",
+                  "pm.collectionVariables.set(\"flightRunUuid\", createUuid);",
+                  "pm.collectionVariables.set(\"departureIata\", letters.slice(0, 3));",
+                  "pm.collectionVariables.set(\"departureIcao\", letters.slice(3, 7));",
+                  "pm.collectionVariables.set(\"arrivalIata\", letters.slice(7, 10));",
+                  "pm.collectionVariables.set(\"arrivalIcao\", letters.slice(10, 14));",
+                  "pm.collectionVariables.set(\"airlineCode\", letters.slice(14, 16));",
+                  "pm.collectionVariables.set(\"injectedIata\", letters.slice(16, 19));",
+                  "pm.collectionVariables.set(\"injectedIcao\", letters.slice(19, 23));",
+                  "pm.collectionVariables.set(\"injectedAirlineCode\", letters.slice(23, 25));",
+                  "pm.collectionVariables.set(\"registrationCode\", `TST-${hex.slice(0, 6)}`);",
+                  "pm.collectionVariables.set(\"flightNumber\", `T${hex.slice(0, 7)}`);",
+                  "pm.collectionVariables.set(\"sameFlightNumber\", `S${hex.slice(1, 8)}`);",
+                  "pm.collectionVariables.set(\"timeFlightNumber\", `M${hex.slice(2, 9)}`);",
+                  "pm.collectionVariables.set(\"priceFlightNumber\", `P${hex.slice(3, 10)}`);",
+                  "const departure = new Date(Date.now() + 10 * 86400000);",
+                  "const arrival = new Date(departure.getTime() + 2 * 3600000);",
+                  "pm.collectionVariables.set(\"dynamicDepartureTime\", departure.toISOString());",
+                  "pm.collectionVariables.set(\"dynamicArrivalTime\", arrival.toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"createdDepartureAirportId\", data.id);",
+                  "  pm.test(\"createdDepartureAirportId is a UUID\", function () { pm.expect(data.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"iataCode\": \"{{departureIata}}\",\n  \"icaoCode\": \"{{departureIcao}}\",\n  \"name\": \"Automated Departure Airport\",\n  \"city\": \"Test Departure City\",\n  \"country\": \"Vietnam\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][201] Create arrival airport with random codes",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"arrivalIata\",\"arrivalIcao\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"createdArrivalAirportId\", data.id);",
+                  "  pm.test(\"createdArrivalAirportId is a UUID\", function () { pm.expect(data.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"iataCode\": \"{{arrivalIata}}\",\n  \"icaoCode\": \"{{arrivalIcao}}\",\n  \"name\": \"Automated Arrival Airport\",\n  \"city\": \"Test Arrival City\",\n  \"country\": \"Vietnam\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:RESOURCE_CONFLICT] Reject duplicate airport codes",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"departureIata\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"iataCode\": \"{{departureIata}}\",\n  \"icaoCode\": \"{{departureIcao}}\",\n  \"name\": \"Duplicate Airport\",\n  \"city\": \"Duplicate City\",\n  \"country\": \"Vietnam\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject lowercase and short airport codes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"iataCode\": \"ab\",\n  \"icaoCode\": \"abcd\",\n  \"name\": \"Invalid Airport\",\n  \"city\": \"City\",\n  \"country\": \"Vietnam\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject server-managed airport ID",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"injectedIata\",\"injectedIcao\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set(\"unexpectedAirportId\", pm.response.json().data.id);",
+                  "  console.warn(\"Implementation accepted an invalid request; saved unexpectedAirportId for cleanup\");",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"ffffffff-ffff-4fff-8fff-ffffffffffff\",\n  \"iataCode\": \"{{injectedIata}}\",\n  \"icaoCode\": \"{{injectedIcao}}\",\n  \"name\": \"Injected Airport\",\n  \"city\": \"City\",\n  \"country\": \"Vietnam\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Get created airport",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdDepartureAirportId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airports/{{createdDepartureAirportId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Get unknown airport",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airports/ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Update created airport",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdDepartureAirportId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated Automated Departure Airport\",\n  \"city\": \"Updated City\",\n  \"country\": \"Vietnam\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports/{{createdDepartureAirportId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject protected airport code update",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdDepartureAirportId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Protected Field Test\",\n  \"city\": \"City\",\n  \"country\": \"Vietnam\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\",\n  \"iataCode\": \"BAD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports/{{createdDepartureAirportId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Set departure airport under maintenance",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdDepartureAirportId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"UNDER_MAINTENANCE\",\n  \"reason\": \"Automated dependency test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports/{{createdDepartureAirportId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Reactivate departure airport",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdDepartureAirportId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"reason\": \"Restore for flight creation\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports/{{createdDepartureAirportId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown airport status",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdDepartureAirportId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CLOSED\",\n  \"reason\": \"Invalid enum test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports/{{createdDepartureAirportId}}/status",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Airline lifecycle",
+      "item": [
+        {
+          "name": "[NORMAL][200] List airlines",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airlines?page=1&pageSize=20",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject airline list without token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airlines",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][201] Create airline with random code",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"airlineCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"createdAirlineId\", data.id);",
+                  "  pm.test(\"createdAirlineId is a UUID\", function () { pm.expect(data.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{airlineCode}}\",\n  \"name\": \"Automated Test Airline\",\n  \"country\": \"Vietnam\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airlines",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:RESOURCE_CONFLICT] Reject duplicate airline code",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"airlineCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{airlineCode}}\",\n  \"name\": \"Duplicate Test Airline\",\n  \"country\": \"Vietnam\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airlines",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject server-managed airline status",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"injectedAirlineCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set(\"unexpectedAirlineId\", pm.response.json().data.id);",
+                  "  console.warn(\"Implementation accepted an invalid request; saved unexpectedAirlineId for cleanup\");",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{injectedAirlineCode}}\",\n  \"name\": \"Status Injection Airline\",\n  \"country\": \"Vietnam\",\n  \"status\": \"ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airlines",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Get created airline",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airlines/{{createdAirlineId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed airline UUID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airlines/not-a-uuid",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Update created airline",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated Automated Airline\",\n  \"country\": \"Vietnam\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airlines/{{createdAirlineId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject protected airline code update",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Protected Code Update\",\n  \"country\": \"Vietnam\",\n  \"code\": \"YY\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airlines/{{createdAirlineId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Set airline inactive",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"INACTIVE\",\n  \"reason\": \"Automated dependency test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airlines/{{createdAirlineId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject plane for inactive airline",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\",\"registrationCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"registrationCode\": \"{{registrationCode}}-X\",\n  \"maxSeats\": 2,\n  \"cabinLayout\": {\n    \"rows\": [\n      {\n        \"row\": 1,\n        \"seats\": [\n          {\n            \"number\": \"1A\",\n            \"cabinClass\": \"BUSINESS\"\n          },\n          {\n            \"number\": \"1B\",\n            \"cabinClass\": \"ECONOMY\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Reactivate airline",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"reason\": \"Restore for plane creation\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airlines/{{createdAirlineId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown airline status",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SUSPENDED\",\n  \"reason\": \"Invalid enum test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airlines/{{createdAirlineId}}/status",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Plane lifecycle",
+      "item": [
+        {
+          "name": "[NORMAL][200] List planes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/planes?page=1&pageSize=20",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:ROLE_REQUIRED] Reject passenger listing planes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/planes",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][201] Create plane with valid cabin layout",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\",\"registrationCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"createdPlaneId\", data.id);",
+                  "  pm.test(\"createdPlaneId is a UUID\", function () { pm.expect(data.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"registrationCode\": \"{{registrationCode}}\",\n  \"maxSeats\": 2,\n  \"cabinLayout\": {\n    \"rows\": [\n      {\n        \"row\": 1,\n        \"seats\": [\n          {\n            \"number\": \"1A\",\n            \"cabinClass\": \"BUSINESS\"\n          },\n          {\n            \"number\": \"1B\",\n            \"cabinClass\": \"ECONOMY\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:RESOURCE_CONFLICT] Reject duplicate plane registration",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\",\"registrationCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"registrationCode\": \"{{registrationCode}}\",\n  \"maxSeats\": 2,\n  \"cabinLayout\": {\n    \"rows\": [\n      {\n        \"row\": 1,\n        \"seats\": [\n          {\n            \"number\": \"1A\",\n            \"cabinClass\": \"BUSINESS\"\n          },\n          {\n            \"number\": \"1B\",\n            \"cabinClass\": \"ECONOMY\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject layout whose seat total differs from maxSeats",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\",\"registrationCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set(\"unexpectedPlaneTotalId\", pm.response.json().data.id);",
+                  "  console.warn(\"Implementation accepted an invalid request; saved unexpectedPlaneTotalId for cleanup\");",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"registrationCode\": \"BT-{{registrationCode}}\",\n  \"maxSeats\": 3,\n  \"cabinLayout\": {\n    \"rows\": [\n      {\n        \"row\": 1,\n        \"seats\": [\n          {\n            \"number\": \"1A\",\n            \"cabinClass\": \"BUSINESS\"\n          },\n          {\n            \"number\": \"1B\",\n            \"cabinClass\": \"ECONOMY\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject duplicate seat numbers",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\",\"registrationCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set(\"unexpectedPlaneDuplicateId\", pm.response.json().data.id);",
+                  "  console.warn(\"Implementation accepted an invalid request; saved unexpectedPlaneDuplicateId for cleanup\");",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"registrationCode\": \"BD-{{registrationCode}}\",\n  \"maxSeats\": 2,\n  \"cabinLayout\": {\n    \"rows\": [\n      {\n        \"row\": 1,\n        \"seats\": [\n          {\n            \"number\": \"1A\",\n            \"cabinClass\": \"ECONOMY\"\n          },\n          {\n            \"number\": \"1A\",\n            \"cabinClass\": \"BUSINESS\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown cabin class",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\",\"registrationCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set(\"unexpectedPlaneClassId\", pm.response.json().data.id);",
+                  "  console.warn(\"Implementation accepted an invalid request; saved unexpectedPlaneClassId for cleanup\");",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"registrationCode\": \"BC-{{registrationCode}}\",\n  \"maxSeats\": 1,\n  \"cabinLayout\": {\n    \"rows\": [\n      {\n        \"row\": 1,\n        \"seats\": [\n          {\n            \"number\": \"1A\",\n            \"cabinClass\": \"FIRST\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Get created plane",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdPlaneId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/planes/{{createdPlaneId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Get unknown plane",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/planes/ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Update created plane",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdPlaneId\",\"createdAirlineId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"registrationCode\": \"{{registrationCode}}\",\n  \"maxSeats\": 2,\n  \"cabinLayout\": {\n    \"rows\": [\n      {\n        \"row\": 1,\n        \"seats\": [\n          {\n            \"number\": \"1A\",\n            \"cabinClass\": \"BUSINESS\"\n          },\n          {\n            \"number\": \"1B\",\n            \"cabinClass\": \"ECONOMY\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes/{{createdPlaneId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject plane update with zero seats",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdPlaneId\",\"createdAirlineId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"registrationCode\": \"{{registrationCode}}\",\n  \"maxSeats\": 0,\n  \"cabinLayout\": {\n    \"rows\": []\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes/{{createdPlaneId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Set plane to maintenance",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdPlaneId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"MAINTENANCE\",\n  \"reason\": \"Automated dependency test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes/{{createdPlaneId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject flight using maintenance plane",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\",\"createdPlaneId\",\"createdDepartureAirportId\",\"createdArrivalAirportId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightNumber\": \"{{flightNumber}}\",\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"planeId\": \"{{createdPlaneId}}\",\n  \"departureAirportId\": \"{{createdDepartureAirportId}}\",\n  \"arrivalAirportId\": \"{{createdArrivalAirportId}}\",\n  \"departureTime\": \"{{dynamicDepartureTime}}\",\n  \"arrivalTime\": \"{{dynamicArrivalTime}}\",\n  \"basePriceEconomy\": \"1200000.00\",\n  \"basePriceBusiness\": \"3000000.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Reactivate plane",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdPlaneId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"reason\": \"Restore for flight creation\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes/{{createdPlaneId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown plane status",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdPlaneId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"BROKEN\",\n  \"reason\": \"Invalid enum test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes/{{createdPlaneId}}/status",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 - Flight administration",
+      "item": [
+        {
+          "name": "[NORMAL][200] List flights as admin",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights?page=1&pageSize=20&status=SCHEDULED",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][200] Clamp admin flight pagination",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights?page=0&pageSize=101",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:ROLE_REQUIRED] Reject passenger admin flight list",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][201] Create flight from dynamic catalog",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\",\"createdPlaneId\",\"createdDepartureAirportId\",\"createdArrivalAirportId\",\"flightNumber\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"createdFlightId\", data.id);",
+                  "  pm.test(\"createdFlightId is a UUID\", function () { pm.expect(data.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightNumber\": \"{{flightNumber}}\",\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"planeId\": \"{{createdPlaneId}}\",\n  \"departureAirportId\": \"{{createdDepartureAirportId}}\",\n  \"arrivalAirportId\": \"{{createdArrivalAirportId}}\",\n  \"departureTime\": \"{{dynamicDepartureTime}}\",\n  \"arrivalTime\": \"{{dynamicArrivalTime}}\",\n  \"basePriceEconomy\": \"1200000.00\",\n  \"basePriceBusiness\": \"3000000.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:RESOURCE_CONFLICT] Reject duplicate flight number",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightNumber\": \"{{flightNumber}}\",\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"planeId\": \"{{createdPlaneId}}\",\n  \"departureAirportId\": \"{{createdDepartureAirportId}}\",\n  \"arrivalAirportId\": \"{{createdArrivalAirportId}}\",\n  \"departureTime\": \"{{dynamicDepartureTime}}\",\n  \"arrivalTime\": \"{{dynamicArrivalTime}}\",\n  \"basePriceEconomy\": \"1200000.00\",\n  \"basePriceBusiness\": \"3000000.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject identical departure and arrival airports",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\",\"createdPlaneId\",\"createdDepartureAirportId\",\"sameFlightNumber\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightNumber\": \"{{sameFlightNumber}}\",\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"planeId\": \"{{createdPlaneId}}\",\n  \"departureAirportId\": \"{{createdDepartureAirportId}}\",\n  \"arrivalAirportId\": \"{{createdDepartureAirportId}}\",\n  \"departureTime\": \"{{dynamicDepartureTime}}\",\n  \"arrivalTime\": \"{{dynamicArrivalTime}}\",\n  \"basePriceEconomy\": \"1200000.00\",\n  \"basePriceBusiness\": \"3000000.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject arrival before departure",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\",\"createdPlaneId\",\"createdDepartureAirportId\",\"createdArrivalAirportId\",\"timeFlightNumber\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightNumber\": \"{{timeFlightNumber}}\",\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"planeId\": \"{{createdPlaneId}}\",\n  \"departureAirportId\": \"{{createdDepartureAirportId}}\",\n  \"arrivalAirportId\": \"{{createdArrivalAirportId}}\",\n  \"departureTime\": \"{{dynamicArrivalTime}}\",\n  \"arrivalTime\": \"{{dynamicDepartureTime}}\",\n  \"basePriceEconomy\": \"1200000.00\",\n  \"basePriceBusiness\": \"3000000.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][422][ERR:BUSINESS_RULE_VIOLATION] Reject negative flight price",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\",\"createdPlaneId\",\"createdDepartureAirportId\",\"createdArrivalAirportId\",\"priceFlightNumber\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightNumber\": \"{{priceFlightNumber}}\",\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"planeId\": \"{{createdPlaneId}}\",\n  \"departureAirportId\": \"{{createdDepartureAirportId}}\",\n  \"arrivalAirportId\": \"{{createdArrivalAirportId}}\",\n  \"departureTime\": \"{{dynamicDepartureTime}}\",\n  \"arrivalTime\": \"{{dynamicArrivalTime}}\",\n  \"basePriceEconomy\": \"-1.00\",\n  \"basePriceBusiness\": \"3000000.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Update dynamic flight schedule and prices",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "const departure = new Date(Date.now() + 11 * 86400000);",
+                  "const arrival = new Date(departure.getTime() + 2 * 3600000);",
+                  "pm.collectionVariables.set(\"updatedDepartureTime\", departure.toISOString());",
+                  "pm.collectionVariables.set(\"updatedArrivalTime\", arrival.toISOString());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"departureTime\": \"{{updatedDepartureTime}}\",\n  \"arrivalTime\": \"{{updatedArrivalTime}}\",\n  \"basePriceEconomy\": \"1250000.00\",\n  \"basePriceBusiness\": \"3200000.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights/{{createdFlightId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject negative price update",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"basePriceEconomy\": \"-1.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights/{{createdFlightId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:INVALID_STATUS_TRANSITION] Reject update of departed flight",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"basePriceEconomy\": \"1300000.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights/{{departedFlightId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Delay dynamic flight",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DELAYED\",\n  \"reason\": \"Automated weather scenario\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights/{{createdFlightId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:INVALID_STATUS_TRANSITION] Reject transition from delayed back to scheduled",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SCHEDULED\",\n  \"reason\": \"Invalid reverse transition\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights/{{createdFlightId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown flight status",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"UNKNOWN\",\n  \"reason\": \"Invalid enum test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights/{{createdFlightId}}/status",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 - Dependency conflicts and cleanup",
+      "item": [
+        {
+          "name": "[ABNORMAL][409][ERR:RESOURCE_CONFLICT] Reject deleting plane referenced by active flight",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdPlaneId\",\"createdFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/planes/{{createdPlaneId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:RESOURCE_CONFLICT] Reject deleting airline referenced by active resources",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\",\"createdFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airlines/{{createdAirlineId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:RESOURCE_CONFLICT] Reject deleting airport referenced by active flight",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdDepartureAirportId\",\"createdFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airports/{{createdDepartureAirportId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:RESOURCE_CONFLICT] Reject deleting departed seed flight",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/{{departedFlightId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Delete dynamic flight",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/{{createdFlightId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Cleanup unexpectedly accepted invalid total plane",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"unexpectedPlaneTotalId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/planes/{{unexpectedPlaneTotalId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Cleanup unexpectedly accepted duplicate-seat plane",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"unexpectedPlaneDuplicateId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/planes/{{unexpectedPlaneDuplicateId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Cleanup unexpectedly accepted cabin-class plane",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"unexpectedPlaneClassId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/planes/{{unexpectedPlaneClassId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Delete dynamic plane",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdPlaneId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/planes/{{createdPlaneId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Delete dynamic airline",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdAirlineId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airlines/{{createdAirlineId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Cleanup unexpectedly accepted airline",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"unexpectedAirlineId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airlines/{{unexpectedAirlineId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Delete dynamic departure airport",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdDepartureAirportId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airports/{{createdDepartureAirportId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Delete dynamic arrival airport",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"createdArrivalAirportId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airports/{{createdArrivalAirportId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Cleanup unexpectedly accepted airport",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"unexpectedAirportId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airports/{{unexpectedAirportId}}",
+            "description": ""
+          }
+        }
+      ]
+    }
+  ]
+}
