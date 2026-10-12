@@ -80,12 +80,10 @@ export const toAdminUpdateStatusResponse = ({ userId, status, updatedAt }) => {
 export const toUserListResponse = ({ users = [], total = 0, page = 1, limit = 20 }) => {
   const pageSize = Number(limit);
   return {
-    users: users.map(toUserProfileResponse),
-    pagination: {
-      page: Number(page),
-      limit: pageSize,
-      total: Number(total),
-      totalPages: Math.ceil(total / pageSize) || 1
-    }
+    items: users.map(toUserProfileResponse),
+    page: Number(page),
+    pageSize,
+    totalItems: Number(total),
+    totalPages: Math.ceil(total / pageSize) || 1
   };
 };
