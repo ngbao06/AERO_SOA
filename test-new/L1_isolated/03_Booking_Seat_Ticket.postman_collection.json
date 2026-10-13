@@ -1,7 +1,7 @@
 {
   "info": {
     "_postman_id": "7a61644e-bc7e-45ce-9b57-f11200000003",
-    "name": "AERO_SOA Sprint 4 - Booking Seat Ticket Isolated",
+    "name": "3 - Booking Seat Ticket Isolated",
     "description": "Isolated contract tests for all 16 Booking, Seat and Ticket runtime endpoints. Health and Identity bootstrap logins are excluded from the endpoint count. Reset/reseed databases before a full run because ticket upgrade/use and booking cancellation mutate fixtures.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },

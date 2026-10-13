@@ -1,7 +1,7 @@
 {
   "info": {
     "_postman_id": "8b43ee38-014e-4d13-a771-1d3a71000001",
-    "name": "AERO_SOA Sprint 4 - Identity Auth Isolated",
+    "name": "1 - Identity Auth Isolated",
     "description": "Isolated Postman tests for all 16 Identity/Auth contract endpoints in APIs.md. Run against a freshly seeded database. Requests requiring external one-time credentials fail fast with a PREREQUISITE message.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },

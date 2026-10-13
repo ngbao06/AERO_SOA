@@ -1,7 +1,7 @@
 {
   "info": {
     "_postman_id": "7a61644e-bc7e-45ce-9b57-f11200000002",
-    "name": "AERO_SOA Sprint 4 - Flight Catalog Isolated",
+    "name": "2 - Flight Catalog Isolated",
     "description": "Isolated contract tests for all 26 Flight Catalog endpoints. Health and Identity login bootstrap requests are excluded from the endpoint count. Run on freshly seeded data.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
