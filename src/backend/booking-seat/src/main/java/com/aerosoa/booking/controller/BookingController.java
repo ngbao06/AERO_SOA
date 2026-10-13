@@ -59,13 +59,16 @@ public class BookingController {
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<BookingResponse>>> list(
             @RequestHeader("X-User-Id") UUID userId,
+            @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles,
+            @RequestParam(name = "userId", required = false) UUID userIdFilter,
             @RequestParam(required = false) BookingStatus status,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         if (page < 1 || pageSize < 1 || pageSize > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be >= 1 and pageSize must be between 1 and 100");
         }
-        Page<BookingResponse> result = bookingService.list(userId, status, page, pageSize);
+        UUID effectiveUserId = isPrivileged(roles) && userIdFilter != null ? userIdFilter : userId;
+        Page<BookingResponse> result = bookingService.list(effectiveUserId, status, page, pageSize);
         PageResponse<BookingResponse> data = PageResponse.<BookingResponse>builder()
                 .items(result.getContent())
                 .page(result.getNumber() + 1)
@@ -79,8 +82,9 @@ public class BookingController {
     @GetMapping("/{bookingId}")
     public ResponseEntity<ApiResponse<BookingResponse>> get(
             @PathVariable UUID bookingId,
-            @RequestHeader("X-User-Id") UUID userId) {
-        return ResponseEntity.ok(response("Booking retrieved successfully", bookingService.get(bookingId, userId), null));
+            @RequestHeader("X-User-Id") UUID userId,
+            @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles) {
+        return ResponseEntity.ok(response("Booking retrieved successfully", bookingService.get(bookingId, userId, isPrivileged(roles)), null));
     }
 
     /**
@@ -90,8 +94,9 @@ public class BookingController {
     @GetMapping("/{bookingId}/status")
     public ResponseEntity<ApiResponse<BookingStatusResponse>> status(
             @PathVariable UUID bookingId,
-            @RequestHeader("X-User-Id") UUID userId) {
-        BookingResponse booking = bookingService.get(bookingId, userId);
+            @RequestHeader("X-User-Id") UUID userId,
+            @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles) {
+        BookingResponse booking = bookingService.get(bookingId, userId, isPrivileged(roles));
         BookingStatusResponse statusResponse = BookingStatusResponse.builder()
                 .bookingId(booking.getBookingId())
                 .bookingStatus(booking.getStatus())
@@ -111,8 +116,9 @@ public class BookingController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> cancel(
             @PathVariable UUID bookingId,
             @RequestHeader("X-User-Id") UUID userId,
+            @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles,
             @Valid @RequestBody BookingCancelRequest body) {
-        BookingResponse booking = bookingService.cancel(bookingId, userId, body.getReason());
+        BookingResponse booking = bookingService.cancel(bookingId, userId, isPrivileged(roles), body.getReason());
         Map<String, Object> result = Map.of(
                 "bookingId", booking.getBookingId(),
                 "bookingStatus", booking.getStatus(),
@@ -129,9 +135,16 @@ public class BookingController {
     @GetMapping("/{bookingId}/payment")
     public ResponseEntity<ApiResponse<BookingPaymentResponse>> getPayment(
             @PathVariable UUID bookingId,
-            @RequestHeader("X-User-Id") UUID userId) {
-        bookingService.get(bookingId, userId);
+            @RequestHeader("X-User-Id") UUID userId,
+            @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles) {
+        bookingService.get(bookingId, userId, isPrivileged(roles));
         throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found for booking");
+    }
+
+    private boolean isPrivileged(String roles) {
+        return List.of(roles.split(",")).stream()
+                .map(String::trim)
+                .anyMatch(role -> "ADMIN".equalsIgnoreCase(role) || "GATE_AGENT".equalsIgnoreCase(role));
     }
 
     private <T> ApiResponse<T> response(String message, T data, String requestId) {

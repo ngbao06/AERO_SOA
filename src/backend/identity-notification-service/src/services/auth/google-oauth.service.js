@@ -43,7 +43,7 @@ export class GoogleOAuthService {
       });
       const payload = ticket.getPayload();
       if (nonce && payload?.nonce !== nonce) {
-        throw new AppError('Invalid Google ID token nonce', 401, 'GOOGLE_AUTH_FAILED');
+        throw new AppError('Invalid Google ID token nonce', 401, 'AUTHENTICATION_REQUIRED');
       }
       return this._extractProfile(payload);
     } catch (err) {
@@ -51,7 +51,7 @@ export class GoogleOAuthService {
       throw new AppError(
         'Google ID token verification failed',
         401,
-        'GOOGLE_AUTH_FAILED'
+        'AUTHENTICATION_REQUIRED'
       );
     }
   }
@@ -76,7 +76,7 @@ export class GoogleOAuthService {
       throw new AppError(
         'Google authorization code exchange failed',
         401,
-        'GOOGLE_AUTH_FAILED'
+        'AUTHENTICATION_REQUIRED'
       );
     }
   }
@@ -107,10 +107,10 @@ export class GoogleOAuthService {
 
   _extractProfile(payload) {
     if (!payload?.sub || !payload?.email) {
-      throw new AppError('Google token payload missing required fields', 401, 'GOOGLE_AUTH_FAILED');
+      throw new AppError('Google token payload missing required fields', 401, 'AUTHENTICATION_REQUIRED');
     }
     if (payload.email_verified !== true) {
-      throw new AppError('Google email is not verified', 401, 'GOOGLE_AUTH_FAILED');
+      throw new AppError('Google email is not verified', 401, 'AUTHENTICATION_REQUIRED');
     }
     return {
       googleId: payload.sub,
