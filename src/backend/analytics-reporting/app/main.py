@@ -58,12 +58,12 @@ from datetime import datetime, timezone
 def get_error_code(status_code: int) -> str:
     mapping = {
         400: "VALIDATION_ERROR",
-        401: "UNAUTHORIZED",
+        401: "AUTHENTICATION_REQUIRED",
         403: "FORBIDDEN",
         404: "RESOURCE_NOT_FOUND",
         409: "RESOURCE_CONFLICT",
         422: "BUSINESS_RULE_VIOLATION",
-        500: "INTERNAL_ERROR"
+        500: "INTERNAL_SERVER_ERROR"
     }
     return mapping.get(status_code, "HTTP_EXCEPTION")
 

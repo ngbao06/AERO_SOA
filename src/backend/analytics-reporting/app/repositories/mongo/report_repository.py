@@ -2,12 +2,32 @@ from datetime import datetime
 from app.core.database import get_database
 
 class ReportRepository:
-    def __init__(self):
-        self.db = get_database()
-        self.daily_revenue_col = self.db["daily_revenue"]
-        self.flight_occupancy_col = self.db["flight_occupancy"]
-        self.route_popularity_col = self.db["route_popularity"]
-        self.report_snapshots_col = self.db["report_snapshots"]
+    def __init__(self, db=None):
+        self._db = db
+
+    @property
+    def db(self):
+        return self._db if self._db is not None else get_database()
+
+    @property
+    def daily_revenue_col(self):
+        db = self.db
+        return db["daily_revenue"] if db is not None else None
+
+    @property
+    def flight_occupancy_col(self):
+        db = self.db
+        return db["flight_occupancy"] if db is not None else None
+
+    @property
+    def route_popularity_col(self):
+        db = self.db
+        return db["route_popularity"] if db is not None else None
+
+    @property
+    def report_snapshots_col(self):
+        db = self.db
+        return db["report_snapshots"] if db is not None else None
 
     # --- Writers (Event Handlers) ---
     
