@@ -78,10 +78,9 @@ Route::prefix('v1')->group(function () {
     Route::match(['GET', 'POST'], '/payments/momo-ipn', [PaymentController::class, 'momoIpn']);
     Route::post('/payments/webhook/ipn', [PaymentController::class, 'vnpayIpn']);
 
-    // 4. Mock Payment Gateway (Sandbox simulation for testing without internet)
-    Route::match(['GET', 'POST'], '/payments/mock-checkout', [PaymentController::class, 'mockCheckout']);
-    Route::post('/payments/mock-simulate', [PaymentController::class, 'mockSimulate']);
-
-    // 5. Auth Login fallback (for isolated service testing)
-    Route::post('/auth/login', [PaymentController::class, 'authLogin']);
+    // 4. Mock Payment Gateway (Sandbox simulation for testing without internet - strictly restricted to local/testing)
+    if (app()->environment('local', 'testing')) {
+        Route::match(['GET', 'POST'], '/payments/mock-checkout', [PaymentController::class, 'mockCheckout']);
+        Route::post('/payments/mock-simulate', [PaymentController::class, 'mockSimulate']);
+    }
 });

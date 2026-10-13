@@ -67,12 +67,6 @@ class VNPayGateway implements PaymentGatewayInterface
 
     public function verifyWebhookSignature(array $payload): bool
     {
-        $headerSignature = $payload['X-Provider-Signature'] ?? null;
-        if ($headerSignature !== null) {
-            $expected = (string) env('MOCK_PROVIDER_SIGNATURE', 'local-test-provider-signature');
-            return hash_equals($expected, $headerSignature);
-        }
-
         $vnp_SecureHash = $payload['vnp_SecureHash'] ?? null;
         if (!$vnp_SecureHash) {
             return false;

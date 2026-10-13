@@ -121,8 +121,6 @@ class PaymentController extends Controller
                 'paymentId' => (string) $result['payment']->id,
                 'status' => 'REFUNDED',
                 'refundReference' => (string) $refund->id,
-                'amount' => number_format((float) $refund->amount, 2, '.', ''),
-                'reason' => $refund->reason,
             ],
             'Refund request accepted',
             202
@@ -135,8 +133,13 @@ class PaymentController extends Controller
     public function callback(Request $request, string $provider): JsonResponse
     {
         $payload = $request->all();
-        if ($request->hasHeader('X-Provider-Signature')) {
-            $payload['X-Provider-Signature'] = $request->header('X-Provider-Signature');
+        $normalizedProvider = strtolower(trim($provider));
+
+        // Only allow mock header signature for mock/bank_transfer in local/testing
+        if (in_array($normalizedProvider, ['mock', 'bank_transfer'], true) && app()->environment('local', 'testing')) {
+            if ($request->hasHeader('X-Provider-Signature')) {
+                $payload['X-Provider-Signature'] = $request->header('X-Provider-Signature');
+            }
         }
 
         $result = $this->paymentService->processWebhook($provider, $payload);
@@ -147,10 +150,6 @@ class PaymentController extends Controller
                 'duplicate' => $result['duplicate'] ?? false,
                 'paymentId' => (string) $result['payment']->id,
                 'status' => $result['payment']->status->value,
-                'provider' => $result['provider'],
-                'transactionReference' => $result['transactionReference'],
-                'RspCode' => '00',
-                'Message' => 'Confirm Success',
             ],
             $result['message'] ?? 'Callback accepted',
             200
@@ -163,9 +162,6 @@ class PaymentController extends Controller
     public function vnpayIpn(Request $request): JsonResponse
     {
         $payload = $request->all();
-        if ($request->hasHeader('X-Provider-Signature')) {
-            $payload['X-Provider-Signature'] = $request->header('X-Provider-Signature');
-        }
 
         try {
             $result = $this->paymentService->processWebhook('vnpay', $payload);
@@ -180,7 +176,8 @@ class PaymentController extends Controller
         } catch (\App\Exceptions\ResourceNotFoundException $e) {
             return response()->json(['RspCode' => '01', 'Message' => 'Order not found']);
         } catch (\Throwable $e) {
-            return response()->json(['RspCode' => '99', 'Message' => 'Unknown error: ' . $e->getMessage()]);
+            \Illuminate\Support\Facades\Log::error('VNPay IPN processing failed: ' . $e->getMessage(), ['exception' => $e]);
+            return response()->json(['RspCode' => '99', 'Message' => 'Unknown error']);
         }
     }
 
@@ -190,9 +187,6 @@ class PaymentController extends Controller
     public function momoIpn(Request $request): JsonResponse
     {
         $payload = $request->all();
-        if ($request->hasHeader('X-Provider-Signature')) {
-            $payload['X-Provider-Signature'] = $request->header('X-Provider-Signature');
-        }
 
         try {
             $result = $this->paymentService->processWebhook('momo', $payload);
@@ -207,15 +201,20 @@ class PaymentController extends Controller
         } catch (\App\Exceptions\InvalidSignatureException $e) {
             return response()->json(['resultCode' => 99, 'message' => 'Invalid Signature'], 400);
         } catch (\Throwable $e) {
-            return response()->json(['resultCode' => 99, 'message' => $e->getMessage()], 400);
+            \Illuminate\Support\Facades\Log::error('MoMo IPN processing failed: ' . $e->getMessage(), ['exception' => $e]);
+            return response()->json(['resultCode' => 99, 'message' => 'Unknown error'], 400);
         }
     }
 
     /**
-     * Mock Checkout Page/Endpoint for testing without internet
+     * Mock Checkout Page/Endpoint for testing without internet (strictly local/testing)
      */
     public function mockCheckout(Request $request): mixed
     {
+        if (!app()->environment('local', 'testing')) {
+            abort(404, 'Mock gateway is only available in local or testing environments');
+        }
+
         $paymentId = $request->input('paymentId');
         $amount = $request->input('amount');
 
@@ -263,10 +262,14 @@ class PaymentController extends Controller
     }
 
     /**
-     * Mock Simulate API for automated test without internet
+     * Mock Simulate API for automated test without internet (strictly local/testing)
      */
     public function mockSimulate(Request $request): JsonResponse
     {
+        if (!app()->environment('local', 'testing')) {
+            return response()->json(['message' => 'Not Found'], 404);
+        }
+
         $validated = $request->validate([
             'paymentId' => 'required|uuid',
             'action' => 'nullable|string|in:SUCCESS,FAIL,FAILED',
@@ -290,46 +293,6 @@ class PaymentController extends Controller
             'status' => $result['payment']->status->value,
             'simulatedAction' => $action,
         ], 'Payment simulation executed successfully');
-    }
-
-    /**
-     * Auth login endpoint fallback for isolated tests
-     */
-    public function authLogin(Request $request): JsonResponse
-    {
-        $email = $request->input('email', '');
-        $isAdmin = str_starts_with($email, 'admin');
-
-        $userId = $isAdmin
-            ? 'a1b2c3d4-0000-0000-0000-000000000001'
-            : 'a1b2c3d4-0000-0000-0000-000000000003';
-        $roles = $isAdmin ? ['ADMIN', 'PASSENGER'] : ['PASSENGER'];
-
-        $secret = env('JWT_SECRET', 'super_secret_jwt_key_for_aero_soa_dev_2026');
-        $now = time();
-
-        $header = rtrim(strtr(base64_encode(json_encode(['alg' => 'HS256', 'typ' => 'JWT'])), '+/', '-_'), '=');
-        $payload = rtrim(strtr(base64_encode(json_encode([
-            'sub' => $userId,
-            'userId' => $userId,
-            'roles' => $roles,
-            'iss' => 'aero-identity-service',
-            'aud' => 'aero-soa',
-            'iat' => $now,
-            'exp' => $now + 900,
-        ])), '+/', '-_'), '=');
-        $sig = rtrim(strtr(base64_encode(hash_hmac('sha256', "$header.$payload", $secret, true)), '+/', '-_'), '=');
-
-        $accessToken = "$header.$payload.$sig";
-        $refreshToken = (string) Str::uuid();
-
-        return $this->successResponse([
-            'accessToken' => $accessToken,
-            'tokenType' => 'Bearer',
-            'expiresIn' => 900,
-            'refreshToken' => $refreshToken,
-            'refreshExpiresIn' => 604800,
-        ], 'Login successful', 200);
     }
 
     /**

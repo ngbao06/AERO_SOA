@@ -28,7 +28,7 @@ class PaymentSeeder extends Seeder
                 'method' => PaymentMethod::VNPAY,
                 'status' => PaymentStatus::COMPLETED,
                 'provider_transaction_id' => 'VNPAY-TX-100001',
-                'expires_at' => now()->addMinutes(15),
+                'expires_at' => now()->addSeconds(300),
             ]
         );
 
@@ -54,7 +54,7 @@ class PaymentSeeder extends Seeder
                 'method' => PaymentMethod::VNPAY,
                 'status' => PaymentStatus::PROCESSING,
                 'provider_transaction_id' => null,
-                'expires_at' => now()->addMinutes(15),
+                'expires_at' => now()->addSeconds(300),
             ]
         );
     }

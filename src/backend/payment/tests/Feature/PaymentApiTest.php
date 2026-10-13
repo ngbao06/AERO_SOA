@@ -812,11 +812,54 @@ class PaymentApiTest extends TestCase
                 'message' => 'Refund request accepted',
                 'data' => [
                     'paymentId' => $payment->id,
-                    'amount' => '1200000.00',
-                    'reason' => 'TICKET_ISSUANCE_FAILED',
                     'status' => 'REFUNDED',
                 ],
             ]);
+        $this->assertNotNull($response->json('data.refundReference'));
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $payment->id,
+            'status' => 'REFUNDED',
+        ]);
+
+        $this->assertDatabaseHas('refunds', [
+            'payment_id' => $payment->id,
+            'amount' => 1200000.00,
+            'status' => 'COMPLETED',
+        ]);
+    }
+
+    /**
+     * Test Refund: Authenticated internal Saga call succeeds with 202
+     */
+    public function test_refund_internal_saga_call_success(): void
+    {
+        $payment = Payment::create([
+            'booking_id' => (string) Str::uuid(),
+            'idempotency_key' => 'idempotency-refund-saga-' . Str::random(16),
+            'amount' => '1200000.00',
+            'method' => PaymentMethod::VNPAY,
+            'status' => PaymentStatus::COMPLETED,
+            'expires_at' => now()->addMinutes(5),
+        ]);
+
+        $response = $this->postJson("/api/v1/payments/{$payment->id}/refund", [
+            'reason' => 'SAGA_COMPENSATION_TICKET_FAIL',
+        ], [
+            'X-Internal-Service' => 'saga-orchestrator',
+            'X-Internal-Secret' => 'aero_internal_secret_key_2026',
+        ]);
+
+        $response->assertStatus(202)
+            ->assertJson([
+                'success' => true,
+                'message' => 'Refund request accepted',
+                'data' => [
+                    'paymentId' => $payment->id,
+                    'status' => 'REFUNDED',
+                ],
+            ]);
+        $this->assertNotNull($response->json('data.refundReference'));
 
         $this->assertDatabaseHas('payments', [
             'id' => $payment->id,
@@ -1128,5 +1171,55 @@ class PaymentApiTest extends TestCase
         } finally {
             Redis::del("token:blacklist:{$jwt}");
         }
+    }
+
+    /**
+     * Test VNPay callback strictly requires HMAC-SHA512 checksum and rejects mock header bypass
+     */
+    public function test_vnpay_callback_rejects_mock_signature_bypass_header(): void
+    {
+        $response = $this->postJson('/api/v1/payments/providers/vnpay/callback', [
+            'paymentId' => (string) Str::uuid(),
+            'status' => 'SUCCESS',
+            'amount' => 1200000.00,
+        ], [
+            'X-Provider-Signature' => 'local-test-provider-signature',
+        ]);
+
+        $response->assertStatus(401)
+            ->assertJson([
+                'success' => false,
+                'error' => [
+                    'code' => 'AUTHENTICATION_REQUIRED',
+                ],
+            ]);
+    }
+
+    /**
+     * Test VNPay IPN does not expose internal exception messages
+     */
+    public function test_vnpay_ipn_does_not_expose_internal_exception(): void
+    {
+        // Malformed payload that triggers exception
+        $response = $this->postJson('/api/v1/payments/vnpay-ipn', [
+            'vnp_TxnRef' => 'invalid-uuid-format',
+            'vnp_SecureHash' => 'invalid-hash',
+        ]);
+
+        $this->assertNotEquals('Unknown error: ', substr($response->json('Message') ?? '', 0, 15));
+        $this->assertStringNotContainsString('Exception', $response->json('Message') ?? '');
+    }
+
+    /**
+     * Test MoMo IPN does not expose internal exception messages
+     */
+    public function test_momo_ipn_does_not_expose_internal_exception(): void
+    {
+        $response = $this->postJson('/api/v1/payments/momo-ipn', [
+            'orderId' => 'invalid-uuid',
+            'signature' => 'invalid-sig',
+        ]);
+
+        $this->assertStringNotContainsString('Exception', $response->json('message') ?? '');
     }
 }

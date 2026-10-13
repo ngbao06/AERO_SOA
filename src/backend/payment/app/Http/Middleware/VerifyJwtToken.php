@@ -19,9 +19,10 @@ class VerifyJwtToken
         $internalSecret = $request->header('X-Internal-Secret');
         $expectedSecret = (string) (config('services.booking.internal_secret') ?? env('INTERNAL_SERVICE_SECRET'));
 
-        if (!empty($expectedSecret) && $internalService && $internalSecret && hash_equals($expectedSecret, $internalSecret)) {
+        if (!empty($expectedSecret) && !empty($internalSecret) && hash_equals($expectedSecret, (string) $internalSecret)) {
             $gatewayUserId = $request->header('X-User-Id') ?? (string) Str::uuid();
-            $roles = explode(',', (string) $request->header('X-User-Roles', 'ADMIN,PASSENGER'));
+            $rolesHeader = $request->header('X-User-Roles');
+            $roles = $rolesHeader ? explode(',', (string) $rolesHeader) : ['ADMIN', 'SYSTEM', 'SERVICE'];
             $request->attributes->set('userId', $gatewayUserId);
             $request->attributes->set('roles', array_map('trim', $roles));
             $request->attributes->set('isInternal', true);
