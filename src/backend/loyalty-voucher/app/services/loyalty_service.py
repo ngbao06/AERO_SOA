@@ -128,18 +128,18 @@ class LoyaltyService:
         return updated_member
 
     async def redeem_voucher(self, user_id: UUID, voucher_id: UUID, points_cost: int = 100) -> Tuple[Voucher, LoyaltyMember]:
-        member = await self.get_or_create_member_for_update(user_id)
-        if member.points_balance < points_cost:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Insufficient points to redeem voucher. Available: {member.points_balance}, Required: {points_cost}"
-            )
-
         voucher = await self.voucher_repo.get_by_id_for_update(voucher_id)
         if not voucher:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Voucher not found."
+            )
+
+        member = await self.get_or_create_member_for_update(user_id)
+        if member.points_balance < points_cost:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Insufficient points to redeem voucher. Available: {member.points_balance}, Required: {points_cost}"
             )
 
         if voucher.status != VoucherStatusEnum.AVAILABLE:

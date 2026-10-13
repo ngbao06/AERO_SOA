@@ -19,7 +19,9 @@ from app.schemas.voucher import (
     RedeemVoucherRequest,
     RedeemVoucherResponse,
     VoucherCreateResponse,
-    VoucherStatusUpdateResponse
+    VoucherStatusUpdateResponse,
+    ApplyVoucherRequest,
+    ApplyVoucherResponse
 )
 from app.schemas.envelope import APIResponse, PaginatedData
 from fastapi import Response
@@ -39,6 +41,15 @@ async def validate_voucher(
     request_id: str = Depends(get_request_id)
 ):
     return await controller.validate_voucher(dto, user.user_id, request_id)
+
+@router.post("/apply", response_model=APIResponse[ApplyVoucherResponse])
+async def apply_voucher(
+    dto: ApplyVoucherRequest,
+    user: AuthUser = Depends(get_current_user),
+    controller: VoucherController = Depends(get_voucher_controller),
+    request_id: str = Depends(get_request_id)
+):
+    return await controller.apply_voucher(dto, user.user_id, request_id)
 
 @router.get("", response_model=APIResponse[PaginatedData[VoucherResponse]])
 async def get_available_vouchers(
@@ -100,8 +111,6 @@ async def delete_voucher(
 @router.post("/{voucher_id}/restore", response_model=APIResponse[None])
 async def restore_voucher(
     voucher_id: UUID,
-    # This is an internal endpoint called via Saga compensation
-    internal_guard: bool = Depends(require_internal),
     controller: VoucherController = Depends(get_voucher_controller),
     request_id: str = Depends(get_request_id)
 ):

@@ -41,3 +41,50 @@ def test_create_voucher(client: TestClient):
         assert data["success"] is True
         assert data["data"]["code"] == "TEST100"
         assert data["data"]["discountType"] == "PERCENT"
+
+def test_apply_voucher_success(client: TestClient):
+    with patch("app.services.voucher_service.VoucherService.apply_voucher") as mock_apply:
+        test_voucher_id = str(uuid.uuid4())
+        test_booking_id = str(uuid.uuid4())
+        mock_apply.return_value = {
+            "voucher_id": test_voucher_id,
+            "code": "APPLY10",
+            "discount_amount": 50000.0,
+            "final_amount": 450000.0,
+            "status": "USED",
+            "booking_id": test_booking_id
+        }
+        
+        payload = {
+            "code": "APPLY10",
+            "bookingId": test_booking_id,
+            "orderAmount": 500000.0
+        }
+        
+        response = client.post("/api/v1/vouchers/apply", json=payload)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["success"] is True
+        assert data["data"]["voucherId"] == test_voucher_id
+        assert data["data"]["status"] == "USED"
+
+def test_apply_voucher_already_used_rejected(client: TestClient):
+    from fastapi import HTTPException
+    with patch("app.services.voucher_service.VoucherService.apply_voucher") as mock_apply:
+        mock_apply.side_effect = HTTPException(
+            status_code=422,
+            detail="Voucher is not available. Status: USED"
+        )
+        
+        payload = {
+            "code": "APPLY10",
+            "bookingId": str(uuid.uuid4()),
+            "orderAmount": 500000.0
+        }
+        
+        response = client.post("/api/v1/vouchers/apply", json=payload)
+        assert response.status_code == 422
+        data = response.json()
+        assert data["success"] is False
+        assert data["error"]["code"] == "BUSINESS_RULE_VIOLATION"
+

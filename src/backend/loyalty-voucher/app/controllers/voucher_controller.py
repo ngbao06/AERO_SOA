@@ -12,7 +12,9 @@ from app.schemas.voucher import (
     ValidateVoucherRequest,
     VoucherValidationData,
     VoucherStatusUpdateResponse,
-    VoucherCreateResponse
+    VoucherCreateResponse,
+    ApplyVoucherRequest,
+    ApplyVoucherResponse
 )
 from app.schemas.envelope import APIResponse, PaginatedData
 
@@ -25,6 +27,14 @@ class VoucherController:
         return APIResponse.ok(
             data=data,
             message="Voucher is valid",
+            request_id=request_id
+        )
+
+    async def apply_voucher(self, dto: ApplyVoucherRequest, user_id: UUID, request_id: str):
+        data = await self.service.apply_voucher(dto, user_id)
+        return APIResponse.ok(
+            data=ApplyVoucherResponse.model_validate(data),
+            message="Voucher applied successfully",
             request_id=request_id
         )
 
