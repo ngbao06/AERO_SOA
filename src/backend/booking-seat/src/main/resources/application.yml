@@ -11,6 +11,10 @@ spring:
   application:
     name: booking-seat-service
 
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
   datasource:
     url: jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/booking_db
     username: booking_user
@@ -30,11 +34,10 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
 
-  mongodb:
-    uri: mongodb://${MONGO_BOOKING_USER:booking_service_user}:${MONGO_BOOKING_PASSWORD:booking_mongo_secret_123}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/booking_mongo?authSource=admin&uuidRepresentation=standard
-    uuid-representation: standard
-
   data:
+    mongodb:
+      uri: mongodb://${MONGO_BOOKING_USER:booking_service_user}:${MONGO_BOOKING_PASSWORD:booking_mongo_secret_123}@${MONGO_HOST:localhost}:${MONGO_PORT:27017}/booking_mongo?authSource=admin&uuidRepresentation=standard
+      uuid-representation: standard
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
@@ -51,3 +54,21 @@ management:
     web:
       exposure:
         include: health,info
+
+# gRPC client — Flight Catalog Service (Go, port 50051)
+grpc:
+  client:
+    flight-catalog:
+      host: ${FLIGHT_GRPC_HOST:localhost}
+      port: ${FLIGHT_GRPC_PORT:50051}
+
+# Resilience4j Circuit Breaker — protect gRPC call to flight-catalog
+resilience4j:
+  circuitbreaker:
+    instances:
+      flightCatalogGrpc:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        register-health-indicator: true

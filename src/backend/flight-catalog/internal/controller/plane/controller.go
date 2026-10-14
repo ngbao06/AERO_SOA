@@ -71,6 +71,10 @@ func (ctrl *Controller) Create(c *gin.Context) {
 	}
 
 	plane, err := ctrl.svc.Create(req)
+	if err == planeSvc.ErrValidation {
+		response.Fail(c, http.StatusBadRequest, "Invalid cabin layout", "VALIDATION_ERROR", nil)
+		return
+	}
 	if err == planeSvc.ErrConflict {
 		response.Fail(c, http.StatusConflict, "Registration code already exists", "RESOURCE_CONFLICT", nil)
 		return
@@ -95,6 +99,10 @@ func (ctrl *Controller) Update(c *gin.Context) {
 	}
 
 	plane, err := ctrl.svc.Update(c.Param("id"), req)
+	if err == planeSvc.ErrValidation {
+		response.Fail(c, http.StatusBadRequest, "Invalid cabin layout", "VALIDATION_ERROR", nil)
+		return
+	}
 	if err == planeSvc.ErrConflict {
 		response.Fail(c, http.StatusConflict, "Plane already used by an active flight", "RESOURCE_CONFLICT", nil)
 		return

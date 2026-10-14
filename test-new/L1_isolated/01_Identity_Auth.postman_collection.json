@@ -1,0 +1,2134 @@
+{
+  "info": {
+    "_postman_id": "8b43ee38-014e-4d13-a771-1d3a71000001",
+    "name": "1 - Identity Auth Isolated",
+    "description": "Isolated Postman tests for all 16 Identity/Auth contract endpoints in APIs.md. Run against a freshly seeded database. Requests requiring external one-time credentials fail fast with a PREREQUISITE message.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.collectionVariables.get(\"identitySuiteStartedAt\")) {",
+          "  pm.collectionVariables.set(\"identitySuiteStartedAt\", new Date().toISOString());",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const match = pm.info.requestName.match(/^\\[(NORMAL|BOUNDARY|ABNORMAL)\\]\\[(\\d{3})\\](?:\\[ERR:([A-Z0-9_]+)\\])?/);",
+          "pm.test(\"Request name declares expected status\", function () { pm.expect(match, \"Missing [TYPE][HTTP] labels\").to.not.eql(null); });",
+          "if (match) {",
+          "  const expected = Number(match[2]);",
+          "  const expectedError = match[3];",
+          "  console.log(`[HTTP] ${pm.info.requestName} | expected=${expected} actual=${pm.response.code}`);",
+          "  pm.test(`HTTP status: expected ${expected}, actual ${pm.response.code}`, function () { pm.expect(pm.response.code).to.eql(expected); });",
+          "  pm.test(\"Response time is below 1500 ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1500); });",
+          "  if (expected === 204) {",
+          "    pm.test(\"204 response body is empty\", function () { pm.expect(pm.response.text()).to.eql(\"\"); });",
+          "  } else {",
+          "    pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+          "    let payload;",
+          "    pm.test(\"Response is valid JSON\", function () { payload = pm.response.json(); pm.expect(payload).to.be.an(\"object\"); });",
+          "    if (payload) {",
+          "      pm.test(\"Response envelope follows APIs.md\", function () {",
+          "        pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+          "        pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+          "        pm.expect(payload.timestamp).to.match(/^\\d{4}-\\d{2}-\\d{2}T/);",
+          "        pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+          "        pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+          "      });",
+          "      if (expected >= 200 && expected < 300) {",
+          "        pm.test(\"Success envelope is consistent\", function () { pm.expect(payload.success).to.eql(true); pm.expect(payload.data).to.not.eql(null); pm.expect(payload.error).to.eql(null); });",
+          "      } else {",
+          "        pm.test(\"Error envelope is consistent\", function () {",
+          "          pm.expect(payload.success).to.eql(false); pm.expect(payload.data).to.eql(null);",
+          "          pm.expect(payload.error).to.be.an(\"object\"); pm.expect(payload.error).to.have.all.keys(\"code\", \"details\"); pm.expect(payload.error.details).to.be.an(\"array\");",
+          "          if (expectedError) pm.expect(payload.error.code).to.eql(expectedError);",
+          "        });",
+          "      }",
+          "    }",
+          "  }",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "identityRunId",
+      "value": ""
+    },
+    {
+      "key": "registeredEmail",
+      "value": ""
+    },
+    {
+      "key": "registeredPhone",
+      "value": ""
+    },
+    {
+      "key": "registeredPassword",
+      "value": ""
+    },
+    {
+      "key": "usedRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "profilePhone",
+      "value": ""
+    },
+    {
+      "key": "profileDocument",
+      "value": ""
+    },
+    {
+      "key": "temporaryPassword",
+      "value": ""
+    },
+    {
+      "key": "newPassengerEmail",
+      "value": ""
+    },
+    {
+      "key": "lastSkippedPrerequisite",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Health check",
+      "item": [
+        {
+          "name": "[NORMAL][200] Gateway health before Identity tests",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.test(\"Gateway reports UP\", function () { pm.expect(data).to.deep.eql({ status: \"UP\" }); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/health",
+            "description": "Public platform health endpoint required by APIs.md section 1.7. This verifies the Gateway entrypoint before Identity requests run."
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - Registration",
+      "item": [
+        {
+          "name": "[NORMAL][201] Register a passenger",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const createUuid = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "pm.collectionVariables.set(\"identityRunId\", createUuid);",
+                  "pm.collectionVariables.set(\"registeredEmail\", `identity_${createUuid}@automated.test`);",
+                  "pm.collectionVariables.set(\"registeredPhone\", `09${String(Date.now()).slice(-8)}`);",
+                  "pm.collectionVariables.set(\"registeredPassword\", `Aero!${createUuid}a`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"registeredUserId\", data.userId);",
+                  "  pm.test(\"Registration payload is correct\", function () {",
+                  "    pm.expect(data.userId).to.match(/^[0-9a-f-]{36}$/i);",
+                  "    pm.expect(data.email).to.eql(pm.collectionVariables.get(\"registeredEmail\"));",
+                  "    pm.expect(data.status).to.eql(\"PENDING_VERIFICATION\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{registeredEmail}}\",\n  \"password\": \"{{registeredPassword}}\",\n  \"fullName\": \"Identity Automated Passenger\",\n  \"phone\": \"{{registeredPhone}}\",\n  \"dateOfBirth\": \"2000-01-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:RESOURCE_CONFLICT] Reject duplicate email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{registeredEmail}}\",\n  \"password\": \"StrongPassword!123\",\n  \"fullName\": \"Duplicate User\",\n  \"phone\": \"+84912345678\",\n  \"dateOfBirth\": \"2000-01-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"not-an-email\",\n  \"password\": \"StrongPassword!123\",\n  \"fullName\": \"Invalid Email\",\n  \"phone\": \"+84912345678\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject seven-character password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"weak_{{$timestamp}}@automated.test\",\n  \"password\": \"Aa1!aaa\",\n  \"fullName\": \"Weak Password\",\n  \"phone\": \"+84912345678\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject server-managed role field",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"role_{{$timestamp}}@automated.test\",\n  \"password\": \"StrongPassword!123\",\n  \"fullName\": \"Role Injection\",\n  \"phone\": \"+84912345678\",\n  \"role\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Email verification",
+      "item": [
+        {
+          "name": "[NORMAL][200] Verify email using a real fixture token",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const fixture = pm.environment.get(\"emailVerificationToken\");",
+                  "if (!fixture) {",
+                  "  const reason = \"PREREQUISITE MISSING: set environment variable emailVerificationToken (token from the verification email or Redis fixture); this request is skipped and the collection will continue\";",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) { const d = pm.response.json().data; pm.test(\"Email becomes active\", () => { pm.expect(d.status).to.eql(\"ACTIVE\"); pm.expect(Number.isNaN(Date.parse(d.emailVerifiedAt))).to.eql(false); }); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{emailVerificationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/verify-email",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject expired or unknown verification token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"expired-or-unknown-verification-token\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/verify-email",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject empty verification token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/verify-email",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Local login bootstrap",
+      "item": [
+        {
+          "name": "[NORMAL][200] Login admin and save token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"adminToken\", data.accessToken);",
+                  "  pm.environment.set(\"adminTokenRefresh\", data.refreshToken);",
+                  "  pm.environment.set(\"adminUserId\", data.user.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Token response follows the contract\", function () {",
+                  "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.tokenType).to.eql(\"Bearer\");",
+                  "    pm.expect(data.expiresIn).to.be.a(\"number\").and.above(0);",
+                  "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.refreshExpiresIn).to.be.a(\"number\").and.above(0);",
+                  "    pm.expect(data.user.role).to.eql(\"ADMIN\");",
+                  "    pm.expect(data.user.status).to.eql(\"ACTIVE\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Login passenger and save token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"passengerToken\", data.accessToken);",
+                  "  pm.environment.set(\"passengerTokenRefresh\", data.refreshToken);",
+                  "  pm.environment.set(\"passengerUserId\", data.user.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Token response follows the contract\", function () {",
+                  "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.tokenType).to.eql(\"Bearer\");",
+                  "    pm.expect(data.expiresIn).to.be.a(\"number\").and.above(0);",
+                  "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.refreshExpiresIn).to.be.a(\"number\").and.above(0);",
+                  "    pm.expect(data.user.role).to.eql(\"PASSENGER\");",
+                  "    pm.expect(data.user.status).to.eql(\"ACTIVE\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"passenger1@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Login second passenger for logout isolation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"logoutToken\", data.accessToken);",
+                  "  pm.environment.set(\"logoutTokenRefresh\", data.refreshToken);",
+                  "  pm.environment.set(\"passenger2UserId\", data.user.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Token response follows the contract\", function () {",
+                  "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.tokenType).to.eql(\"Bearer\");",
+                  "    pm.expect(data.expiresIn).to.be.a(\"number\").and.above(0);",
+                  "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.refreshExpiresIn).to.be.a(\"number\").and.above(0);",
+                  "    pm.expect(data.user.role).to.eql(\"PASSENGER\");",
+                  "    pm.expect(data.user.status).to.eql(\"ACTIVE\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"passenger2@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject wrong password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@aero.test\",\n  \"password\": \"WrongPassword!123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed login email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin-at-aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Google OAuth2",
+      "item": [
+        {
+          "name": "[NORMAL][200] Login with a real Google authorization code",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const fixture = pm.environment.get(\"googleAuthorizationCode\");",
+                  "if (!fixture) {",
+                  "  const reason = \"PREREQUISITE MISSING: set environment variable googleAuthorizationCode (one-time Google OAuth authorization code); this request is skipped and the collection will continue\";",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) { const d = pm.response.json().data; pm.test(\"Google login returns a complete token pair\", () => { pm.expect(d.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(d.refreshToken).to.be.a(\"string\").and.not.empty; pm.expect(d.user.status).to.eql(\"ACTIVE\"); }); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"authorizationCode\": \"{{googleAuthorizationCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/google",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject invalid Google authorization code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"authorizationCode\": \"invalid-google-code\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/google",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject empty Google authorization code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"authorizationCode\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/google",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Refresh rotation",
+      "item": [
+        {
+          "name": "[NORMAL][200] Rotate passenger refresh token",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"usedRefreshToken\", pm.environment.get(\"passengerTokenRefresh\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.environment.set(\"passengerToken\", d.accessToken);",
+                  "  pm.environment.set(\"passengerTokenRefresh\", d.refreshToken);",
+                  "  pm.test(\"Refresh token is rotated\", () => pm.expect(d.refreshToken).to.not.eql(pm.collectionVariables.get(\"usedRefreshToken\")));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{passengerTokenRefresh}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:TOKEN_REVOKED] Reject reuse of rotated refresh token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{usedRefreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:TOKEN_REVOKED] Reject unknown refresh token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"unknown-refresh-token\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject empty refresh token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 - Logout and revocation",
+      "item": [
+        {
+          "name": "[NORMAL][204] Logout second passenger",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{logoutToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject logout without bearer token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject logout with forged bearer token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer forged.invalid.token",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 - Own profile",
+      "item": [
+        {
+          "name": "[NORMAL][200] Get own passenger profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) { const d=pm.response.json().data; pm.test(\"Profile belongs to JWT subject\", () => { pm.expect(d.id).to.eql(pm.environment.get(\"passengerUserId\")); pm.expect(d.email).to.eql(\"passenger1@aero.test\"); pm.expect(d.role).to.eql(\"PASSENGER\"); }); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users/me",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject access token after logout",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{logoutToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users/me",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 - Update own profile",
+      "item": [
+        {
+          "name": "[NORMAL][200] Update allowed profile fields",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"profilePhone\", `08${String(Date.now()).slice(-8)}`);",
+                  "pm.collectionVariables.set(\"profileDocument\", `ID${String(Date.now()).slice(-10)}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) { const d=pm.response.json().data; pm.test(\"Updated profile is returned\", () => { pm.expect(d.fullName).to.eql(\"Passenger One\"); pm.expect(d.phone).to.eql(pm.collectionVariables.get(\"profilePhone\")); }); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Passenger One\",\n  \"phone\": \"{{profilePhone}}\",\n  \"dateOfBirth\": \"2000-01-01\",\n  \"identityDocument\": \"{{profileDocument}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][200] Accept two-character full name",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"An\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject future date of birth",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dateOfBirth\": \"2999-01-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject eight-digit phone number",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"12345678\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject protected role field",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 - Change password",
+      "item": [
+        {
+          "name": "[NORMAL][204] Change passenger password",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"temporaryPassword\", `Temp!${Date.now()}a`);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{seedPasswordPlaintext}}\",\n  \"newPassword\": \"{{temporaryPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me/change-password",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Restore passenger seed password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{temporaryPassword}}\",\n  \"newPassword\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me/change-password",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject incorrect current password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"WrongCurrent!123\",\n  \"newPassword\": \"NewValid!Password123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me/change-password",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject weak new password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{seedPasswordPlaintext}}\",\n  \"newPassword\": \"weak\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me/change-password",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 - Change email",
+      "item": [
+        {
+          "name": "[NORMAL][202] Request email change and OTP",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"newPassengerEmail\", `identity_changed_${Date.now()}@automated.test`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 202) { const d=pm.response.json().data; pm.test(\"OTP metadata follows contract\", () => { pm.expect(d.maskedEmail).to.be.a(\"string\").and.include(\"@\"); pm.expect(d.expiresIn).to.eql(300); }); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newEmail\": \"{{newPassengerEmail}}\",\n  \"currentPassword\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me/change-email",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject wrong password for email change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newEmail\": \"other_{{$timestamp}}@automated.test\",\n  \"currentPassword\": \"WrongPassword!123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me/change-email",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed new email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newEmail\": \"not-an-email\",\n  \"currentPassword\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me/change-email",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 - Verify email change",
+      "item": [
+        {
+          "name": "[NORMAL][200] Verify email change with real OTP",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const fixture = pm.environment.get(\"emailChangeOtp\");",
+                  "if (!fixture) {",
+                  "  const reason = \"PREREQUISITE MISSING: set environment variable emailChangeOtp (OTP produced by the preceding change-email request); this request is skipped and the collection will continue\";",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) { const d=pm.response.json().data; pm.test(\"Email change is confirmed\", () => { pm.expect(d.email).to.eql(pm.collectionVariables.get(\"newPassengerEmail\")); pm.expect(Number.isNaN(Date.parse(d.emailVerifiedAt))).to.eql(false); }); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"otp\": \"{{emailChangeOtp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me/verify-email-change",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject incorrect or expired OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"otp\": \"000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me/verify-email-change",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject OTP shorter than four characters",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"otp\": \"123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me/verify-email-change",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 - Admin list users",
+      "item": [
+        {
+          "name": "[NORMAL][200] List users and discover pending seed ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const d = pm.response.json().data;",
+                  "  const users = d.items;",
+                  "  pm.test(\"User list is paginated\", () => { pm.expect(users).to.be.an(\"array\"); pm.expect(d.totalItems).to.be.a(\"number\"); });",
+                  "  const pending = users.find((user) => user.email === \"pending@aero.test\");",
+                  "  pm.test(\"Pending seed user is discoverable by email\", () => pm.expect(pending).to.be.an(\"object\"));",
+                  "  if (pending) pm.environment.set(\"pendingUserId\", pending.id || pending.userId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users?page=1&pageSize=20&email=pending@aero.test",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][200] Clamp page and pageSize boundaries",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users?page=0&pageSize=101",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown role filter",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users?role=SUPER_ADMIN",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:ROLE_REQUIRED] Reject passenger listing all users",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users?page=1&pageSize=20",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 - Admin user detail",
+      "item": [
+        {
+          "name": "[NORMAL][200] Get discovered passenger detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Correct user is returned\", () => pm.expect(pm.response.json().data.id).to.eql(pm.environment.get(\"passengerUserId\")));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users/{{passengerUserId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Get unknown user",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users/ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed user UUID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users/not-a-uuid",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 - Admin role lifecycle",
+      "item": [
+        {
+          "name": "[NORMAL][200] Assign Gate Agent role",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Gate role is assigned\", () => pm.expect(pm.response.json().data.role).to.eql(\"GATE_AGENT\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"GATE_AGENT\",\n  \"reason\": \"Automated role assignment test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/{{pendingUserId}}/role",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Revoke Gate Agent role to Passenger",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Passenger role is restored\", () => pm.expect(pm.response.json().data.role).to.eql(\"PASSENGER\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"PASSENGER\",\n  \"reason\": \"Restore seed role after test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/{{pendingUserId}}/role",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject assignment of Admin role",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"ADMIN\",\n  \"reason\": \"Forbidden privilege escalation\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/{{passengerUserId}}/role",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 - Admin status lifecycle and suspended login",
+      "item": [
+        {
+          "name": "[NORMAL][200] Suspend second passenger",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"User is suspended\", () => pm.expect(pm.response.json().data.status).to.eql(\"SUSPENDED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SUSPENDED\",\n  \"reason\": \"Automated security review\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/{{passenger2UserId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject login for suspended account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"passenger2@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Reactivate second passenger",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"User is active again\", () => pm.expect(pm.response.json().data.status).to.eql(\"ACTIVE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"reason\": \"Restore seed status after test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/{{passenger2UserId}}/status",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 - Admin soft delete",
+      "item": [
+        {
+          "name": "[NORMAL][204] Soft delete dynamically registered user",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users/{{registeredUserId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed UUID for deletion",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/users/not-a-uuid",
+            "description": ""
+          }
+        }
+      ]
+    }
+  ]
+}

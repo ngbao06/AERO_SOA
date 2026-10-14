@@ -1,0 +1,306 @@
+name: aero-soa
+
+include:
+  - ./infrastructure/docker-compose.yml
+
+services:
+  flight-catalog-service:
+    build:
+      context: ./src/backend/flight-catalog
+    image: aero/flight-catalog-service:local
+    restart: unless-stopped
+    stop_grace_period: 20s
+    profiles: ["flight", "booking", "backend", "full"]
+    environment:
+      FLIGHT_PORT: 8081
+      GIN_MODE: release
+      POSTGRES_HOST: postgres-db
+      POSTGRES_PORT: 5432
+      POSTGRES_FLIGHT_USER: ${POSTGRES_FLIGHT_USER:-flight_user}
+      POSTGRES_FLIGHT_PASSWORD: ${POSTGRES_FLIGHT_PASSWORD:-flight_dev_secret_123}
+      POSTGRES_FLIGHT_DB: ${POSTGRES_FLIGHT_DB:-flight_db}
+      POSTGRES_SSLMODE: disable
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    expose:
+      - "8081"
+      - "50051"
+    networks:
+      - aero-network
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  booking-seat-service:
+    build:
+      context: ./src/backend/booking-seat
+      additional_contexts:
+        contracts: ./shared/contracts
+    image: aero/booking-seat-service:local
+    restart: unless-stopped
+    stop_grace_period: 30s
+    profiles: ["booking", "backend", "full"]
+    environment:
+      SERVER_PORT: 8082
+      FLIGHT_GRPC_HOST: flight-catalog-service
+      FLIGHT_GRPC_PORT: 50051
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-db:5432/${POSTGRES_BOOKING_DB:-booking_db}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_BOOKING_USER:-booking_user}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_BOOKING_PASSWORD:-booking_dev_secret_123}
+      SPRING_DATA_MONGODB_URI: mongodb://${MONGO_BOOKING_USER:-booking_service_user}:${MONGO_BOOKING_PASSWORD:-booking_mongo_secret_123}@mongo-db:27017/${MONGO_BOOKING_DB:-booking_mongo}?authSource=admin&uuidRepresentation=standard
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_RABBITMQ_HOST: message-broker
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-aero_admin}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}
+      POSTGRES_BOOKING_PASSWORD: ${POSTGRES_BOOKING_PASSWORD:-booking_dev_secret_123}
+      MONGO_HOST: mongo-db
+      MONGO_PORT: 27017
+      MONGO_BOOKING_USER: ${MONGO_BOOKING_USER:-booking_service_user}
+      MONGO_BOOKING_PASSWORD: ${MONGO_BOOKING_PASSWORD:-booking_mongo_secret_123}
+      TICKET_QR_SECRET: ${TICKET_QR_SECRET:-local-ticket-qr-signing-secret-change-in-production}
+      BOOKING_IDENTITY_ENCRYPTION_KEY: ${BOOKING_IDENTITY_ENCRYPTION_KEY:-local-booking-identity-encryption-key-change-in-production}
+    expose:
+      - "8082"
+    networks:
+      - aero-network
+    depends_on:
+      flight-catalog-service:
+        condition: service_healthy
+      postgres-db:
+        condition: service_healthy
+      mongo-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      message-broker:
+        condition: service_healthy
+
+  payment-fpm:
+    build:
+      context: ./src/backend/payment
+      target: payment-fpm
+    image: aero/payment-service:fpm-local
+    restart: unless-stopped
+    stop_grace_period: 30s
+    profiles: ["payment", "backend", "full"]
+    environment:
+      APP_NAME: AERO Payment Service
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_KEY: ${PAYMENT_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      APP_URL: ${GATEWAY_URL:-http://localhost}
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: pgsql
+      POSTGRES_HOST: postgres-db
+      POSTGRES_PORT: 5432
+      POSTGRES_PAYMENT_USER: ${POSTGRES_PAYMENT_USER:-payment_user}
+      POSTGRES_PAYMENT_PASSWORD: ${POSTGRES_PAYMENT_PASSWORD:-payment_dev_secret_123}
+      POSTGRES_PAYMENT_DB: ${POSTGRES_PAYMENT_DB:-payment_db}
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-null}
+      SESSION_DRIVER: file
+      CACHE_STORE: redis
+      QUEUE_CONNECTION: sync
+      BOOKING_SERVICE_URL: http://booking-seat-service:8082
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
+      JWT_SECRET: ${JWT_ACCESS_SECRET:-local-aero-access-secret-change-in-production}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-aero-clients}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-TESTTMN1}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-replace-with-vnpay-sandbox-secret}
+      VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost/payment/vnpay-return}
+      MOMO_PARTNER_CODE: ${MOMO_PARTNER_CODE:-MOMO_TEST_PARTNER}
+      MOMO_ACCESS_KEY: ${MOMO_ACCESS_KEY:-replace-with-momo-sandbox-access-key}
+      MOMO_SECRET_KEY: ${MOMO_SECRET_KEY:-replace-with-momo-sandbox-secret}
+      MOMO_ENDPOINT: ${MOMO_ENDPOINT:-https://test-payment.momo.vn/v2/gateway/api/create}
+      MOMO_REDIRECT_URL: ${MOMO_REDIRECT_URL:-http://localhost/payment/momo-return}
+      MOMO_IPN_URL: ${MOMO_IPN_URL:-http://localhost/api/v1/payments/providers/momo/callback}
+    expose:
+      - "9000"
+    networks:
+      - aero-network
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  payment-service:
+    build:
+      context: ./src/backend/payment
+      target: payment-nginx
+    image: aero/payment-service:http-local
+    restart: unless-stopped
+    stop_grace_period: 20s
+    profiles: ["payment", "backend", "full"]
+    expose:
+      - "8083"
+    networks:
+      - aero-network
+    depends_on:
+      payment-fpm:
+        condition: service_healthy
+
+  loyalty-voucher-service:
+    build:
+      context: ./src/backend/loyalty-voucher
+    image: aero/loyalty-voucher-service:local
+    restart: unless-stopped
+    stop_grace_period: 30s
+    profiles: ["loyalty", "backend", "full"]
+    environment:
+      SERVICE_PORT: 8084
+      UVICORN_WORKERS: ${LOYALTY_WORKERS:-1}
+      POSTGRES_HOST: postgres-db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_LOYALTY_DB:-loyalty_db}
+      POSTGRES_USER: ${POSTGRES_LOYALTY_USER:-loyalty_user}
+      POSTGRES_PASSWORD: ${POSTGRES_LOYALTY_PASSWORD:-loyalty_dev_secret_123}
+      MONGO_HOST: mongo-db
+      MONGO_PORT: 27017
+      MONGO_DB: ${MONGO_LOYALTY_DB:-loyalty_mongo}
+      MONGO_USER: ${MONGO_LOYALTY_USER:-loyalty_service_user}
+      MONGO_PASSWORD: ${MONGO_LOYALTY_PASSWORD:-loyalty_mongo_secret_123}
+      RABBITMQ_HOST: message-broker
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:-aero_admin}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}
+    expose:
+      - "8084"
+    networks:
+      - aero-network
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      mongo-db:
+        condition: service_healthy
+      message-broker:
+        condition: service_healthy
+
+  identity-notification-service:
+    build:
+      context: ./src/backend/identity-notification-service
+    image: aero/identity-notification-service:local
+    restart: unless-stopped
+    stop_grace_period: 30s
+    profiles: ["identity", "backend", "full"]
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      IDENTITY_PORT: 8085
+      CLIENT_URL: ${CLIENT_URL:-http://localhost}
+      ADMIN_URL: ${ADMIN_URL:-http://localhost:5174}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:5174}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-local-32-byte-encryption-key-000}
+      JWT_SECRET: ${JWT_SECRET:-local-aero-jwt-secret-change-in-production}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local-aero-access-secret-change-in-production}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-local-aero-refresh-secret-change-in-production}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-aero-clients}
+      POSTGRES_HOST: postgres-db
+      POSTGRES_PORT: 5432
+      POSTGRES_IDENTITY_DB: ${POSTGRES_IDENTITY_DB:-identity_db}
+      POSTGRES_IDENTITY_USER: ${POSTGRES_IDENTITY_USER:-identity_user}
+      POSTGRES_IDENTITY_PASSWORD: ${POSTGRES_IDENTITY_PASSWORD:-identity_dev_secret_123}
+      POSTGRES_LOGGING: ${POSTGRES_LOGGING:-false}
+      MONGO_HOST: mongo-db
+      MONGO_PORT: 27017
+      MONGO_IDENTITY_DB: ${MONGO_IDENTITY_DB:-identity_mongo}
+      MONGO_IDENTITY_USER: ${MONGO_IDENTITY_USER:-identity_service_user}
+      MONGO_IDENTITY_PASSWORD: ${MONGO_IDENTITY_PASSWORD:-identity_mongo_secret_123}
+      MONGO_AUTH_SOURCE: admin
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_DB: ${IDENTITY_REDIS_DB:-0}
+      RABBITMQ_HOST: message-broker
+      RABBITMQ_PORT: 5672
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-aero_admin}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-aero.events}
+      RABBITMQ_DLX_EXCHANGE: ${RABBITMQ_DLX_EXCHANGE:-aero.dlx}
+      RABBITMQ_QUEUE_NOTIFICATION: ${RABBITMQ_QUEUE_NOTIFICATION:-notification.events.queue}
+      RABBITMQ_ROUTING_KEY_TICKET_ISSUED: ${RABBITMQ_ROUTING_KEY_TICKET_ISSUED:-ticket.issued}
+      RABBITMQ_ROUTING_KEY_USER_REGISTERED: ${RABBITMQ_ROUTING_KEY_USER_REGISTERED:-identity.user.registered}
+      SMTP_HOST: ${SMTP_HOST:-host.docker.internal}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-noreply@aerosoa.local}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost/api/v1/auth/google/callback}
+    expose:
+      - "8085"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - aero-network
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      mongo-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      message-broker:
+        condition: service_healthy
+
+  analytics-reporting-service:
+    build:
+      context: ./src/backend/analytics-reporting
+    image: aero/analytics-reporting-service:local
+    restart: unless-stopped
+    stop_grace_period: 30s
+    profiles: ["analytics", "backend", "full"]
+    environment:
+      PORT: 8086
+      UVICORN_WORKERS: ${ANALYTICS_WORKERS:-1}
+      ENVIRONMENT: ${APP_ENV:-production}
+      MONGODB_URL: mongodb://${MONGO_ANALYTICS_USER:-analytics_service_user}:${MONGO_ANALYTICS_PASSWORD:-analytics_mongo_secret_123}@mongo-db:27017/${MONGO_ANALYTICS_DB:-reporting_mongo}?authSource=admin
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-aero_admin}:${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}@message-broker:5672/
+      JWT_SECRET_KEY: ${JWT_SECRET:-local-aero-jwt-secret-change-in-production}
+      JWT_ALGORITHM: HS256
+    expose:
+      - "8086"
+    networks:
+      - aero-network
+    depends_on:
+      mongo-db:
+        condition: service_healthy
+      message-broker:
+        condition: service_healthy
+
+  web-client:
+    build:
+      context: ./src/frontend/web-client
+      args:
+        VITE_API_URL: /api/v1
+    image: aero/web-client:local
+    restart: unless-stopped
+    stop_grace_period: 20s
+    profiles: ["frontend", "full"]
+    expose:
+      - "80"
+    networks:
+      - aero-network
+
+  api-gateway:
+    build:
+      context: ./src/gateway/api-gateway
+    image: aero/api-gateway:local
+    restart: unless-stopped
+    stop_grace_period: 20s
+    profiles: ["gateway", "full"]
+    ports:
+      - "${GATEWAY_BIND_ADDRESS:-0.0.0.0}:${GATEWAY_PUBLISHED_PORT:-80}:80"
+    networks:
+      - aero-network

@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.HashSet;
 import java.util.UUID;
 
 @Service
@@ -37,9 +38,12 @@ public class SeatService {
     }
 
     @Transactional
-    public SeatLockResponse lock(LockSeatsRequest request) {
+    public SeatLockResponse lock(LockSeatsRequest request, UUID userId) {
+        if (new HashSet<>(request.getSeatNumbers()).size() != request.getSeatNumbers().size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seat numbers must be unique");
+        }
         List<Seat> locked = request.getSeatNumbers().stream().map(number -> seatRepository.findByFlightIdAndSeatNumberAndDeletedAtIsNull(request.getFlightId(), number).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Seat not found: " + number))).toList();
-        SeatLockManager.LockHandle lock = seatLockManager.tryAcquire(request.getFlightId(), request.getSeatNumbers());
+        SeatLockManager.LockHandle lock = seatLockManager.tryAcquire(request.getFlightId(), request.getSeatNumbers(), userId);
         if (lock == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Seat already locked by another passenger");
         try {
             OffsetDateTime now = OffsetDateTime.now();
@@ -58,9 +62,11 @@ public class SeatService {
     }
 
     @Transactional
-    public void release(UUID lockId) {
+    public void release(UUID lockId, UUID userId) {
         List<Seat> seats = seatRepository.findByLockTokenAndDeletedAtIsNull(lockId);
-        if (seats.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Seat lock not found");
+        if (seats.isEmpty() || !seatLockManager.isOwnedBy(lockId, userId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Seat lock not found");
+        }
         seatLockManager.release(seatLockManager.handle(
             seats.get(0).getFlightId(),
             seats.stream().map(Seat::getSeatNumber).toList(),

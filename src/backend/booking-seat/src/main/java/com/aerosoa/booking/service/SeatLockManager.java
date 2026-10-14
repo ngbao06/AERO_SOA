@@ -2,6 +2,7 @@ package com.aerosoa.booking.service;
 
 import org.redisson.api.RScript;
 import org.redisson.api.RedissonClient;
+import org.redisson.client.codec.StringCodec;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -12,6 +13,7 @@ import java.util.UUID;
 public class SeatLockManager {
     public static final Duration LOCK_TTL = Duration.ofSeconds(300);
     private static final String LOCK_KEY_PREFIX = "lock:seat:";
+    private static final String OWNER_KEY_PREFIX = "lock:owner:";
 
     private static final String ACQUIRE_SCRIPT = """
             for i = 1, #KEYS do
@@ -41,6 +43,10 @@ public class SeatLockManager {
     }
 
     public LockHandle tryAcquire(UUID flightId, List<String> seatNumbers) {
+        return tryAcquire(flightId, seatNumbers, null);
+    }
+
+    public LockHandle tryAcquire(UUID flightId, List<String> seatNumbers, UUID userId) {
         UUID ownerToken = UUID.randomUUID();
         List<Object> keys = seatNumbers.stream()
             .map(seatNumber -> (Object) (LOCK_KEY_PREFIX + flightId + ":" + seatNumber))
@@ -55,7 +61,19 @@ public class SeatLockManager {
         if (acquired == null || acquired != 1L) {
             return null;
         }
+        if (userId != null) {
+            redissonClient.<String>getBucket(ownerKey(ownerToken), StringCodec.INSTANCE)
+                    .set(userId.toString(), LOCK_TTL);
+        }
         return new LockHandle(ownerToken, keys);
+    }
+
+    public boolean isOwnedBy(UUID lockId, UUID userId) {
+        if (lockId == null || userId == null) {
+            return false;
+        }
+        String owner = redissonClient.<String>getBucket(ownerKey(lockId), StringCodec.INSTANCE).get();
+        return userId.toString().equals(owner);
     }
 
     public void release(LockHandle lock) {
@@ -68,18 +86,23 @@ public class SeatLockManager {
                 RScript.ReturnType.INTEGER,
                 lock.keys(),
                 lock.ownerToken().toString());
+        redissonClient.getBucket(ownerKey(lock.ownerToken()), StringCodec.INSTANCE).delete();
     }
 
-        public LockHandle handle(UUID flightId, List<String> seatNumbers, UUID ownerToken) {
-            List<Object> keys = seatNumbers.stream()
-                    .map(seatNumber -> (Object) key(flightId, seatNumber))
-                    .toList();
-            return new LockHandle(ownerToken, keys);
-        }
+    public LockHandle handle(UUID flightId, List<String> seatNumbers, UUID ownerToken) {
+        List<Object> keys = seatNumbers.stream()
+                .map(seatNumber -> (Object) key(flightId, seatNumber))
+                .toList();
+        return new LockHandle(ownerToken, keys);
+    }
 
-        private String key(UUID flightId, String seatNumber) {
-            return LOCK_KEY_PREFIX + flightId + ":" + seatNumber;
-        }
+    private String key(UUID flightId, String seatNumber) {
+        return LOCK_KEY_PREFIX + flightId + ":" + seatNumber;
+    }
+
+    private String ownerKey(UUID lockId) {
+        return OWNER_KEY_PREFIX + lockId;
+    }
 
     public record LockHandle(UUID ownerToken, List<Object> keys) {
     }
