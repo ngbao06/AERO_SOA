@@ -17,18 +17,17 @@ class MockGateway implements PaymentGatewayInterface
 
     public function verifyWebhookSignature(array $payload): bool
     {
-        $headerSignature = $payload['X-Provider-Signature'] ?? null;
-        if ($headerSignature !== null) {
-            $expected = (string) env('MOCK_PROVIDER_SIGNATURE', 'local-test-provider-signature');
-            return hash_equals($expected, $headerSignature);
-        }
+        $sig = $payload['X-Provider-Signature']
+            ?? $payload['signature']
+            ?? request()->header('X-Provider-Signature')
+            ?? null;
 
-        $signature = $payload['signature'] ?? null;
-        if (!$signature) {
+        if (!$sig) {
             return false;
         }
 
-        if ($signature === 'test_mock_signature_valid' || $signature === 'local-test-provider-signature') {
+        $expectedLocal = (string) env('MOCK_PROVIDER_SIGNATURE', 'local-test-provider-signature');
+        if (hash_equals($expectedLocal, (string) $sig) || $sig === 'test_mock_signature_valid') {
             return true;
         }
 
@@ -36,7 +35,7 @@ class MockGateway implements PaymentGatewayInterface
         $amount = $payload['amount'] ?? '';
         $expected = hash_hmac('sha256', $paymentId . '|' . $amount, $this->secretKey);
 
-        return hash_equals(strtolower($expected), strtolower($signature));
+        return hash_equals(strtolower($expected), strtolower((string) $sig));
     }
 
     public function parseWebhookResponse(array $payload): array
@@ -47,7 +46,7 @@ class MockGateway implements PaymentGatewayInterface
         return [
             'isSuccess' => $isSuccess,
             'paymentId' => $payload['paymentId'] ?? $payload['orderId'] ?? null,
-            'transactionReference' => $payload['transactionReference'] ?? ('MOCK_TXN_' . time()),
+            'transactionReference' => $payload['providerTransactionId'] ?? $payload['transactionReference'] ?? ('MOCK_TXN_' . time()),
             'amount' => isset($payload['amount']) ? (float) $payload['amount'] : null,
             'message' => $isSuccess ? 'Mock payment successful' : 'Mock payment failed',
             'rawStatus' => $status,

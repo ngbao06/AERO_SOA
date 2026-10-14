@@ -71,8 +71,12 @@ Route::prefix('v1')->group(function () {
     });
 
     // 3. Provider Webhook / IPN Callback
+    $allowedProviders = app()->environment('local', 'testing')
+        ? ['vnpay', 'momo', 'bank_transfer', 'mock']
+        : ['vnpay', 'momo', 'bank_transfer'];
+
     Route::post('/payments/providers/{provider}/callback', [PaymentController::class, 'callback'])
-        ->whereIn('provider', ['vnpay', 'momo', 'bank_transfer', 'mock']);
+        ->whereIn('provider', $allowedProviders);
 
     Route::match(['GET', 'POST'], '/payments/vnpay-ipn', [PaymentController::class, 'vnpayIpn']);
     Route::match(['GET', 'POST'], '/payments/momo-ipn', [PaymentController::class, 'momoIpn']);

@@ -13,8 +13,18 @@ class GatewayFactory
         return match ($normalized) {
             'VNPAY' => app(VNPayGateway::class),
             'MOMO' => app(MoMoGateway::class),
-            'BANK_TRANSFER', 'MOCK' => app(MockGateway::class),
+            'BANK_TRANSFER' => app(BankTransferGateway::class),
+            'MOCK' => $this->makeMockGateway(),
             default => throw new InvalidArgumentException("Unsupported payment gateway provider: {$provider}"),
         };
+    }
+
+    protected function makeMockGateway(): PaymentGatewayInterface
+    {
+        if (!app()->environment('local', 'testing')) {
+            throw new InvalidArgumentException('Mock payment gateway is strictly disabled in this environment');
+        }
+
+        return app(MockGateway::class);
     }
 }

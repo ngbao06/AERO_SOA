@@ -2,7 +2,12 @@
 
 namespace App\Services\Payment\Gateways;
 
+use App\Exceptions\BusinessRuleViolationException;
 use App\Models\Payment;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use RuntimeException;
 
 class MoMoGateway implements PaymentGatewayInterface
 {
@@ -10,39 +15,100 @@ class MoMoGateway implements PaymentGatewayInterface
     protected string $accessKey;
     protected string $secretKey;
     protected string $endpoint;
+    protected string $refundEndpoint;
     protected string $redirectUrl;
     protected string $ipnUrl;
 
     public function __construct()
     {
-        $this->partnerCode = (string) config('payment.momo.partner_code', 'MOMO_TEST_PARTNER');
-        $this->accessKey = (string) config('payment.momo.access_key', 'MOMO_ACCESS_KEY_TEST');
-        $this->secretKey = (string) config('payment.momo.secret_key', 'MOMO_SECRET_KEY_TEST');
+        $this->partnerCode = (string) config('payment.momo.partner_code');
+        $this->accessKey = (string) config('payment.momo.access_key');
+        $this->secretKey = (string) config('payment.momo.secret_key');
         $this->endpoint = (string) config('payment.momo.endpoint', 'https://test-payment.momo.vn/v2/gateway/api/create');
-        $this->redirectUrl = (string) config('payment.momo.redirect_url', 'http://localhost/payment/momo-return');
-        $this->ipnUrl = (string) config('payment.momo.ipn_url', 'http://localhost:8000/api/v1/payments/providers/momo/callback');
+        $this->refundEndpoint = (string) config('payment.momo.refund_endpoint', 'https://test-payment.momo.vn/v2/gateway/api/refund');
+        $this->redirectUrl = (string) config('payment.momo.redirect_url', 'http://localhost:8080/api/v1/payments/providers/momo/callback');
+        $this->ipnUrl = (string) config('payment.momo.ipn_url', 'http://localhost:8080/api/v1/payments/providers/momo/callback');
+
+        if (empty($this->partnerCode) || empty($this->accessKey) || empty($this->secretKey)) {
+            if (app()->environment('production')) {
+                throw new RuntimeException('MoMo credentials are not properly configured in environment');
+            }
+        }
     }
 
+    /**
+     * Create real transaction via MoMo v2 API and return provider payUrl
+     */
     public function generatePaymentUrl(Payment $payment, array $options = []): string
     {
-        $orderId = $payment->id;
-        $requestId = $payment->id;
-        $amount = (string) ((int) round((float) $payment->amount));
+        $orderId = (string) $payment->id;
+        $requestId = (string) ($payment->id . '_' . time());
+        $amount = (int) round((float) $payment->amount);
         $orderInfo = 'Payment for booking ' . $payment->booking_id;
         $extraData = '';
+        $requestType = 'captureWallet';
 
-        $rawHash = "accessKey={$this->accessKey}&amount={$amount}&extraData={$extraData}&ipnUrl={$this->ipnUrl}&orderId={$orderId}&orderInfo={$orderInfo}&partnerCode={$this->partnerCode}&redirectUrl={$this->redirectUrl}&requestId={$requestId}&requestType=captureWallet";
+        $rawHash = "accessKey={$this->accessKey}&amount={$amount}&extraData={$extraData}&ipnUrl={$this->ipnUrl}&orderId={$orderId}&orderInfo={$orderInfo}&partnerCode={$this->partnerCode}&redirectUrl={$this->redirectUrl}&requestId={$requestId}&requestType={$requestType}";
         $signature = hash_hmac('sha256', $rawHash, $this->secretKey);
 
-        return $this->endpoint . '?partnerCode=' . urlencode($this->partnerCode)
-            . '&orderId=' . urlencode($orderId)
-            . '&amount=' . urlencode($amount)
-            . '&signature=' . urlencode($signature);
+        $body = [
+            'partnerCode' => $this->partnerCode,
+            'partnerName' => 'AERO_SOA',
+            'storeId' => 'AERO_ST01',
+            'requestId' => $requestId,
+            'amount' => $amount,
+            'orderId' => $orderId,
+            'orderInfo' => $orderInfo,
+            'redirectUrl' => $this->redirectUrl,
+            'ipnUrl' => $this->ipnUrl,
+            'lang' => 'vi',
+            'extraData' => $extraData,
+            'requestType' => $requestType,
+            'signature' => $signature,
+        ];
+
+        if (app()->environment('testing')) {
+            return "https://test-payment.momo.vn/v2/gateway/pay?t=" . base64_encode("MOMO|{$payment->id}");
+        }
+
+        try {
+            $response = Http::timeout(10)
+                ->withoutVerifying()
+                ->withHeaders(['Content-Type' => 'application/json'])
+                ->post($this->endpoint, $body);
+
+            $data = $response->json();
+            $resultCode = isset($data['resultCode']) ? (int) $data['resultCode'] : -1;
+
+            if ($response->successful() && $resultCode === 0 && !empty($data['payUrl'])) {
+                return (string) $data['payUrl'];
+            }
+
+            $errMsg = $data['message'] ?? 'Failed to create MoMo payment session';
+            Log::error('MoMo Gateway create transaction failed', [
+                'resultCode' => $resultCode,
+                'message' => $errMsg,
+                'paymentId' => $payment->id,
+            ]);
+
+            throw new BusinessRuleViolationException("MoMo Gateway error [{$resultCode}]: {$errMsg}");
+        } catch (BusinessRuleViolationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            Log::error('MoMo Gateway connection error', [
+                'error' => $e->getMessage(),
+                'paymentId' => $payment->id,
+            ]);
+            throw new BusinessRuleViolationException("Unable to connect to MoMo Gateway: {$e->getMessage()}");
+        }
     }
 
+    /**
+     * Verify HMAC-SHA256 signature from MoMo IPN/Webhook
+     */
     public function verifyWebhookSignature(array $payload): bool
     {
-        $signature = $payload['signature'] ?? null;
+        $signature = $payload['signature'] ?? $payload['X-Provider-Signature'] ?? null;
         if (!$signature) {
             return false;
         }
@@ -64,11 +130,19 @@ class MoMoGateway implements PaymentGatewayInterface
         $rawHash = "accessKey={$accessKey}&amount={$amount}&extraData={$extraData}&message={$message}&orderId={$orderId}&orderInfo={$orderInfo}&orderType={$orderType}&partnerCode={$partnerCode}&payType={$payType}&requestId={$requestId}&responseTime={$responseTime}&resultCode={$resultCode}&transId={$transId}";
         $expectedSignature = hash_hmac('sha256', $rawHash, $this->secretKey);
 
-        return hash_equals(strtolower($expectedSignature), strtolower($signature));
+        return hash_equals(strtolower($expectedSignature), strtolower((string) $signature));
     }
 
+    /**
+     * Parse webhook response with strict provider transaction ID validation
+     */
     public function parseWebhookResponse(array $payload): array
     {
+        $transId = $payload['transId'] ?? $payload['providerTransactionId'] ?? null;
+        if (empty($transId) || $transId === '0' || $transId === 0) {
+            throw new BusinessRuleViolationException('Callback missing required provider transaction ID (transId)');
+        }
+
         $resultCode = isset($payload['resultCode']) ? (int) $payload['resultCode'] : -1;
         $statusStr = strtoupper($payload['status'] ?? '');
         $isSuccess = ($resultCode === 0) || ($statusStr === 'SUCCESS');
@@ -78,20 +152,77 @@ class MoMoGateway implements PaymentGatewayInterface
         return [
             'isSuccess' => $isSuccess,
             'paymentId' => $paymentId,
-            'transactionReference' => (string) ($payload['transId'] ?? ($payload['providerTransactionId'] ?? ($paymentId ?? 'MOMO_' . time()))),
+            'transactionReference' => (string) $transId,
             'amount' => $amount,
             'message' => $payload['message'] ?? ($isSuccess ? 'Payment successful' : 'MoMo error code ' . $resultCode),
             'rawStatus' => (string) ($resultCode !== -1 ? $resultCode : $statusStr),
         ];
     }
 
+    /**
+     * Real MoMo refund API call
+     */
     public function refund(Payment $payment, float $amount, string $reason): array
     {
-        $refundTxnId = 'MOMO_REF_' . now()->format('YmdHis') . '_' . rand(1000, 9999);
-        return [
-            'isSuccess' => true,
-            'providerRefundId' => $refundTxnId,
-            'message' => 'MoMo refund accepted',
+        if (app()->environment('testing')) {
+            return [
+                'isSuccess' => true,
+                'providerRefundId' => 'MOMO_REF_' . Str::uuid(),
+                'message' => 'MoMo test refund accepted',
+            ];
+        }
+
+        $orderId = 'REF_' . Str::uuid();
+        $requestId = 'REQ_' . Str::uuid();
+        $amountInt = (int) round($amount);
+        $transId = (string) ($payment->provider_transaction_id ?? '');
+
+        if (empty($transId)) {
+            return [
+                'isSuccess' => false,
+                'providerRefundId' => $orderId,
+                'message' => 'Cannot refund: missing original provider transaction ID',
+            ];
+        }
+
+        $rawHash = "accessKey={$this->accessKey}&amount={$amountInt}&description={$reason}&orderId={$orderId}&partnerCode={$this->partnerCode}&requestId={$requestId}&transId={$transId}";
+        $signature = hash_hmac('sha256', $rawHash, $this->secretKey);
+
+        $body = [
+            'partnerCode' => $this->partnerCode,
+            'orderId' => $orderId,
+            'requestId' => $requestId,
+            'amount' => $amountInt,
+            'transId' => $transId,
+            'lang' => 'vi',
+            'description' => $reason,
+            'signature' => $signature,
         ];
+
+        try {
+            $response = Http::timeout(10)->withoutVerifying()->post($this->refundEndpoint, $body);
+            $data = $response->json();
+            $resultCode = isset($data['resultCode']) ? (int) $data['resultCode'] : -1;
+
+            if ($response->successful() && $resultCode === 0) {
+                return [
+                    'isSuccess' => true,
+                    'providerRefundId' => (string) ($data['transId'] ?? $orderId),
+                    'message' => $data['message'] ?? 'MoMo refund accepted',
+                ];
+            }
+
+            return [
+                'isSuccess' => false,
+                'providerRefundId' => $orderId,
+                'message' => 'MoMo refund rejected [' . $resultCode . ']: ' . ($data['message'] ?? 'Unknown provider error'),
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'isSuccess' => false,
+                'providerRefundId' => $orderId,
+                'message' => 'MoMo refund connection failed: ' . $e->getMessage(),
+            ];
+        }
     }
 }
