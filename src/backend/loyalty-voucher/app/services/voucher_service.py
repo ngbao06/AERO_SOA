@@ -103,17 +103,42 @@ class VoucherService:
         voucher.status = dto.status
         return await self.repository.update(voucher)
 
-    async def restore_voucher_internal(self, voucher_id: UUID) -> Voucher:
+    async def restore_voucher_internal(
+        self, voucher_id: UUID, booking_id: Optional[UUID] = None, operation_key: Optional[str] = None
+    ) -> Voucher:
+        from datetime import datetime, timezone
         voucher = await self.repository.get_by_id_for_update(voucher_id)
         if not voucher:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Voucher not found."
             )
-        # Saga compensation allows restoring USED -> AVAILABLE
-        voucher.status = VoucherStatusEnum.AVAILABLE
-        voucher.used_by_booking_id = None
-        voucher.used_at = None
+
+        # Idempotency check: if already restored to AVAILABLE or EXPIRED
+        if voucher.status in (VoucherStatusEnum.AVAILABLE, VoucherStatusEnum.EXPIRED):
+            if booking_id is None or voucher.used_by_booking_id is None or voucher.used_by_booking_id == booking_id:
+                return voucher
+
+        # If booking_id is specified, verify ownership of the lock
+        if booking_id and voucher.used_by_booking_id and voucher.used_by_booking_id != booking_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Voucher was not applied to booking '{booking_id}'."
+            )
+
+        now = datetime.now(timezone.utc)
+        expires_at = voucher.expires_at if voucher.expires_at.tzinfo else voucher.expires_at.replace(tzinfo=timezone.utc)
+
+        # Saga Compensation rule: ONLY AVAILABLE if still valid; if expired -> EXPIRED
+        if expires_at > now:
+            voucher.status = VoucherStatusEnum.AVAILABLE
+            voucher.used_by_booking_id = None
+            voucher.used_at = None
+        else:
+            voucher.status = VoucherStatusEnum.EXPIRED
+            voucher.used_by_booking_id = None
+            voucher.used_at = None
+
         return await self.repository.update(voucher)
 
     async def apply_voucher(
@@ -130,6 +155,23 @@ class VoucherService:
                 detail=f"Voucher with code '{dto.code}' not found."
             )
 
+        # Idempotency check: if this booking already successfully applied this voucher
+        if voucher.status == VoucherStatusEnum.USED and voucher.used_by_booking_id == dto.booking_id:
+            order_amt = dto.authoritative_amount
+            if voucher.discount_type == DiscountTypeEnum.PERCENT:
+                discount = (order_amt * voucher.discount_value) / Decimal("100.00")
+            else:
+                discount = min(voucher.discount_value, order_amt)
+            final_amount = max(Decimal("0.00"), order_amt - discount)
+            return {
+                "voucher_id": voucher.id,
+                "code": voucher.code,
+                "discount_amount": discount,
+                "final_amount": final_amount,
+                "status": voucher.status.value,
+                "booking_id": dto.booking_id
+            }
+
         if voucher.status != VoucherStatusEnum.AVAILABLE:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -144,23 +186,26 @@ class VoucherService:
                 detail="Voucher has expired."
             )
 
-        if voucher.owner_user_id and current_user_id and voucher.owner_user_id != current_user_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Voucher does not belong to the current user."
-            )
+        # Strict owner validation: if voucher has an owner, caller MUST be that owner
+        if voucher.owner_user_id:
+            if not current_user_id or voucher.owner_user_id != current_user_id:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Voucher does not belong to the current user."
+                )
 
+        order_amt = dto.authoritative_amount
         if voucher.discount_type == DiscountTypeEnum.PERCENT:
-            discount = (Decimal(str(dto.order_amount)) * voucher.discount_value) / Decimal("100.00")
+            discount = (order_amt * voucher.discount_value) / Decimal("100.00")
         else:
-            discount = min(voucher.discount_value, Decimal(str(dto.order_amount)))
+            discount = min(voucher.discount_value, order_amt)
 
-        final_amount = max(Decimal("0.00"), Decimal(str(dto.order_amount)) - discount)
+        final_amount = max(Decimal("0.00"), order_amt - discount)
 
         # Atomic lock: transition status to USED and bind booking_id
         voucher.status = VoucherStatusEnum.USED
         voucher.used_by_booking_id = dto.booking_id
-        voucher.used_at = datetime.utcnow()
+        voucher.used_at = datetime.now(timezone.utc)
         await self.repository.update(voucher)
 
         return {

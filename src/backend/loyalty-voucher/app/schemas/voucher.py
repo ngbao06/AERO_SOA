@@ -124,7 +124,16 @@ class RedeemVoucherResponse(BaseModel):
 class ApplyVoucherRequest(BaseModel):
     code: str = Field(min_length=1, max_length=30)
     booking_id: UUID = Field(validation_alias="bookingId")
-    order_amount: Decimal = Field(gt=0, validation_alias="orderAmount")
+    amount_snapshot: Optional[Decimal] = Field(default=None, gt=0, validation_alias="amountSnapshot")
+    order_amount: Optional[Decimal] = Field(default=None, gt=0, validation_alias="orderAmount")
+    operation_key: Optional[str] = Field(default=None, validation_alias="operationKey")
+
+    @property
+    def authoritative_amount(self) -> Decimal:
+        amt = self.amount_snapshot if self.amount_snapshot is not None else self.order_amount
+        if amt is None or amt <= 0:
+            return Decimal("0.00")
+        return amt
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -135,6 +144,12 @@ class ApplyVoucherResponse(BaseModel):
     final_amount: Decimal = Field(serialization_alias="finalAmount")
     status: str
     booking_id: UUID = Field(serialization_alias="bookingId")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+class RestoreVoucherRequest(BaseModel):
+    booking_id: Optional[UUID] = Field(default=None, validation_alias="bookingId")
+    operation_key: Optional[str] = Field(default=None, validation_alias="operationKey")
 
     model_config = ConfigDict(populate_by_name=True)
 

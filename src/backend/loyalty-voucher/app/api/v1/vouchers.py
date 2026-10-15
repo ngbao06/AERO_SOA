@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import List
+from typing import List, Optional
 from uuid import UUID
 
 from app.core.database import get_db_session
-from app.core.dependencies import get_current_user, require_admin, get_request_id, AuthUser, require_internal
+from app.core.dependencies import get_current_user, require_auth, require_admin, get_request_id, AuthUser, require_internal
 from app.repositories.postgres.voucher_repository import VoucherRepository
 from app.services.voucher_service import VoucherService
 from app.controllers.voucher_controller import VoucherController
@@ -21,7 +21,8 @@ from app.schemas.voucher import (
     VoucherCreateResponse,
     VoucherStatusUpdateResponse,
     ApplyVoucherRequest,
-    ApplyVoucherResponse
+    ApplyVoucherResponse,
+    RestoreVoucherRequest
 )
 from app.schemas.envelope import APIResponse, PaginatedData
 from fastapi import Response
@@ -45,7 +46,7 @@ async def validate_voucher(
 @router.post("/apply", response_model=APIResponse[ApplyVoucherResponse])
 async def apply_voucher(
     dto: ApplyVoucherRequest,
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_auth),
     controller: VoucherController = Depends(get_voucher_controller),
     request_id: str = Depends(get_request_id)
 ):
@@ -111,10 +112,12 @@ async def delete_voucher(
 @router.post("/{voucher_id}/restore", response_model=APIResponse[None])
 async def restore_voucher(
     voucher_id: UUID,
+    dto: Optional[RestoreVoucherRequest] = None,
+    internal_guard: bool = Depends(require_internal),
     controller: VoucherController = Depends(get_voucher_controller),
     request_id: str = Depends(get_request_id)
 ):
-    return await controller.restore_voucher(voucher_id, request_id)
+    return await controller.restore_voucher(voucher_id, dto, request_id)
 
 @router.post("/{voucher_id}/redeem", response_model=APIResponse[RedeemVoucherResponse], status_code=status.HTTP_201_CREATED)
 async def redeem_voucher(

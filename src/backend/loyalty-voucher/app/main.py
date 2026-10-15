@@ -19,6 +19,13 @@ import asyncio
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup actions
+    try:
+        from app.models import Base
+        from app.core.database import postgres_engine
+        async with postgres_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+    except Exception as e:
+        pass
     await connect_to_mongo()
     await rabbitmq_manager.connect()
     consumer_task = asyncio.create_task(start_consumers())
