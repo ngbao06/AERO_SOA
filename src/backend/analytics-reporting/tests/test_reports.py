@@ -124,3 +124,96 @@ def test_unauthenticated_cannot_access_dashboard():
     data = response.json()
     assert data["success"] is False
     assert data["error"]["code"] == "AUTHENTICATION_REQUIRED"
+
+def test_reversed_dashboard_range_rejected():
+    response = client.get(
+        "/api/v1/reports/dashboard",
+        params={"from": "2026-10-15T12:00:00Z", "to": "2026-10-14T12:00:00Z"},
+        headers=ADMIN_HEADERS
+    )
+    assert response.status_code == 400
+    data = response.json()
+    assert data["success"] is False
+    assert data["error"]["code"] == "VALIDATION_ERROR"
+
+def test_reversed_revenue_range_rejected():
+    response = client.get(
+        "/api/v1/reports/revenue",
+        params={"from": "2026-10-15T12:00:00Z", "to": "2026-10-14T12:00:00Z", "groupBy": "day"},
+        headers=ADMIN_HEADERS
+    )
+    assert response.status_code == 400
+    data = response.json()
+    assert data["success"] is False
+    assert data["error"]["code"] == "VALIDATION_ERROR"
+
+def test_unknown_revenue_group_by_rejected():
+    response = client.get(
+        "/api/v1/reports/revenue",
+        params={"from": "2026-10-01T00:00:00Z", "to": "2026-10-15T00:00:00Z", "groupBy": "month"},
+        headers=ADMIN_HEADERS
+    )
+    assert response.status_code == 400
+    data = response.json()
+    assert data["success"] is False
+    assert data["error"]["code"] == "VALIDATION_ERROR"
+
+def test_malformed_flight_id_rejected():
+    response = client.get(
+        "/api/v1/reports/load-factor",
+        params={"from": "2026-10-01T00:00:00Z", "to": "2026-10-15T00:00:00Z", "flightId": "not-a-uuid"},
+        headers=ADMIN_HEADERS
+    )
+    assert response.status_code == 400
+    data = response.json()
+    assert data["success"] is False
+    assert data["error"]["code"] == "VALIDATION_ERROR"
+
+def test_unknown_snapshot_type_rejected():
+    response = client.get(
+        "/api/v1/reports/snapshots",
+        params={"snapshotType": "RAW", "from": "2026-10-01T00:00:00Z", "to": "2026-10-15T00:00:00Z"},
+        headers=ADMIN_HEADERS
+    )
+    assert response.status_code == 400
+    data = response.json()
+    assert data["success"] is False
+    assert data["error"]["code"] == "VALIDATION_ERROR"
+
+def test_reversed_snapshot_range_rejected():
+    response = client.get(
+        "/api/v1/reports/snapshots",
+        params={"snapshotType": "DAILY", "from": "2026-10-15T00:00:00Z", "to": "2026-10-01T00:00:00Z"},
+        headers=ADMIN_HEADERS
+    )
+    assert response.status_code == 400
+    data = response.json()
+    assert data["success"] is False
+    assert data["error"]["code"] == "VALIDATION_ERROR"
+
+def test_rebuild_with_server_managed_fields_rejected():
+    payload = {
+        "snapshotType": "DAILY",
+        "from": "2026-10-01T00:00:00Z",
+        "to": "2026-10-15T00:00:00Z",
+        "jobId": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        "status": "COMPLETED"
+    }
+    response = client.post("/api/v1/reports/snapshots/rebuild", json=payload, headers=ADMIN_HEADERS)
+    assert response.status_code == 400
+    data = response.json()
+    assert data["success"] is False
+    assert data["error"]["code"] == "VALIDATION_ERROR"
+
+def test_rebuild_with_reversed_dates_rejected():
+    payload = {
+        "snapshotType": "DAILY",
+        "from": "2026-10-15T00:00:00Z",
+        "to": "2026-10-01T00:00:00Z"
+    }
+    response = client.post("/api/v1/reports/snapshots/rebuild", json=payload, headers=ADMIN_HEADERS)
+    assert response.status_code == 400
+    data = response.json()
+    assert data["success"] is False
+    assert data["error"]["code"] == "VALIDATION_ERROR"
+

@@ -145,20 +145,34 @@ class ReportRepository:
         }
 
     async def get_revenue_by_date(self, from_date: datetime, to_date: datetime, group_by: str = "day") -> list:
-        # Currently we only have daily_revenue, so we group by day
-        # For a full implementation, we'd need route/airline data joined here
-        pipeline = [
-            {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
-            {"$sort": {"date": 1}},
-            {"$project": {
-                "_id": 0, 
-                "key": "$date", 
-                "revenue": {"$toString": "$total_revenue"}, 
-                "bookingCount": "$successful_bookings"
-            }}
-        ]
-        cursor = self.daily_revenue_col.aggregate(pipeline)
-        return await cursor.to_list(length=1000)
+        if group_by == "route":
+            pipeline = [
+                {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
+                {"$project": {
+                    "_id": 0,
+                    "key": "$route_key",
+                    "revenue": {"$toString": "$total_revenue"},
+                    "bookingCount": "$bookings_count"
+                }}
+            ]
+            cursor = self.route_popularity_col.aggregate(pipeline)
+            return await cursor.to_list(length=1000)
+        elif group_by == "airline":
+            return []
+        else:
+            pipeline = [
+                {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
+                {"$sort": {"date": 1}},
+                {"$project": {
+                    "_id": 0, 
+                    "key": "$date", 
+                    "revenue": {"$toString": "$total_revenue"}, 
+                    "bookingCount": "$successful_bookings"
+                }}
+            ]
+            cursor = self.daily_revenue_col.aggregate(pipeline)
+            return await cursor.to_list(length=1000)
+
 
     async def get_load_factor(self, from_date: datetime, to_date: datetime, flight_id: str = None) -> tuple:
         match_stage = {"updated_at": {"$gte": from_date, "$lte": to_date}}
