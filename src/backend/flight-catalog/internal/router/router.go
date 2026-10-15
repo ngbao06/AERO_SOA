@@ -72,6 +72,7 @@ func Setup(
 	{
 		fl.GET("/search", flights.Search)
 		fl.GET("/:id", flights.GetByID)
+		fl.GET("/:id/availability", flights.GetAvailability)
 	}
 
 	// Admin management routes (APIs.md Section 4.2.4)

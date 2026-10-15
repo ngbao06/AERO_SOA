@@ -30,12 +30,34 @@ public class SeatController {
     }
 
     @PostMapping("/seats/locks")
-    public ResponseEntity<ApiResponse<SeatLockResponse>> lock(@Valid @RequestBody LockSeatsRequest request, @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
-        return ResponseEntity.status(201).body(response("Seats locked successfully", seatService.lock(request), requestId));
+    public ResponseEntity<ApiResponse<SeatLockResponse>> lock(
+            @Valid @RequestBody LockSeatsRequest request,
+            @RequestHeader("X-User-Id") UUID userId,
+            @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles,
+            @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
+        requirePassenger(roles);
+        return ResponseEntity.status(201).body(response("Seats locked successfully", seatService.lock(request, userId), requestId));
     }
 
     @DeleteMapping("/seats/locks/{lockId}")
-    public ResponseEntity<Void> release(@PathVariable UUID lockId) { seatService.release(lockId); return ResponseEntity.noContent().build(); }
+    public ResponseEntity<Void> release(
+            @PathVariable UUID lockId,
+            @RequestHeader("X-User-Id") UUID userId,
+            @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles) {
+        requirePassenger(roles);
+        seatService.release(lockId, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    private void requirePassenger(String roles) {
+        boolean passenger = List.of(roles.split(",")).stream()
+                .map(String::trim)
+                .anyMatch("PASSENGER"::equalsIgnoreCase);
+        if (!passenger) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Passenger role required");
+        }
+    }
 
     private <T> ApiResponse<T> response(String message, T data, String requestId) { return ApiResponse.<T>builder().success(true).message(message).data(data).timestamp(OffsetDateTime.now()).requestId(requestId == null ? UUID.randomUUID().toString() : requestId).build(); }
 }

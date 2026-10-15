@@ -9,6 +9,7 @@ import (
 	"github.com/aero-soa/flight-catalog-service/internal/dto/response"
 	airlineSvc "github.com/aero-soa/flight-catalog-service/internal/service/airline"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // Controller handles HTTP requests for the airlines resource.
@@ -50,6 +51,10 @@ func (ctrl *Controller) List(c *gin.Context) {
 
 // GetByID godoc: GET /api/v1/airlines/:id
 func (ctrl *Controller) GetByID(c *gin.Context) {
+	if _, err := uuid.Parse(c.Param("id")); err != nil {
+		response.Fail(c, http.StatusBadRequest, "Invalid airline UUID", "VALIDATION_ERROR", nil)
+		return
+	}
 	airline, err := ctrl.svc.GetByID(c.Param("id"))
 	if err != nil {
 		response.Fail(c, http.StatusInternalServerError, "Failed to retrieve airline", "INTERNAL_ERROR", nil)

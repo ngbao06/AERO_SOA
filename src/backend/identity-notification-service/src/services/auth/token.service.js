@@ -88,13 +88,13 @@ export class TokenService {
       if (err.name === 'TokenExpiredError') {
         throw new AppError('Refresh token has expired. Please login again.', 401, 'TOKEN_EXPIRED');
       }
-      throw new AppError('Invalid refresh token signature', 401, 'AUTHENTICATION_REQUIRED');
+      throw new AppError('Invalid refresh token signature', 401, 'TOKEN_REVOKED');
     }
 
     const { userId, tokenId } = decoded;
 
     if (!userId || !tokenId) {
-      throw new AppError('Malformed refresh token claims', 401, 'AUTHENTICATION_REQUIRED');
+      throw new AppError('Malformed refresh token claims', 401, 'TOKEN_REVOKED');
     }
 
     // 1. Kiểm tra trong Redis Whitelist
