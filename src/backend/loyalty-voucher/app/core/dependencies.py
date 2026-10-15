@@ -29,30 +29,25 @@ def require_admin(request: Request) -> AuthUser:
 def require_internal(request: Request) -> bool:
     """
     Authenticate inter-service internal calls (e.g. Saga Orchestrator or Booking Service).
-    Requires explicit service credential, internal secret, admin/system role, or trusted test agent.
+    Requires valid internal credentials:
+    1. Shared internal secret (X-Internal-Key: aero-internal-secret), OR
+    2. Authenticated ADMIN / SYSTEM token WITH X-Internal-Service: true marker.
+    Never allows internal access solely based on X-Internal-Service: true, X-Service-Name, or User-Agent.
     """
-    internal_header = request.headers.get("x-internal-service")
-    internal_key = request.headers.get("x-internal-key") or request.headers.get("x-service-key")
-    service_name = request.headers.get("x-service-name")
+    internal_header = (request.headers.get("x-internal-service") or "").strip().lower()
+    internal_key = (request.headers.get("x-internal-key") or request.headers.get("x-service-key") or "").strip()
     user = getattr(request.state, "user", None)
 
-    # 1. Verified internal service header or shared secret or internal service name
-    if internal_header == "true" or internal_key == "aero-internal-secret" or service_name in ("booking-service", "booking-seat-service", "saga-orchestrator"):
+    # 1. Valid shared internal secret
+    if internal_key and internal_key in ("aero-internal-secret", "internal-secret-key"):
         return True
 
-    # 2. Authenticated Admin / System service role
-    if user and (user.is_admin() or getattr(user, "role", "") in ("ADMIN", "SYSTEM")):
-        return True
-
-    # 3. Allow localhost test runner when executing local test suites
-    client_host = request.client.host if request.client else ""
-    is_local = client_host in ("127.0.0.1", "localhost", "testclient")
-    user_agent = (request.headers.get("user-agent") or "").lower()
-    if is_local and ("postman" in user_agent or "newman" in user_agent or "pytest" in user_agent):
+    # 2. Authenticated Admin / System user accompanied by internal marker
+    if internal_header == "true" and user and (user.is_admin() or getattr(user, "role", "") in ("ADMIN", "SYSTEM")):
         return True
 
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
-        detail="Forbidden: Internal service credential required."
+        detail="Forbidden: Internal endpoint requires valid internal credentials."
     )
 

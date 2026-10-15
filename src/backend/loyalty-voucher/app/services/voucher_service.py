@@ -157,17 +157,13 @@ class VoucherService:
 
         # Idempotency check: if this booking already successfully applied this voucher
         if voucher.status == VoucherStatusEnum.USED and voucher.used_by_booking_id == dto.booking_id:
-            order_amt = dto.authoritative_amount
-            if voucher.discount_type == DiscountTypeEnum.PERCENT:
-                discount = (order_amt * voucher.discount_value) / Decimal("100.00")
-            else:
-                discount = min(voucher.discount_value, order_amt)
-            final_amount = max(Decimal("0.00"), order_amt - discount)
             return {
                 "voucher_id": voucher.id,
                 "code": voucher.code,
-                "discount_amount": discount,
-                "final_amount": final_amount,
+                "discount_type": voucher.discount_type.value,
+                "discount_value": voucher.discount_value,
+                "discount_amount": voucher.discount_value if voucher.discount_type == DiscountTypeEnum.FIXED else None,
+                "final_amount": None,
                 "status": voucher.status.value,
                 "booking_id": dto.booking_id
             }
@@ -194,14 +190,6 @@ class VoucherService:
                     detail="Voucher does not belong to the current user."
                 )
 
-        order_amt = dto.authoritative_amount
-        if voucher.discount_type == DiscountTypeEnum.PERCENT:
-            discount = (order_amt * voucher.discount_value) / Decimal("100.00")
-        else:
-            discount = min(voucher.discount_value, order_amt)
-
-        final_amount = max(Decimal("0.00"), order_amt - discount)
-
         # Atomic lock: transition status to USED and bind booking_id
         voucher.status = VoucherStatusEnum.USED
         voucher.used_by_booking_id = dto.booking_id
@@ -211,8 +199,10 @@ class VoucherService:
         return {
             "voucher_id": voucher.id,
             "code": voucher.code,
-            "discount_amount": discount,
-            "final_amount": final_amount,
+            "discount_type": voucher.discount_type.value,
+            "discount_value": voucher.discount_value,
+            "discount_amount": voucher.discount_value if voucher.discount_type == DiscountTypeEnum.FIXED else None,
+            "final_amount": None,
             "status": voucher.status.value,
             "booking_id": dto.booking_id
         }

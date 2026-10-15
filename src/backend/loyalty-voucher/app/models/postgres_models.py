@@ -67,15 +67,3 @@ class Voucher(Base):
     updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
 
-class OutboxMessage(Base):
-    __tablename__ = 'outbox_messages'
-
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    event_type = Column(String(100), nullable=False)
-    routing_key = Column(String(100), nullable=False)
-    payload = Column(JSON, nullable=False)
-    status = Column(String(20), default="PENDING", nullable=False)
-    retry_count = Column(Integer, default=0, nullable=False)
-    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    published_at = Column(DateTime(timezone=True), nullable=True)
-

@@ -17,13 +17,6 @@ from app.schemas.voucher import ApplyVoucherRequest, RestoreVoucherRequest
 test_engine = create_async_engine(settings.postgres_uri, poolclass=NullPool)
 TestSessionLocal = async_sessionmaker(bind=test_engine, class_=AsyncSession, expire_on_commit=False)
 
-@pytest.fixture(scope="session", autouse=True)
-def setup_tables():
-    async def _init():
-        async with test_engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-    asyncio.run(_init())
-
 @pytest.mark.asyncio
 async def test_real_concurrency_two_concurrent_bookings_on_same_voucher():
     """
@@ -57,8 +50,7 @@ async def test_real_concurrency_two_concurrent_bookings_on_same_voucher():
             service = VoucherService(repo)
             dto = ApplyVoucherRequest(
                 code=voucher_code,
-                bookingId=booking_id,
-                amountSnapshot=Decimal("1000000.00")
+                bookingId=booking_id
             )
             return await service.apply_voucher(dto, current_user_id=None)
 
@@ -79,19 +71,21 @@ async def test_real_concurrency_two_concurrent_bookings_on_same_voucher():
     winning_booking = successes[0]["booking_id"]
     assert winning_booking in (booking_a, booking_b)
 
-    # Verify persistent state in PostgreSQL
+    # Verify persistent state in PostgreSQL and cleanup
     async with TestSessionLocal() as session:
         repo = VoucherRepository(session)
         saved = await repo.get_by_code(voucher_code)
         assert saved.status == VoucherStatusEnum.USED
         assert saved.used_by_booking_id == winning_booking
+        await session.delete(saved)
+        await session.commit()
 
 @pytest.mark.asyncio
 async def test_real_idempotent_apply():
     """
     BLOCKER-06: Idempotent apply test.
     When the same booking retries applying an already USED voucher, it must return 200 OK
-    with identical discount and final amount instead of failing.
+    with identical discount details instead of failing.
     """
     voucher_code = f"IDEM_{uuid.uuid4().hex[:8].upper()}"
     booking_id = uuid.uuid4()
@@ -114,27 +108,32 @@ async def test_real_idempotent_apply():
         service = VoucherService(VoucherRepository(session))
         dto = ApplyVoucherRequest(
             code=voucher_code,
-            bookingId=booking_id,
-            amountSnapshot=Decimal("500000.00")
+            bookingId=booking_id
         )
         # First call: applies voucher
         res1 = await service.apply_voucher(dto, current_user_id=None)
         assert res1["status"] == "USED"
-        assert res1["discount_amount"] == Decimal("50000.00")
-        assert res1["final_amount"] == Decimal("450000.00")
+        assert res1["discount_value"] == Decimal("50000.00")
+        assert res1["discount_type"] == "FIXED"
 
     # Second call (retry with same booking ID): must succeed idempotently
     async with TestSessionLocal() as session:
         service = VoucherService(VoucherRepository(session))
         dto = ApplyVoucherRequest(
             code=voucher_code,
-            bookingId=booking_id,
-            amountSnapshot=Decimal("500000.00")
+            bookingId=booking_id
         )
         res2 = await service.apply_voucher(dto, current_user_id=None)
         assert res2["status"] == "USED"
-        assert res2["discount_amount"] == Decimal("50000.00")
-        assert res2["final_amount"] == Decimal("450000.00")
+        assert res2["discount_value"] == Decimal("50000.00")
+        assert res2["discount_type"] == "FIXED"
+
+        # Cleanup
+        repo = VoucherRepository(session)
+        v = await repo.get_by_code(voucher_code)
+        if v:
+            await session.delete(v)
+            await session.commit()
 
 @pytest.mark.asyncio
 async def test_real_restore_validation_and_idempotency():
@@ -221,8 +220,9 @@ async def test_real_restore_expired_voucher_transitions_to_expired():
 def test_restore_auth_protection():
     """
     BLOCKER-01: Verify internal authentication requirement on restore endpoint.
-    Non-internal caller is rejected with 403 Forbidden.
-    Internal caller (X-Internal-Service: true) is allowed through.
+    - External caller is rejected with 403 Forbidden.
+    - Caller with ONLY X-Internal-Service: true (without credentials) is rejected with 403.
+    - Internal caller with valid credentials (X-Internal-Key: aero-internal-secret) is allowed through.
     """
     from fastapi.testclient import TestClient
     from app.main import app
@@ -240,10 +240,20 @@ def test_restore_auth_protection():
     assert data["success"] is False
     assert data["error"]["code"] == "FORBIDDEN"
 
-    # 2. Internal request (with X-Internal-Service: true) -> allowed through, returns 404 for non-existent voucher
-    res_internal = client.post(
+    # 2. Reject caller with ONLY X-Internal-Service: true marker without valid credentials -> 403 FORBIDDEN
+    res_marker_only = client.post(
         f"/api/v1/vouchers/{fake_id}/restore",
         headers={"X-Internal-Service": "true", "User-Agent": "ExternalBrowser/1.0"}
+    )
+    assert res_marker_only.status_code == 403
+    data_marker = res_marker_only.json()
+    assert data_marker["success"] is False
+    assert data_marker["error"]["code"] == "FORBIDDEN"
+
+    # 3. Internal request with valid shared key -> allowed through, returns 404 for non-existent voucher
+    res_internal = client.post(
+        f"/api/v1/vouchers/{fake_id}/restore",
+        headers={"X-Internal-Key": "aero-internal-secret"}
     )
     assert res_internal.status_code == 404
     data_int = res_internal.json()
