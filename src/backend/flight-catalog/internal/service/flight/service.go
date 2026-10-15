@@ -82,6 +82,11 @@ func (s *Service) GetByID(id string) (*model.Flight, error) {
 	return s.flightRepo.GetByID(id)
 }
 
+// GetForVerificationByID serves the latency-sensitive booking gRPC path.
+func (s *Service) GetForVerificationByID(id string) (*model.Flight, error) {
+	return s.flightRepo.GetForVerificationByID(id)
+}
+
 // Error definitions for status codes
 var ErrConflict = &serviceError{code: "RESOURCE_CONFLICT"}
 var ErrBusiness = &serviceError{code: "BUSINESS_RULE_VIOLATION"}
@@ -322,4 +327,38 @@ func (s *Service) UpdateStatus(id, nextStatus, reason string) (*model.Flight, er
 
 	flight.Status = nextStatus
 	return flight, nil
+}
+
+// SeatSlot is one seat in the generated layout of a flight.
+type SeatSlot struct {
+	Number     string
+	CabinClass string // "BUSINESS" or "ECONOMY"
+}
+
+// SeatCounts splits the plane capacity into 20% business / 80% economy (180 seats when capacity is unknown).
+func SeatCounts(f *model.Flight) (business, economy int) {
+	maxSeats := 180
+	if f.Plane != nil && f.Plane.MaxSeats > 0 {
+		maxSeats = f.Plane.MaxSeats
+	}
+	economy = int(float64(maxSeats) * 0.8)
+	return maxSeats - economy, economy
+}
+
+// BuildSeatMap lays out business rows of 4 (A C D G), then economy rows of 6 (A-F); the last row of a cabin may be partial.
+func BuildSeatMap(f *model.Flight) []SeatSlot {
+	business, economy := SeatCounts(f)
+	seats := make([]SeatSlot, 0, business+economy)
+	row := 1
+	add := func(count int, cols []string, cabin string) {
+		for i := 0; i < count; i++ {
+			seats = append(seats, SeatSlot{Number: fmt.Sprintf("%d%s", row, cols[i%len(cols)]), CabinClass: cabin})
+			if i%len(cols) == len(cols)-1 || i == count-1 {
+				row++
+			}
+		}
+	}
+	add(business, []string{"A", "C", "D", "G"}, "BUSINESS")
+	add(economy, []string{"A", "B", "C", "D", "E", "F"}, "ECONOMY")
+	return seats
 }

@@ -114,7 +114,7 @@ export class UserService {
 
     const isMatch = await bcrypt.compare(current, user.password_hash);
     if (!isMatch) {
-      throw new AppError('Incorrect current password', 400, 'VALIDATION_ERROR', [
+      throw new AppError('Incorrect current password', 422, 'BUSINESS_RULE_VIOLATION', [
         { field: 'currentPassword', issue: 'Incorrect password' }
       ]);
     }
@@ -140,7 +140,7 @@ export class UserService {
     if (user.password_hash) {
       const isMatch = await bcrypt.compare(currentPassword, user.password_hash);
       if (!isMatch) {
-        throw new AppError('Incorrect password', 401, 'AUTHENTICATION_REQUIRED');
+        throw new AppError('Incorrect password', 422, 'BUSINESS_RULE_VIOLATION');
       }
     }
 
@@ -173,7 +173,7 @@ export class UserService {
     const stored = await this.tokenRepository.getEmailVerificationToken(`email_change:${userId}`);
 
     if (!stored || stored.otp !== targetOtp) {
-      throw new AppError('Invalid or expired OTP', 400, 'VALIDATION_ERROR', [
+      throw new AppError('Invalid or expired OTP', 422, 'BUSINESS_RULE_VIOLATION', [
         { field: 'otp', issue: 'Invalid or expired OTP' }
       ]);
     }

@@ -12,11 +12,20 @@ public class BookingCreateRequest {
     @NotNull(message = "Mã chuyến bay không được để trống")
     private UUID flightId;
 
-    @NotNull(message = "Mã khóa ghế không được để trống")
     private UUID seatLockId;
+    private UUID lockId;
+    
+    private List<String> seatNumbers;
 
     private String voucherCode;
     
+    private String contactEmail;
+    private String contactPhone;
+    
     @NotEmpty(message = "Danh sách hành khách không được để trống")
     private List<PassengerRequest> passengers;
+
+    public UUID getEffectiveLockId() {
+        return seatLockId != null ? seatLockId : lockId;
+    }
 }

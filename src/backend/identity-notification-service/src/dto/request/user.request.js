@@ -146,5 +146,10 @@ export const userFilterQuerySchema = z.object({
  * Schema validate path params có userId là UUID
  */
 export const userIdParamSchema = z.object({
-  userId: z.string().uuid('Invalid user UUID format')
+  // Seed IDs intentionally use nil UUID variant bits, so validate the
+  // canonical hexadecimal UUID shape instead of RFC variant/version bits.
+  userId: z.string().regex(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    'Invalid user UUID format'
+  )
 });

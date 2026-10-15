@@ -112,6 +112,21 @@ func (r *FlightRepo) GetByID(id string) (*model.Flight, error) {
 	return &f, err
 }
 
+// GetForVerificationByID fetches only the fields required by the booking gRPC
+// contract. Avoiding the REST endpoint's association preloads keeps this hot
+// path to a single database query.
+func (r *FlightRepo) GetForVerificationByID(id string) (*model.Flight, error) {
+	var f model.Flight
+	err := r.db.
+		Select("id", "status", "departure_time", "arrival_time", "base_price_economy", "base_price_business").
+		Where("id = ? AND deleted_at IS NULL", id).
+		Take(&f).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &f, err
+}
+
 // FlightNumberExists checks if a flight number already exists for an active flight.
 func (r *FlightRepo) FlightNumberExists(flightNumber string) (bool, error) {
 	var count int64

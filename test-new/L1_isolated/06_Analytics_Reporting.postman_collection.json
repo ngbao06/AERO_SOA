@@ -1,0 +1,2015 @@
+{
+  "info": {
+    "_postman_id": "7a61644e-bc7e-45ce-9b57-f11200000006",
+    "name": "6 - Analytics Reporting Isolated",
+    "description": "Strict APIs.md tests for all 5 Analytics and Reporting endpoints through the API Gateway. Empty read models are valid when the response schema is correct.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.collectionVariables.get(\"analyticsSuiteStartedAt\")) pm.collectionVariables.set(\"analyticsSuiteStartedAt\", new Date().toISOString());"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const match = pm.info.requestName.match(/^\\[(NORMAL|BOUNDARY|ABNORMAL)\\]\\[(\\d{3})\\](?:\\[ERR:([A-Z0-9_]+)\\])?/);",
+          "pm.test(\"Request name declares expected status\", () => pm.expect(match).to.not.eql(null));",
+          "if (match) {",
+          "  const expected=Number(match[2]); const expectedError=match[3]; console.log(`[HTTP] ${pm.info.requestName} | expected=${expected} actual=${pm.response.code}`);",
+          "  pm.test(`HTTP status: expected ${expected}, actual ${pm.response.code}`, () => pm.expect(pm.response.code).to.eql(expected));",
+          "  pm.test(\"Response time is below 1500 ms\", () => pm.expect(pm.response.responseTime).to.be.below(1500));",
+          "  if (expected === 204) pm.test(\"204 response body is empty\", () => pm.expect(pm.response.text()).to.eql(\"\"));",
+          "  else {",
+          "    pm.test(\"Content-Type is JSON\", () => pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i));",
+          "    let payload; pm.test(\"Response is valid JSON\", () => { payload=pm.response.json(); pm.expect(payload).to.be.an(\"object\"); });",
+          "    if (payload) {",
+          "      pm.test(\"Response envelope follows APIs.md\", () => { pm.expect(payload).to.have.all.keys(\"success\",\"message\",\"data\",\"error\",\"timestamp\",\"requestId\"); pm.expect(payload.message).to.be.a(\"string\").and.not.empty; pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false); pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i); });",
+          "      if (expected >= 200 && expected < 300) pm.test(\"Success envelope is consistent\", () => { pm.expect(payload.success).to.eql(true); pm.expect(payload).to.have.property(\"data\"); pm.expect(payload.error).to.eql(null); });",
+          "      else pm.test(\"Error envelope is consistent\", () => { pm.expect(payload.success).to.eql(false); pm.expect(payload.data).to.eql(null); pm.expect(payload.error).to.be.an(\"object\"); pm.expect(payload.error).to.have.all.keys(\"code\",\"details\"); pm.expect(payload.error.details).to.be.an(\"array\"); if (expectedError) pm.expect(payload.error.code).to.eql(expectedError); });",
+          "    }",
+          "  }",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "analyticsSuiteStartedAt",
+      "value": ""
+    },
+    {
+      "key": "analyticsRunUuid",
+      "value": ""
+    },
+    {
+      "key": "reportFrom",
+      "value": ""
+    },
+    {
+      "key": "reportTo",
+      "value": ""
+    },
+    {
+      "key": "reportLongFrom",
+      "value": ""
+    },
+    {
+      "key": "reportSame",
+      "value": ""
+    },
+    {
+      "key": "reportReversedFrom",
+      "value": ""
+    },
+    {
+      "key": "reportReversedTo",
+      "value": ""
+    },
+    {
+      "key": "lastSkippedPrerequisite",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Health check and run initialization",
+      "item": [
+        {
+          "name": "[NORMAL][200] Gateway health before Analytics tests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/health"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"analyticsRunUuid\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "const now = new Date();",
+                  "const from = new Date(now.getTime() - 7 * 86400000);",
+                  "const longFrom = new Date(now.getTime() - 365 * 86400000);",
+                  "const same = new Date(now.getTime() - 86400000);",
+                  "pm.collectionVariables.set(\"reportFrom\", from.toISOString());",
+                  "pm.collectionVariables.set(\"reportTo\", now.toISOString());",
+                  "pm.collectionVariables.set(\"reportLongFrom\", longFrom.toISOString());",
+                  "pm.collectionVariables.set(\"reportSame\", same.toISOString());",
+                  "pm.collectionVariables.set(\"reportReversedFrom\", now.toISOString());",
+                  "pm.collectionVariables.set(\"reportReversedTo\", from.toISOString());",
+                  "pm.environment.unset(\"reportJobId\");",
+                  "[\"adminToken\",\"passengerToken\"].forEach((name) => pm.environment.unset(name));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Gateway reports UP\", () => pm.expect(pm.response.json().data).to.deep.eql({ status: \"UP\" }));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 - Bootstrap authentication",
+      "item": [
+        {
+          "name": "[NORMAL][200] Login admin and save token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"adminToken\", data.accessToken);",
+                  "  pm.environment.set(\"adminUserId\", data.user.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Login returns ADMIN\", () => { pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(data.user.role).to.eql(\"ADMIN\"); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][200] Login passenger for RBAC tests",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"passenger1@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"passengerToken\", data.accessToken);",
+                  "  pm.environment.set(\"passengerUserId\", data.user.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Login returns PASSENGER\", () => { pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(data.user.role).to.eql(\"PASSENGER\"); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject wrong admin password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@aero.test\",\n  \"password\": \"WrongPassword!123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Dashboard report",
+      "item": [
+        {
+          "name": "[NORMAL][200] Get dashboard for today preset",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/dashboard?preset=TODAY"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Dashboard contains period and metrics\", () => { const d=pm.response.json().data; pm.expect(d.period).to.include.all.keys(\"from\",\"to\"); pm.expect(d.metrics).to.be.an(\"object\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][200] Get dashboard for explicit date range",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/dashboard?from={{reportFrom}}&to={{reportTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][200] Get dashboard for zero-length date range",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/dashboard?from={{reportSame}}&to={{reportSame}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportSame\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][200] Get dashboard for last week preset",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/dashboard?preset=LAST_WEEK"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject dashboard without range or preset",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/dashboard"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown dashboard preset",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/dashboard?preset=THIS_MONTH"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject reversed dashboard range",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/dashboard?from={{reportReversedFrom}}&to={{reportReversedTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportReversedFrom\",\"reportReversedTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed dashboard date",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/dashboard?from=not-a-date&to={{reportTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject dashboard without bearer token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/dashboard?preset=TODAY"
+          }
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger dashboard access",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/dashboard?preset=TODAY"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Revenue report",
+      "item": [
+        {
+          "name": "[NORMAL][200] Get revenue grouped by day",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/revenue?from={{reportFrom}}&to={{reportTo}}&groupBy=day"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Revenue report has safe aggregate shape\", () => { const d=pm.response.json().data; pm.expect(d.items).to.be.an(\"array\"); pm.expect(d).to.include.all.keys(\"groupBy\",\"from\",\"to\"); d.items.forEach((item) => { pm.expect(item).to.have.all.keys(\"key\",\"revenue\",\"bookingCount\"); pm.expect(Number(item.revenue)).to.be.at.least(0); }); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][200] Get revenue grouped by airline",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/revenue?from={{reportFrom}}&to={{reportTo}}&groupBy=airline"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Revenue report has safe aggregate shape\", () => { const d=pm.response.json().data; pm.expect(d.items).to.be.an(\"array\"); pm.expect(d).to.include.all.keys(\"groupBy\",\"from\",\"to\"); d.items.forEach((item) => { pm.expect(item).to.have.all.keys(\"key\",\"revenue\",\"bookingCount\"); pm.expect(Number(item.revenue)).to.be.at.least(0); }); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][200] Get revenue grouped by route",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/revenue?from={{reportFrom}}&to={{reportTo}}&groupBy=route"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Revenue report has safe aggregate shape\", () => { const d=pm.response.json().data; pm.expect(d.items).to.be.an(\"array\"); pm.expect(d).to.include.all.keys(\"groupBy\",\"from\",\"to\"); d.items.forEach((item) => { pm.expect(item).to.have.all.keys(\"key\",\"revenue\",\"bookingCount\"); pm.expect(Number(item.revenue)).to.be.at.least(0); }); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][200] Get one-year revenue range",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/revenue?from={{reportLongFrom}}&to={{reportTo}}&groupBy=day"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportLongFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject revenue without from date",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/revenue?to={{reportTo}}&groupBy=day"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown revenue grouping",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/revenue?from={{reportFrom}}&to={{reportTo}}&groupBy=month"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject reversed revenue range",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/revenue?from={{reportReversedFrom}}&to={{reportReversedTo}}&groupBy=day"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportReversedFrom\",\"reportReversedTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed revenue date",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/revenue?from=2026-99-99&to={{reportTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject revenue without bearer token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/revenue?from={{reportFrom}}&to={{reportTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger revenue access",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/revenue?from={{reportFrom}}&to={{reportTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Load factor report",
+      "item": [
+        {
+          "name": "[NORMAL][200] Get aggregate load factor",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/load-factor?from={{reportFrom}}&to={{reportTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Load factor is bounded\", () => { const d=pm.response.json().data; pm.expect(d.soldSeats).to.be.at.least(0); pm.expect(d.totalSeats).to.be.at.least(0); pm.expect(d.loadFactor).to.be.within(0,1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][200] Get load factor for one flight",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/load-factor?from={{reportFrom}}&to={{reportTo}}&flightId={{flightId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\",\"flightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Flight filter is echoed\", () => pm.expect(pm.response.json().data.flightId).to.eql(pm.environment.get(\"flightId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][200] Get load factor for unknown valid flight UUID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/load-factor?from={{reportFrom}}&to={{reportTo}}&flightId=ffffffff-ffff-4fff-8fff-ffffffffffff"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed load-factor flight UUID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/load-factor?from={{reportFrom}}&to={{reportTo}}&flightId=not-a-uuid"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject load factor without to date",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/load-factor?from={{reportFrom}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject reversed load-factor range",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/load-factor?from={{reportReversedFrom}}&to={{reportReversedTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportReversedFrom\",\"reportReversedTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject load factor without bearer token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/load-factor?from={{reportFrom}}&to={{reportTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger load-factor access",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/load-factor?from={{reportFrom}}&to={{reportTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - Report snapshots",
+      "item": [
+        {
+          "name": "[NORMAL][200] Get daily report snapshots",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/snapshots?snapshotType=DAILY&from={{reportFrom}}&to={{reportTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Snapshots expose aggregate data only\", () => { const items=pm.response.json().data.items; pm.expect(items).to.be.an(\"array\"); items.forEach((s) => pm.expect(s).to.have.all.keys(\"snapshotType\",\"periodStart\",\"periodEnd\",\"generatedAt\",\"metrics\")); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][200] Get snapshots for zero-length range",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/snapshots?snapshotType=DAILY&from={{reportSame}}&to={{reportSame}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportSame\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown snapshot type",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/snapshots?snapshotType=RAW&from={{reportFrom}}&to={{reportTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject reversed snapshot range",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/snapshots?snapshotType=DAILY&from={{reportReversedFrom}}&to={{reportReversedTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportReversedFrom\",\"reportReversedTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject snapshots without snapshot type",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/snapshots?from={{reportFrom}}&to={{reportTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject snapshots without bearer token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/snapshots?snapshotType=DAILY&from={{reportFrom}}&to={{reportTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger snapshot access",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reports/snapshots?snapshotType=DAILY&from={{reportFrom}}&to={{reportTo}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 - Snapshot rebuild",
+      "item": [
+        {
+          "name": "[NORMAL][202] Queue daily snapshot rebuild",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"snapshotType\": \"DAILY\",\n  \"from\": \"{{reportFrom}}\",\n  \"to\": \"{{reportTo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/reports/snapshots/rebuild"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 202) { const d=pm.response.json().data; pm.environment.set(\"reportJobId\", d.jobId); pm.test(\"Rebuild is queued with UUID\", () => { pm.expect(d.jobId).to.match(/^[0-9a-f-]{36}$/i); pm.expect(d.status).to.eql(\"QUEUED\"); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][202] Queue rebuild for zero-length range",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"snapshotType\": \"DAILY\",\n  \"from\": \"{{reportSame}}\",\n  \"to\": \"{{reportSame}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/reports/snapshots/rebuild"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportSame\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject rebuild with unknown snapshot type",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"snapshotType\": \"RAW\",\n  \"from\": \"{{reportFrom}}\",\n  \"to\": \"{{reportTo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/reports/snapshots/rebuild"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject rebuild with reversed range",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"snapshotType\": \"DAILY\",\n  \"from\": \"{{reportReversedFrom}}\",\n  \"to\": \"{{reportReversedTo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/reports/snapshots/rebuild"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportReversedFrom\",\"reportReversedTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject rebuild without from date",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"snapshotType\": \"DAILY\",\n  \"to\": \"{{reportTo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/reports/snapshots/rebuild"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject server-managed rebuild fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"snapshotType\": \"DAILY\",\n  \"from\": \"{{reportFrom}}\",\n  \"to\": \"{{reportTo}}\",\n  \"jobId\": \"ffffffff-ffff-4fff-8fff-ffffffffffff\",\n  \"status\": \"COMPLETED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/reports/snapshots/rebuild"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger snapshot rebuild",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"snapshotType\": \"DAILY\",\n  \"from\": \"{{reportFrom}}\",\n  \"to\": \"{{reportTo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/reports/snapshots/rebuild"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject snapshot rebuild without bearer token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"snapshotType\": \"DAILY\",\n  \"from\": \"{{reportFrom}}\",\n  \"to\": \"{{reportTo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/reports/snapshots/rebuild"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"reportFrom\",\"reportTo\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

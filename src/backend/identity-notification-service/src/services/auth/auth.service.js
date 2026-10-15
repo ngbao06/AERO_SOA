@@ -90,7 +90,7 @@ export class AuthService {
     }
 
     if (!user) {
-      throw new AppError('Invalid or expired email verification token', 404, 'RESOURCE_NOT_FOUND');
+      throw new AppError('Invalid or expired email verification token', 422, 'BUSINESS_RULE_VIOLATION');
     }
 
     const verifiedAt = new Date().toISOString();
@@ -195,7 +195,7 @@ export class AuthService {
     }
 
     if (profile.emailVerified !== true) {
-      throw new AppError('Google email is not verified', 401, 'GOOGLE_AUTH_FAILED');
+      throw new AppError('Google email is not verified', 401, 'AUTHENTICATION_REQUIRED');
     }
     const { googleId, fullName } = profile;
     const email = profile.email.trim().toLowerCase();
