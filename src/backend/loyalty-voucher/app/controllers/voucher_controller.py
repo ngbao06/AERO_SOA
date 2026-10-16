@@ -12,8 +12,12 @@ from app.schemas.voucher import (
     ValidateVoucherRequest,
     VoucherValidationData,
     VoucherStatusUpdateResponse,
-    VoucherCreateResponse
+    VoucherCreateResponse,
+    ApplyVoucherRequest,
+    ApplyVoucherResponse,
+    RestoreVoucherRequest
 )
+from typing import Optional
 from app.schemas.envelope import APIResponse, PaginatedData
 
 class VoucherController:
@@ -25,6 +29,14 @@ class VoucherController:
         return APIResponse.ok(
             data=data,
             message="Voucher is valid",
+            request_id=request_id
+        )
+
+    async def apply_voucher(self, dto: ApplyVoucherRequest, user_id: UUID, request_id: str):
+        data = await self.service.apply_voucher(dto, user_id)
+        return APIResponse.ok(
+            data=ApplyVoucherResponse.model_validate(data),
+            message="Voucher applied successfully",
             request_id=request_id
         )
 
@@ -101,9 +113,11 @@ class VoucherController:
         await self.service.delete_voucher(voucher_id)
         # 204 handled by router
 
-    async def restore_voucher(self, voucher_id: UUID, request_id: str):
+    async def restore_voucher(self, voucher_id: UUID, dto: Optional[RestoreVoucherRequest], request_id: str):
         # Called via internal saga for compensation
-        await self.service.restore_voucher_internal(voucher_id)
+        booking_id = dto.booking_id if dto else None
+        operation_key = dto.operation_key if dto else None
+        await self.service.restore_voucher_internal(voucher_id, booking_id=booking_id, operation_key=operation_key)
         return APIResponse.ok(
             data=None,
             message="Voucher restored successfully",

@@ -120,3 +120,28 @@ class RedeemVoucherResponse(BaseModel):
     ledger_reference: UUID = Field(serialization_alias="ledgerReference")
 
     model_config = ConfigDict(populate_by_name=True)
+
+class ApplyVoucherRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=30)
+    booking_id: UUID = Field(validation_alias="bookingId")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+class ApplyVoucherResponse(BaseModel):
+    voucher_id: UUID = Field(serialization_alias="voucherId")
+    code: str
+    discount_type: str = Field(serialization_alias="discountType")
+    discount_value: Decimal = Field(serialization_alias="discountValue")
+    discount_amount: Optional[Decimal] = Field(default=None, serialization_alias="discountAmount")
+    final_amount: Optional[Decimal] = Field(default=None, serialization_alias="finalAmount")
+    status: str
+    booking_id: UUID = Field(serialization_alias="bookingId")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+class RestoreVoucherRequest(BaseModel):
+    booking_id: Optional[UUID] = Field(default=None, validation_alias="bookingId")
+    operation_key: Optional[str] = Field(default=None, validation_alias="operationKey")
+
+    model_config = ConfigDict(populate_by_name=True)
+
