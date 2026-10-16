@@ -80,11 +80,20 @@ class VoucherService:
         }
 
     async def update_status(self, voucher_id: UUID, dto: VoucherStatusUpdate) -> Voucher:
-        voucher = await self.repository.get_by_id(voucher_id)
+        voucher = await self.repository.get_by_id_for_update(voucher_id)
         if not voucher:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Voucher not found."
+            )
+
+        if voucher.status == dto.status:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "INVALID_STATUS_TRANSITION",
+                    "message": f"Voucher is already {dto.status.value}.",
+                },
             )
         
         from datetime import datetime, timezone

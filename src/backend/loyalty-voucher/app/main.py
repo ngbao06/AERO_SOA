@@ -60,11 +60,15 @@ async def http_exception_handler(request: Request, exc: HTTPException):
         500: "INTERNAL_SERVER_ERROR"
     }
     error_code = code_map.get(exc.status_code, "ERROR")
+    message = exc.detail
+    if isinstance(exc.detail, dict):
+        error_code = exc.detail.get("code", error_code)
+        message = exc.detail.get("message", "Request failed")
     return JSONResponse(
         status_code=exc.status_code,
         content={
             "success": False,
-            "message": str(exc.detail),
+            "message": str(message),
             "data": None,
             "error": {
                 "code": error_code,
