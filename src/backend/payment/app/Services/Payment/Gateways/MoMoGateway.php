@@ -26,8 +26,8 @@ class MoMoGateway implements PaymentGatewayInterface
         $this->secretKey = (string) config('payment.momo.secret_key');
         $this->endpoint = (string) config('payment.momo.endpoint', 'https://test-payment.momo.vn/v2/gateway/api/create');
         $this->refundEndpoint = (string) config('payment.momo.refund_endpoint', 'https://test-payment.momo.vn/v2/gateway/api/refund');
-        $this->redirectUrl = (string) config('payment.momo.redirect_url', 'http://localhost:8080/api/v1/payments/providers/momo/callback');
-        $this->ipnUrl = (string) config('payment.momo.ipn_url', 'http://localhost:8080/api/v1/payments/providers/momo/callback');
+        $this->redirectUrl = (string) config('payment.momo.redirect_url', 'http://localhost:8082/api/v1/payments/providers/momo/callback');
+        $this->ipnUrl = (string) config('payment.momo.ipn_url', 'http://localhost:8082/api/v1/payments/providers/momo/callback');
 
         if (empty($this->partnerCode) || empty($this->accessKey) || empty($this->secretKey)) {
             if (app()->environment('production')) {
@@ -66,10 +66,6 @@ class MoMoGateway implements PaymentGatewayInterface
             'requestType' => $requestType,
             'signature' => $signature,
         ];
-
-        if (app()->environment('testing')) {
-            return "https://test-payment.momo.vn/v2/gateway/pay?t=" . base64_encode("MOMO|{$payment->id}");
-        }
 
         try {
             $response = Http::timeout(10)
@@ -138,14 +134,23 @@ class MoMoGateway implements PaymentGatewayInterface
      */
     public function parseWebhookResponse(array $payload): array
     {
-        $transId = $payload['transId'] ?? $payload['providerTransactionId'] ?? null;
-        if (empty($transId) || $transId === '0' || $transId === 0) {
-            throw new BusinessRuleViolationException('Callback missing required provider transaction ID (transId)');
-        }
-
         $resultCode = isset($payload['resultCode']) ? (int) $payload['resultCode'] : -1;
         $statusStr = strtoupper($payload['status'] ?? '');
         $isSuccess = ($resultCode === 0) || ($statusStr === 'SUCCESS');
+
+        $transId = $payload['transId'] ?? $payload['providerTransactionId'] ?? null;
+
+        // Strict validation ONLY when payment is successful
+        if ($isSuccess) {
+            if (empty($transId) || $transId === '0' || $transId === 0) {
+                throw new BusinessRuleViolationException('Callback missing required provider transaction ID (transId)');
+            }
+        } else {
+            if (empty($transId) || $transId === '0' || $transId === 0) {
+                $orderRef = $payload['orderId'] ?? $payload['paymentId'] ?? 'UNKNOWN';
+                $transId = 'MOMO_FAILED_' . $orderRef;
+            }
+        }
         $amount = isset($payload['amount']) ? (float) $payload['amount'] : null;
         $paymentId = $payload['orderId'] ?? $payload['paymentId'] ?? null;
 
@@ -164,14 +169,6 @@ class MoMoGateway implements PaymentGatewayInterface
      */
     public function refund(Payment $payment, float $amount, string $reason): array
     {
-        if (app()->environment('testing')) {
-            return [
-                'isSuccess' => true,
-                'providerRefundId' => 'MOMO_REF_' . Str::uuid(),
-                'message' => 'MoMo test refund accepted',
-            ];
-        }
-
         $orderId = 'REF_' . Str::uuid();
         $requestId = 'REQ_' . Str::uuid();
         $amountInt = (int) round($amount);

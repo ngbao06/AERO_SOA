@@ -107,7 +107,7 @@ class PaymentService
         }
 
         // 3. Verify Booking from Booking & Seat Service
-        $booking = $this->bookingServiceClient->getBooking($bookingId);
+        $booking = $this->bookingServiceClient->getBooking($bookingId, $userId);
         if (!$booking) {
             throw new ResourceNotFoundException("Booking with ID {$bookingId} not found");
         }
@@ -230,7 +230,7 @@ class PaymentService
     {
         // Ownership verification on booking (Fail-closed)
         if ($userId && !in_array('ADMIN', $roles, true)) {
-            $booking = $this->bookingServiceClient->getBooking($bookingId);
+            $booking = $this->bookingServiceClient->getBooking($bookingId, $userId);
             if (!$booking || empty($booking['userId']) || $booking['userId'] !== $userId) {
                 throw new ForbiddenException("Access denied: booking {$bookingId} does not belong to authenticated user");
             }
@@ -509,8 +509,14 @@ class PaymentService
             }
 
             $providerTxnId = $parsed['transactionReference'] ?? null;
-            if (empty($providerTxnId) || $providerTxnId === '0') {
-                throw new BusinessRuleViolationException('Callback missing required provider transaction ID');
+            if ($parsed['isSuccess']) {
+                if (empty($providerTxnId) || $providerTxnId === '0') {
+                    throw new BusinessRuleViolationException('Callback missing required provider transaction ID');
+                }
+            } else {
+                if (empty($providerTxnId) || $providerTxnId === '0') {
+                    $providerTxnId = 'FAILED_' . $payment->id . '_' . time();
+                }
             }
 
             // 3. Deduplication: check if already finalized
@@ -530,7 +536,7 @@ class PaymentService
                 ];
             }
 
-            if ($providerTxnId) {
+            if ($parsed['isSuccess'] && $providerTxnId) {
                 $existingTx = PaymentTransaction::where('provider_transaction_id', $providerTxnId)->first();
 
                 if ($existingTx) {
@@ -623,7 +629,7 @@ class PaymentService
     protected function verifyPaymentOwnership(Payment $payment, ?string $userId, array $roles): void
     {
         if ($userId && !in_array('ADMIN', $roles, true)) {
-            $booking = $this->bookingServiceClient->getBooking((string) $payment->booking_id);
+            $booking = $this->bookingServiceClient->getBooking((string) $payment->booking_id, $userId);
             if (!$booking || empty($booking['userId']) || $booking['userId'] !== $userId) {
                 throw new ForbiddenException("Access denied: payment {$payment->id} does not belong to authenticated user");
             }

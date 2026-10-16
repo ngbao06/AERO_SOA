@@ -135,11 +135,8 @@ class PaymentController extends Controller
         $payload = $request->all();
         $normalizedProvider = strtolower(trim($provider));
 
-        // Only allow mock header signature for mock/bank_transfer in local/testing
-        if (in_array($normalizedProvider, ['mock', 'bank_transfer'], true) && app()->environment('local', 'testing')) {
-            if ($request->hasHeader('X-Provider-Signature')) {
-                $payload['X-Provider-Signature'] = $request->header('X-Provider-Signature');
-            }
+        if ($request->hasHeader('X-Provider-Signature')) {
+            $payload['X-Provider-Signature'] = $request->header('X-Provider-Signature');
         }
 
         $result = $this->paymentService->processWebhook($provider, $payload);
@@ -192,17 +189,37 @@ class PaymentController extends Controller
             $result = $this->paymentService->processWebhook('momo', $payload);
 
             return response()->json([
-                'partnerCode' => $payload['partnerCode'] ?? config('payment.momo.partner_code', 'MOMO_TEST_PARTNER'),
+                'partnerCode' => $payload['partnerCode'] ?? config('payment.momo.partner_code', 'MOMO'),
                 'orderId' => $payload['orderId'] ?? ($result['payment']->id ?? ''),
                 'resultCode' => 0,
                 'message' => 'Confirm Success',
-                'responseTime' => now()->timestamp * 1000,
-            ]);
+                'responseTime' => (int) (now()->timestamp * 1000),
+            ], 200);
         } catch (\App\Exceptions\InvalidSignatureException $e) {
-            return response()->json(['resultCode' => 99, 'message' => 'Invalid Signature'], 400);
+            return response()->json([
+                'partnerCode' => $payload['partnerCode'] ?? (string) config('payment.momo.partner_code', 'MOMO'),
+                'orderId' => (string) ($payload['orderId'] ?? ''),
+                'resultCode' => 99,
+                'message' => 'Invalid Signature',
+                'responseTime' => (int) (now()->timestamp * 1000),
+            ], 200);
+        } catch (\App\Exceptions\ResourceNotFoundException $e) {
+            return response()->json([
+                'partnerCode' => $payload['partnerCode'] ?? (string) config('payment.momo.partner_code', 'MOMO'),
+                'orderId' => (string) ($payload['orderId'] ?? ''),
+                'resultCode' => 49,
+                'message' => 'Order not found',
+                'responseTime' => (int) (now()->timestamp * 1000),
+            ], 200);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('MoMo IPN processing failed: ' . $e->getMessage(), ['exception' => $e]);
-            return response()->json(['resultCode' => 99, 'message' => 'Unknown error'], 400);
+            return response()->json([
+                'partnerCode' => $payload['partnerCode'] ?? (string) config('payment.momo.partner_code', 'MOMO'),
+                'orderId' => (string) ($payload['orderId'] ?? ''),
+                'resultCode' => 99,
+                'message' => 'Unknown error',
+                'responseTime' => (int) (now()->timestamp * 1000),
+            ], 200);
         }
     }
 

@@ -40,30 +40,6 @@ class VerifyJwtToken
             return $this->unauthorizedResponse($request, 'AUTHENTICATION_REQUIRED', 'Bearer token cannot be empty');
         }
 
-        // 3. Local/Testing environment token bypass (strictly disallowed in production)
-        if (app()->environment('local', 'testing')) {
-            if ($token === 'valid-test-token' || $token === 'Bearer valid-test-token') {
-                $request->attributes->set('userId', '11111111-1111-1111-1111-111111111111');
-                $request->attributes->set('roles', ['PASSENGER']);
-                return $next($request);
-            }
-            if ($token === 'valid-admin-token' || $token === 'Bearer valid-admin-token') {
-                $request->attributes->set('userId', '11111111-1111-1111-1111-111111111111');
-                $request->attributes->set('roles', ['ADMIN', 'PASSENGER']);
-                return $next($request);
-            }
-            if (str_starts_with($token, 'mock-token-admin')) {
-                $request->attributes->set('userId', '11111111-1111-1111-1111-111111111111');
-                $request->attributes->set('roles', ['ADMIN', 'PASSENGER']);
-                return $next($request);
-            }
-            if (str_starts_with($token, 'mock-token')) {
-                $request->attributes->set('userId', '11111111-1111-1111-1111-111111111111');
-                $request->attributes->set('roles', ['PASSENGER']);
-                return $next($request);
-            }
-        }
-
         $tokenParts = explode('.', $token);
         if (count($tokenParts) !== 3) {
             return $this->unauthorizedResponse($request, 'TOKEN_INVALID', 'Malformed JWT token structure');

@@ -36,7 +36,7 @@ class PublishOutboxCommand extends Command
         $publishedCount = 0;
 
         foreach ($events as $event) {
-            $routingKey = 'payment.' . Str_snake($event->event_type);
+            $routingKey = \Illuminate\Support\Str::snake($event->event_type, '.');
             $message = json_encode($event->payload);
 
             try {
@@ -75,9 +75,4 @@ class PublishOutboxCommand extends Command
         $this->info("Published {$publishedCount}/{$events->count()} events.");
         return 0;
     }
-}
-
-function Str_snake(string $value): string
-{
-    return strtolower(preg_replace('/(?<!^)[A-Z]/', '.$0', $value));
 }

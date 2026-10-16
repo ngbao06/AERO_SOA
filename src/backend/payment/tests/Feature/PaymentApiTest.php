@@ -11,6 +11,7 @@ use App\Enums\RefundStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Http;
 
 class PaymentApiTest extends TestCase
 {
@@ -51,6 +52,15 @@ class PaymentApiTest extends TestCase
         putenv("JWT_SECRET=test_dev_jwt_secret_key_123");
         $_ENV['JWT_SECRET'] = 'test_dev_jwt_secret_key_123';
 
+        $this->validToken = 'Bearer ' . $this->createRs256Jwt([
+            'userId' => '11111111-1111-1111-1111-111111111111',
+            'roles' => ['PASSENGER'],
+        ]);
+        $this->adminToken = 'Bearer ' . $this->createRs256Jwt([
+            'userId' => '11111111-1111-1111-1111-111111111111',
+            'roles' => ['ADMIN', 'PASSENGER'],
+        ]);
+
         config([
             'services.booking.url' => 'http://booking-service:8081',
             'services.booking.internal_secret' => 'aero_internal_secret_key_2026',
@@ -72,6 +82,23 @@ class PaymentApiTest extends TestCase
                     ],
                 ], 200);
             },
+            '*/merchant_webapi/api/transaction' => \Illuminate\Support\Facades\Http::response([
+                'vnp_ResponseId' => 'VNP_REF_SIMULATED_TEST',
+                'vnp_ResponseCode' => '00',
+                'vnp_Message' => 'Refund success',
+            ], 200),
+            'https://test-payment.momo.vn/v2/gateway/api/create' => \Illuminate\Support\Facades\Http::response([
+                'partnerCode' => 'MOMO',
+                'resultCode' => 0,
+                'message' => 'Success',
+                'payUrl' => 'https://test-payment.momo.vn/v2/gateway/pay?t=momo_token_simulated',
+            ], 200),
+            'https://test-payment.momo.vn/v2/gateway/api/refund' => \Illuminate\Support\Facades\Http::response([
+                'partnerCode' => 'MOMO',
+                'resultCode' => 0,
+                'message' => 'Refund success',
+                'transId' => 999888777,
+            ], 200),
         ]);
     }
 
@@ -91,6 +118,12 @@ class PaymentApiTest extends TestCase
         $signature = rtrim(strtr(base64_encode($rawSignature), '+/', '-_'), '=');
 
         return "$header.$payload.$signature";
+    }
+
+    protected function btSig(string $txnRef, $amount): string
+    {
+        $secret = config('payment.bank_transfer.webhook_secret') ?: 'bank_transfer_secret_key_2026';
+        return hash_hmac('sha256', ((string) $txnRef) . '|' . ((string) $amount), $secret);
     }
 
     /**
@@ -537,7 +570,7 @@ class PaymentApiTest extends TestCase
             'status' => 'SUCCESS',
             'amount' => 1200000.00,
             'transactionReference' => 'BT_TXN_001',
-            'signature' => 'test_mock_signature_valid',
+            'signature' => $this->btSig('BT_TXN_001', 1200000.00),
         ]);
 
         $response->assertStatus(200)
@@ -574,7 +607,7 @@ class PaymentApiTest extends TestCase
             'status' => 'SUCCESS',
             'amount' => 1200000.00,
             'transactionReference' => 'BT_TXN_MISMATCH',
-            'signature' => 'test_mock_signature_valid',
+            'signature' => $this->btSig('BT_TXN_MISMATCH', 1200000.00),
         ]);
 
         $response->assertStatus(422)
@@ -628,7 +661,7 @@ class PaymentApiTest extends TestCase
             'status' => 'SUCCESS',
             'amount' => 1200000.00,
             'transactionReference' => 'BT_TXN_DEDUP',
-            'signature' => 'test_mock_signature_valid',
+            'signature' => $this->btSig('BT_TXN_DEDUP', 1200000.00),
         ];
 
         // 1st call
@@ -659,7 +692,7 @@ class PaymentApiTest extends TestCase
             'status' => 'SUCCESS',
             'amount' => 1200000.00,
             'transactionReference' => 'BT_TXN_CANCELLED',
-            'signature' => 'test_mock_signature_valid',
+            'signature' => $this->btSig('BT_TXN_CANCELLED', 1200000.00),
         ];
 
         $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload);
@@ -696,7 +729,7 @@ class PaymentApiTest extends TestCase
             'status' => 'SUCCESS',
             'amount' => 1200000.00,
             'transactionReference' => 'BT_TXN_FAILED',
-            'signature' => 'test_mock_signature_valid',
+            'signature' => $this->btSig('BT_TXN_FAILED', 1200000.00),
         ];
 
         $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload);
@@ -743,7 +776,7 @@ class PaymentApiTest extends TestCase
             'status' => 'SUCCESS',
             'amount' => 1200000.00,
             'transactionReference' => 'TXN_SHARED_123',
-            'signature' => 'test_mock_signature_valid',
+            'signature' => $this->btSig('TXN_SHARED_123', 1200000.00),
         ];
 
         $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload);
@@ -1211,7 +1244,7 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test MoMo IPN does not expose internal exception messages
+     * Test MoMo IPN does not expose internal exception messages and complies with MoMoIpnAck HTTP 200
      */
     public function test_momo_ipn_does_not_expose_internal_exception(): void
     {
@@ -1220,6 +1253,43 @@ class PaymentApiTest extends TestCase
             'signature' => 'invalid-sig',
         ]);
 
+        $response->assertStatus(200);
+        $this->assertEquals(99, $response->json('resultCode'));
+        $this->assertEquals('Invalid Signature', $response->json('message'));
+        $this->assertArrayHasKey('partnerCode', $response->json());
+        $this->assertArrayHasKey('orderId', $response->json());
+        $this->assertArrayHasKey('responseTime', $response->json());
         $this->assertStringNotContainsString('Exception', $response->json('message') ?? '');
+    }
+
+    /**
+     * Test POST /api/v1/payments/create-url alias behaves identically to /api/v1/payments per PROJECT_PLAN.md Sprint 3 TV4
+     */
+    public function test_create_payment_via_create_url_alias(): void
+    {
+        Http::fake([
+            'http://booking-service:8081/api/v1/bookings/*' => Http::response([
+                'success' => true,
+                'data' => [
+                    'id' => 'b1b2c3d4-0000-0000-0000-000000000002',
+                    'userId' => '11111111-1111-1111-1111-111111111111',
+                    'status' => 'PENDING_PAYMENT',
+                    'totalAmount' => '1500000.00',
+                    'expiresAt' => now()->addMinutes(15)->toIso8601ZuluString(),
+                ],
+            ], 200),
+        ]);
+
+        $response = $this->withHeaders([
+            'Authorization' => $this->validToken,
+            'Idempotency-Key' => 'idem-alias-' . Str::random(10),
+        ])->postJson('/api/v1/payments/create-url', [
+            'bookingId' => 'b1b2c3d4-0000-0000-0000-000000000002',
+            'method' => 'BANK_TRANSFER',
+        ]);
+
+        $response->assertStatus(201);
+        $this->assertTrue($response->json('success'));
+        $this->assertNotNull($response->json('data.paymentId'));
     }
 }

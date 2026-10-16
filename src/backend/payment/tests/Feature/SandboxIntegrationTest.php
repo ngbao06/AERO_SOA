@@ -49,17 +49,17 @@ class SandboxIntegrationTest extends TestCase
      */
     public function test_real_momo_sandbox_create_transaction(): void
     {
-        $partnerCode = config('payment.momo.partner_code', 'MOMO');
-        $accessKey = config('payment.momo.access_key', 'F8BBA842ECF85');
-        $secretKey = config('payment.momo.secret_key', 'K951B6PE1waDMi640xX08PD3vg6EkVlz');
+        $partnerCode = (string) config('payment.momo.partner_code');
+        $accessKey = (string) config('payment.momo.access_key');
+        $secretKey = (string) config('payment.momo.secret_key');
         $endpoint = config('payment.momo.endpoint', 'https://test-payment.momo.vn/v2/gateway/api/create');
 
         $orderId = 'TEST_MOMO_' . Str::uuid();
         $requestId = 'REQ_' . Str::uuid();
         $amount = 150000;
         $orderInfo = 'AERO_SOA Real MoMo Sandbox Integration Test';
-        $redirectUrl = 'http://localhost:8080/api/v1/payments/providers/momo/callback';
-        $ipnUrl = 'http://localhost:8080/api/v1/payments/providers/momo/callback';
+        $redirectUrl = 'http://localhost:8082/api/v1/payments/providers/momo/callback';
+        $ipnUrl = 'http://localhost:8082/api/v1/payments/providers/momo/callback';
         $extraData = '';
 
         $rawHash = "accessKey={$accessKey}&amount={$amount}&extraData={$extraData}&ipnUrl={$ipnUrl}&orderId={$orderId}&orderInfo={$orderInfo}&partnerCode={$partnerCode}&redirectUrl={$redirectUrl}&requestId={$requestId}&requestType=captureWallet";
@@ -116,7 +116,7 @@ class SandboxIntegrationTest extends TestCase
         $url = $gateway->generatePaymentUrl($payment);
 
         $this->assertStringStartsWith('https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', $url);
-        $this->assertStringContainsString('vnp_TmnCode=2QXUI4J4', $url);
+        $this->assertStringContainsString('vnp_TmnCode=' . config('payment.vnpay.tmn_code'), $url);
         $this->assertStringContainsString('vnp_Amount=120000000', $url);
         $this->assertStringContainsString('vnp_SecureHash=', $url);
 
@@ -293,12 +293,16 @@ class SandboxIntegrationTest extends TestCase
             'expires_at' => now()->addMinutes(10),
         ]);
 
+        $btTxn = 'REAL_BT_TXN_' . Str::random(8);
+        $secret = config('payment.bank_transfer.webhook_secret') ?: 'bank_transfer_secret_key_2026';
+        $btSig = hash_hmac('sha256', "{$btTxn}|1200000", $secret);
+
         $payload = [
             'paymentId' => $payment->id,
             'status' => 'SUCCESS',
             'amount' => 1200000.00,
-            'transactionReference' => 'REAL_BT_TXN_' . Str::random(8),
-            'signature' => 'test_mock_signature_valid',
+            'transactionReference' => $btTxn,
+            'signature' => $btSig,
         ];
 
         $result = $this->paymentService->processWebhook('bank_transfer', $payload);
@@ -354,5 +358,133 @@ class SandboxIntegrationTest extends TestCase
         $response->assertStatus(200);
         $this->assertTrue($response->headers->has('X-Request-Id'), 'Health response missing X-Request-Id header');
         $this->assertNotEmpty($response->headers->get('X-Request-Id'));
+    }
+
+    /**
+     * Test 10: VNPay failed/cancelled callback (e.g. code 24, transactionNo 0) transitions payment to FAILED
+     */
+    public function test_vnpay_failed_callback_transitions_to_failed(): void
+    {
+        $payment = Payment::create([
+            'booking_id' => (string) Str::uuid(),
+            'idempotency_key' => 'idemp-vnp-fail-' . Str::random(16),
+            'amount' => '1500000.00',
+            'method' => PaymentMethod::VNPAY,
+            'status' => PaymentStatus::PROCESSING,
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        $hashSecret = (string) config('payment.vnpay.hash_secret');
+        $fields = [
+            'vnp_Amount' => '150000000',
+            'vnp_ResponseCode' => '24', // Customer cancelled payment
+            'vnp_TransactionNo' => '0',
+            'vnp_TransactionStatus' => '02',
+            'vnp_TxnRef' => (string) $payment->id,
+        ];
+
+        ksort($fields);
+        $hashData = '';
+        $i = 0;
+        foreach ($fields as $key => $value) {
+            if ($i == 1) {
+                $hashData .= '&' . urlencode($key) . '=' . urlencode($value);
+            } else {
+                $hashData .= urlencode($key) . '=' . urlencode($value);
+                $i = 1;
+            }
+        }
+        $fields['vnp_SecureHash'] = hash_hmac('sha512', $hashData, $hashSecret);
+
+        $result = $this->paymentService->processWebhook('vnpay', $fields);
+
+        $this->assertFalse($result['isSuccess']);
+        $payment->refresh();
+        $this->assertEquals(PaymentStatus::FAILED, $payment->status);
+
+        // Verify PaymentFailed event recorded in outbox
+        $outbox = OutboxEvent::where('aggregate_id', $payment->id)
+            ->where('event_type', 'PaymentFailed')
+            ->first();
+
+        $this->assertNotNull($outbox, 'PaymentFailed event must be recorded in outbox_events');
+        $this->assertEquals('PaymentFailed', $outbox->payload['eventType']);
+        $this->assertEquals($payment->id, $outbox->payload['payload']['paymentId']);
+    }
+
+    /**
+     * Test 11: MoMo failed/cancelled callback transitions payment to FAILED
+     */
+    public function test_momo_failed_callback_transitions_to_failed(): void
+    {
+        $payment = Payment::create([
+            'booking_id' => (string) Str::uuid(),
+            'idempotency_key' => 'idemp-momo-fail-' . Str::random(16),
+            'amount' => '1200000.00',
+            'method' => PaymentMethod::MOMO,
+            'status' => PaymentStatus::PROCESSING,
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        $accessKey = (string) config('payment.momo.access_key');
+        $secretKey = (string) config('payment.momo.secret_key');
+        $partnerCode = (string) config('payment.momo.partner_code');
+
+        $orderId = (string) $payment->id;
+        $amount = '1200000';
+        $extraData = '';
+        $message = 'Giao dịch bị từ chối bởi người dùng';
+        $orderInfo = 'AERO Momo Payment';
+        $orderType = 'momo_wallet';
+        $payType = 'qr';
+        $requestId = 'REQ_' . Str::uuid();
+        $responseTime = (string) (time() * 1000);
+        $resultCode = '1006';
+        $transId = '0';
+
+        $rawHash = "accessKey={$accessKey}&amount={$amount}&extraData={$extraData}&message={$message}&orderId={$orderId}&orderInfo={$orderInfo}&orderType={$orderType}&partnerCode={$partnerCode}&payType={$payType}&requestId={$requestId}&responseTime={$responseTime}&resultCode={$resultCode}&transId={$transId}";
+        $signature = hash_hmac('sha256', $rawHash, $secretKey);
+
+        $payload = [
+            'accessKey' => $accessKey,
+            'amount' => (int) $amount,
+            'extraData' => $extraData,
+            'message' => $message,
+            'orderId' => $orderId,
+            'orderInfo' => $orderInfo,
+            'orderType' => $orderType,
+            'partnerCode' => $partnerCode,
+            'payType' => $payType,
+            'requestId' => $requestId,
+            'responseTime' => $responseTime,
+            'resultCode' => (int) $resultCode,
+            'transId' => $transId,
+            'signature' => $signature,
+        ];
+
+        $result = $this->paymentService->processWebhook('momo', $payload);
+
+        $this->assertFalse($result['isSuccess']);
+        $payment->refresh();
+        $this->assertEquals(PaymentStatus::FAILED, $payment->status);
+
+        // Verify PaymentFailed event recorded in outbox
+        $outbox = OutboxEvent::where('aggregate_id', $payment->id)
+            ->where('event_type', 'PaymentFailed')
+            ->first();
+
+        $this->assertNotNull($outbox, 'PaymentFailed event must be recorded in outbox_events');
+        $this->assertEquals('PaymentFailed', $outbox->payload['eventType']);
+        $this->assertEquals($payment->id, $outbox->payload['payload']['paymentId']);
+    }
+
+    /**
+     * Test 12: ForbiddenException returns HTTP 403 with code FORBIDDEN
+     */
+    public function test_forbidden_exception_code_is_forbidden(): void
+    {
+        $exception = new ForbiddenException('Access denied');
+        $this->assertEquals(403, $exception->getStatusCode());
+        $this->assertEquals('FORBIDDEN', $exception->getErrorCode());
     }
 }

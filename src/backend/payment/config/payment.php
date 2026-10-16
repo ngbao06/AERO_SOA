@@ -1,32 +1,34 @@
 <?php
 
+$publicUrl = rtrim((string) env('PAYMENT_PUBLIC_URL', env('APP_PUBLIC_URL', env('GATEWAY_URL', 'http://localhost:8082'))), '/');
+
 return [
     'ttl_seconds' => (int) env('PAYMENT_TTL_SECONDS', 300), // 5 minutes TTL for payment
     'idempotency_ttl_seconds' => (int) env('IDEMPOTENCY_TTL_SECONDS', 86400), // 24 hours
 
     'vnpay' => [
-        'tmn_code' => env('VNPAY_TMN_CODE'),
-        'hash_secret' => env('VNPAY_HASH_SECRET'),
+        'tmn_code' => env('VNPAY_TMN_CODE', ''),
+        'hash_secret' => env('VNPAY_HASH_SECRET', ''),
         'url' => env('VNPAY_URL', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'),
         'refund_url' => env('VNPAY_REFUND_URL', 'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction'),
-        'return_url' => env('VNPAY_RETURN_URL', 'http://localhost:8080/api/v1/payments/providers/vnpay/callback'),
+        'return_url' => env('VNPAY_RETURN_URL', "{$publicUrl}/api/v1/payments/providers/vnpay/callback"),
     ],
 
     'momo' => [
-        'partner_code' => env('MOMO_PARTNER_CODE'),
-        'access_key' => env('MOMO_ACCESS_KEY'),
-        'secret_key' => env('MOMO_SECRET_KEY'),
+        'partner_code' => env('MOMO_PARTNER_CODE', ''),
+        'access_key' => env('MOMO_ACCESS_KEY', ''),
+        'secret_key' => env('MOMO_SECRET_KEY', ''),
         'endpoint' => env('MOMO_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/create'),
         'refund_endpoint' => env('MOMO_REFUND_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/refund'),
-        'redirect_url' => env('MOMO_REDIRECT_URL', 'http://localhost:8080/api/v1/payments/providers/momo/callback'),
-        'ipn_url' => env('MOMO_IPN_URL', 'http://localhost:8080/api/v1/payments/providers/momo/callback'),
+        'redirect_url' => env('MOMO_REDIRECT_URL', "{$publicUrl}/api/v1/payments/providers/momo/callback"),
+        'ipn_url' => env('MOMO_IPN_URL', "{$publicUrl}/api/v1/payments/providers/momo/callback"),
     ],
 
     'bank_transfer' => [
         'bank_code' => env('BANK_TRANSFER_CODE', 'MB'),
-        'account_number' => env('BANK_TRANSFER_ACCOUNT_NO', '0987654321'),
+        'account_number' => env('BANK_TRANSFER_ACCOUNT_NO', ''),
         'account_name' => env('BANK_TRANSFER_ACCOUNT_NAME', 'AERO SOA AIRLINE'),
-        'webhook_secret' => env('BANK_TRANSFER_WEBHOOK_SECRET'),
+        'webhook_secret' => env('BANK_TRANSFER_WEBHOOK_SECRET', 'bank_transfer_secret_key_2026'),
     ],
 
     'rabbitmq' => [

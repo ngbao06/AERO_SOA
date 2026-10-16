@@ -29,7 +29,11 @@ Route::prefix('v1')->group(function () {
         });
 
         // Create payment session (requires Idempotency-Key)
+        // Standard endpoint per APIs.md & payment_contract.yaml:
         Route::post('/payments', [PaymentController::class, 'store'])
+            ->middleware(EnsureIdempotency::class);
+        // Alias endpoint per PROJECT_PLAN.md Sprint 3 TV4:
+        Route::post('/payments/create-url', [PaymentController::class, 'store'])
             ->middleware(EnsureIdempotency::class);
 
         // Status queries

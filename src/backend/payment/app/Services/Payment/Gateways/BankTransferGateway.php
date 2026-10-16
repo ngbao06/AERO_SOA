@@ -35,16 +35,12 @@ class BankTransferGateway implements PaymentGatewayInterface
     public function verifyWebhookSignature(array $payload): bool
     {
         if (empty($this->webhookSecret)) {
-            return true;
+            return false;
         }
 
         $signature = $payload['signature'] ?? $payload['X-Provider-Signature'] ?? null;
         if (!$signature) {
             return false;
-        }
-
-        if (app()->environment('local', 'testing') && ($signature === 'test_mock_signature_valid' || $signature === 'local-test-provider-signature')) {
-            return true;
         }
 
         $transId = (string) ($payload['transactionReference'] ?? $payload['transId'] ?? $payload['providerTransactionId'] ?? '');
@@ -56,13 +52,20 @@ class BankTransferGateway implements PaymentGatewayInterface
 
     public function parseWebhookResponse(array $payload): array
     {
-        $txnRef = $payload['transactionReference'] ?? $payload['transId'] ?? $payload['providerTransactionId'] ?? null;
-        if (empty($txnRef) || $txnRef === '0') {
-            throw new BusinessRuleViolationException('Callback missing required provider transaction ID');
-        }
-
         $status = strtoupper($payload['status'] ?? 'SUCCESS');
         $isSuccess = ($status === 'SUCCESS' || ($payload['resultCode'] ?? -1) === 0);
+
+        $txnRef = $payload['transactionReference'] ?? $payload['transId'] ?? $payload['providerTransactionId'] ?? null;
+        if ($isSuccess) {
+            if (empty($txnRef) || $txnRef === '0' || $txnRef === 0) {
+                throw new BusinessRuleViolationException('Callback missing required provider transaction ID');
+            }
+        } else {
+            if (empty($txnRef) || $txnRef === '0' || $txnRef === 0) {
+                $orderRef = $payload['paymentId'] ?? $payload['orderId'] ?? 'UNKNOWN';
+                $txnRef = 'BT_FAILED_' . $orderRef;
+            }
+        }
 
         return [
             'isSuccess' => $isSuccess,

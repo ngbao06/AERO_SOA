@@ -23,7 +23,7 @@ class VNPayGateway implements PaymentGatewayInterface
         $this->hashSecret = (string) config('payment.vnpay.hash_secret');
         $this->vnpUrl = (string) config('payment.vnpay.url', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html');
         $this->refundUrl = (string) config('payment.vnpay.refund_url', 'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction');
-        $this->returnUrl = (string) config('payment.vnpay.return_url', 'http://localhost:8080/api/v1/payments/providers/vnpay/callback');
+        $this->returnUrl = (string) config('payment.vnpay.return_url', 'http://localhost:8082/api/v1/payments/providers/vnpay/callback');
 
         if (empty($this->tmnCode) || empty($this->hashSecret)) {
             if (app()->environment('production')) {
@@ -112,16 +112,27 @@ class VNPayGateway implements PaymentGatewayInterface
      */
     public function parseWebhookResponse(array $payload): array
     {
-        $txnRef = $payload['vnp_TransactionNo'] ?? $payload['providerTransactionId'] ?? null;
-        if (empty($txnRef) || $txnRef === '0' || $txnRef === 0) {
-            throw new BusinessRuleViolationException('Callback missing required provider transaction ID (vnp_TransactionNo)');
-        }
-
         $responseCode = $payload['vnp_ResponseCode'] ?? $payload['responseCode'] ?? '';
         $transactionStatus = $payload['vnp_TransactionStatus'] ?? $responseCode;
         $statusStr = strtoupper($payload['status'] ?? '');
         $isSuccess = ($responseCode === '00' && ($transactionStatus === '00' || empty($transactionStatus)))
             || $statusStr === 'SUCCESS';
+
+        $txnRef = $payload['vnp_TransactionNo'] ?? $payload['providerTransactionId'] ?? null;
+
+        // Strict validation ONLY when payment is successful
+        if ($isSuccess) {
+            if (empty($txnRef) || $txnRef === '0' || $txnRef === 0) {
+                throw new BusinessRuleViolationException('Callback missing required provider transaction ID (vnp_TransactionNo)');
+            }
+        } else {
+            // In failure / cancellation scenarios (e.g. user cancelled on VNPay: vnp_ResponseCode = '24', vnp_TransactionNo = '0'),
+            // provide or fallback the reference so the transaction audit log and FAILED state can be properly recorded.
+            if (empty($txnRef) || $txnRef === '0' || $txnRef === 0) {
+                $orderRef = $payload['vnp_TxnRef'] ?? $payload['paymentId'] ?? 'UNKNOWN';
+                $txnRef = 'VNP_FAILED_' . $orderRef;
+            }
+        }
 
         $rawAmount = null;
         if (isset($payload['vnp_Amount'])) {
@@ -147,14 +158,6 @@ class VNPayGateway implements PaymentGatewayInterface
      */
     public function refund(Payment $payment, float $amount, string $reason): array
     {
-        if (app()->environment('testing')) {
-            return [
-                'isSuccess' => true,
-                'providerRefundId' => 'VNP_REF_' . Str::uuid(),
-                'message' => 'VNPay test refund accepted',
-            ];
-        }
-
         $requestId = (string) Str::uuid();
         $amountInt = (int) (round($amount) * 100);
         $txnRef = (string) $payment->id;
