@@ -161,6 +161,14 @@ class LoyaltyService:
                 detail="Voucher has expired and cannot be redeemed."
             )
 
+        # ponytail: rejects completed replays; closing the PostgreSQL/MongoDB
+        # commit gap requires a redemption record in the PostgreSQL transaction.
+        if await self.history_repo.has_redeemed_voucher(user_id, voucher_id):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Voucher has already been redeemed by this user.",
+            )
+
         # Trừ điểm loyalty
         member.points_balance -= points_cost
         await self._evaluate_and_update_tier(member)
