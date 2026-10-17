@@ -9,6 +9,9 @@ const transporterOptions = {
     host: env.MAILER.HOST,
     port: env.MAILER.PORT,
     secure: env.MAILER.SECURE,
+    connectionTimeout: 5000,
+    greetingTimeout: 5000,
+    socketTimeout: 10000,
     ...(env.MAILER.USER && env.MAILER.PASS
         ? {
             auth: {
@@ -29,8 +32,18 @@ export const verifyMailer = async () => {
         await transporter.verify();
         console.log(`[Mailer] SMTP server is ready at ${env.MAILER.HOST}:${env.MAILER.PORT}`);
     } catch (error) {
-        console.warn(`[Mailer] Warning: Could not connect to mail server at ${env.MAILER.HOST}:${env.MAILER.PORT}. Error:`, error.message);
+        console.error(`[Mailer] Could not connect to mail server at ${env.MAILER.HOST}:${env.MAILER.PORT}:`, error.message);
+        throw error;
     }
+};
+
+export const checkMailer = async () => {
+    await transporter.verify();
+    return true;
+};
+
+export const closeMailer = async () => {
+    transporter.close();
 };
 
 /**
@@ -64,5 +77,7 @@ export const sendMail = async ({ to, subject, html, text, attachments = [] }) =>
 export default {
     transporter,
     verifyMailer,
+    checkMailer,
+    closeMailer,
     sendMail
 };

@@ -230,7 +230,14 @@ services:
       RABBITMQ_QUEUE_NOTIFICATION: ${RABBITMQ_QUEUE_NOTIFICATION:-notification.events.queue}
       RABBITMQ_ROUTING_KEY_TICKET_ISSUED: ${RABBITMQ_ROUTING_KEY_TICKET_ISSUED:-ticket.issued}
       RABBITMQ_ROUTING_KEY_USER_REGISTERED: ${RABBITMQ_ROUTING_KEY_USER_REGISTERED:-identity.user.registered}
-      SMTP_HOST: ${SMTP_HOST:-host.docker.internal}
+      RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND: ${RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND:-notification.campaign.send}
+      RABBITMQ_NOTIFICATION_RETRY_EXCHANGE: ${RABBITMQ_NOTIFICATION_RETRY_EXCHANGE:-aero.notification.retry}
+      NOTIFICATION_WORKER_ENABLED: ${NOTIFICATION_WORKER_ENABLED:-true}
+      NOTIFICATION_WORKER_PREFETCH: ${NOTIFICATION_WORKER_PREFETCH:-10}
+      NOTIFICATION_MAX_RETRIES: ${NOTIFICATION_MAX_RETRIES:-3}
+      NOTIFICATION_RETRY_DELAYS_MS: ${NOTIFICATION_RETRY_DELAYS_MS:-5000,30000,120000}
+      EMAIL_VERIFICATION_URL: ${EMAIL_VERIFICATION_URL:-http://localhost:5173/verify-email}
+      SMTP_HOST: mailpit
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:-}
@@ -253,6 +260,8 @@ services:
       redis:
         condition: service_healthy
       message-broker:
+        condition: service_healthy
+      mailpit:
         condition: service_healthy
 
   analytics-reporting-service:

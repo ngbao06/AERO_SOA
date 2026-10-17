@@ -4,8 +4,16 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test tests/auth-config.test.js && node tests/auth.test.js && node tests/user.test.js && node tests/notification.test.js && node tests/skeleton.test.js",
+    "test": "node --test tests/auth-config.test.js tests/phase1-security.test.js tests/phase2-persistence-lifecycle.test.js tests/phase3-contract-infrastructure.test.js tests/phase4-email-activation.test.js tests/phase5-ticket-email.test.js tests/phase6-websocket.test.js && node tests/auth.test.js && node tests/user.test.js && node tests/notification.test.js && node tests/skeleton.test.js",
     "test:auth-config": "node --test tests/auth-config.test.js",
+    "test:phase1": "node --test tests/phase1-security.test.js",
+    "test:phase2": "node --test tests/phase2-persistence-lifecycle.test.js",
+    "test:phase3": "node --test tests/phase3-contract-infrastructure.test.js",
+    "test:phase4": "node --test tests/phase4-email-activation.test.js",
+    "test:phase5": "node --test tests/phase5-ticket-email.test.js",
+    "test:phase6": "node --test tests/phase6-websocket.test.js",
+    "test:phase6:gateway": "node tests/integration/phase6-gateway.e2e.js",
+    "test:postman": "postman collection run tests/identity-notification.postman_collection.json --env-var baseUrl=http://127.0.0.1",
     "test:auth": "node tests/auth.test.js",
     "test:user": "node tests/user.test.js",
     "test:notification": "node tests/notification.test.js",
@@ -40,6 +48,7 @@
   "devDependencies": {
     "jest": "^30.5.1",
     "nodemon": "^3.1.14",
+    "socket.io-client": "^4.8.4",
     "supertest": "^7.2.2"
   }
 }

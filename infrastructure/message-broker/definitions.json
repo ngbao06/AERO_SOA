@@ -33,6 +33,15 @@
             "auto_delete": false,
             "internal": false,
             "arguments": {}
+        },
+        {
+            "name": "aero.notification.retry",
+            "vhost": "/",
+            "type": "direct",
+            "durable": true,
+            "auto_delete": false,
+            "internal": false,
+            "arguments": {}
         }
     ],
     "queues": [
@@ -102,6 +111,39 @@
             "durable": true,
             "auto_delete": false,
             "arguments": {}
+        },
+        {
+            "name": "notification.retry.5s.queue",
+            "vhost": "/",
+            "durable": true,
+            "auto_delete": false,
+            "arguments": {
+                "x-message-ttl": 5000,
+                "x-dead-letter-exchange": "aero.events",
+                "x-dead-letter-routing-key": "notification.retry.return"
+            }
+        },
+        {
+            "name": "notification.retry.30s.queue",
+            "vhost": "/",
+            "durable": true,
+            "auto_delete": false,
+            "arguments": {
+                "x-message-ttl": 30000,
+                "x-dead-letter-exchange": "aero.events",
+                "x-dead-letter-routing-key": "notification.retry.return"
+            }
+        },
+        {
+            "name": "notification.retry.120s.queue",
+            "vhost": "/",
+            "durable": true,
+            "auto_delete": false,
+            "arguments": {
+                "x-message-ttl": 120000,
+                "x-dead-letter-exchange": "aero.events",
+                "x-dead-letter-routing-key": "notification.retry.return"
+            }
         }
     ],
     "bindings": [
@@ -166,7 +208,47 @@
             "vhost": "/",
             "destination": "notification.events.queue",
             "destination_type": "queue",
-            "routing_key": "flight.status.changed",
+            "routing_key": "identity.user.registered",
+            "arguments": {}
+        },
+        {
+            "source": "aero.events",
+            "vhost": "/",
+            "destination": "notification.events.queue",
+            "destination_type": "queue",
+            "routing_key": "notification.campaign.send",
+            "arguments": {}
+        },
+        {
+            "source": "aero.events",
+            "vhost": "/",
+            "destination": "notification.events.queue",
+            "destination_type": "queue",
+            "routing_key": "notification.retry.return",
+            "arguments": {}
+        },
+        {
+            "source": "aero.notification.retry",
+            "vhost": "/",
+            "destination": "notification.retry.5s.queue",
+            "destination_type": "queue",
+            "routing_key": "notification.retry.5s",
+            "arguments": {}
+        },
+        {
+            "source": "aero.notification.retry",
+            "vhost": "/",
+            "destination": "notification.retry.30s.queue",
+            "destination_type": "queue",
+            "routing_key": "notification.retry.30s",
+            "arguments": {}
+        },
+        {
+            "source": "aero.notification.retry",
+            "vhost": "/",
+            "destination": "notification.retry.120s.queue",
+            "destination_type": "queue",
+            "routing_key": "notification.retry.120s",
             "arguments": {}
         },
         {

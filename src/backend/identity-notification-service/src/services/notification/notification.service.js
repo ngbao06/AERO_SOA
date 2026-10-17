@@ -1,5 +1,7 @@
 import crypto from 'crypto';
 import { notificationLogRepository } from '../../repositories/notificationLog.repository.js';
+import { notificationCampaignRepository } from '../../repositories/notificationCampaign.repository.js';
+import { publishEvent } from '../../config/rabbitmq.js';
 import { AppError } from '../../middlewares/error.middleware.js';
 
 /**
@@ -8,8 +10,14 @@ import { AppError } from '../../middlewares/error.middleware.js';
  * Tuân thủ Section 8 và Section 12.4 trong shared/docs/APIs.md
  */
 export class NotificationService {
-  constructor(repo = notificationLogRepository) {
+  constructor(
+    repo = notificationLogRepository,
+    campaignRepo = notificationCampaignRepository,
+    publisher = publishEvent
+  ) {
     this.repo = repo;
+    this.campaignRepository = campaignRepo;
+    this.publisher = publisher;
   }
 
   /**
@@ -73,13 +81,15 @@ export class NotificationService {
     const campaignId = crypto.randomUUID();
     const scheduledAt = campaignPayload.scheduledAt || new Date().toISOString();
 
-    const campaign = await this.repo.saveCampaign({
+    const campaign = await this.campaignRepository.create({
       campaignId,
       template: campaignPayload.template,
       channels: campaignPayload.channels || [campaignPayload.channel].filter(Boolean),
       audience: campaignPayload.audience || {},
       status: 'SCHEDULED',
-      scheduledAt
+      scheduledAt,
+      title: campaignPayload.title,
+      data: campaignPayload.data
     });
 
     return {
@@ -94,23 +104,37 @@ export class NotificationService {
    * @param {string} campaignId
    */
   async sendCampaign(campaignId) {
-    const existing = await this.repo.findCampaignById(campaignId);
+    const existing = await this.campaignRepository.findByCampaignId(campaignId);
     if (!existing) {
       throw new AppError('Notification campaign not found', 404, 'RESOURCE_NOT_FOUND');
     }
 
-    await this.repo.updateCampaignStatus(campaignId, 'QUEUED');
+    if (existing.status !== 'SCHEDULED') {
+      throw new AppError('Notification campaign is already queued', 409, 'RESOURCE_CONFLICT');
+    }
 
-    // Đưa sự kiện vào hàng đợi RabbitMQ nếu broker khả dụng
     try {
-      const { publishEvent } = await import('../../config/rabbitmq.js');
-      await publishEvent('notification.campaign.send', {
+      await this.publisher('notification.campaign.send', {
+        eventType: 'CampaignSend',
         campaignId,
         template: existing.template,
         status: 'QUEUED'
       });
-    } catch (err) {
-      console.warn('[NotificationService] RabbitMQ publish bypassed:', err.message);
+      const queued = await this.campaignRepository.markQueued(campaignId);
+      if (!queued) {
+        throw new Error('Campaign state changed before queue confirmation was persisted');
+      }
+    } catch (error) {
+      try {
+        await this.campaignRepository.recordEnqueueFailure(campaignId, error);
+      } catch (persistenceError) {
+        console.error('[Campaign] Failed to persist enqueue error metadata:', persistenceError.message);
+      }
+      throw new AppError(
+        'Notification service temporarily unavailable',
+        503,
+        'SERVICE_UNAVAILABLE'
+      );
     }
 
     return {
