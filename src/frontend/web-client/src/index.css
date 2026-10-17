@@ -202,6 +202,7 @@ input, select {
   font-weight: 700;
   color: var(--text-main);
   margin-bottom: 6px;
+  text-wrap: balance;
 }
 
 .section-subtitle {

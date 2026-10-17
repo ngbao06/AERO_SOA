@@ -24,7 +24,7 @@
   background: var(--bg-surface);
   border-radius: var(--radius-xl);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
-  padding: 32px 28px;
+  padding: 36px 30px 28px;
 }
 
 .modal-close-btn {
@@ -34,11 +34,13 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
+  border: none;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--text-muted);
   background: var(--bg-main);
+  cursor: pointer;
   transition: all var(--transition-fast);
 }
 
@@ -47,39 +49,24 @@
   color: var(--text-main);
 }
 
-/* Header & Tabs */
+/* Header */
 .modal-header {
-  margin-bottom: 24px;
+  margin-bottom: 22px;
   text-align: center;
 }
 
-.modal-tabs {
-  display: flex;
-  background: var(--bg-main);
-  padding: 4px;
-  border-radius: var(--radius-pill);
-  margin-bottom: 12px;
-}
-
-.modal-tab-btn {
-  flex: 1;
-  padding: 10px;
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--text-muted);
-  border-radius: var(--radius-pill);
-  transition: all var(--transition-fast);
-}
-
-.modal-tab-btn.active {
-  background: var(--bg-surface);
-  color: var(--primary);
-  box-shadow: var(--shadow-sm);
+.modal-title {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 6px;
+  letter-spacing: -0.5px;
 }
 
 .modal-subtext {
   font-size: 0.85rem;
   color: var(--text-muted);
+  line-height: 1.45;
 }
 
 /* Form */
@@ -146,7 +133,9 @@
   width: 100%;
   padding: 12px;
   margin-top: 6px;
-  font-size: 1rem;
+  font-size: 0.98rem;
+  font-weight: 700;
+  border-radius: var(--radius-md);
 }
 
 /* Social Login */
@@ -154,10 +143,11 @@
   display: flex;
   align-items: center;
   text-align: center;
-  margin: 20px 0 16px;
+  margin: 18px 0 14px;
   color: var(--text-light);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
 .auth-separator::before,
@@ -184,11 +174,39 @@
   font-size: 0.92rem;
   font-weight: 600;
   color: var(--text-main);
+  cursor: pointer;
+  transition: all var(--transition-fast);
 }
 
 .btn-google:hover {
   background: #f8fafc;
   border-color: #cbd5e1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+/* Switch Login / Register prompt */
+.auth-switch-prompt {
+  text-align: center;
+  margin-top: 18px;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.auth-switch-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--primary);
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color var(--transition-fast);
+}
+
+.auth-switch-link:hover {
+  color: var(--primary-dark);
 }
 
 .auth-footer-note {
@@ -196,7 +214,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin-top: 20px;
+  margin-top: 18px;
   font-size: 0.78rem;
   color: var(--text-muted);
 }

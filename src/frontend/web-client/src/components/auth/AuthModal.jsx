@@ -4,16 +4,22 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import './AuthModal.css';
 
 export default function AuthModal() {
-  const { isAuthModalOpen, closeAuthModal, authMode, openAuthModal, login, isLoading, error } = useAuthStore();
+  const { isAuthModalOpen, closeAuthModal, authMode, setAuthMode, login, register, isLoading, error } = useAuthStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
 
   if (!isAuthModalOpen) return null;
 
+  const isLogin = authMode !== 'register';
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    login(email, password);
+    if (isLogin) {
+      login(email, password);
+    } else {
+      register(fullName, email, password);
+    }
   };
 
   const handleGoogleLogin = () => {
@@ -24,28 +30,17 @@ export default function AuthModal() {
   return (
     <div className="modal-backdrop animate-fade-in" onClick={closeAuthModal}>
       <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-        <button className="modal-close-btn" onClick={closeAuthModal}>
+        <button type="button" className="modal-close-btn" onClick={closeAuthModal} aria-label="Đóng">
           <X size={20} />
         </button>
 
         {/* Modal Header */}
         <div className="modal-header">
-          <div className="modal-tabs">
-            <button 
-              className={`modal-tab-btn ${authMode === 'login' ? 'active' : ''}`}
-              onClick={() => openAuthModal('login')}
-            >
-              Đăng nhập
-            </button>
-            <button 
-              className={`modal-tab-btn ${authMode === 'register' ? 'active' : ''}`}
-              onClick={() => openAuthModal('register')}
-            >
-              Đăng ký
-            </button>
-          </div>
+          <h2 className="modal-title">
+            {isLogin ? 'Đăng nhập' : 'Đăng ký tài khoản'}
+          </h2>
           <p className="modal-subtext">
-            {authMode === 'login' 
+            {isLogin 
               ? 'Chào mừng bạn quay lại với hệ sinh thái bay AERO!' 
               : 'Đăng ký ngay để nhận Voucher WELCOME10 giảm 10% vé đầu tiên!'}
           </p>
@@ -55,7 +50,7 @@ export default function AuthModal() {
         <form onSubmit={handleSubmit} className="modal-form">
           {error && <div className="form-error-alert">{error}</div>}
 
-          {authMode === 'register' && (
+          {!isLogin && (
             <div className="form-group">
               <label className="form-label">Họ và tên</label>
               <div className="input-with-icon">
@@ -94,7 +89,7 @@ export default function AuthModal() {
               <input 
                 type="password" 
                 className="form-input" 
-                placeholder="Tối thiểu 8 ký tự (chữ hoa, số, ký tự đặc biệt)"
+                placeholder={isLogin ? 'Nhập mật khẩu của bạn' : 'Tối thiểu 8 ký tự'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required 
@@ -103,7 +98,7 @@ export default function AuthModal() {
           </div>
 
           <button type="submit" className="btn btn-primary btn-submit-auth" disabled={isLoading}>
-            <span>{isLoading ? 'Đang xử lý...' : (authMode === 'login' ? 'Đăng nhập ngay' : 'Đăng ký tài khoản')}</span>
+            <span>{isLoading ? 'Đang xử lý...' : (isLogin ? 'Đăng nhập ngay' : 'Đăng ký tài khoản')}</span>
             <ArrowRight size={18} />
           </button>
         </form>
@@ -122,6 +117,33 @@ export default function AuthModal() {
           </svg>
           <span>Tiếp tục với Google</span>
         </button>
+
+        {/* Switch Login / Register prompt */}
+        <div className="auth-switch-prompt">
+          {isLogin ? (
+            <span>
+              Chưa có tài khoản?{' '}
+              <button 
+                type="button" 
+                className="auth-switch-link" 
+                onClick={() => setAuthMode('register')}
+              >
+                Đăng ký
+              </button>
+            </span>
+          ) : (
+            <span>
+              Đã có tài khoản?{' '}
+              <button 
+                type="button" 
+                className="auth-switch-link" 
+                onClick={() => setAuthMode('login')}
+              >
+                Đăng nhập
+              </button>
+            </span>
+          )}
+        </div>
 
         <div className="auth-footer-note">
           <ShieldCheck size={14} />

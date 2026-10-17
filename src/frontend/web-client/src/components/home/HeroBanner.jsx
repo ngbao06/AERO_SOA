@@ -1,37 +1,41 @@
 import React from 'react';
-import { Sparkles, Shield, Compass } from 'lucide-react';
+import { BadgeCheck, Clock3, Sparkles } from 'lucide-react';
 import './HeroBanner.css';
 
-export default function HeroBanner() {
+export default function HeroBanner({ children }) {
   return (
     <section className="hero-banner-section">
-      <div className="hero-bg-overlay"></div>
+      <div className="hero-bg-overlay" />
       <div className="container hero-container">
         <div className="hero-content">
           <div className="hero-badge animate-fade-in">
             <Sparkles size={16} />
-            <span>Nền tảng Hàng không & Khách hàng thân thiết AERO</span>
+            <span>Đặt vé nhanh · Giá minh bạch</span>
           </div>
           <h1 className="hero-headline animate-fade-in">
-            Vạn Dặm Bay <br /> Trọn Trải Nghiệm Cùng AERO
+            Mỗi hành trình bắt đầu thật nhẹ nhàng
           </h1>
           <p className="hero-subheadline animate-fade-in">
-            Khám phá hơn 50+ đường bay nội địa & quốc tế với giá vé cố định minh bạch,
-            giữ chỗ thông minh trong 5 phút và hưởng đặc quyền nâng hạng Thương gia độc quyền.
+            Tìm chuyến bay phù hợp, giữ ghế an toàn trong 5 phút và tích dặm AERO trên mỗi hành trình.
           </p>
 
           <div className="hero-features-row">
             <div className="hero-feat-item">
-              <Shield size={18} className="hero-feat-icon" />
-              <span>Chống Overbooking & Giữ ghế tức thì</span>
+              <Clock3 size={18} className="hero-feat-icon" />
+              <span>Giữ ghế tức thì</span>
             </div>
             <div className="hero-feat-item">
-              <Compass size={18} className="hero-feat-icon" />
-              <span>Tích lũy dặm bay mỗi chuyến đi</span>
+              <BadgeCheck size={18} className="hero-feat-icon" />
+              <span>Tích dặm mỗi chuyến</span>
             </div>
           </div>
         </div>
       </div>
+      {children && (
+        <div id="search-section" className="hero-search-slot">
+          {children}
+        </div>
+      )}
     </section>
   );
 }

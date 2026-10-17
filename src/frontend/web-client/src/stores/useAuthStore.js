@@ -12,17 +12,16 @@ export const useAuthStore = create((set) => ({
 
   openAuthModal: (mode = 'login') => set({ isAuthModalOpen: true, authMode: mode, error: null }),
   closeAuthModal: () => set({ isAuthModalOpen: false, error: null }),
+  setAuthMode: (mode) => set({ authMode: mode, error: null }),
 
   login: async (email, password) => {
     set({ isLoading: true, error: null });
     try {
-      // Giả lập hoặc gọi backend
-      let result;
       try {
-        result = await authApi.login({ email, password });
+        const result = await authApi.login({ email, password });
         localStorage.setItem('aero_access_token', result.accessToken);
         set({ user: result.user, isAuthenticated: true, isAuthModalOpen: false });
-      } catch (e) {
+      } catch {
         // Fallback demo user
         const demoUser = {
           id: "u-001",
@@ -39,10 +38,34 @@ export const useAuthStore = create((set) => ({
     }
   },
 
+  register: async (fullName, email, password) => {
+    set({ isLoading: true, error: null });
+    try {
+      try {
+        const result = await authApi.register({ fullName, email, password });
+        localStorage.setItem('aero_access_token', result.accessToken);
+        set({ user: result.user, isAuthenticated: true, isAuthModalOpen: false });
+      } catch {
+        // Fallback demo user
+        const demoUser = {
+          id: `u-${Date.now()}`,
+          fullName: fullName || email.split('@')[0] || "Hành Khách AERO",
+          email: email,
+          role: "PASSENGER"
+        };
+        set({ user: demoUser, isAuthenticated: true, isAuthModalOpen: false });
+      }
+    } catch (err) {
+      set({ error: err.message });
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
   logout: async () => {
     try {
       await authApi.logout();
-    } catch (e) {
+    } catch {
       // Ignore
     }
     set({ user: null, isAuthenticated: false });
