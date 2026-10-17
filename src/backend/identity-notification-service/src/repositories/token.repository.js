@@ -1,53 +1,17 @@
 import { redisClient } from '../config/redis.js';
 
-/**
- * TokenRepository
- * Tầng Data Access tương tác với Redis cho Refresh Tokens, JWT Blacklist và Email Verification Tokens.
- * Tuân thủ Redis Contract tại Section 6 trong Database_Design.md:
- * - `token:refresh:{user_id}:{token_id}` -> TTL 604800s (7 ngày)
- * - `token:blacklist:{jti}` -> TTL 900s (15 phút)
- */
+/** Redis token access. Redis failures are propagated so auth fails closed. */
 export class TokenRepository {
   constructor(client = redisClient) {
     this.client = client;
-    this._memoryStore = new Map();
-    this._useMemory = false;
-    this._oauthUseMemory = false;
   }
 
-  setUseMemory(useMemory = true) {
-    this._useMemory = useMemory;
-    this._oauthUseMemory = useMemory;
-  }
-
-  clearMemory() {
-    this._memoryStore.clear();
-  }
-
-  // OAuth state must fail closed on Redis errors; memory is only enabled explicitly in tests.
   async saveGoogleOAuthState(state, data, ttlSeconds = 600) {
-    const key = `token:oauth:google:${state}`;
-    const value = JSON.stringify(data);
-    if (this._oauthUseMemory) {
-      this._memoryStore.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
-      return;
-    }
-    await this.client.set(key, value, 'EX', ttlSeconds);
+    await this.client.set(`token:oauth:google:${state}`, JSON.stringify(data), 'EX', ttlSeconds);
   }
 
   async consumeGoogleOAuthState(state, browserHash) {
     const key = `token:oauth:google:${state}`;
-    if (this._oauthUseMemory) {
-      const entry = this._memoryStore.get(key);
-      if (!entry || entry.expiresAt <= Date.now()) {
-        this._memoryStore.delete(key);
-        return null;
-      }
-      const data = JSON.parse(entry.value);
-      if (data.browserHash !== browserHash) return null;
-      this._memoryStore.delete(key);
-      return data;
-    }
     const value = await this.client.eval(`
       local value = redis.call('GET', KEYS[1])
       if not value then return nil end
@@ -58,211 +22,107 @@ export class TokenRepository {
     return value ? JSON.parse(value) : null;
   }
 
-  /**
-   * Helper thực thi thao tác Redis với fallback in-memory duy nhất, loại bỏ trùng lặp code
-   */
-  async _exec(redisOp, memoryOp) {
-    if (this._useMemory) return memoryOp();
-    try {
-      return await redisOp();
-    } catch {
-      this._useMemory = true;
-      return memoryOp();
-    }
-  }
-
-  /**
-   * Lưu Refresh Token vào Redis whitelist
-   */
-  async saveRefreshToken(userId, tokenId, tokenMetadata = {}, ttlSeconds = 604800) {
-    const key = `token:refresh:${userId}:${tokenId}`;
+  async saveRefreshToken(userId, tokenId, tokenHash, tokenMetadata = {}, ttlSeconds = 604800) {
     const payload = JSON.stringify({
+      schemaVersion: 1,
       userId,
       tokenId,
+      tokenHash,
       createdAt: new Date().toISOString(),
       ...tokenMetadata
     });
-
-    return this._exec(
-      async () => {
-        await this.client.set(key, payload, 'EX', ttlSeconds);
-        return true;
-      },
-      () => {
-        this._memoryStore.set(key, { value: payload, expiresAt: Date.now() + ttlSeconds * 1000 });
-        return true;
-      }
-    );
+    await this.client.set(`token:refresh:${userId}:${tokenId}`, payload, 'EX', ttlSeconds);
+    return true;
   }
 
-  /**
-   * Lấy thông tin Refresh Token từ Redis
-   */
   async getRefreshToken(userId, tokenId) {
-    const key = `token:refresh:${userId}:${tokenId}`;
-
-    return this._exec(
-      async () => {
-        const data = await this.client.get(key);
-        return data ? JSON.parse(data) : null;
-      },
-      () => {
-        const entry = this._memoryStore.get(key);
-        if (!entry) return null;
-        if (Date.now() > entry.expiresAt) {
-          this._memoryStore.delete(key);
-          return null;
-        }
-        return JSON.parse(entry.value);
-      }
-    );
+    const data = await this.client.get(`token:refresh:${userId}:${tokenId}`);
+    return data ? JSON.parse(data) : null;
   }
 
-  /**
-   * Xóa/Thu hồi Refresh Token (được gọi khi Token Rotation hoặc Logout)
-   */
   async revokeRefreshToken(userId, tokenId) {
-    const key = `token:refresh:${userId}:${tokenId}`;
-
-    return this._exec(
-      async () => {
-        await this.client.del(key);
-        this._memoryStore.delete(key);
-        return true;
-      },
-      () => {
-        return this._memoryStore.delete(key);
-      }
-    );
+    await this.client.del(`token:refresh:${userId}:${tokenId}`);
+    return true;
   }
 
-  /**
-   * Thu hồi toàn bộ Refresh Token của một người dùng
-   */
   async revokeAllUserTokens(userId) {
-    const prefix = `token:refresh:${userId}:`;
-
-    return this._exec(
-      async () => {
-        const keys = await this.client.keys(`${prefix}*`);
-        if (keys.length > 0) {
-          await this.client.del(...keys);
-        }
-        for (const k of this._memoryStore.keys()) {
-          if (k.startsWith(prefix)) this._memoryStore.delete(k);
-        }
-        return true;
-      },
-      () => {
-        for (const k of this._memoryStore.keys()) {
-          if (k.startsWith(prefix)) this._memoryStore.delete(k);
-        }
-        return true;
-      }
-    );
+    const stream = this.client.scanStream({ match: `token:refresh:${userId}:*`, count: 100 });
+    const keys = [];
+    for await (const batch of stream) keys.push(...batch);
+    if (keys.length > 0) await this.client.del(...keys);
+    return true;
   }
 
-  /**
-   * Đưa JTI của Access Token vào Redis Blacklist
-   */
   async blacklistAccessToken(jti, ttlSeconds = 900) {
-    if (!jti) return;
-    const key = `token:blacklist:${jti}`;
-
-    return this._exec(
-      async () => {
-        await this.client.set(key, '1', 'EX', ttlSeconds);
-        return true;
-      },
-      () => {
-        this._memoryStore.set(key, { value: '1', expiresAt: Date.now() + ttlSeconds * 1000 });
-        return true;
-      }
-    );
+    if (!jti) return false;
+    await this.client.set(`token:blacklist:${jti}`, '1', 'EX', ttlSeconds);
+    return true;
   }
 
-  /**
-   * Kiểm tra xem Access Token (JTI) có nằm trong Blacklist hay không
-   */
   async isTokenBlacklisted(jti) {
     if (!jti) return false;
-    const key = `token:blacklist:${jti}`;
-
-    return this._exec(
-      async () => {
-        const result = await this.client.get(key);
-        return result === '1';
-      },
-      () => {
-        const entry = this._memoryStore.get(key);
-        if (!entry) return false;
-        if (Date.now() > entry.expiresAt) {
-          this._memoryStore.delete(key);
-          return false;
-        }
-        return true;
-      }
-    );
+    return (await this.client.get(`token:blacklist:${jti}`)) === '1';
   }
 
-  /**
-   * Lưu mã kích hoạt / OTP email
-   */
   async saveEmailVerificationToken(token, data, ttlSeconds = 86400) {
-    const key = `token:verify_email:${token}`;
-    const payload = JSON.stringify(data);
-
-    return this._exec(
-      async () => {
-        await this.client.set(key, payload, 'EX', ttlSeconds);
-        return true;
-      },
-      () => {
-        this._memoryStore.set(key, { value: payload, expiresAt: Date.now() + ttlSeconds * 1000 });
-        return true;
-      }
-    );
+    await this.client.set(`token:verify_email:${token}`, JSON.stringify(data), 'EX', ttlSeconds);
+    return true;
   }
 
-  /**
-   * Lấy dữ liệu kích hoạt email theo token
-   */
+  async getOrCreateEmailVerificationToken(eventId, proposedToken, data, ttlSeconds = 86400) {
+    const eventKey = `token:verify_email:event:${eventId}`;
+    const tokenKey = `token:verify_email:${proposedToken}`;
+    return this.client.eval(`
+      local existing = redis.call('GET', KEYS[1])
+      if existing then return existing end
+      redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[1])
+      redis.call('SET', KEYS[1], ARGV[3], 'EX', ARGV[1])
+      return ARGV[3]
+    `, 2, eventKey, tokenKey, String(ttlSeconds), JSON.stringify({ ...data, eventId }), proposedToken);
+  }
+
   async getEmailVerificationToken(token) {
-    const key = `token:verify_email:${token}`;
-
-    return this._exec(
-      async () => {
-        const data = await this.client.get(key);
-        return data ? JSON.parse(data) : null;
-      },
-      () => {
-        const entry = this._memoryStore.get(key);
-        if (!entry) return null;
-        if (Date.now() > entry.expiresAt) {
-          this._memoryStore.delete(key);
-          return null;
-        }
-        return JSON.parse(entry.value);
-      }
-    );
+    const data = await this.client.get(`token:verify_email:${token}`);
+    return data ? JSON.parse(data) : null;
   }
 
-  /**
-   * Xóa token kích hoạt email sau khi đã dùng
-   */
   async deleteEmailVerificationToken(token) {
-    const key = `token:verify_email:${token}`;
+    const tokenKey = `token:verify_email:${token}`;
+    await this.client.eval(`
+      local value = redis.call('GET', KEYS[1])
+      if value then
+        local decoded = cjson.decode(value)
+        if decoded.eventId then redis.call('DEL', 'token:verify_email:event:' .. decoded.eventId) end
+      end
+      redis.call('DEL', KEYS[1])
+      return 1
+    `, 1, tokenKey);
+    return true;
+  }
 
-    return this._exec(
-      async () => {
-        await this.client.del(key);
-        this._memoryStore.delete(key);
-        return true;
-      },
-      () => {
-        return this._memoryStore.delete(key);
-      }
-    );
+  async deleteEmailVerificationTokensForUser(userId) {
+    const stream = this.client.scanStream({ match: 'token:verify_email:*', count: 100 });
+    const keys = [];
+    const eventKeys = [];
+    for await (const batch of stream) {
+      const tokenKeys = batch.filter((key) => !key.startsWith('token:verify_email:event:'));
+      if (tokenKeys.length === 0) continue;
+      const values = await this.client.mget(...tokenKeys);
+      values.forEach((value, index) => {
+        if (!value) return;
+        try {
+          const decoded = JSON.parse(value);
+          if (decoded.userId === userId) {
+            keys.push(tokenKeys[index]);
+            if (decoded.eventId) eventKeys.push(`token:verify_email:event:${decoded.eventId}`);
+          }
+        } catch {
+          // Ignore unrelated malformed entries; verification will fail closed on read.
+        }
+      });
+    }
+    if (keys.length || eventKeys.length) await this.client.del(...keys, ...eventKeys);
+    return true;
   }
 }
 

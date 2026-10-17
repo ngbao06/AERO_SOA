@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AERO e-ticket</title>
+</head>
+<body style="margin:0;background:#f4f7fb;font-family:Arial,Helvetica,sans-serif;color:#172033">
+  <div style="display:none;max-height:0;overflow:hidden;color:transparent">Your AERO e-ticket is ready. Keep the QR code available for verification.</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f7fb;padding:24px 12px">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #dfe5ef;border-radius:14px;overflow:hidden">
+        <tr>
+          <td style="background:#155eef;padding:28px 32px;color:#ffffff">
+            <div style="font-size:12px;font-weight:bold;letter-spacing:2px">AERO AIRLINES</div>
+            <h1 style="margin:8px 0 0;font-size:28px;line-height:36px">Electronic ticket</h1>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:28px 32px">
+            <p style="margin:0 0 20px;color:#526078;line-height:24px">Your booking has been ticketed successfully. A printable PDF copy is attached to this email.</p>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7f9fc;border-radius:10px;margin-bottom:24px">
+              <tr>
+                <td style="padding:14px 16px;border-bottom:1px solid #e5e9f0;color:#667085;font-size:12px">BOOKING ID<br><strong style="display:block;margin-top:4px;color:#172033;font-size:14px;word-break:break-all">{{BOOKING_ID}}</strong></td>
+                <td style="padding:14px 16px;border-bottom:1px solid #e5e9f0;color:#667085;font-size:12px">PAYMENT ID<br><strong style="display:block;margin-top:4px;color:#172033;font-size:14px;word-break:break-all">{{PAYMENT_ID}}</strong></td>
+              </tr>
+              <tr>
+                <td style="padding:14px 16px;color:#667085;font-size:12px">ISSUED AT<br><strong style="display:block;margin-top:4px;color:#172033;font-size:14px">{{ISSUED_AT}}</strong></td>
+                <td style="padding:14px 16px;color:#667085;font-size:12px">NUMBER OF TICKETS<br><strong style="display:block;margin-top:4px;color:#172033;font-size:14px">{{TICKET_COUNT}}</strong></td>
+              </tr>
+            </table>
+            {{TICKETS}}
+            <div style="margin-top:24px;padding:16px;background:#fff8e7;border:1px solid #f5d88c;border-radius:10px;color:#604b16;font-size:13px;line-height:20px">
+              <strong>Before you travel</strong><br>
+              Keep this email or the attached PDF available. Present the QR code when requested. Do not share the QR code publicly.
+            </div>
+          </td>
+        </tr>
+        <tr><td style="padding:18px 32px;background:#f7f9fc;color:#667085;font-size:12px;text-align:center">This is an automated transactional email from AERO.</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

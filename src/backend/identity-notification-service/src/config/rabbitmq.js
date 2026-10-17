@@ -4,134 +4,118 @@ import env from './env.js';
 let connection = null;
 let channel = null;
 
-/**
- * Lấy RabbitMQ connection URL
- */
+export const NOTIFICATION_RETRY_STAGES = [
+  { queueKey: 'NOTIFICATION_RETRY_5S', routingKey: 'RETRY_5S', delayMs: 5000 },
+  { queueKey: 'NOTIFICATION_RETRY_30S', routingKey: 'RETRY_30S', delayMs: 30000 },
+  { queueKey: 'NOTIFICATION_RETRY_120S', routingKey: 'RETRY_120S', delayMs: 120000 }
+];
+
 const getRabbitUrl = () => {
-    if (env.RABBITMQ.URL) {
-        return env.RABBITMQ.URL;
-    }
-    const { USER, PASS, HOST, PORT } = env.RABBITMQ;
-    return `amqp://${encodeURIComponent(USER)}:${encodeURIComponent(PASS)}@${HOST}:${PORT}`;
+  if (env.RABBITMQ.URL) return env.RABBITMQ.URL;
+  const { USER, PASS, HOST, PORT } = env.RABBITMQ;
+  return `amqp://${encodeURIComponent(USER)}:${encodeURIComponent(PASS)}@${HOST}:${PORT}`;
 };
 
-/**
- * Kết nối RabbitMQ và thiết lập Topology (Exchange, Queue, DLQ, Bindings)
- * Tuân thủ cấu hình định nghĩa tại infrastructure/message-broker/definitions.json
- */
-export const connectRabbitMQ = async () => {
-    const url = getRabbitUrl();
+export const assertNotificationTopology = async (targetChannel) => {
+  const { EVENTS, DLX, NOTIFICATION_RETRY } = env.RABBITMQ.EXCHANGES;
+  const queueName = env.RABBITMQ.QUEUES.NOTIFICATION_EVENTS;
+  const routes = env.RABBITMQ.ROUTING_KEYS;
 
-    try {
-        connection = await amqp.connect(url);
-        channel = await connection.createConfirmChannel();
-
-        console.log(`[RabbitMQ] Connected to message broker at ${env.RABBITMQ.HOST}:${env.RABBITMQ.PORT}`);
-
-        // 1. Khởi tạo Exchanges (Topic, Durable)
-        const { EVENTS, DLX } = env.RABBITMQ.EXCHANGES;
-        await channel.assertExchange(EVENTS, 'topic', { durable: true });
-        await channel.assertExchange(DLX, 'topic', { durable: true });
-
-        // 2. Khởi tạo Notification Queue kèm liên kết Dead Letter Exchange (DLX)
-        const queueName = env.RABBITMQ.QUEUES.NOTIFICATION_EVENTS;
-        await channel.assertQueue(queueName, {
-        durable: true,
-        arguments: {
-            'x-dead-letter-exchange': DLX,
-            'x-dead-letter-routing-key': 'dead-letter.notification'
-        }
-        });
-
-        // 3. Bind routing keys vào queue
-        await channel.bindQueue(queueName, EVENTS, env.RABBITMQ.ROUTING_KEYS.TICKET_ISSUED);
-        await channel.bindQueue(queueName, EVENTS, env.RABBITMQ.ROUTING_KEYS.FLIGHT_STATUS_CHANGED);
-
-        console.log(`[RabbitMQ] Topology verified: Exchange [${EVENTS}], Queue [${queueName}]`);
-
-        // Xử lý sự kiện ngắt kết nối
-        connection.on('error', (err) => {
-        console.error('[RabbitMQ] Connection error:', err.message);
-        });
-
-        connection.on('close', () => {
-        console.warn('[RabbitMQ] Connection closed');
-        });
-
-        return { connection, channel };
-    } catch (error) {
-        console.error('[RabbitMQ] Failed to connect to message broker:', error.message);
-        throw error;
+  await targetChannel.assertExchange(EVENTS, 'topic', { durable: true });
+  await targetChannel.assertExchange(DLX, 'topic', { durable: true });
+  await targetChannel.assertExchange(NOTIFICATION_RETRY, 'direct', { durable: true });
+  await targetChannel.assertQueue(queueName, {
+    durable: true,
+    arguments: {
+      'x-dead-letter-exchange': DLX,
+      'x-dead-letter-routing-key': 'dead-letter.notification'
     }
-};
+  });
 
-/**
- * Lấy channel đang hoạt động
- */
-export const getChannel = () => {
-    if (!channel) {
-        throw new Error('[RabbitMQ] Channel not initialized. Call connectRabbitMQ() first.');
-    }
-    return channel;
-};
+  for (const routingKey of [routes.USER_REGISTERED, routes.TICKET_ISSUED, routes.CAMPAIGN_SEND, routes.PAYMENT_STARTED, routes.RETRY_RETURN]) {
+    await targetChannel.bindQueue(queueName, EVENTS, routingKey);
+  }
+  await targetChannel.unbindQueue(queueName, EVENTS, 'flight.status.changed');
 
-/**
- * Publish sự kiện lên RabbitMQ Topic Exchange
- * @param {string} routingKey - Routing key (ví dụ: identity.user.registered)
- * @param {Object} message - Payload của event
- * @param {Object} [options={}] - Custom headers / correlation metadata
- */
-export const publishEvent = async (routingKey, message, options = {}) => {
-    const ch = getChannel();
-    const exchange = env.RABBITMQ.EXCHANGES.EVENTS;
-
-    const eventPayload = {
-        eventVersion: '1.0',
-        occurredAt: new Date().toISOString(),
-        ...message
-    };
-
-    const buffer = Buffer.from(JSON.stringify(eventPayload));
-
-    return new Promise((resolve, reject) => {
-        ch.publish(
-        exchange,
-        routingKey,
-        buffer,
-        {
-            persistent: true,
-            contentType: 'application/json',
-            timestamp: Date.now(),
-            ...options
-        },
-        (err) => {
-            if (err) {
-            console.error(`[RabbitMQ] Failed to publish event [${routingKey}]:`, err.message);
-            return reject(err);
-            }
-            console.log(`[RabbitMQ] Published event [${routingKey}] successfully`);
-            resolve(true);
-        }
-        );
+  for (const stage of NOTIFICATION_RETRY_STAGES) {
+    const retryQueue = env.RABBITMQ.QUEUES[stage.queueKey];
+    await targetChannel.assertQueue(retryQueue, {
+      durable: true,
+      arguments: {
+        'x-message-ttl': stage.delayMs,
+        'x-dead-letter-exchange': EVENTS,
+        'x-dead-letter-routing-key': routes.RETRY_RETURN
+      }
     });
+    await targetChannel.bindQueue(retryQueue, NOTIFICATION_RETRY, routes[stage.routingKey]);
+  }
+
+  await targetChannel.assertQueue(env.RABBITMQ.QUEUES.DEAD_LETTER, { durable: true });
+  await targetChannel.bindQueue(env.RABBITMQ.QUEUES.DEAD_LETTER, DLX, 'dead-letter.*');
 };
 
-/**
- * Đóng kết nối RabbitMQ
- */
+export const connectRabbitMQ = async () => {
+  try {
+    connection = await amqp.connect(getRabbitUrl());
+    channel = await connection.createConfirmChannel();
+    console.log(`[RabbitMQ] Connected to message broker at ${env.RABBITMQ.HOST}:${env.RABBITMQ.PORT}`);
+    await assertNotificationTopology(channel);
+    console.log(`[RabbitMQ] Notification topology verified: Queue [${env.RABBITMQ.QUEUES.NOTIFICATION_EVENTS}]`);
+    connection.on('error', (error) => console.error('[RabbitMQ] Connection error:', error.message));
+    connection.on('close', () => console.warn('[RabbitMQ] Connection closed'));
+    return { connection, channel };
+  } catch (error) {
+    console.error('[RabbitMQ] Failed to connect to message broker:', error.message);
+    throw error;
+  }
+};
+
+export const getChannel = () => {
+  if (!channel) throw new Error('[RabbitMQ] Channel not initialized. Call connectRabbitMQ() first.');
+  return channel;
+};
+
+export const checkRabbitMQ = async () => {
+  await getChannel().checkQueue(env.RABBITMQ.QUEUES.NOTIFICATION_EVENTS);
+  return true;
+};
+
+export const publishEvent = async (routingKey, message, options = {}) => {
+  const eventPayload = { eventVersion: 1, occurredAt: new Date().toISOString(), ...message };
+  return publishMessage(env.RABBITMQ.EXCHANGES.EVENTS, routingKey, eventPayload, options);
+};
+
+export const publishMessage = async (exchange, routingKey, message, options = {}) => {
+  const targetChannel = getChannel();
+  return new Promise((resolve, reject) => {
+    targetChannel.publish(
+      exchange,
+      routingKey,
+      Buffer.from(JSON.stringify(message)),
+      { persistent: true, contentType: 'application/json', timestamp: Date.now(), ...options },
+      (error) => {
+        if (error) {
+          console.error(`[RabbitMQ] Failed to publish event [${routingKey}]:`, error.message);
+          reject(error);
+          return;
+        }
+        console.log(`[RabbitMQ] Published event [${routingKey}] successfully`);
+        resolve(true);
+      }
+    );
+  });
+};
+
 export const closeRabbitMQ = async () => {
-    try {
-        if (channel) await channel.close();
-        if (connection) await connection.close();
-        console.log('[RabbitMQ] Connection closed gracefully');
-    } catch (error) {
-        console.error('[RabbitMQ] Error closing connection:', error.message);
-    }
+  try {
+    if (channel) await channel.close();
+    if (connection) await connection.close();
+    channel = null;
+    connection = null;
+    console.log('[RabbitMQ] Connection closed gracefully');
+  } catch (error) {
+    console.error('[RabbitMQ] Error closing connection:', error.message);
+  }
 };
 
-export default {
-    connectRabbitMQ,
-    getChannel,
-    publishEvent,
-    closeRabbitMQ
-};
+export default { connectRabbitMQ, getChannel, checkRabbitMQ, publishEvent, publishMessage, closeRabbitMQ };

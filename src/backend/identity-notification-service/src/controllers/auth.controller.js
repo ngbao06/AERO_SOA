@@ -10,7 +10,9 @@ import {
 
 const getClientMeta = (req) => ({
   ip: req.ip || req.connection?.remoteAddress,
-  userAgent: req.headers['user-agent']
+  userAgent: req.headers['user-agent'],
+  correlationId: req.correlationId || req.id,
+  causationId: req.id
 });
 
 const googleCookieName = 'aero_google_oauth';
@@ -30,7 +32,7 @@ export class AuthController {
 
   register = async (req, res, next) => {
     try {
-      const result = await this.authService.register(req.body);
+      const result = await this.authService.register(req.body, getClientMeta(req));
       return ApiResponse.success(res, {
         statusCode: 201,
         message: 'Registration successful',

@@ -47,6 +47,14 @@ export const connectMongo = async () => {
     }
 };
 
+export const checkMongo = async () => {
+    if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
+        throw new Error('MongoDB is not connected');
+    }
+    await mongoose.connection.db.admin().ping();
+    return true;
+};
+
 /**
  * Đóng kết nối MongoDB khi shutdown server
  */

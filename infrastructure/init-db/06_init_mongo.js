@@ -29,10 +29,18 @@ db.saga_instance_states.createIndex({ "status": 1, "updated_at": 1 });
 db = db.getSiblingDB(identityDb);
 db.createCollection('notification_logs');
 db.notification_logs.createIndex({ "user_id": 1, "timestamp": -1 });
+db.notification_logs.createIndex(
+    { "event_id": 1, "channel": 1 },
+    { unique: true, partialFilterExpression: { "event_id": { $type: "string" } } }
+);
 
 db.createCollection('activity_logs');
 db.activity_logs.createIndex({ "actor_id": 1, "timestamp": -1 });
 db.activity_logs.createIndex({ "target_entity": 1, "target_id": 1, "timestamp": -1 });
+
+db.createCollection('notification_campaigns');
+db.notification_campaigns.createIndex({ "campaign_id": 1 }, { unique: true });
+db.notification_campaigns.createIndex({ "status": 1, "scheduled_at": 1 });
 
 // 3. Loyalty Service
 db = db.getSiblingDB(loyaltyDb);
