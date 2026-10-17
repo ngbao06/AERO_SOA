@@ -2116,7 +2116,8 @@
                   "pm.collectionVariables.set(\"seedVnpTransactionNo\", transactionNo);",
                   "const fields = { vnp_Amount: \"150000000\", vnp_ResponseCode: \"00\", vnp_TransactionNo: transactionNo, vnp_TransactionStatus: \"00\", vnp_TxnRef: pm.environment.get(\"paymentId\") };",
                   "const hashData = Object.keys(fields).sort().map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(fields[key])}`).join(\"&\");",
-                  "const signature = CryptoJS.HmacSHA512(hashData, \"replace-with-vnpay-sandbox-secret\").toString(CryptoJS.enc.Hex);",
+                  "const hashSecret = pm.environment.get(\"vnpayHashSecret\") || pm.collectionVariables.get(\"vnpayHashSecret\") || \"\";",
+                  "const signature = CryptoJS.HmacSHA512(hashData, hashSecret).toString(CryptoJS.enc.Hex);",
                   "pm.collectionVariables.set(\"seedVnpSignature\", signature);"
                 ]
               }
@@ -2219,7 +2220,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"paymentId\": \"{{createdCallbackPaymentId}}\",\n  \"amount\": \"{{callbackAmount}}\",\n  \"status\": \"SUCCESS\",\n  \"transactionReference\": \"{{providerTransactionReference}}\",\n  \"signature\": \"test_mock_signature_valid\"\n}",
+              "raw": "{\n  \"paymentId\": \"{{createdCallbackPaymentId}}\",\n  \"amount\": \"{{callbackAmount}}\",\n  \"status\": \"SUCCESS\",\n  \"transactionReference\": \"{{providerTransactionReference}}\",\n  \"signature\": \"{{bankTransferSignature}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2241,7 +2242,12 @@
                   "  console.error(reason);",
                   "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
                   "  pm.execution.skipRequest();",
-                  "}"
+                  "}",
+                  "const secret = \"bank_transfer_secret_key_2026\";",
+                  "const transId = pm.collectionVariables.get(\"providerTransactionReference\") || pm.environment.get(\"providerTransactionReference\");",
+                  "const amount = pm.collectionVariables.get(\"callbackAmount\") || pm.environment.get(\"callbackAmount\");",
+                  "const signature = CryptoJS.HmacSHA256(`${transId}|${amount}`, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.collectionVariables.set(\"bankTransferSignature\", signature);"
                 ]
               }
             },
@@ -2274,7 +2280,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"paymentId\": \"{{createdCallbackPaymentId}}\",\n  \"amount\": \"{{callbackAmount}}\",\n  \"status\": \"SUCCESS\",\n  \"transactionReference\": \"{{providerTransactionReference}}\",\n  \"signature\": \"test_mock_signature_valid\"\n}",
+              "raw": "{\n  \"paymentId\": \"{{createdCallbackPaymentId}}\",\n  \"amount\": \"{{callbackAmount}}\",\n  \"status\": \"SUCCESS\",\n  \"transactionReference\": \"{{providerTransactionReference}}\",\n  \"signature\": \"{{bankTransferSignature}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2375,7 +2381,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"paymentId\": \"{{createdCallbackPaymentId}}\",\n  \"amount\": \"1.00\",\n  \"status\": \"SUCCESS\",\n  \"transactionReference\": \"WRONG-AMOUNT-REFERENCE\",\n  \"signature\": \"test_mock_signature_valid\"\n}",
+              "raw": "{\n  \"paymentId\": \"{{createdCallbackPaymentId}}\",\n  \"amount\": \"1.00\",\n  \"status\": \"SUCCESS\",\n  \"transactionReference\": \"WRONG-AMOUNT-REFERENCE\",\n  \"signature\": \"{{bankTransferMismatchSignature}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2397,7 +2403,10 @@
                   "  console.error(reason);",
                   "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
                   "  pm.execution.skipRequest();",
-                  "}"
+                  "}",
+                  "const secret = \"bank_transfer_secret_key_2026\";",
+                  "const signature = CryptoJS.HmacSHA256(\"WRONG-AMOUNT-REFERENCE|1.00\", secret).toString(CryptoJS.enc.Hex);",
+                  "pm.collectionVariables.set(\"bankTransferMismatchSignature\", signature);"
                 ]
               }
             }
@@ -2421,7 +2430,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"paymentId\": \"{{createdCallbackPaymentId}}\",\n  \"amount\": \"{{callbackAmount}}\",\n  \"signature\": \"test_mock_signature_valid\"\n}",
+              "raw": "{\n  \"paymentId\": \"{{createdCallbackPaymentId}}\",\n  \"amount\": \"{{callbackAmount}}\",\n  \"signature\": \"{{bankTransferSignature}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2467,7 +2476,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"amount\": \"1500000.00\",\n  \"status\": \"SUCCESS\",\n  \"transactionReference\": \"MISSING-PAYMENT-REFERENCE\",\n  \"signature\": \"test_mock_signature_valid\"\n}",
+              "raw": "{\n  \"amount\": \"1500000.00\",\n  \"status\": \"SUCCESS\",\n  \"transactionReference\": \"MISSING-PAYMENT-REFERENCE\",\n  \"signature\": \"{{bankTransferMissingRefSignature}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2475,7 +2484,20 @@
               }
             },
             "url": "{{baseUrl}}/api/v1/payments/providers/bank_transfer/callback"
-          }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const secret = \"bank_transfer_secret_key_2026\";",
+                  "const signature = CryptoJS.HmacSHA256(\"MISSING-PAYMENT-REFERENCE|1500000.00\", secret).toString(CryptoJS.enc.Hex);",
+                  "pm.collectionVariables.set(\"bankTransferMissingRefSignature\", signature);"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

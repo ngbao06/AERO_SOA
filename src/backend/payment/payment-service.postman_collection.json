@@ -951,7 +951,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"paymentId\": \"{{paymentId}}\",\n  \"status\": \"SUCCESS\",\n  \"amount\": 1200000.00,\n  \"transactionReference\": \"BT_POSTMAN_TXN_{{$timestamp}}\",\n  \"signature\": \"test_mock_signature_valid\"\n}"
+                            "raw": "{\n  \"paymentId\": \"{{paymentId}}\",\n  \"status\": \"SUCCESS\",\n  \"amount\": 1200000.00,\n  \"transactionReference\": \"{{btTxnRef}}\",\n  \"signature\": \"{{btSignature}}\"\n}"
                         },
                         "url": {
                             "raw": "{{baseUrl}}/payments/providers/bank_transfer/callback",
@@ -975,7 +975,12 @@
                                     "var pid = pm.collectionVariables.get('paymentId') || pm.globals.get('paymentId') || pm.environment.get('paymentId');",
                                     "if (pid && pid !== '00000000-0000-0000-0000-000000000000') {",
                                     "  pm.variables.set('paymentId', pid);",
-                                    "}"
+                                    "}",
+                                    "var txnRef = 'BT_POSTMAN_TXN_' + Date.now();",
+                                    "pm.variables.set('btTxnRef', txnRef);",
+                                    "var secret = pm.variables.get('bankTransferWebhookSecret') || pm.collectionVariables.get('bankTransferWebhookSecret') || pm.environment.get('bankTransferWebhookSecret') || '';",
+                                    "var sig = CryptoJS.HmacSHA256(txnRef + '|1200000', secret).toString(CryptoJS.enc.Hex);",
+                                    "pm.variables.set('btSignature', sig);"
                                 ]
                             }
                         },

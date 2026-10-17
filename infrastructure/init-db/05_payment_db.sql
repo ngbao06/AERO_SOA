@@ -61,3 +61,18 @@ CREATE UNIQUE INDEX uq_refunds_payment_id_active ON refunds (payment_id)
 WHERE deleted_at IS NULL;
 CREATE INDEX idx_refunds_status ON refunds (status)
 WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS outbox_events (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    aggregate_type VARCHAR(100) NOT NULL,
+    aggregate_id UUID NOT NULL,
+    event_type VARCHAR(100) NOT NULL,
+    event_version INT NOT NULL DEFAULT 1,
+    payload JSONB NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'PENDING',
+    retry_count INT NOT NULL DEFAULT 0,
+    error_message TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    published_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_outbox_events_status ON outbox_events (status, created_at);
