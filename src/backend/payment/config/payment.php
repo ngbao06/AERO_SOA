@@ -34,9 +34,14 @@ return [
     'rabbitmq' => [
         'host' => env('RABBITMQ_HOST', '127.0.0.1'),
         'port' => (int) env('RABBITMQ_PORT', 5672),
-        'user' => env('RABBITMQ_USER', 'aero_user'),
-        'password' => env('RABBITMQ_PASSWORD', 'aero_dev_secret_123'),
+        'user' => env('RABBITMQ_USER', env('RABBITMQ_DEFAULT_USER', 'aero_user')),
+        'password' => env('RABBITMQ_PASSWORD', env('RABBITMQ_DEFAULT_PASS', 'aero_dev_secret_123')),
         'vhost' => env('RABBITMQ_VHOST', '/'),
         'exchange' => env('RABBITMQ_EXCHANGE', 'aero.events'),
+        'events_exchange' => env('RABBITMQ_EVENTS_EXCHANGE', env('RABBITMQ_EXCHANGE', 'aero.events')),
+        'commands_exchange' => env('RABBITMQ_COMMANDS_EXCHANGE', 'aero.commands'),
+        'commands_queue' => env('RABBITMQ_COMMANDS_QUEUE', 'payment.commands.queue'),
+        'dlx_exchange' => env('RABBITMQ_DLX_EXCHANGE', 'aero.dlx'),
+        'dlq_routing_key' => env('RABBITMQ_DLQ_ROUTING_KEY', 'dead-letter.payment'),
     ],
 ];

@@ -123,6 +123,15 @@ services:
       MOMO_REDIRECT_URL: ${MOMO_REDIRECT_URL:-http://localhost:8082/api/v1/payments/providers/momo/callback}
       MOMO_IPN_URL: ${MOMO_IPN_URL:-http://localhost:8082/api/v1/payments/providers/momo/callback}
       BANK_TRANSFER_WEBHOOK_SECRET: ${BANK_TRANSFER_WEBHOOK_SECRET:-bank_transfer_secret_key_2026}
+      RABBITMQ_HOST: message-broker
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:-aero_admin}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}
+      RABBITMQ_VHOST: /
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-aero.events}
+      RABBITMQ_COMMANDS_EXCHANGE: aero.commands
+      RABBITMQ_COMMANDS_QUEUE: payment.commands.queue
+      RABBITMQ_DLX_EXCHANGE: ${RABBITMQ_DLX_EXCHANGE:-aero.dlx}
     expose:
       - "9000"
     networks:
@@ -131,6 +140,8 @@ services:
       postgres-db:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      message-broker:
         condition: service_healthy
 
   payment-service:

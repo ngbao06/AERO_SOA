@@ -1,49 +1,63 @@
 # Cấu trúc Payment Service
 
-[← Tổng quan dự án](../Folder_Structure.md) · [Mã nguồn](../../../src/backend/payment-service/)
+[← Tổng quan dự án](../../shared/docs/Folder_Structure.md) · [Mã nguồn](./)
 
-Service PHP/Laravel xử lý payment, giao tiếp payment gateway và hoàn tiền. Dependencies nằm trong `composer.json`/`composer.lock`; bootstrap hiện có là `bootstrap/app.php`.
+Service PHP/Laravel xử lý payment, giao tiếp payment gateway (VNPay, MoMo, Bank Transfer), bồi hoàn (refund), và tham gia vào luồng giao dịch phân tán Saga Orchestration qua RabbitMQ.
 
 ## Cây thư mục hiện tại
 
-Các đường dẫn tương đối với `src/backend/payment-service/`. Cây lược bỏ dependencies, build output, cache và các file quản lý Git; giữ `.gitkeep` ở những nhánh chỉ là khung.
+Các đường dẫn tương đối với `src/backend/payment/`.
 
 ```text
-payment-service/
+payment/
 ├── app/
+│   ├── Console/
+│   │   └── Commands/
+│   │       ├── ConsumePaymentCommandsCommand.php
+│   │       ├── ExpirePaymentsCommand.php
+│   │       └── PublishOutboxCommand.php
 │   ├── Enums/
+│   │   ├── PaymentMethod.php
+│   │   ├── PaymentStatus.php
 │   │   ├── RefundStatus.php
 │   │   ├── TransactionStatus.php
 │   │   └── TransactionType.php
 │   ├── Exceptions/
 │   │   ├── ApiException.php
 │   │   ├── BusinessRuleViolationException.php
+│   │   ├── ForbiddenException.php
 │   │   ├── IdempotencyConflictException.php
 │   │   ├── InvalidSignatureException.php
 │   │   ├── InvalidStatusTransitionException.php
 │   │   └── ResourceNotFoundException.php
 │   ├── Http/
 │   │   ├── Controllers/
+│   │   │   ├── Controller.php
 │   │   │   └── Api/
 │   │   │       └── V1/
 │   │   │           └── PaymentController.php
 │   │   ├── Middleware/
 │   │   │   ├── EnsureIdempotency.php
+│   │   │   ├── EnsureRequestIdHeader.php
 │   │   │   ├── RequireAdminRole.php
 │   │   │   └── VerifyJwtToken.php
 │   │   ├── Requests/
 │   │   │   ├── CreatePaymentRequest.php
 │   │   │   └── RefundPaymentRequest.php
-│   │   └── Resources/
-│   │       ├── BookingPaymentResource.php
-│   │       ├── CancelPaymentResource.php
-│   │       ├── CreatePaymentResource.php
-│   │       ├── PaymentDetailResource.php
-│   │       └── PaymentResource.php
+│   │   ├── Resources/
+│   │   │   ├── BookingPaymentResource.php
+│   │   │   ├── CancelPaymentResource.php
+│   │   │   ├── CreatePaymentResource.php
+│   │   │   ├── PaymentDetailResource.php
+│   │   │   └── PaymentResource.php
+│   │   └── Responses/
+│   │       └── ApiResponse.php
 │   ├── Models/
+│   │   ├── OutboxEvent.php
 │   │   ├── Payment.php
 │   │   ├── PaymentTransaction.php
-│   │   └── Refund.php
+│   │   ├── Refund.php
+│   │   └── User.php
 │   ├── Providers/
 │   │   └── AppServiceProvider.php
 │   ├── Repositories/
@@ -57,72 +71,91 @@ payment-service/
 │   └── Services/
 │       ├── Booking/
 │       │   └── BookingServiceClient.php
-│       └── Payment/
-│           ├── Gateways/
-│           │   ├── GatewayFactory.php
-│           │   ├── MockGateway.php
-│           │   ├── MoMoGateway.php
-│           │   ├── PaymentGatewayInterface.php
-│           │   └── VNPayGateway.php
-│           └── PaymentService.php
+│       ├── Event/
+│       │   └── OutboxService.php
+│       ├── Payment/
+│       │   ├── Gateways/
+│       │   │   ├── BankTransferGateway.php
+│       │   │   ├── GatewayFactory.php
+│       │   │   ├── MockGateway.php
+│       │   │   ├── MoMoGateway.php
+│       │   │   ├── PaymentGatewayInterface.php
+│       │   │   └── VNPayGateway.php
+│       │   └── PaymentService.php
+│       ├── RabbitMQ/
+│       │   ├── FakeRabbitMQService.php
+│       │   ├── RabbitMQService.php
+│       │   └── RabbitMQServiceInterface.php
+│       └── Saga/
+│           └── InitiatePaymentCommandHandler.php
 ├── bootstrap/
 │   └── app.php
 ├── config/
 │   ├── database.php
 │   ├── payment.php
 │   └── services.php
+├── docker/
+│   └── nginx.conf
 ├── routes/
 │   ├── api.php
+│   ├── console.php
 │   └── web.php
 ├── tests/
 │   ├── Feature/
-│   │   └── PaymentApiTest.php
+│   │   ├── PaymentApiTest.php
+│   │   └── PaymentCommandConsumerTest.php
 │   ├── Unit/
 │   │   ├── BookingServiceClientTest.php
+│   │   ├── InitiatePaymentCommandHandlerTest.php
 │   │   ├── MoMoGatewayTest.php
+│   │   ├── PaymentCompletedEventTest.php
 │   │   └── VNPayGatewayTest.php
 │   └── TestCase.php
 ├── .env.example
 ├── composer.json
 ├── composer.lock
+├── Dockerfile
 ├── payment-service.http
 └── payment-service.postman_collection.json
 ```
 
-## Vai trò các thành phần
+## Vai trò các thành phần (Sprint 5)
 
-| Đường dẫn | Trách nhiệm / nội dung hiện có |
+| Đường dẫn | Trách nhiệm / nội dung |
 | --- | --- |
-| `routes/api.php`, `routes/web.php` | Đăng ký HTTP routes. |
-| `bootstrap/app.php` | Cấu hình ứng dụng Laravel, routing và xử lý exception. |
-| `app/Http/Controllers/Api/V1/PaymentController.php` | HTTP adapter cho use case thanh toán. |
-| `app/Http/Middleware/` | JWT, quyền Admin và idempotency. |
-| `app/Http/Requests/` | Validation cho tạo payment và refund. |
-| `app/Http/Resources/` | Ánh xạ dữ liệu payment sang response. |
-| `app/Services/Payment/PaymentService.php` | Nghiệp vụ payment/refund và phối hợp gateway/repository. |
-| `app/Services/Payment/Gateways/` | Interface, factory và adapters Mock, MoMo, VNPay. |
-| `app/Services/Booking/BookingServiceClient.php` | Adapter gọi Booking qua API; không truy cập database của Booking. |
-| `app/Repositories/Contracts/` | Interfaces persistence payment và idempotency. |
-| `app/Repositories/Postgres/`, `app/Repositories/Redis/` | Adapter dữ liệu payment và idempotency. |
-| `app/Models/`, `app/Enums/` | Models Payment, PaymentTransaction, Refund và enums hiện có. |
-| `app/Exceptions/` | Các exception nghiệp vụ và lỗi API. |
-| `app/Providers/AppServiceProvider.php` | Đăng ký dependency bindings. |
-| `config/` | Cấu hình database, payment và dịch vụ ngoài. |
-| `tests/Feature/`, `tests/Unit/` | Test API payment, Booking client và adapters MoMo/VNPay. |
-| `.env.example`, `payment-service.http`, `payment-service.postman_collection.json` | Mẫu cấu hình và request kiểm thử. |
+| `app/Console/Commands/ConsumePaymentCommandsCommand.php` | Artisan consumer command `payments:consume-commands` lắng nghe queue `payment.commands.queue`. |
+| `app/Services/Saga/InitiatePaymentCommandHandler.php` | Xử lý `InitiatePaymentCommand` từ Saga Orchestrator: xác thực schema Envelope/Payload, kiểm tra Idempotency Redis/DB, tạo phiên thanh toán `PROCESSING`, sinh URL redirect và ghi nhận `payment_transactions` liên kết `saga_id` và `booking_id`. |
+| `app/Services/RabbitMQ/` | Giao tiếp message broker (`RabbitMQServiceInterface`, `RabbitMQService` hỗ trợ `ext-amqp`, `php-amqplib`, socket), kèm `FakeRabbitMQService` phục vụ kiểm thử in-memory. |
+| `app/Services/Event/OutboxService.php` | Ghi nhận transactional outbox và xuất bản các domain event `PaymentCompleted`, `PaymentFailed`, `PaymentExpired` theo chuẩn schema `saga-messages.json`. |
+| `app/Models/PaymentTransaction.php` | Entity giao dịch, cung cấp accessors `saga_id` và `booking_id` trích xuất từ `raw_response`. |
+| `app/Services/Payment/PaymentService.php` | Nghiệp vụ thanh toán, hoàn tiền, tiếp nhận và xử lý callback IPN (VNPay, MoMo, Bank Transfer, Mock), kích hoạt xuất bản domain event. |
+| `config/payment.php` | Cấu hình cổng thanh toán sandbox và RabbitMQ (exchanges `aero.events`, `aero.commands`, queue `payment.commands.queue`, DLX `aero.dlx`). |
 
-## Luồng xử lý
+## Luồng Saga trong Sprint 5
 
-`routes → app/Http/Middleware → PaymentController + Requests → PaymentService → Repositories / BookingServiceClient / Gateways → Resources`.
+### 1. Chiều thuận (Forward Command)
+1. Booking Service (Orchestrator) phát `InitiatePaymentCommand` lên exchange `aero.commands` (routing key `payment.command.*`).
+2. Queue `payment.commands.queue` tiếp nhận command.
+3. Command `php artisan payments:consume-commands` (hoặc daemon worker) tiêu thụ message:
+   - Xác thực Envelope: `commandId`, `sagaId`, `correlationId`, `eventType == 'InitiatePaymentCommand'`.
+   - Kiểm tra Idempotent (Redis `idempotency:saga:{sagaId}` và DB `payments.idempotency_key`): nếu đã xử lý thì trả về phiên hiện có, không tạo 2 transaction thanh toán trùng.
+   - Tạo bản ghi `payments` trạng thái `PROCESSING`.
+   - Tạo bản ghi `payment_transactions` trạng thái `PENDING` lưu vết `sagaId`, `bookingId`, `checkoutUrl`.
+   - Lưu ánh xạ `payment:saga:{paymentId}` trên Redis.
+   - Phản hồi ACK cho RabbitMQ.
 
-## Ghi chú hiện trạng
-
-Trong cây hiện tại chưa có `artisan`, `public/index.php`, `database/`, `phpunit.xml` hay Dockerfile. `bootstrap/app.php` còn tham chiếu `routes/console.php` nhưng file này chưa có. Các thư mục `app/Events/`, `app/Listeners/` và `app/Services/Saga/` trong tài liệu cũ cũng chưa hiện diện; không mô tả chúng là tích hợp đã hoàn thành.
-
-Tài liệu phản ánh cấu trúc mã nguồn hiện có; quy tắc nghiệp vụ và hợp đồng tiếp tục theo đặc tả. Khi bổ sung hoặc di chuyển module, cập nhật cây và bảng vai trò tương ứng.
+### 2. Tiếp nhận IPN và Phát sự kiện (Webhook & Event Publishing)
+1. Cổng thanh toán gửi IPN callback tới endpoint `/api/v1/payments/vnpay-ipn` hoặc `/momo-ipn` hoặc `/providers/{provider}/callback`.
+2. `PaymentController` và `PaymentService::processWebhook` xác thực chữ ký bảo mật (HMAC SHA512/SHA256).
+3. Kiểm tra tính toàn vẹn: trùng lặp (deduplication), hết hạn (expired), sai khớp số tiền.
+4. Cập nhật trạng thái `payments` thành `COMPLETED` (hoặc `FAILED`).
+5. Ghi nhận bản ghi `payment_transactions` thành công kèm `sagaId` và `bookingId`.
+6. `OutboxService` lưu domain event vào bảng `outbox_events` và phát trực tiếp event `PaymentCompleted` lên RabbitMQ exchange `aero.events` (routing key `payment.completed`) chứa chính xác `sagaId`, `bookingId`, `paymentId`, `amount`, `transactionReference`.
+7. Booking Service tiêu thụ `PaymentCompleted` để tiếp tục bước xuất vé `IssueTicketsCommand`.
 
 ## Tài liệu liên quan
 
-- [Payment API](../../contracts/payment_contract.yaml)
-- [SRS](../SRS.md), [Database Design](../Database_Design.md) và [API specification](../APIs.md).
-- [Hạ tầng local](../../../infrastructure/docker-compose.yml) và [kiểm thử hệ thống](../../../test/README.md).
+- [Saga Transaction Flow](../../shared/docs/Saga_Transaction_Flow.md)
+- [Saga Messages JSON Schema](../../shared/contracts/events/saga-messages.json)
+- [Payment Contract](../../shared/contracts/payment_contract.yaml)
+- [Kế hoạch dự án Sprint 5](../../shared/docs/PROJECT_PLAN.md)

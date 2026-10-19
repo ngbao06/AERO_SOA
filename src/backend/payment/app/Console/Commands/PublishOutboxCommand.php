@@ -3,15 +3,18 @@
 namespace App\Console\Commands;
 
 use App\Models\OutboxEvent;
+use App\Services\RabbitMQ\RabbitMQServiceInterface;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Throwable;
 
 class PublishOutboxCommand extends Command
 {
     protected $signature = 'payments:publish-outbox {--limit=50}';
     protected $description = 'Publish pending outbox events to RabbitMQ message broker';
 
-    public function handle(): int
+    public function handle(RabbitMQServiceInterface $rabbitMQService): int
     {
         $limit = (int) $this->option('limit');
         $events = OutboxEvent::where('status', 'PENDING')
@@ -26,44 +29,30 @@ class PublishOutboxCommand extends Command
 
         $this->info("Found {$events->count()} pending outbox events.");
 
-        $host = config('payment.rabbitmq.host', '127.0.0.1');
-        $port = (int) config('payment.rabbitmq.port', 5672);
-        $user = config('payment.rabbitmq.user', 'aero_user');
-        $pass = config('payment.rabbitmq.password', 'aero_dev_secret_123');
-        $vhost = config('payment.rabbitmq.vhost', '/');
-        $exchange = config('payment.rabbitmq.exchange', 'aero.events');
-
+        $exchange = config('payment.rabbitmq.events_exchange', config('payment.rabbitmq.exchange', 'aero.events'));
         $publishedCount = 0;
 
         foreach ($events as $event) {
-            $routingKey = \Illuminate\Support\Str::snake($event->event_type, '.');
-            $message = json_encode($event->payload);
+            $routingKey = Str::snake($event->event_type, '.');
+            $payload = is_array($event->payload) ? $event->payload : json_decode($event->payload, true);
 
             try {
-                // If php-amqplib is available, publish to RabbitMQ
-                if (class_exists(\PhpAmqpLib\Connection\AMQPStreamConnection::class)) {
-                    $connection = new \PhpAmqpLib\Connection\AMQPStreamConnection($host, $port, $user, $pass, $vhost);
-                    $channel = $connection->channel();
-                    $channel->exchange_declare($exchange, 'topic', false, true, false);
+                $published = $rabbitMQService->publish($exchange, $routingKey, (array) $payload);
 
-                    $msg = new \PhpAmqpLib\Message\AMQPMessage($message, [
-                        'content_type' => 'application/json',
-                        'delivery_mode' => \PhpAmqpLib\Message\AMQPMessage::DELIVERY_MODE_PERSISTENT,
+                if ($published) {
+                    $event->update([
+                        'status' => 'PUBLISHED',
+                        'published_at' => now(),
                     ]);
-
-                    $channel->basic_publish($msg, $exchange, $routingKey);
-                    $channel->close();
-                    $connection->close();
+                    $publishedCount++;
+                    $this->info("Published event {$event->event_type} [{$event->id}] to exchange {$exchange} with routingKey {$routingKey}");
+                } else {
+                    $event->increment('retry_count');
+                    $event->update([
+                        'error_message' => 'RabbitMQ broker unreachable; queued for retry',
+                    ]);
                 }
-
-                $event->update([
-                    'status' => 'PUBLISHED',
-                    'published_at' => now(),
-                ]);
-
-                $publishedCount++;
-                $this->info("Published event {$event->event_type} [{$event->id}] to exchange {$exchange} with routingKey {$routingKey}");
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 Log::warning("Failed to publish outbox event {$event->id} to RabbitMQ: " . $e->getMessage());
                 $event->increment('retry_count');
                 $event->update([

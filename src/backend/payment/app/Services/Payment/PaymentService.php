@@ -146,7 +146,9 @@ class PaymentService
             $expiresAt = $defaultExpiresAt;
         }
 
-        return DB::transaction(function () use ($bookingId, $idempotencyKey, $fixedAmount, $method, $expiresAt, $currentFingerprint, $idempotencyTtl) {
+        $sagaId = (string) ($data['sagaId'] ?? request()?->header('X-Saga-Id') ?? Str::uuid());
+
+        return DB::transaction(function () use ($bookingId, $idempotencyKey, $fixedAmount, $method, $expiresAt, $currentFingerprint, $idempotencyTtl, $sagaId) {
             /** @var Payment $payment */
             $payment = $this->paymentRepository->create([
                 'booking_id' => $bookingId,
@@ -161,24 +163,32 @@ class PaymentService
             $gateway = $this->gatewayFactory->make($method);
             $checkoutUrl = $gateway->generatePaymentUrl($payment);
 
-            // Log transaction audit
+            // Log transaction audit linking saga_id and booking_id
             $this->paymentRepository->logTransaction([
                 'payment_id' => $payment->id,
                 'type' => TransactionType::PAYMENT->value,
                 'amount' => $fixedAmount,
                 'status' => TransactionStatus::PENDING->value,
                 'provider_transaction_id' => null,
-                'raw_response' => ['checkoutUrl' => $checkoutUrl, 'action' => 'PAYMENT_SESSION_CREATED'],
+                'raw_response' => [
+                    'sagaId' => $sagaId,
+                    'bookingId' => $bookingId,
+                    'checkoutUrl' => $checkoutUrl,
+                    'action' => 'PAYMENT_SESSION_CREATED',
+                ],
             ]);
 
             // Format create-payment response
             $responseData = $this->formatCreatePaymentResponse($payment, $checkoutUrl);
 
-            // Store completed response in Idempotency cache for atomic replay
+            // Store completed response and saga mapping in Idempotency cache for atomic replay
+            $this->idempotencyRepository->set("payment:saga:{$payment->id}", ['sagaId' => $sagaId], $idempotencyTtl);
             $this->idempotencyRepository->set($idempotencyKey, [
                 'status' => 'COMPLETED',
                 'fingerprint' => $currentFingerprint,
                 'paymentId' => $payment->id,
+                'sagaId' => $sagaId,
+                'bookingId' => $bookingId,
                 'data' => $responseData,
             ], $idempotencyTtl);
 
@@ -590,6 +600,7 @@ class PaymentService
 
             // 5. Update payment status & record domain event in transactional outbox
             $newStatus = $parsed['isSuccess'] ? PaymentStatus::COMPLETED : PaymentStatus::FAILED;
+            $sagaId = $this->resolveSagaId($payment);
 
             $payment = $this->paymentRepository->update($payment, [
                 'status' => $newStatus,
@@ -603,14 +614,17 @@ class PaymentService
                 'amount' => $parsed['amount'] ?? $payment->amount,
                 'status' => $parsed['isSuccess'] ? TransactionStatus::SUCCESS->value : TransactionStatus::FAILED->value,
                 'provider_transaction_id' => $providerTxnId,
-                'raw_response' => $payload,
+                'raw_response' => array_merge($payload, [
+                    'sagaId' => $sagaId,
+                    'bookingId' => (string) $payment->booking_id,
+                ]),
             ]);
 
             // Publish domain events per shared/contracts/events/
             if ($parsed['isSuccess']) {
-                $this->outboxService->recordPaymentCompleted($payment, (string) $providerTxnId);
+                $this->outboxService->recordPaymentCompleted($payment, (string) $providerTxnId, $sagaId);
             } else {
-                $this->outboxService->recordPaymentFailed($payment, $parsed['message'] ?? 'Payment callback reported failure', 'PAYMENT_DECLINED');
+                $this->outboxService->recordPaymentFailed($payment, $parsed['message'] ?? 'Payment callback reported failure', 'PAYMENT_DECLINED', $sagaId);
             }
 
             return [
@@ -621,6 +635,32 @@ class PaymentService
                 'transactionReference' => $providerTxnId,
             ];
         });
+    }
+
+    /**
+     * Resolve associated sagaId for payment from Redis or previous transaction audit
+     */
+    public function resolveSagaId(Payment $payment): string
+    {
+        try {
+            $cachedSaga = $this->idempotencyRepository->get("payment:saga:{$payment->id}");
+            if ($cachedSaga && !empty($cachedSaga['sagaId'])) {
+                return (string) $cachedSaga['sagaId'];
+            }
+        } catch (\Throwable $e) {
+            // Ignore Redis connectivity issues
+        }
+
+        $initTx = $payment->transactions()
+            ->whereNotNull('raw_response')
+            ->orderBy('created_at', 'asc')
+            ->first();
+
+        if ($initTx && !empty($initTx->raw_response['sagaId'])) {
+            return (string) $initTx->raw_response['sagaId'];
+        }
+
+        return (string) $payment->booking_id;
     }
 
     /**

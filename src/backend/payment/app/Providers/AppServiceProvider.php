@@ -20,6 +20,16 @@ class AppServiceProvider extends ServiceProvider
             \App\Repositories\Contracts\IdempotencyRepositoryInterface::class,
             \App\Repositories\Redis\IdempotencyRepository::class
         );
+
+        $this->app->singleton(
+            \App\Services\RabbitMQ\RabbitMQServiceInterface::class,
+            function ($app) {
+                if ($app->environment('testing')) {
+                    return new \App\Services\RabbitMQ\FakeRabbitMQService();
+                }
+                return new \App\Services\RabbitMQ\RabbitMQService();
+            }
+        );
     }
 
     /**
