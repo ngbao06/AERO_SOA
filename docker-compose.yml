@@ -197,7 +197,7 @@ services:
       IDENTITY_PORT: 8085
       CLIENT_URL: ${CLIENT_URL:-http://localhost}
       ADMIN_URL: ${ADMIN_URL:-http://localhost:5174}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:5174}
+      CORS_ORIGINS: ${CORS_ORIGINS}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-local-32-byte-encryption-key-000}
       JWT_SECRET: ${JWT_SECRET:-local-aero-jwt-secret-change-in-production}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local-aero-access-secret-change-in-production}
@@ -230,7 +230,14 @@ services:
       RABBITMQ_QUEUE_NOTIFICATION: ${RABBITMQ_QUEUE_NOTIFICATION:-notification.events.queue}
       RABBITMQ_ROUTING_KEY_TICKET_ISSUED: ${RABBITMQ_ROUTING_KEY_TICKET_ISSUED:-ticket.issued}
       RABBITMQ_ROUTING_KEY_USER_REGISTERED: ${RABBITMQ_ROUTING_KEY_USER_REGISTERED:-identity.user.registered}
-      SMTP_HOST: ${SMTP_HOST:-host.docker.internal}
+      RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND: ${RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND:-notification.campaign.send}
+      RABBITMQ_NOTIFICATION_RETRY_EXCHANGE: ${RABBITMQ_NOTIFICATION_RETRY_EXCHANGE:-aero.notification.retry}
+      NOTIFICATION_WORKER_ENABLED: ${NOTIFICATION_WORKER_ENABLED:-true}
+      NOTIFICATION_WORKER_PREFETCH: ${NOTIFICATION_WORKER_PREFETCH:-10}
+      NOTIFICATION_MAX_RETRIES: ${NOTIFICATION_MAX_RETRIES:-3}
+      NOTIFICATION_RETRY_DELAYS_MS: ${NOTIFICATION_RETRY_DELAYS_MS:-5000,30000,120000}
+      EMAIL_VERIFICATION_URL: ${EMAIL_VERIFICATION_URL:-http://localhost:5173/verify-email}
+      SMTP_HOST: mailpit
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:-}
@@ -253,6 +260,8 @@ services:
       redis:
         condition: service_healthy
       message-broker:
+        condition: service_healthy
+      mailpit:
         condition: service_healthy
 
   analytics-reporting-service:
@@ -300,7 +309,7 @@ services:
     image: aero/api-gateway:local
     restart: unless-stopped
     stop_grace_period: 20s
-    profiles: ["gateway", "full"]
+    profiles: ["gateway", "backend", "full"]
     ports:
       - "${GATEWAY_BIND_ADDRESS:-0.0.0.0}:${GATEWAY_PUBLISHED_PORT:-80}:80"
     networks:

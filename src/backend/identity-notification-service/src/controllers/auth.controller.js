@@ -10,7 +10,9 @@ import {
 
 const getClientMeta = (req) => ({
   ip: req.ip || req.connection?.remoteAddress,
-  userAgent: req.headers['user-agent']
+  userAgent: req.headers['user-agent'],
+  correlationId: req.correlationId || req.id,
+  causationId: req.id
 });
 
 const googleCookieName = 'aero_google_oauth';
@@ -30,7 +32,7 @@ export class AuthController {
 
   register = async (req, res, next) => {
     try {
-      const result = await this.authService.register(req.body);
+      const result = await this.authService.register(req.body, getClientMeta(req));
       return ApiResponse.success(res, {
         statusCode: 201,
         message: 'Registration successful',
@@ -69,7 +71,15 @@ export class AuthController {
 
   startGoogleLogin = async (req, res, next) => {
     try {
-      const { url, browserToken } = await this.authService.startGoogleLogin();
+      const referer = req.headers.referer || req.headers.origin;
+      let clientReturnUrl = env.CLIENT_URL || 'http://localhost';
+      if (referer) {
+        try {
+          const parsed = new URL(referer);
+          clientReturnUrl = `${parsed.protocol}//${parsed.host}`;
+        } catch {}
+      }
+      const { url, browserToken } = await this.authService.startGoogleLogin(null, clientReturnUrl);
       res.setHeader('Cache-Control', 'no-store');
       res.cookie(googleCookieName, browserToken, { ...googleCookieOptions, maxAge: 600000 });
       return res.redirect(302, url);
@@ -86,10 +96,23 @@ export class AuthController {
       const browserToken = req.headers.cookie?.match(/(?:^|;\s*)aero_google_oauth=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
       const dto = req.method === 'GET' ? req.query : req.body;
       const result = await this.authService.googleCallback(dto, browserToken, getClientMeta(req));
+      const responseData = toLoginResponse(result);
+
+      if (req.method === 'GET') {
+        const clientRedirectUrl = result.clientReturnUrl || env.CLIENT_URL || 'http://localhost';
+        const target = `${clientRedirectUrl.replace(/\/+$/, '')}/?accessToken=${encodeURIComponent(responseData.accessToken)}&refreshToken=${encodeURIComponent(responseData.refreshToken || '')}`;
+        return res.redirect(302, target);
+      }
+
       return ApiResponse.success(res, {
-        statusCode: 200, message: 'Google login successful', data: toLoginResponse(result)
+        statusCode: 200, message: 'Google login successful', data: responseData
       });
     } catch (error) {
+      if (req.method === 'GET') {
+        const clientRedirectUrl = env.CLIENT_URL || 'http://localhost';
+        const target = `${clientRedirectUrl.replace(/\/+$/, '')}/?authError=${encodeURIComponent(error.message || 'Google authentication failed')}`;
+        return res.redirect(302, target);
+      }
       next(error);
     }
   };

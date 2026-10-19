@@ -75,12 +75,28 @@ class LoadFactorResponse(BaseModel):
 class SnapshotListResponse(BaseModel):
     items: list[ReportSnapshot]
 
+from pydantic import field_validator, model_validator
+
 class RebuildSnapshotRequest(BaseModel):
     snapshotType: str
     from_: datetime = Field(..., alias="from")
     to: datetime
     
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    @field_validator("snapshotType")
+    @classmethod
+    def validate_snapshot_type(cls, v: str) -> str:
+        allowed = ["DAILY", "WEEKLY", "MONTHLY"]
+        if v not in allowed:
+            raise ValueError(f"Invalid snapshotType. Allowed values: {', '.join(allowed)}")
+        return v
+
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if self.from_ > self.to:
+            raise ValueError("Invalid date range: 'from' must be before or equal to 'to'")
+        return self
 
 class RebuildSnapshotResponse(BaseModel):
     jobId: str

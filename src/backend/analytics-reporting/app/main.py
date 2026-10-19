@@ -58,18 +58,25 @@ from datetime import datetime, timezone
 def get_error_code(status_code: int) -> str:
     mapping = {
         400: "VALIDATION_ERROR",
-        401: "UNAUTHORIZED",
+        401: "AUTHENTICATION_REQUIRED",
         403: "FORBIDDEN",
         404: "RESOURCE_NOT_FOUND",
         409: "RESOURCE_CONFLICT",
         422: "BUSINESS_RULE_VIOLATION",
-        500: "INTERNAL_ERROR"
+        500: "INTERNAL_SERVER_ERROR"
     }
     return mapping.get(status_code, "HTTP_EXCEPTION")
 
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
-    request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
+    request_id = getattr(request.state, "request_id", None) or request.headers.get("x-request-id")
+    if request_id:
+        try:
+            uuid.UUID(request_id)
+        except (ValueError, AttributeError):
+            request_id = str(uuid.uuid4())
+    else:
+        request_id = str(uuid.uuid4())
     return JSONResponse(
         status_code=exc.status_code,
         content={
@@ -84,7 +91,14 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
+    request_id = getattr(request.state, "request_id", None) or request.headers.get("x-request-id")
+    if request_id:
+        try:
+            uuid.UUID(request_id)
+        except (ValueError, AttributeError):
+            request_id = str(uuid.uuid4())
+    else:
+        request_id = str(uuid.uuid4())
     details = [{"field": ".".join(map(str, err["loc"])), "issue": err["msg"]} for err in exc.errors()]
     return JSONResponse(
         status_code=400,
@@ -97,6 +111,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
             "requestId": request_id
         }
     )
+
 
 app.include_router(reports.router, prefix="/api/v1")
 

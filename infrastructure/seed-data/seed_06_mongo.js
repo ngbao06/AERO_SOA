@@ -27,10 +27,11 @@ bDb.saga_instance_states.insertOne({
 let iDb = db.getSiblingDB(identityDbName);
 iDb.notification_logs.deleteMany({ user_id: 'a1b2c3d4-0000-0000-0000-000000000003' });
 iDb.notification_logs.insertOne({
+    event_id: 'a1b2c3d4-0000-4000-8000-000000000901',
     user_id: 'a1b2c3d4-0000-0000-0000-000000000003',
-    type: 'EMAIL',
-    subject: 'Booking Confirmation VN123',
-    content: 'Your booking b1b2c3d4-0000-0000-0000-000000000001 has been confirmed!',
+    channel: 'EMAIL',
+    template: 'BOOKING_CONFIRMATION',
+    provider_response: { message_id: 'seed-message-001' },
     status: 'SENT',
     timestamp: new Date()
 });

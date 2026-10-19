@@ -6,6 +6,8 @@ import { tokenService } from './token.service.js';
 import { AppError } from '../../middlewares/error.middleware.js';
 import { googleOAuthService as defaultGoogleOAuthService } from './google-oauth.service.js';
 import { encryptIdentityDocument } from '../rbac/user.service.js';
+import { activityLogRepository } from '../../repositories/activityLog.repository.js';
+import { publishUserRegistered } from '../../events/userRegistered.publisher.js';
 
 /**
  * AuthService
@@ -13,18 +15,38 @@ import { encryptIdentityDocument } from '../rbac/user.service.js';
  * Tuân thủ Section 4.1 trong AI_RULES.md và Section 3 trong APIs.md
  */
 export class AuthService {
-  constructor(userRepo = userRepository, tokenRepo = tokenRepository, tService = tokenService, gService = defaultGoogleOAuthService) {
+  constructor(
+    userRepo = userRepository,
+    tokenRepo = tokenRepository,
+    tService = tokenService,
+    gService = defaultGoogleOAuthService,
+    activityRepo = activityLogRepository,
+    userRegisteredPublisher = publishUserRegistered
+  ) {
     this.userRepository = userRepo;
     this.tokenRepository = tokenRepo;
     this.tokenService = tService;
     this.googleOAuthService = gService;
+    this.activityLogRepository = activityRepo;
+    this.userRegisteredPublisher = userRegisteredPublisher;
+  }
+
+  async auditUserAction(user, action, metadata = {}) {
+    await this.activityLogRepository.create({
+      actorId: user.id,
+      actorRole: user.role || 'PASSENGER',
+      action,
+      targetEntity: 'USER',
+      targetId: user.id,
+      metadata
+    });
   }
 
   /**
    * Đăng ký tài khoản hành khách mới
    * POST /api/v1/auth/register
    */
-  async register(dto) {
+  async register(dto, metadata = {}) {
     const { email, password, fullName, phone, dateOfBirth, identityDocument } = dto;
 
     const existingUser = await this.userRepository.findByEmail(email);
@@ -49,19 +71,35 @@ export class AuthService {
       status: 'PENDING_VERIFICATION'
     });
 
-    const verificationToken = crypto.randomUUID();
-    await this.tokenRepository.saveEmailVerificationToken(
-      verificationToken,
-      {
-        userId,
-        email: newUser.email
-      },
-      86400
-    );
+    let event;
+    try {
+      event = await this.userRegisteredPublisher(userId, metadata);
+    } catch (error) {
+      console.error('[AuthService] UserRegistered publish failed:', error.message);
+      const cleanupResults = await Promise.allSettled([
+        this.userRepository.softDelete(userId),
+        this.tokenRepository.revokeAllUserTokens(userId),
+        this.tokenRepository.deleteEmailVerificationTokensForUser?.(userId)
+      ]);
+      const cleanupFailure = cleanupResults.find((result) => result.status === 'rejected');
+      if (cleanupFailure) {
+        console.error('[AuthService] Registration rollback cleanup failed:', cleanupFailure.reason?.message);
+      }
+      throw new AppError(
+        'Registration is temporarily unavailable. Please try again later.',
+        503,
+        'SERVICE_UNAVAILABLE'
+      );
+    }
+
+    await this.auditUserAction(newUser, 'USER_REGISTERED', {
+      status: 'PENDING_VERIFICATION',
+      registrationMethod: 'PASSWORD'
+    });
 
     return {
       user: newUser,
-      verificationToken
+      eventId: event.eventId
     };
   }
 
@@ -70,26 +108,14 @@ export class AuthService {
    * POST /api/v1/auth/verify-email
    */
   async verifyEmail(dto) {
-    const { token, email } = dto;
-    let targetUserId = null;
-    let targetEmail = email;
-
-    if (token) {
-      const verifyData = await this.tokenRepository.getEmailVerificationToken(token);
-      if (verifyData) {
-        targetUserId = verifyData.userId;
-        targetEmail = verifyData.email;
-      }
+    const { token } = dto;
+    const verifyData = await this.tokenRepository.getEmailVerificationToken(token);
+    if (!verifyData?.userId) {
+      throw new AppError('Invalid or expired email verification token', 422, 'BUSINESS_RULE_VIOLATION');
     }
 
-    let user = null;
-    if (targetUserId) {
-      user = await this.userRepository.findById(targetUserId);
-    } else if (targetEmail) {
-      user = await this.userRepository.findByEmail(targetEmail);
-    }
-
-    if (!user) {
+    let user = await this.userRepository.findById(verifyData.userId);
+    if (!user || user.email !== verifyData.email || user.status !== 'PENDING_VERIFICATION') {
       throw new AppError('Invalid or expired email verification token', 422, 'BUSINESS_RULE_VIOLATION');
     }
 
@@ -99,9 +125,8 @@ export class AuthService {
       status: 'ACTIVE',
       email_verified_at: verifiedAt
     });
-    if (token) {
-      await this.tokenRepository.deleteEmailVerificationToken(token);
-    }
+    await this.tokenRepository.deleteEmailVerificationToken(token);
+    await this.auditUserAction(user, 'EMAIL_VERIFIED', { status: 'ACTIVE' });
 
     return {
       userId: user.id,
@@ -135,6 +160,10 @@ export class AuthService {
       throw new AppError('Invalid email or password', 401, 'AUTHENTICATION_REQUIRED');
     }
 
+    if (user.status === 'PENDING_VERIFICATION') {
+      throw new AppError('Email verification is required before login.', 403, 'FORBIDDEN');
+    }
+
     if (user.status === 'SUSPENDED' || user.status === 'INACTIVE') {
       throw new AppError(
         'Account suspended or inactive. Please contact customer support.',
@@ -154,11 +183,11 @@ export class AuthService {
   /**
    * Bắt đầu luồng redirect Google OAuth2 (GET /api/v1/auth/google).
    */
-  async startGoogleLogin() {
-    const { url, state, nonce, codeVerifier } = await this.googleOAuthService.createAuthorizationRequest();
+  async startGoogleLogin(customRedirectUri, clientReturnUrl) {
+    const { url, state, nonce, codeVerifier, redirectUri } = await this.googleOAuthService.createAuthorizationRequest(customRedirectUri);
     const browserToken = crypto.randomBytes(32).toString('base64url');
     const browserHash = crypto.createHash('sha256').update(browserToken).digest('hex');
-    await this.tokenRepository.saveGoogleOAuthState(state, { browserHash, nonce, codeVerifier });
+    await this.tokenRepository.saveGoogleOAuthState(state, { browserHash, nonce, codeVerifier, redirectUri, clientReturnUrl });
     return { url, browserToken };
   }
 
@@ -174,7 +203,11 @@ export class AuthService {
     if (dto.error) {
       throw new AppError('Google authorization was denied or failed', 401, 'GOOGLE_AUTH_FAILED');
     }
-    return this.googleLogin({ authorizationCode: dto.code }, metadata, context);
+    const result = await this.googleLogin({ authorizationCode: dto.code }, metadata, context);
+    return {
+      ...result,
+      clientReturnUrl: context.clientReturnUrl
+    };
   }
 
   /** Đăng nhập / Đăng ký qua credentials đã được Google xác minh. */
@@ -229,6 +262,10 @@ export class AuthService {
         status: 'ACTIVE',
         email_verified_at: new Date().toISOString()
       });
+      await this.auditUserAction(user, 'USER_REGISTERED', {
+        status: 'ACTIVE',
+        registrationMethod: 'GOOGLE'
+      });
     }
 
     if (user.status === 'SUSPENDED' || user.status === 'INACTIVE') {
@@ -255,19 +292,11 @@ export class AuthService {
     return await this.tokenService.rotateRefreshToken(
       refreshToken,
       async (userId) => {
-        if (userId === 'mock_user_id') {
-          return {
-            id: crypto.randomUUID(),
-            email: 'passenger@example.com',
-            role: 'PASSENGER',
-            status: 'ACTIVE'
-          };
-        }
         const user = await this.userRepository.findById(userId);
         if (!user || user.deleted_at) {
           throw new AppError('User associated with token no longer exists', 401, 'AUTHENTICATION_REQUIRED');
         }
-        if (user.status === 'SUSPENDED' || user.status === 'INACTIVE') {
+        if (user.status !== 'ACTIVE') {
           throw new AppError('Account suspended or inactive', 403, 'FORBIDDEN');
         }
         return user;
@@ -306,26 +335,17 @@ export class AuthService {
     }
 
     const dbUser = await this.userRepository.findById(user.userId);
-    if (dbUser) {
-      if (dbUser.deleted_at) {
-        throw new AppError('User account deleted', 401, 'AUTHENTICATION_REQUIRED');
-      }
-      if (dbUser.status === 'SUSPENDED' || dbUser.status === 'INACTIVE') {
-        throw new AppError('User account suspended', 403, 'FORBIDDEN');
-      }
-      return {
-        userId: dbUser.id,
-        email: dbUser.email,
-        role: dbUser.role,
-        roles: [dbUser.role]
-      };
+    if (!dbUser || dbUser.deleted_at) {
+      throw new AppError('User account no longer exists', 401, 'AUTHENTICATION_REQUIRED');
     }
-
+    if (dbUser.status !== 'ACTIVE') {
+      throw new AppError('User account is not active', 403, 'FORBIDDEN');
+    }
     return {
-      userId: user.userId,
-      email: user.email,
-      role: user.role || 'PASSENGER',
-      roles: user.roles || [user.role || 'PASSENGER']
+      userId: dbUser.id,
+      email: dbUser.email,
+      role: dbUser.role,
+      roles: [dbUser.role]
     };
   }
 }

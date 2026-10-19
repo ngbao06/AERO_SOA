@@ -43,7 +43,9 @@ redisClient.on('close', () => {
  */
 export const connectRedis = async () => {
     try {
-        await redisClient.connect();
+        if (redisClient.status === 'wait' || redisClient.status === 'end') {
+            await redisClient.connect();
+        }
         const pingResult = await redisClient.ping();
         console.log(`[Redis] Ping response: ${pingResult}`);
     } catch (error) {
@@ -52,12 +54,18 @@ export const connectRedis = async () => {
     }
 };
 
+export const checkRedis = async () => {
+    const response = await redisClient.ping();
+    if (response !== 'PONG') throw new Error('Redis ping failed');
+    return true;
+};
+
 /**
  * Đóng kết nối Redis khi tắt ứng dụng
  */
 export const closeRedis = async () => {
     try {
-        await redisClient.quit();
+        if (redisClient.status !== 'end') await redisClient.quit();
         console.log('[Redis] Connection disconnected gracefully');
     } catch (error) {
         console.error('[Redis] Error disconnecting Redis:', error.message);

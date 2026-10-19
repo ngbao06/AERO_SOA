@@ -17,7 +17,7 @@
 
 | Database/service | PostgreSQL | MongoDB | Redis |
 | --- | --- | --- | --- |
-| `identity_db` | `users` | `notification_logs` | refresh token, JWT blacklist, gate session |
+| `identity_db` | `users` | `notification_logs`, `notification_campaigns`, `activity_logs` | refresh token, JWT blacklist, gate session |
 | `flight_db` | `airports`, `airlines`, `planes`, `flights` | `flight_status_updates` | flight search cache |
 | `booking_db` | `seats`, `bookings`, `tickets` | `saga_instance_states`, `activity_logs` | seat locks |
 | `payment_db` | `payments`, `payment_transactions`, `refunds` | - | payment idempotency |
@@ -613,14 +613,43 @@ Chỉ mục: `{flight_id: 1, timestamp: -1}` phục vụ truy vấn lịch sử 
 ```json
 {
   "_id": "ObjectId",
+  "event_id": "UUID",
   "user_id": "UUID",
-  "channel": "EMAIL | SMS",
+  "channel": "EMAIL | SMS | PUSH",
   "template": "string",
   "status": "SENT | FAILED | RETRYING",
   "provider_response": "object",
   "timestamp": "ISODate"
 }
 ```
+
+Chỉ mục unique `{event_id: 1, channel: 1}` bảo đảm idempotency độc lập theo từng kênh. Index dùng partial filter cho phép đọc dữ liệu lịch sử được tạo trước khi `event_id` trở thành bắt buộc; mọi bản ghi mới qua service phải có `event_id`.
+
+**Collection `notification_campaigns`**
+
+```json
+{
+  "_id": "ObjectId",
+  "campaign_id": "UUID (unique)",
+  "template": "string",
+  "channels": ["EMAIL | SMS | PUSH"],
+  "audience": "object",
+  "title": "string | null",
+  "data": "object | null",
+  "status": "SCHEDULED | QUEUED",
+  "scheduled_at": "ISODate",
+  "last_enqueue_error": {
+    "message": "internal error summary",
+    "occurred_at": "ISODate"
+  },
+  "created_at": "ISODate",
+  "updated_at": "ISODate"
+}
+```
+
+Campaign được tạo ở trạng thái `SCHEDULED`. Chỉ cập nhật thành `QUEUED` sau khi RabbitMQ publisher confirm thành công. Khi publish thất bại, campaign giữ nguyên `SCHEDULED` và chỉ lưu thông tin lỗi nội bộ đã giới hạn độ dài; API không expose trường lỗi này.
+
+Chỉ mục: `{campaign_id: 1}` unique và `{status: 1, scheduled_at: 1}`.
 
 Các schema dưới đây dùng Mongoose 8+. Các field lõi là required/enumerated; `metadata`, `old_data`, `new_data`, `provider_response` linh hoạt theo nghiệp vụ. Các collection audit bật `immutable` cho thời điểm tạo và không expose `findOneAndUpdate/delete` trong repository.
 
@@ -813,6 +842,10 @@ loyaltyHistorySchema.index({ user_id: 1, timestamp: -1 });
 
 ``` javascript
 const notificationLogSchema = new Schema({
+  event_id: {
+    type: String,
+    required: true
+  },
   user_id: {
     type: String,
     required: true,
@@ -820,7 +853,7 @@ const notificationLogSchema = new Schema({
   },
   channel: {
     type: String,
-    enum: ['EMAIL', 'SMS'],
+    enum: ['EMAIL', 'SMS', 'PUSH'],
     required: true
   },
   template: {
@@ -845,6 +878,10 @@ const notificationLogSchema = new Schema({
   versionKey: false
 });
 notificationLogSchema.index({ user_id: 1, timestamp: -1 });
+notificationLogSchema.index(
+  { event_id: 1, channel: 1 },
+  { unique: true, partialFilterExpression: { event_id: { $type: 'string' } } }
+);
 ```
 
 ``` javascript

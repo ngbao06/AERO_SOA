@@ -21,11 +21,12 @@ async def process_command_message(message: AbstractIncomingMessage):
             logger.info(f"Received command [{routing_key}]: {body}")
 
             async with AsyncSessionLocal() as session:
-                if routing_key == "loyalty.command.apply_voucher" or body.get("command") == "ApplyVoucherCommand":
+                cmd_type = body.get("eventType") or body.get("command")
+                if routing_key == "loyalty.command.apply_voucher" or cmd_type == "ApplyVoucherCommand":
                     await handle_apply_voucher(body, session)
-                elif routing_key == "loyalty.command.restore_voucher" or body.get("command") == "RestoreVoucherCommand":
+                elif routing_key == "loyalty.command.restore_voucher" or cmd_type == "RestoreVoucherCommand":
                     await handle_restore_voucher(body, session)
-                elif routing_key == "loyalty.command.award_points" or body.get("command") == "AwardPointsCommand":
+                elif routing_key == "loyalty.command.award_points" or cmd_type == "AwardPointsCommand":
                     await handle_award_points(body, session)
                 else:
                     logger.warning(f"Unhandled routing key in commands queue: {routing_key}")

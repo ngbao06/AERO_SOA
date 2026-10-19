@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Query, status, HTTPException
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
+import uuid
 
 from app.core.dependencies import require_admin
 from app.services.report_service import ReportService
@@ -37,6 +38,9 @@ async def get_dashboard(
             raise HTTPException(status_code=400, detail="Invalid preset. Allowed values: TODAY, YESTERDAY, LAST_WEEK")
     elif not from_date or not to_date:
         raise HTTPException(status_code=400, detail="Either 'from' and 'to' or 'preset' must be provided")
+    else:
+        if from_date > to_date:
+            raise HTTPException(status_code=400, detail="Invalid date range: 'from' must be before or equal to 'to'")
         
     return await controller.get_dashboard(from_date, to_date)
 
@@ -48,6 +52,10 @@ async def get_revenue(
     admin=Depends(require_admin),
     controller: ReportController = Depends(get_report_controller)
 ):
+    if group_by not in ["airline", "route", "day"]:
+        raise HTTPException(status_code=400, detail="Invalid groupBy. Allowed values: airline, route, day")
+    if from_date > to_date:
+        raise HTTPException(status_code=400, detail="Invalid date range: 'from' must be before or equal to 'to'")
     return await controller.get_revenue(from_date, to_date, group_by)
 
 @router.get("/load-factor", response_model=APIResponse[LoadFactorResponse])
@@ -58,6 +66,13 @@ async def get_load_factor(
     admin=Depends(require_admin),
     controller: ReportController = Depends(get_report_controller)
 ):
+    if from_date > to_date:
+        raise HTTPException(status_code=400, detail="Invalid date range: 'from' must be before or equal to 'to'")
+    if flight_id:
+        try:
+            uuid.UUID(flight_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid flightId: must be a valid UUID")
     return await controller.get_load_factor(from_date, to_date, flight_id)
 
 @router.get("/snapshots", response_model=APIResponse[SnapshotListResponse])
@@ -68,6 +83,10 @@ async def get_snapshots(
     admin=Depends(require_admin),
     controller: ReportController = Depends(get_report_controller)
 ):
+    if snapshot_type not in ["DAILY", "WEEKLY", "MONTHLY"]:
+        raise HTTPException(status_code=400, detail="Invalid snapshotType. Allowed values: DAILY, WEEKLY, MONTHLY")
+    if from_date > to_date:
+        raise HTTPException(status_code=400, detail="Invalid date range: 'from' must be before or equal to 'to'")
     return await controller.get_snapshots(snapshot_type, from_date, to_date)
 
 @router.post("/snapshots/rebuild", response_model=APIResponse[RebuildSnapshotResponse], status_code=status.HTTP_202_ACCEPTED)
@@ -77,3 +96,4 @@ async def rebuild_snapshots(
     controller: ReportController = Depends(get_report_controller)
 ):
     return await controller.rebuild_snapshots(request)
+

@@ -52,19 +52,23 @@ async def http_exception_handler(request: Request, exc: HTTPException):
     request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
     code_map = {
         400: "VALIDATION_ERROR",
-        401: "UNAUTHORIZED",
+        401: "AUTHENTICATION_REQUIRED",
         403: "FORBIDDEN",
         404: "RESOURCE_NOT_FOUND",
         409: "RESOURCE_CONFLICT",
         422: "BUSINESS_RULE_VIOLATION",
-        500: "INTERNAL_ERROR"
+        500: "INTERNAL_SERVER_ERROR"
     }
     error_code = code_map.get(exc.status_code, "ERROR")
+    message = exc.detail
+    if isinstance(exc.detail, dict):
+        error_code = exc.detail.get("code", error_code)
+        message = exc.detail.get("message", "Request failed")
     return JSONResponse(
         status_code=exc.status_code,
         content={
             "success": False,
-            "message": str(exc.detail),
+            "message": str(message),
             "data": None,
             "error": {
                 "code": error_code,
