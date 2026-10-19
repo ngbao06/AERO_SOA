@@ -1,0 +1,337 @@
+/* ==========================================================================
+   LOYALTY PROGRAM & VOUCHERS SECTION STYLES (/loyalty/points, /loyalty/vouchers)
+   ========================================================================== */
+
+.profile-section-card {
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border, #E5E9EE);
+  border-radius: var(--radius-lg, 16px);
+  padding: 24px;
+  box-shadow: var(--shadow-sm, 0 2px 4px rgba(28, 36, 48, 0.05));
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.profile-section-topbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border, #E5E9EE);
+}
+
+@media (min-width: 640px) {
+  .profile-section-topbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.profile-section-title {
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--navy, #0C2340);
+  line-height: 1.25;
+}
+
+.profile-section-subtitle {
+  font-size: 0.82rem;
+  color: var(--text-muted, #687176);
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+.profile-tab-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.profile-tab-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: var(--radius-md, 10px);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted, #687176);
+  background-color: #F1F5F9;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all var(--transition-normal, 0.25s ease);
+}
+
+.profile-tab-pill:hover {
+  background-color: #E2E8F0;
+  color: var(--navy, #0C2340);
+}
+
+.profile-tab-pill.active {
+  background-color: var(--primary, #0194F3);
+  color: #ffffff;
+  border-color: var(--primary, #0194F3);
+  box-shadow: 0 3px 8px rgba(1, 148, 243, 0.25);
+}
+
+/* Gold Tier Banner */
+.loyalty-banner-gold {
+  background: linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%);
+  border-radius: var(--radius-lg, 16px);
+  padding: 28px;
+  color: #ffffff;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(217, 119, 6, 0.25);
+}
+
+.loyalty-banner-header {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: relative;
+  z-index: 2;
+}
+
+@media (min-width: 640px) {
+  .loyalty-banner-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.loyalty-tier-title {
+  font-size: 1.6rem;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  line-height: 1.2;
+}
+
+.loyalty-expiring-card {
+  background: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: var(--radius-md, 10px);
+  padding: 10px 16px;
+  text-align: right;
+}
+
+.loyalty-progress-box {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  position: relative;
+  z-index: 2;
+}
+
+.loyalty-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: #FEF3C7;
+}
+
+.loyalty-progress-track {
+  width: 100%;
+  height: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.loyalty-progress-fill {
+  height: 100%;
+  background: #ffffff;
+  border-radius: 9999px;
+  transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Benefits Grid */
+.loyalty-benefits-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .loyalty-benefits-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.benefit-card-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  background-color: #F8FAFC;
+  border: 1px solid var(--border, #E5E9EE);
+  border-radius: var(--radius-md, 10px);
+  font-size: 0.8rem;
+  color: var(--text-main, #1C2430);
+  line-height: 1.45;
+}
+
+/* Points Table Card */
+.txn-table-card {
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border, #E5E9EE);
+  border-radius: var(--radius-lg, 16px);
+  box-shadow: var(--shadow-sm, 0 2px 4px rgba(28, 36, 48, 0.05));
+  overflow: hidden;
+}
+
+.txn-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.txn-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.8rem;
+}
+
+.txn-table thead {
+  background-color: #F8FAFC;
+  border-bottom: 1px solid var(--border, #E5E9EE);
+  color: var(--text-muted, #687176);
+  font-weight: 700;
+}
+
+.txn-table th {
+  padding: 14px 16px;
+  white-space: nowrap;
+}
+
+.txn-table tbody tr {
+  border-bottom: 1px solid #F1F5F9;
+  transition: background-color var(--transition-fast, 0.15s ease);
+}
+
+.txn-table tbody tr:hover {
+  background-color: #F8FAFC;
+}
+
+.txn-table td {
+  padding: 16px;
+  vertical-align: middle;
+}
+
+/* Vouchers Grid & Cards */
+.voucher-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .voucher-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.voucher-card-item {
+  background: #ffffff;
+  border: 2px dashed #BAE6FD;
+  border-radius: var(--radius-lg, 16px);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: var(--shadow-sm, 0 2px 4px rgba(28, 36, 48, 0.05));
+  transition: all var(--transition-normal, 0.25s ease);
+}
+
+.voucher-card-item:hover {
+  border-color: var(--primary, #0194F3);
+  box-shadow: var(--shadow-md, 0 4px 14px rgba(28, 36, 48, 0.08));
+}
+
+.voucher-code-pill {
+  font-family: monospace;
+  font-weight: 900;
+  font-size: 0.88rem;
+  color: var(--primary, #0194F3);
+  background-color: var(--primary-light, #EBF7FF);
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+
+.voucher-title {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--navy, #0C2340);
+  margin: 10px 0 4px;
+}
+
+.voucher-desc {
+  font-size: 0.78rem;
+  color: var(--text-muted, #687176);
+  line-height: 1.5;
+}
+
+.voucher-footer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, #E5E9EE);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Redeem Catalog Grid */
+.redeem-catalog-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .redeem-catalog-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.redeem-card-item {
+  background: #ffffff;
+  border: 1px solid var(--border, #E5E9EE);
+  border-radius: var(--radius-lg, 16px);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: var(--shadow-sm, 0 2px 4px rgba(28, 36, 48, 0.05));
+  transition: all var(--transition-normal, 0.25s ease);
+}
+
+.redeem-card-item:hover {
+  border-color: #BAE6FD;
+  box-shadow: var(--shadow-md, 0 4px 14px rgba(28, 36, 48, 0.08));
+}
+
+/* Status Badges */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill, 9999px);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status-badge.success {
+  background-color: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+}
+

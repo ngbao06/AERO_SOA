@@ -4,6 +4,7 @@
    ========================================================================== */
 
 .welcome-voucher-section {
+  margin-top: clamp(32px, 1vw, 48px);
   margin-bottom: 48px;
 }
 
@@ -238,10 +239,10 @@
 }
 
 .coupon-sub-label {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 1px;
-  color: var(--text-light);
+  color: #64748b;
   text-transform: uppercase;
 }
 
@@ -254,8 +255,8 @@
 }
 
 .coupon-hint {
-  font-size: 0.68rem;
-  color: var(--text-muted);
+  font-size: 0.75rem;
+  color: #64748b;
   font-weight: 500;
 }
 

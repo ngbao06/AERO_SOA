@@ -1,260 +1,246 @@
-import React, { useState } from 'react';
-import { 
-  ArrowLeftRight, 
-  Calendar, 
-  Users, 
-  Search, 
-  PlaneTakeoff, 
-  PlaneLanding, 
-  Sparkles, 
-  CheckCircle2, 
-  Clock, 
-  Ticket,
-  ChevronDown 
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowLeftRight,
+  CalendarDays,
+  CheckCircle2,
+  ChevronDown,
+  Clock3,
+  Search,
+  TicketCheck,
+  Users,
 } from 'lucide-react';
 import { useSearchStore } from '../../stores/useSearchStore';
 import AirportSelectModal from './AirportSelectModal';
 import PassengerPopover from './PassengerPopover';
+import DatePickerPopover from './DatePickerPopover';
+import CabinClassPopover from './CabinClassPopover';
+import { navigate } from '../../utils/navigation';
 import './FlightSearchWidget.css';
+
+const CABIN_LABELS = {
+  ECONOMY: 'Phổ thông',
+  BUSINESS: 'Thương gia',
+};
+
+const formatDepartureDate = (value) => {
+  if (!value) return { primary: 'Chọn ngày', secondary: 'Ngày khởi hành' };
+  const date = new Date(`${value}T00:00:00`);
+  return {
+    primary: new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: 'short', year: 'numeric' }).format(date),
+    secondary: new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(date),
+  };
+};
 
 export default function FlightSearchWidget({ onSearchSubmit }) {
   const {
-    tripType, setTripType,
-    fromAirport, setFromAirport,
-    toAirport, setToAirport,
+    fromAirport,
+    setFromAirport,
+    toAirport,
+    setToAirport,
     swapAirports,
-    departureDate, setDepartureDate,
-    returnDate, setReturnDate,
+    departureDate,
+    setDepartureDate,
     passengers,
-    cabinClass, setCabinClass
+    cabinClass,
+    setCabinClass,
   } = useSearchStore();
 
-  const [modalType, setModalType] = useState(null); // 'from' | 'to' | null
-  const [isPassengerOpen, setIsPassengerOpen] = useState(false);
-
-  // Tổng số hành khách
+  const [activePopover, setActivePopover] = useState(null);
+  const [swapRotation, setSwapRotation] = useState(0);
+  const [validationError, setValidationError] = useState('');
   const totalPassengers = passengers.adults + passengers.children + passengers.infants;
+  const formattedDate = useMemo(() => formatDepartureDate(departureDate), [departureDate]);
 
-  const handleFormSubmit = (e) => {
-    e.preventDefault();
+  const togglePopover = (name) => {
+    setValidationError('');
+    setActivePopover((current) => current === name ? null : name);
+  };
+
+  const handleSwap = () => {
+    swapAirports();
+    setSwapRotation((rotation) => rotation + 180);
+    setValidationError('');
+  };
+
+  const handleFormSubmit = (event) => {
+    event.preventDefault();
+    if (!fromAirport || !toAirport || !departureDate) {
+      setValidationError('Vui lòng chọn đủ điểm đi, điểm đến và ngày khởi hành.');
+      return;
+    }
+    if (fromAirport.iataCode === toAirport.iataCode) {
+      setValidationError('Điểm đi và điểm đến phải khác nhau.');
+      return;
+    }
+    setValidationError('');
+    const searchData = {
+      from: fromAirport.iataCode,
+      to: toAirport.iataCode,
+      departureDate,
+      passengers: totalPassengers,
+      cabinClass,
+    };
     if (onSearchSubmit) {
-      onSearchSubmit({
-        from: fromAirport.iataCode,
-        to: toAirport.iataCode,
-        departureDate,
-        returnDate: tripType === 'round-trip' ? returnDate : null,
-        passengers: totalPassengers,
-        cabinClass
+      onSearchSubmit(searchData);
+    } else {
+      const query = new URLSearchParams({
+        from: searchData.from,
+        to: searchData.to,
+        departureDate: searchData.departureDate,
+        passengers: String(searchData.passengers),
+        cabinClass: searchData.cabinClass,
+        tripType: 'one-way',
       });
+      navigate(`/flights?${query.toString()}`);
     }
   };
 
   return (
     <div className="search-widget-container">
       <div className="search-widget-card">
-        {/* Top Controls: Trip Type, Passengers & Cabin Class */}
-        <div className="search-top-bar">
-          <div className="trip-type-tabs">
-            <label className={`trip-type-label ${tripType === 'round-trip' ? 'active' : ''}`}>
-              <input 
-                type="radio" 
-                name="tripType" 
-                value="round-trip" 
-                checked={tripType === 'round-trip'}
-                onChange={() => setTripType('round-trip')}
-              />
-              <span>Khứ hồi</span>
-            </label>
-
-            <label className={`trip-type-label ${tripType === 'one-way' ? 'active' : ''}`}>
-              <input 
-                type="radio" 
-                name="tripType" 
-                value="one-way" 
-                checked={tripType === 'one-way'}
-                onChange={() => setTripType('one-way')}
-              />
-              <span>Một chiều</span>
-            </label>
-          </div>
-
-          <div className="top-bar-right-controls">
-            {/* Bộ chọn số lượng hành khách - Hiển thị dạng text và slide down */}
-            <div className="passenger-top-dropdown">
-              <button 
-                type="button" 
-                className={`passenger-top-trigger ${isPassengerOpen ? 'active' : ''}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsPassengerOpen(!isPassengerOpen);
-                }}
-                title="Chọn số lượng hành khách"
+        <form onSubmit={handleFormSubmit} className="search-widget-form">
+          {/* Hàng 1: Điểm đi, Điểm đến, Ngày khởi hành */}
+          <div className="search-row-primary">
+            <div className="search-field-group airport-group">
+              <span className="field-label">Từ</span>
+              <button
+                type="button"
+                className={`search-field airport-field ${activePopover === 'from' ? 'active-field' : ''}`}
+                onClick={() => togglePopover('from')}
               >
-                <Users size={16} className="top-control-icon" />
-                <span className="passenger-top-label">
-                  {passengers.adults} Người lớn, {passengers.children} Trẻ em, {passengers.infants} Em bé
+                <span className="field-content">
+                  <strong>{fromAirport?.city} ({fromAirport?.iataCode})</strong>
+                  <small>{fromAirport?.name}</small>
                 </span>
-                <ChevronDown size={14} className={`top-chevron ${isPassengerOpen ? 'rotated' : ''}`} />
               </button>
-
-              <PassengerPopover 
-                isOpen={isPassengerOpen} 
-                onClose={() => setIsPassengerOpen(false)} 
+              <AirportSelectModal
+                isOpen={activePopover === 'from'}
+                onClose={() => setActivePopover(null)}
+                onSelect={setFromAirport}
+                title="Chọn điểm khởi hành"
               />
             </div>
 
-            {/* Bộ chọn hạng ghế */}
-            <div className="cabin-class-selector">
-              <select 
-                value={cabinClass} 
-                onChange={(e) => setCabinClass(e.target.value)}
-                className="cabin-select"
-              >
-                <option value="ECONOMY">Phổ thông (Economy)</option>
-                <option value="BUSINESS">Thương gia (Business)</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* Main Grid: Airports, Dates, CTA */}
-        <form onSubmit={handleFormSubmit} className="search-inputs-grid">
-          {/* 1. Departure Airport */}
-          <div className="search-field-group airport-group">
-            <label className="field-label">Từ</label>
-            <div 
-              className={`search-field airport-field ${modalType === 'from' ? 'active-field' : ''}`} 
-              onClick={(e) => {
-                e.stopPropagation();
-                setModalType(modalType === 'from' ? null : 'from');
-              }}
+            <button
+              type="button"
+              className="btn-swap-airports"
+              title="Đổi điểm đi và đến"
+              aria-label="Đổi điểm đi và đến"
+              onClick={handleSwap}
             >
-              <div className="field-icon-wrap">
-                <PlaneTakeoff size={20} />
-              </div>
-              <div className="field-content">
-                <p className="airport-city-display">{fromAirport?.city} ({fromAirport?.iataCode})</p>
-                <span className="airport-sub-display">{fromAirport?.name}</span>
-              </div>
-            </div>
-
-            {/* Slide Down Dropdown chọn sân bay đi */}
-            <AirportSelectModal 
-              isOpen={modalType === 'from'}
-              onClose={() => setModalType(null)}
-              onSelect={(airport) => setFromAirport(airport)}
-              title="Chọn điểm khởi hành"
-            />
-          </div>
-
-          {/* Swap Button */}
-          <button 
-            type="button" 
-            className="btn-swap-airports" 
-            title="Đổi chiều sân bay"
-            onClick={(e) => {
-              e.stopPropagation();
-              swapAirports();
-            }}
-          >
-            <ArrowLeftRight size={18} />
-          </button>
-
-          {/* 2. Arrival Airport */}
-          <div className="search-field-group airport-group">
-            <label className="field-label">Đến</label>
-            <div 
-              className={`search-field airport-field ${modalType === 'to' ? 'active-field' : ''}`} 
-              onClick={(e) => {
-                e.stopPropagation();
-                setModalType(modalType === 'to' ? null : 'to');
-              }}
-            >
-              <div className="field-icon-wrap">
-                <PlaneLanding size={20} />
-              </div>
-              <div className="field-content">
-                <p className="airport-city-display">{toAirport?.city} ({toAirport?.iataCode})</p>
-                <span className="airport-sub-display">{toAirport?.name}</span>
-              </div>
-            </div>
-
-            {/* Slide Down Dropdown chọn sân bay đến */}
-            <AirportSelectModal 
-              isOpen={modalType === 'to'}
-              onClose={() => setModalType(null)}
-              onSelect={(airport) => setToAirport(airport)}
-              title="Chọn điểm đến"
-            />
-          </div>
-
-          {/* 3. Departure Date */}
-          <div className="search-field-group">
-            <label className="field-label">Ngày khởi hành</label>
-            <div className="search-field date-field">
-              <div className="field-icon-wrap">
-                <Calendar size={20} />
-              </div>
-              <div className="field-content">
-                <input 
-                  type="date" 
-                  className="date-native-input"
-                  value={departureDate}
-                  min={new Date().toISOString().split('T')[0]}
-                  onChange={(e) => setDepartureDate(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* 4. Return Date (Optional if round-trip) */}
-          <div className="search-field-group">
-            <label className="field-label">Ngày về</label>
-            <div className={`search-field date-field ${tripType === 'one-way' ? 'field-disabled' : ''}`}>
-              <div className="field-icon-wrap">
-                <Calendar size={20} />
-              </div>
-              <div className="field-content">
-                {tripType === 'round-trip' ? (
-                  <input 
-                    type="date" 
-                    className="date-native-input"
-                    value={returnDate}
-                    min={departureDate}
-                    onChange={(e) => setReturnDate(e.target.value)}
-                    required
-                  />
-                ) : (
-                  <p className="date-placeholder">Một chiều</p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* 5. CTA Button (Orange Traveloka Style) */}
-          <div className="search-cta-wrap">
-            <button type="submit" className="btn btn-accent btn-search-cta">
-              <Search size={22} />
-              <span>Tìm chuyến bay</span>
+              <ArrowLeftRight size={18} style={{ transform: `rotate(${swapRotation}deg)` }} />
             </button>
+
+            <div className="search-field-group airport-group">
+              <span className="field-label">Đến</span>
+              <button
+                type="button"
+                className={`search-field airport-field ${activePopover === 'to' ? 'active-field' : ''}`}
+                onClick={() => togglePopover('to')}
+              >
+                <span className="field-content">
+                  <strong>{toAirport?.city} ({toAirport?.iataCode})</strong>
+                  <small>{toAirport?.name}</small>
+                </span>
+              </button>
+              <AirportSelectModal
+                isOpen={activePopover === 'to'}
+                onClose={() => setActivePopover(null)}
+                onSelect={setToAirport}
+                title="Chọn điểm đến"
+              />
+            </div>
+
+            <div className="search-field-group date-popover-anchor">
+              <span className="field-label">Ngày khởi hành</span>
+              <button
+                type="button"
+                className={`search-field date-trigger ${activePopover === 'date' ? 'active-field' : ''}`}
+                onClick={() => togglePopover('date')}
+              >
+                <CalendarDays size={19} className="search-field-icon" />
+                <span className="field-content">
+                  <strong>{formattedDate.primary}</strong>
+                  <small>{formattedDate.secondary}</small>
+                </span>
+              </button>
+              <DatePickerPopover
+                isOpen={activePopover === 'date'}
+                onClose={() => setActivePopover(null)}
+                value={departureDate}
+                onChange={setDepartureDate}
+              />
+            </div>
+          </div>
+
+          {/* Hàng 2: Số lượng hành khách, Hạng ghế, Nút Tìm chuyến bay */}
+          <div className="search-row-secondary">
+            <div className="search-field-group passenger-popover-anchor">
+              <span className="field-label">Hành khách</span>
+              <button
+                type="button"
+                className={`search-field passenger-trigger passenger-top-trigger ${activePopover === 'passengers' ? 'active-field' : ''}`}
+                onClick={() => togglePopover('passengers')}
+              >
+                <Users size={19} className="search-field-icon" />
+                <span className="field-content">
+                  <strong>{totalPassengers} hành khách</strong>
+                  <small>
+                    {passengers.children + passengers.infants > 0
+                      ? `${passengers.children} trẻ em · ${passengers.infants} em bé`
+                      : 'Không có trẻ em'}
+                  </small>
+                </span>
+                <ChevronDown
+                  size={15}
+                  className={activePopover === 'passengers' ? 'trigger-chevron open' : 'trigger-chevron'}
+                />
+              </button>
+              <PassengerPopover
+                isOpen={activePopover === 'passengers'}
+                onClose={() => setActivePopover(null)}
+              />
+            </div>
+
+            <div className="search-field-group cabin-popover-anchor">
+              <span className="field-label">Hạng ghế</span>
+              <button
+                type="button"
+                className={`search-field cabin-class-trigger ${activePopover === 'cabin' ? 'active-field' : ''}`}
+                onClick={() => togglePopover('cabin')}
+              >
+                <span className="field-content">
+                  <strong>{CABIN_LABELS[cabinClass]}</strong>
+                  <small>{cabinClass === 'BUSINESS' ? 'Business' : 'Economy'}</small>
+                </span>
+                <ChevronDown
+                  size={15}
+                  className={activePopover === 'cabin' ? 'trigger-chevron open' : 'trigger-chevron'}
+                />
+              </button>
+              <CabinClassPopover
+                isOpen={activePopover === 'cabin'}
+                onClose={() => setActivePopover(null)}
+                value={cabinClass}
+                onChange={setCabinClass}
+              />
+            </div>
+
+            <div className="search-field-group search-submit-group">
+              <button type="submit" className="btn btn-accent btn-search-cta">
+                <Search size={20} />
+                <span>Tìm chuyến bay</span>
+              </button>
+            </div>
           </div>
         </form>
 
-        {/* Quick Utilities Bar */}
-        <div className="search-quick-bar">
-          <div className="quick-item">
-            <CheckCircle2 size={16} className="quick-icon" />
-            <span>Check-in trực tuyến trước 24h</span>
-          </div>
-          <div className="quick-item">
-            <Clock size={16} className="quick-icon" />
-            <span>Khóa giữ ghế 5 phút chống overbooking</span>
-          </div>
-          <div className="quick-item">
-            <Ticket size={16} className="quick-icon" />
-            <span>Nhận vé PNR & QR Code tức thì</span>
-          </div>
+        {validationError && <p className="search-validation-error" role="alert">{validationError}</p>}
+
+        <div className="search-quick-bar" aria-label="Quyền lợi tìm kiếm">
+          <span><CheckCircle2 size={15} />Check-in trực tuyến</span>
+          <span><Clock3 size={15} />Giữ ghế an toàn trong 5 phút</span>
+          <span><TicketCheck size={15} />Nhận PNR và QR tức thì</span>
         </div>
       </div>
     </div>

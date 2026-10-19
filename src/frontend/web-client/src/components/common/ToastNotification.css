@@ -1,0 +1,124 @@
+/* ==========================================================================
+   POPUP TOAST NOTIFICATION STYLES
+   ========================================================================== */
+
+.toast-container {
+  position: fixed;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  max-width: calc(100vw - 32px);
+}
+
+.toast-item {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 320px;
+  max-width: 520px;
+  padding: 13px 18px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 16px 36px rgba(7, 27, 50, 0.18), 0 4px 12px rgba(7, 27, 50, 0.08);
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.45;
+  border: 1px solid var(--border, #e2e8f0);
+  animation: toast-slide-down 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.toast-item.toast-exiting {
+  animation: toast-slide-exit 320ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
+}
+
+/* Slide in from top */
+@keyframes toast-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-40px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Slide down and fade out when disappearing */
+@keyframes toast-slide-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(28px) scale(0.96);
+  }
+}
+
+.toast-success {
+  border-left: 5px solid #10b981;
+  color: #064e3b;
+  background: #ffffff;
+}
+
+.toast-error {
+  border-left: 5px solid #ef4444;
+  color: #7f1d1d;
+  background: #ffffff;
+}
+
+.toast-info {
+  border-left: 5px solid #0284c7;
+  color: #0c4a6e;
+  background: #ffffff;
+}
+
+.toast-icon-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.toast-icon.success {
+  color: #10b981;
+}
+
+.toast-icon.error {
+  color: #ef4444;
+}
+
+.toast-icon.info {
+  color: #0284c7;
+}
+
+.toast-message {
+  flex: 1;
+  word-break: break-word;
+}
+
+.toast-close-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  margin-left: 4px;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.toast-close-btn:hover {
+  color: #334155;
+  background-color: #f1f5f9;
+}
+

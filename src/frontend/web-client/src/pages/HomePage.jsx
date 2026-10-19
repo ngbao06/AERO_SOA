@@ -1,13 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import HeroBanner from '../components/home/HeroBanner';
 import FlightSearchWidget from '../components/search/FlightSearchWidget';
 import WelcomeVoucher from '../components/home/WelcomeVoucher';
 import FlightsGridView from '../components/home/FlightsGridView';
 import BestSellers from '../components/home/BestSellers';
 import LoyaltyOffers from '../components/home/LoyaltyOffers';
-import RecommendedAirlines from '../components/home/RecommendedAirlines';
-import { X, Search, Ticket, CheckCircle2, AlertCircle } from 'lucide-react';
+import { X, Ticket, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { flightApi } from '../api/flightApi';
+import { navigate } from '../utils/navigation';
 import './HomePage.css';
 
 export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
@@ -15,20 +15,26 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
   const [pnrResult, setPnrResult] = useState(null);
   const [pnrLoading, setPnrLoading] = useState(false);
   const [pnrError, setPnrError] = useState(null);
-  const [searchNotification, setSearchNotification] = useState(null);
 
-  // Xử lý khi bấm nút "Tìm chuyến bay" từ Widget
+  useEffect(() => {
+    if (!isPnrModalOpen) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') onClosePnrModal();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [isPnrModalOpen, onClosePnrModal]);
+
   const handleSearchSubmit = (searchParams) => {
-    setSearchNotification(
-      `Đang tìm chuyến bay từ ${searchParams.from} sang ${searchParams.to} ngày ${searchParams.departureDate} cho ${searchParams.passengers} hành khách (Hạng ${searchParams.cabinClass})...`
-    );
-    // Tự động cuộn xuống phần danh sách chuyến bay
-    const el = document.getElementById('flights-grid-anchor');
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
-
-    setTimeout(() => {
-      setSearchNotification(null);
-    }, 4000);
+    const query = new URLSearchParams({
+      from: searchParams.from,
+      to: searchParams.to,
+      departureDate: searchParams.departureDate,
+      passengers: String(searchParams.passengers),
+      cabinClass: searchParams.cabinClass,
+      tripType: 'one-way',
+    });
+    navigate(`/flights?${query.toString()}`);
   };
 
   // Tra cứu mã PNR
@@ -43,7 +49,7 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
     try {
       const data = await flightApi.getTicketByPnr(pnrCode.trim().toUpperCase());
       setPnrResult(data);
-    } catch (err) {
+    } catch {
       // Fallback kết quả demo PNR
       if (pnrCode.trim().toUpperCase() === 'TEST' || pnrCode.trim().length >= 4) {
         setPnrResult({
@@ -65,23 +71,9 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
 
   return (
     <main className="homepage-main">
-      {/* 1. Hero Banner */}
-      <HeroBanner />
-
-      {/* 2. Floating Search Widget */}
-      <div id="search-section">
-        <FlightSearchWidget onSearchSubmit={handleSearchSubmit} />
-      </div>
-
-      {/* Thông báo tìm kiếm tương tác */}
-      {searchNotification && (
-        <div className="container">
-          <div className="search-feedback-alert animate-fade-in">
-            <CheckCircle2 size={18} />
-            <span>{searchNotification}</span>
-          </div>
-        </div>
-      )}
+      <HeroBanner>
+          <FlightSearchWidget onSearchSubmit={handleSearchSubmit} />
+      </HeroBanner>
 
       {/* 3. Welcome Voucher Banner (FR-LOY-02) */}
       <WelcomeVoucher />
@@ -101,14 +93,11 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
       {/* 6. Loyalty Offers (Silver / Gold / Diamond & Gate Upgrade) */}
       <LoyaltyOffers />
 
-      {/* 7. Recommended Airlines */}
-      <RecommendedAirlines />
-
       {/* Quick PNR Lookup Modal */}
       {isPnrModalOpen && (
         <div className="modal-backdrop animate-fade-in" onClick={onClosePnrModal}>
-          <div className="modal-dialog pnr-modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <button className="modal-close-btn" onClick={onClosePnrModal}>
+          <div className="modal-dialog pnr-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="pnr-modal-title" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="modal-close-btn" onClick={onClosePnrModal} aria-label="Đóng cửa sổ tra cứu PNR">
               <X size={18} />
             </button>
 
@@ -116,7 +105,7 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
               <div className="pnr-icon-wrap">
                 <Ticket size={24} />
               </div>
-              <h3 className="pnr-modal-title">Tra Cứu Mã Đặt Chỗ (PNR)</h3>
+              <h3 className="pnr-modal-title" id="pnr-modal-title">Tra Cứu Mã Đặt Chỗ (PNR)</h3>
               <p className="pnr-modal-sub">
                 Nhập mã PNR 6-8 ký tự trên vé điện tử để kiểm tra lịch bay & trạng thái ghế
               </p>
@@ -131,6 +120,7 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
                   value={pnrCode}
                   onChange={(e) => setPnrCode(e.target.value.toUpperCase())}
                   maxLength={10}
+                  autoFocus
                   required
                 />
                 <button type="submit" className="btn btn-primary" disabled={pnrLoading}>
@@ -154,7 +144,7 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
                 </div>
                 <div className="pnr-detail-row">
                   <span className="pnr-d-label">Mã PNR:</span>
-                  <span className="pnr-d-val font-mono">{pnrResult.pnrCode}</span>
+                  <span className="pnr-d-val pnr-font-mono">{pnrResult.pnrCode}</span>
                 </div>
                 <div className="pnr-detail-row">
                   <span className="pnr-d-label">Hành khách:</span>
@@ -166,7 +156,7 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
                 </div>
                 <div className="pnr-detail-row">
                   <span className="pnr-d-label">Hạng ghế / Số ghế:</span>
-                  <span className="pnr-d-val font-bold">{pnrResult.cabinClass} — Ghế {pnrResult.seatNumber}</span>
+                  <span className="pnr-d-val pnr-d-emphasis">{pnrResult.cabinClass} — Ghế {pnrResult.seatNumber}</span>
                 </div>
               </div>
             )}

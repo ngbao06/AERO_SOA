@@ -183,11 +183,11 @@ export class AuthService {
   /**
    * Bắt đầu luồng redirect Google OAuth2 (GET /api/v1/auth/google).
    */
-  async startGoogleLogin() {
-    const { url, state, nonce, codeVerifier } = await this.googleOAuthService.createAuthorizationRequest();
+  async startGoogleLogin(customRedirectUri, clientReturnUrl) {
+    const { url, state, nonce, codeVerifier, redirectUri } = await this.googleOAuthService.createAuthorizationRequest(customRedirectUri);
     const browserToken = crypto.randomBytes(32).toString('base64url');
     const browserHash = crypto.createHash('sha256').update(browserToken).digest('hex');
-    await this.tokenRepository.saveGoogleOAuthState(state, { browserHash, nonce, codeVerifier });
+    await this.tokenRepository.saveGoogleOAuthState(state, { browserHash, nonce, codeVerifier, redirectUri, clientReturnUrl });
     return { url, browserToken };
   }
 
@@ -203,7 +203,11 @@ export class AuthService {
     if (dto.error) {
       throw new AppError('Google authorization was denied or failed', 401, 'GOOGLE_AUTH_FAILED');
     }
-    return this.googleLogin({ authorizationCode: dto.code }, metadata, context);
+    const result = await this.googleLogin({ authorizationCode: dto.code }, metadata, context);
+    return {
+      ...result,
+      clientReturnUrl: context.clientReturnUrl
+    };
   }
 
   /** Đăng nhập / Đăng ký qua credentials đã được Google xác minh. */
