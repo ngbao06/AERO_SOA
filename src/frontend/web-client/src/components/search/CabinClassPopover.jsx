@@ -1,14 +1,32 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
+import { flightApi } from '../../api/flightApi';
 import './SearchPopover.css';
 
-const CABIN_OPTIONS = [
+const DEFAULT_CABIN_OPTIONS = [
   { value: 'ECONOMY', label: 'Phổ thông', description: 'Economy · Tiết kiệm và linh hoạt' },
   { value: 'BUSINESS', label: 'Thương gia', description: 'Business · Ưu tiên và tiện nghi' },
 ];
 
 export default function CabinClassPopover({ isOpen, onClose, value, onChange }) {
+  const [cabinOptions, setCabinOptions] = useState(DEFAULT_CABIN_OPTIONS);
   const popoverRef = useRef(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    // Lấy dữ liệu các loại ghế từ flightApi
+    flightApi.getCabinClasses().then((options) => {
+      if (isMounted && Array.isArray(options) && options.length > 0) {
+        setCabinOptions(options);
+      }
+    }).catch((err) => {
+      console.warn('[CabinClassPopover] Lỗi lấy danh sách hạng ghế:', err);
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -30,7 +48,7 @@ export default function CabinClassPopover({ isOpen, onClose, value, onChange }) 
   return (
     <div className="search-popover cabin-class-popover" ref={popoverRef} role="listbox" aria-label="Chọn hạng ghế">
       <p className="search-popover-title">Hạng ghế</p>
-      {CABIN_OPTIONS.map((option) => {
+      {cabinOptions.map((option) => {
         const isSelected = option.value === value;
         return (
           <button

@@ -7,6 +7,7 @@ import BestSellers from '../components/home/BestSellers';
 import LoyaltyOffers from '../components/home/LoyaltyOffers';
 import { X, Ticket, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { flightApi } from '../api/flightApi';
+import { navigate } from '../utils/navigation';
 import './HomePage.css';
 
 export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
@@ -33,7 +34,7 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
       cabinClass: searchParams.cabinClass,
       tripType: 'one-way',
     });
-    window.location.assign(`/flights?${query.toString()}`);
+    navigate(`/flights?${query.toString()}`);
   };
 
   // Tra cứu mã PNR
@@ -143,7 +144,7 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
                 </div>
                 <div className="pnr-detail-row">
                   <span className="pnr-d-label">Mã PNR:</span>
-                  <span className="pnr-d-val font-mono">{pnrResult.pnrCode}</span>
+                  <span className="pnr-d-val pnr-font-mono">{pnrResult.pnrCode}</span>
                 </div>
                 <div className="pnr-detail-row">
                   <span className="pnr-d-label">Hành khách:</span>
@@ -155,7 +156,7 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
                 </div>
                 <div className="pnr-detail-row">
                   <span className="pnr-d-label">Hạng ghế / Số ghế:</span>
-                  <span className="pnr-d-val font-bold">{pnrResult.cabinClass} — Ghế {pnrResult.seatNumber}</span>
+                  <span className="pnr-d-val pnr-d-emphasis">{pnrResult.cabinClass} — Ghế {pnrResult.seatNumber}</span>
                 </div>
               </div>
             )}

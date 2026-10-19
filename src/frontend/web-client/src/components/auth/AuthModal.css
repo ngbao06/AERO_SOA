@@ -129,6 +129,15 @@
   border: 1px solid #fecaca;
 }
 
+.form-success-alert {
+  background-color: #ecfdf5;
+  color: var(--success);
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  border: 1px solid #a7f3d0;
+}
+
 .btn-submit-auth {
   width: 100%;
   padding: 12px;

@@ -1,11 +1,39 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Search, MapPin } from 'lucide-react';
+import { flightApi } from '../../api/flightApi';
 import { MOCK_AIRPORTS } from '../../data/mockData';
 import './AirportSelectModal.css';
 
 export default function AirportSelectModal({ isOpen, onClose, onSelect, title = "Chọn sân bay" }) {
   const [searchTerm, setSearchTerm] = useState('');
+  const [airports, setAirports] = useState(MOCK_AIRPORTS);
+  const [isLoading, setIsLoading] = useState(false);
   const dropdownRef = useRef(null);
+
+  // Gọi API /airports khi modal mở hoặc khi component mount
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchAirports = async () => {
+      setIsLoading(true);
+      try {
+        const data = await flightApi.getAirports();
+        if (isMounted && Array.isArray(data) && data.length > 0) {
+          setAirports(data);
+        }
+      } catch (err) {
+        console.error('Lỗi khi tải danh sách sân bay từ API:', err);
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    };
+
+    fetchAirports();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!isOpen) {
@@ -37,11 +65,13 @@ export default function AirportSelectModal({ isOpen, onClose, onSelect, title = 
 
   if (!isOpen) return null;
 
-  const filteredAirports = MOCK_AIRPORTS.filter(airport => 
-    airport.city.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    airport.iataCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    airport.name.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredAirports = airports.filter((airport) => {
+    const term = searchTerm.toLowerCase();
+    const city = (airport.city || '').toLowerCase();
+    const code = (airport.iataCode || '').toLowerCase();
+    const name = (airport.name || '').toLowerCase();
+    return city.includes(term) || code.includes(term) || name.includes(term);
+  });
 
   return (
     <div className="airport-dropdown-menu" ref={dropdownRef} onClick={(e) => e.stopPropagation()}>
@@ -79,11 +109,12 @@ export default function AirportSelectModal({ isOpen, onClose, onSelect, title = 
       <div className="airport-list">
         <div className="airport-list-header">
           <span>{searchTerm ? 'Kết quả tìm kiếm' : 'Sân bay phổ biến'}</span>
+          {isLoading && <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Đang cập nhật...</span>}
         </div>
         {filteredAirports.length > 0 ? (
           filteredAirports.map((airport) => (
             <div 
-              key={airport.id} 
+              key={airport.id || airport.iataCode} 
               className="airport-item"
               onClick={() => {
                 onSelect(airport);

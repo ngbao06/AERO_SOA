@@ -14,6 +14,7 @@ import AirportSelectModal from './AirportSelectModal';
 import PassengerPopover from './PassengerPopover';
 import DatePickerPopover from './DatePickerPopover';
 import CabinClassPopover from './CabinClassPopover';
+import { navigate } from '../../utils/navigation';
 import './FlightSearchWidget.css';
 
 const CABIN_LABELS = {
@@ -72,13 +73,26 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
       return;
     }
     setValidationError('');
-    onSearchSubmit?.({
+    const searchData = {
       from: fromAirport.iataCode,
       to: toAirport.iataCode,
       departureDate,
       passengers: totalPassengers,
       cabinClass,
-    });
+    };
+    if (onSearchSubmit) {
+      onSearchSubmit(searchData);
+    } else {
+      const query = new URLSearchParams({
+        from: searchData.from,
+        to: searchData.to,
+        departureDate: searchData.departureDate,
+        passengers: String(searchData.passengers),
+        cabinClass: searchData.cabinClass,
+        tripType: 'one-way',
+      });
+      navigate(`/flights?${query.toString()}`);
+    }
   };
 
   return (
