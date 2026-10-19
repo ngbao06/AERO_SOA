@@ -1,3 +1,19 @@
+import asyncio
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from pymongo.errors import DuplicateKeyError, AutoReconnect
+from app.messaging import saga_handlers, consumer
+from app.messaging.connection import RabbitMQManager
+from app.models.postgres_models import Voucher, VoucherStatusEnum, DiscountTypeEnum
+from app.repositories.postgres.voucher_repository import VoucherRepository
+from app.schemas.envelope import EventEnvelope
+from app.schemas.voucher import ApplyVoucherCommandPayload
+from app.services.voucher_service import VoucherService, VoucherApplicationError
+
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 import uuid
@@ -145,3 +161,372 @@ def test_restore_voucher_with_admin_and_internal_marker_success(client: TestClie
         data = res.json()
         assert data["success"] is True
 
+
+
+# Sprint 5 messaging regression checks; no live database/broker required.
+
+def _saga_command():
+    return {
+        "commandId": str(uuid.uuid4()), "eventType": "ApplyVoucherCommand",
+        "eventVersion": 1, "occurredAt": datetime.now(timezone.utc).isoformat(),
+        "producer": "booking-seat-service", "sagaId": str(uuid.uuid4()),
+        "correlationId": str(uuid.uuid4()),
+        "payload": {"bookingId": str(uuid.uuid4()), "userId": str(uuid.uuid4()),
+                    "voucherCode": "SAGA20", "amountSnapshot": "1000000.00"},
+    }
+
+
+def _audit_collection():
+    docs = []
+
+    async def find_one(query):
+        alternatives = query.get("$or", [query])
+        return next((d for d in docs if any(all(d.get(k) == v for k, v in q.items()) for q in alternatives)), None)
+
+    async def insert_one(doc):
+        if any(d["_id"] == doc["_id"] for d in docs):
+            raise DuplicateKeyError("Duplicate operation")
+        docs.append(dict(doc))
+
+    return SimpleNamespace(docs=docs, find_one=AsyncMock(side_effect=find_one), insert_one=AsyncMock(side_effect=insert_one))
+
+
+def _voucher_for(command):
+    return Voucher(
+        id=uuid.uuid4(), code="SAGA20", discount_type=DiscountTypeEnum.PERCENT,
+        discount_value=Decimal("20.00"), status=VoucherStatusEnum.AVAILABLE,
+        owner_user_id=uuid.UUID(command["payload"]["userId"]),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+    )
+
+
+@pytest.mark.parametrize("amount, discount_type, value, expected", [
+    ("1000000.00", "PERCENT", "20.00", ("200000.00", "800000.00")),
+    ("0.00", "PERCENT", "20.00", ("0.00", "0.00")),
+    ("0.00", "FIXED", "50000.00", ("0.00", "0.00")),
+    ("100.00", "FIXED", "50000.00", ("100.00", "0.00")),
+    ("1.01", "PERCENT", "50.00", ("0.50", "0.51")),
+])
+def test_saga_discount_boundaries(amount, discount_type, value, expected):
+    voucher = _voucher_for(_saga_command())
+    voucher.discount_type = DiscountTypeEnum(discount_type)
+    voucher.discount_value = Decimal(value)
+    result = VoucherService.calculate_discount(voucher, Decimal(amount))
+    assert tuple(f"{v:.2f}" for v in result) == expected
+    assert sum(result) == Decimal(amount)
+
+
+@pytest.mark.parametrize("change", [
+    {"eventVersion": 2}, {"eventVersion": True}, {"sagaId": "bad-uuid"},
+    {"sagaId": None}, {"correlationId": None}, {"commandId": None},
+    {"occurredAt": "2026-10-19T10:00:00"}, {"extra": "unexpected"},
+])
+def test_saga_rejects_invalid_envelopes(change):
+    body = _saga_command()
+    body.update(change)
+    with pytest.raises(ValueError):
+        EventEnvelope.model_validate(body)
+
+
+@pytest.mark.parametrize("change", [
+    {"userId": None}, {"bookingId": "bad-uuid"}, {"amountSnapshot": "-1.00"},
+    {"amountSnapshot": "NaN"}, {"amountSnapshot": "10.001"},
+    {"amountSnapshot": 100.0}, {"orderAmount": "100.00"}, {"voucherId": None},
+])
+def test_saga_rejects_invalid_payloads(change):
+    payload = _saga_command()["payload"]
+    payload.update(change)
+    with pytest.raises(ValueError):
+        ApplyVoucherCommandPayload.model_validate(payload)
+
+
+@pytest.mark.asyncio
+async def test_saga_apply_and_replay_keep_one_update_and_same_event():
+    command = _saga_command()
+    voucher = _voucher_for(command)
+    repo = AsyncMock(spec=VoucherRepository)
+    repo.get_by_code_for_update.return_value = voucher
+    repo.update.return_value = voucher
+    db = {"processed_commands": _audit_collection(), "voucher_audit_trail": _audit_collection()}
+    with (patch.object(saga_handlers, "VoucherRepository", return_value=repo),
+          patch.object(saga_handlers, "get_mongo_db", return_value=db),
+          patch.object(saga_handlers.rabbitmq_manager, "publish_event", new_callable=AsyncMock) as publish):
+        await saga_handlers.handle_apply_voucher(command, AsyncMock())
+        await saga_handlers.handle_apply_voucher(command, AsyncMock())
+    repo.update.assert_awaited_once()
+    assert len(db["processed_commands"].docs) == len(db["voucher_audit_trail"].docs) == 1
+    first, second = (call.args for call in publish.await_args_list)
+    assert first == second
+    assert first[0] == "loyalty.voucher_applied"
+    event = first[1]
+    assert event["payload"]["discountAmount"] == "200000.00"
+    assert event["payload"]["finalAmount"] == "800000.00"
+    assert event["sagaId"] == command["sagaId"]
+    assert event["correlationId"] == command["correlationId"]
+    assert event["causationId"] == command["commandId"]
+    EventEnvelope.model_validate(event)
+
+
+@pytest.mark.asyncio
+async def test_saga_failed_replay_uses_failure_route_and_omits_null_voucher():
+    command = _saga_command()
+    repo = AsyncMock(spec=VoucherRepository)
+    repo.get_by_code_for_update.return_value = None
+    db = {"processed_commands": _audit_collection(), "voucher_audit_trail": _audit_collection()}
+    with (patch.object(saga_handlers, "VoucherRepository", return_value=repo),
+          patch.object(saga_handlers, "get_mongo_db", return_value=db),
+          patch.object(saga_handlers.rabbitmq_manager, "publish_event", new_callable=AsyncMock) as publish):
+        await saga_handlers.handle_apply_voucher(command, AsyncMock())
+        await saga_handlers.handle_apply_voucher(command, AsyncMock())
+    for call in publish.await_args_list:
+        route, event = call.args
+        assert route == "loyalty.voucher_apply_failed"
+        assert event["eventType"] == "VoucherApplyFailed"
+        assert event["payload"]["code"] == "VOUCHER_NOT_FOUND"
+        assert "voucherId" not in event["payload"]
+    repo.update.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_saga_publish_failure_is_recoverable_without_applying_twice():
+    command = _saga_command()
+    voucher = _voucher_for(command)
+    repo = AsyncMock(spec=VoucherRepository)
+    repo.get_by_code_for_update.return_value = voucher
+    repo.update.return_value = voucher
+    db = {"processed_commands": _audit_collection(), "voucher_audit_trail": _audit_collection()}
+    with (patch.object(saga_handlers, "VoucherRepository", return_value=repo),
+          patch.object(saga_handlers, "get_mongo_db", return_value=db),
+          patch.object(saga_handlers.rabbitmq_manager, "publish_event", new_callable=AsyncMock) as publish):
+        publish.side_effect = [ConnectionError("Broker unavailable"), None]
+        with pytest.raises(ConnectionError):
+            await saga_handlers.handle_apply_voucher(command, AsyncMock())
+        await saga_handlers.handle_apply_voucher(command, AsyncMock())
+    repo.update.assert_awaited_once()
+    assert publish.await_args_list[0].args == publish.await_args_list[1].args
+
+
+@pytest.mark.asyncio
+async def test_saga_mongo_unavailable_does_not_apply_voucher():
+    with (patch.object(saga_handlers, "get_mongo_db", return_value=None),
+          patch.object(saga_handlers, "VoucherRepository") as repository):
+        with pytest.raises(ConnectionError):
+            await saga_handlers.handle_apply_voucher(_saga_command(), AsyncMock())
+        repository.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_saga_retry_rejects_changed_amount_snapshot():
+    command = _saga_command()
+    voucher = _voucher_for(command)
+    repo = AsyncMock(spec=VoucherRepository)
+    repo.get_by_code_for_update.return_value = voucher
+    repo.update.return_value = voucher
+    db = {"processed_commands": _audit_collection(), "voucher_audit_trail": _audit_collection()}
+    with (patch.object(saga_handlers, "VoucherRepository", return_value=repo),
+          patch.object(saga_handlers, "get_mongo_db", return_value=db),
+          patch.object(saga_handlers.rabbitmq_manager, "publish_event", new_callable=AsyncMock) as publish):
+        await saga_handlers.handle_apply_voucher(command, AsyncMock())
+        command["payload"]["amountSnapshot"] = "2000000.00"
+        with pytest.raises(ValueError, match="amountSnapshot"):
+            await saga_handlers.handle_apply_voucher(command, AsyncMock())
+    publish.assert_awaited_once()
+    repo.update.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_apply_rejects_another_booking_and_checks_owner_on_retry():
+    command = _saga_command()
+    voucher = _voucher_for(command)
+    repo = AsyncMock(spec=VoucherRepository)
+    repo.get_by_code_for_update.return_value = voucher
+    repo.update.return_value = voucher
+    service = VoucherService(repo)
+    booking_id = uuid.UUID(command["payload"]["bookingId"])
+    user_id = uuid.UUID(command["payload"]["userId"])
+    await service.apply_voucher_for_booking(booking_id, user_id, voucher_code=voucher.code)
+    assert await service.apply_voucher_for_booking(booking_id, user_id, voucher_code=voucher.code) is voucher
+    with pytest.raises(VoucherApplicationError) as wrong_booking:
+        await service.apply_voucher_for_booking(uuid.uuid4(), user_id, voucher_code=voucher.code)
+    assert wrong_booking.value.code == "VOUCHER_ALREADY_USED"
+    with pytest.raises(VoucherApplicationError) as wrong_owner:
+        await service.apply_voucher_for_booking(booking_id, uuid.uuid4(), voucher_code=voucher.code)
+    assert wrong_owner.value.code == "VOUCHER_NOT_ELIGIBLE"
+    repo.update.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_publisher_never_swallows_failure():
+    manager = RabbitMQManager()
+    with pytest.raises(ConnectionError):
+        await manager.publish_event("loyalty.voucher_applied", {})
+    manager._is_connected = True
+    manager.events_exchange = AsyncMock()
+    manager.events_exchange.publish.side_effect = ConnectionError("Simulated publish failure")
+    with pytest.raises(ConnectionError):
+        await manager.publish_event("loyalty.voucher_applied", {"eventId": str(uuid.uuid4())})
+    assert manager.events_exchange.publish.await_args.kwargs["mandatory"] is True
+    manager.events_exchange.publish.side_effect = None
+    manager.events_exchange.publish.return_value = False
+    with pytest.raises(ConnectionError):
+        await manager.publish_event("loyalty.voucher_applied", {})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("succeeds", [True, False])
+async def test_command_ack_only_after_successful_handler(succeeds):
+    import json
+    message = SimpleNamespace(body=json.dumps(_saga_command()).encode(),
+                              routing_key="loyalty.command.apply_voucher", ack=AsyncMock(), reject=AsyncMock())
+    session_context = AsyncMock()
+    with (patch.object(consumer, "AsyncSessionLocal", return_value=session_context),
+          patch.object(consumer, "handle_apply_voucher", new_callable=AsyncMock) as handle,
+          patch.object(consumer.asyncio, "sleep", new_callable=AsyncMock)):
+        handle.side_effect = [ConnectionError("Transient error"), None] if succeeds else ConnectionError("Unavailable")
+        await consumer.process_command_message(message)
+    if succeeds:
+        assert handle.await_count == 2
+        message.ack.assert_awaited_once()
+        message.reject.assert_not_awaited()
+    else:
+        assert handle.await_count == consumer.settings.RABBITMQ_COMMAND_ATTEMPTS
+        message.ack.assert_not_awaited()
+        message.reject.assert_awaited_once_with(requeue=False)
+
+
+@pytest.mark.asyncio
+async def test_invalid_command_never_opens_database_session():
+    import json
+    body = _saga_command()
+    del body["payload"]["userId"]
+    message = SimpleNamespace(body=json.dumps(body).encode(), routing_key="loyalty.command.apply_voucher",
+                              ack=AsyncMock(), reject=AsyncMock())
+    with patch.object(consumer, "AsyncSessionLocal") as session:
+        await consumer.process_command_message(message)
+        session.assert_not_called()
+    message.ack.assert_not_awaited()
+    message.reject.assert_awaited_once_with(requeue=False)
+
+
+@pytest.mark.asyncio
+async def test_consumer_registers_existing_queues_and_can_be_cancelled():
+    channel = AsyncMock()
+    queue = AsyncMock()
+    channel.get_queue.return_value = queue
+    with (patch.object(consumer.rabbitmq_manager, "_is_connected", True),
+          patch.object(consumer.rabbitmq_manager, "channel", channel)):
+        task = asyncio.create_task(consumer.start_consumers())
+        await asyncio.sleep(0)
+        assert [call.args[0] for call in channel.get_queue.await_args_list] == ["loyalty.commands.queue", "loyalty.events.queue"]
+        assert queue.consume.await_count == 2
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("problem", ["expired", "cancelled", "wrong_owner"])
+async def test_saga_business_failure_never_updates_voucher(problem):
+    command = _saga_command()
+    voucher = _voucher_for(command)
+    if problem == "expired":
+        voucher.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    elif problem == "cancelled":
+        voucher.status = VoucherStatusEnum.CANCELLED
+    else:
+        voucher.owner_user_id = uuid.uuid4()
+    repo = AsyncMock(spec=VoucherRepository)
+    repo.get_by_code_for_update.return_value = voucher
+    db = {"processed_commands": _audit_collection(), "voucher_audit_trail": _audit_collection()}
+    with (patch.object(saga_handlers, "VoucherRepository", return_value=repo),
+          patch.object(saga_handlers, "get_mongo_db", return_value=db),
+          patch.object(saga_handlers.rabbitmq_manager, "publish_event", new_callable=AsyncMock) as publish):
+        await saga_handlers.handle_apply_voucher(command, AsyncMock())
+    repo.update.assert_not_awaited()
+    assert publish.await_args.args[0] == "loyalty.voucher_apply_failed"
+    assert not db["voucher_audit_trail"].docs
+
+
+@pytest.mark.asyncio
+async def test_loyalty_shutdown_cancels_consumer_before_closing_connections():
+    from app import main
+    started, stopped = asyncio.Event(), asyncio.Event()
+
+    async def worker():
+        started.set()
+        try:
+            await asyncio.Future()
+        finally:
+            stopped.set()
+
+    with (patch.object(main, "connect_to_mongo", new_callable=AsyncMock),
+          patch.object(main.rabbitmq_manager, "connect", new_callable=AsyncMock),
+          patch.object(main, "start_consumers", side_effect=worker),
+          patch.object(main.rabbitmq_manager, "close", new_callable=AsyncMock) as close_broker,
+          patch.object(main, "close_mongo_connection", new_callable=AsyncMock) as close_mongo):
+        async with main.lifespan(main.app):
+            await started.wait()
+        assert stopped.is_set()
+        close_broker.assert_awaited_once()
+        close_mongo.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_saga_audit_retry_after_commit_does_not_update_voucher_twice():
+    command = _saga_command()
+    voucher = _voucher_for(command)
+    repo = AsyncMock(spec=VoucherRepository)
+    repo.get_by_code_for_update.return_value = voucher
+    repo.update.return_value = voucher
+    db = {"processed_commands": _audit_collection(), "voucher_audit_trail": _audit_collection()}
+    real_insert = db["voucher_audit_trail"].insert_one.side_effect
+    calls = 0
+
+    async def transient_insert(doc):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise AutoReconnect("Simulated audit outage after PostgreSQL commit")
+        return await real_insert(doc)
+
+    db["voucher_audit_trail"].insert_one.side_effect = transient_insert
+    with (patch.object(saga_handlers, "VoucherRepository", return_value=repo),
+          patch.object(saga_handlers, "get_mongo_db", return_value=db),
+          patch.object(saga_handlers.rabbitmq_manager, "publish_event", new_callable=AsyncMock) as publish):
+        with pytest.raises(AutoReconnect):
+            await saga_handlers.handle_apply_voucher(command, AsyncMock())
+        publish.assert_not_awaited()
+        await saga_handlers.handle_apply_voucher(command, AsyncMock())
+    repo.update.assert_awaited_once()
+    publish.assert_awaited_once()
+    assert len(db["voucher_audit_trail"].docs) == 1
+
+
+@pytest.mark.asyncio
+async def test_saga_database_error_never_publishes_success():
+    command = _saga_command()
+    repo = AsyncMock(spec=VoucherRepository)
+    repo.get_by_code_for_update.side_effect = ConnectionError("PostgreSQL unavailable")
+    db = {"processed_commands": _audit_collection(), "voucher_audit_trail": _audit_collection()}
+    with (patch.object(saga_handlers, "VoucherRepository", return_value=repo),
+          patch.object(saga_handlers, "get_mongo_db", return_value=db),
+          patch.object(saga_handlers.rabbitmq_manager, "publish_event", new_callable=AsyncMock) as publish):
+        with pytest.raises(ConnectionError):
+            await saga_handlers.handle_apply_voucher(command, AsyncMock())
+    repo.update.assert_not_awaited()
+    publish.assert_not_awaited()
+    assert not db["processed_commands"].docs
+
+
+@pytest.mark.asyncio
+async def test_command_cache_prioritizes_exact_command_over_operation_key():
+    collection = _audit_collection()
+    collection.docs.extend([
+        {"_id": "other", "commandId": "other", "operationKey": "same-operation",
+         "cachedEvent": {"eventType": "VoucherApplyFailed"}},
+        {"_id": "original", "commandId": "original", "operationKey": "same-operation",
+         "cachedEvent": {"eventType": "VoucherApplied"}},
+    ])
+    with patch.object(saga_handlers, "get_mongo_db", return_value={"processed_commands": collection}):
+        event = await saga_handlers.check_command_idempotency("original", "same-operation")
+    assert event["eventType"] == "VoucherApplied"

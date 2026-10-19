@@ -1,7 +1,7 @@
-import asyncio
 import json
 import logging
-from typing import Optional, Any
+from contextlib import suppress
+from typing import Optional
 import aio_pika
 from aio_pika.abc import AbstractRobustConnection, AbstractRobustChannel, AbstractExchange
 from app.core.config import settings
@@ -22,7 +22,8 @@ class RabbitMQManager:
                 settings.rabbitmq_uri,
                 timeout=5
             )
-            self.channel = await self.connection.channel()
+            self.channel = await self.connection.channel(publisher_confirms=True, on_return_raises=True)
+            await self.channel.set_qos(prefetch_count=settings.RABBITMQ_PREFETCH)
             # Declare existing durable topic exchanges
             self.events_exchange = await self.channel.declare_exchange(
                 "aero.events", type=aio_pika.ExchangeType.TOPIC, durable=True
@@ -34,26 +35,34 @@ class RabbitMQManager:
             logger.info("Connected to RabbitMQ successfully.")
         except Exception as e:
             self._is_connected = False
-            logger.warning(f"Could not connect to RabbitMQ: {e}. Messaging will retry in background.")
+            with suppress(Exception):
+                await self.close()
+            logger.warning("RabbitMQ connection failed (%s); retrying in background", type(e).__name__)
 
     async def close(self):
-        if self.connection and not self.connection.is_closed:
-            await self.connection.close()
-            logger.info("RabbitMQ connection closed.")
+        self._is_connected = False
+        try:
+            if self.connection and not self.connection.is_closed:
+                await self.connection.close()
+                logger.info("RabbitMQ connection closed.")
+        finally:
+            self.connection = self.channel = self.events_exchange = self.commands_exchange = None
 
     async def publish_event(self, routing_key: str, payload: dict):
         if not self._is_connected or not self.events_exchange:
-            logger.warning(f"Cannot publish event '{routing_key}': RabbitMQ is not connected.")
-            return
+            raise ConnectionError("RabbitMQ is not connected")
         try:
             message = aio_pika.Message(
                 body=json.dumps(payload).encode("utf-8"),
                 content_type="application/json",
                 delivery_mode=aio_pika.DeliveryMode.PERSISTENT
             )
-            await self.events_exchange.publish(message, routing_key=routing_key)
-            logger.info(f"Published event '{routing_key}': {payload}")
+            confirmation = await self.events_exchange.publish(message, routing_key=routing_key, mandatory=True, timeout=5)
+            if confirmation is False or confirmation is None:
+                raise ConnectionError("RabbitMQ did not confirm the event")
+            logger.info("Published %s eventId=%s sagaId=%s", routing_key, payload.get("eventId"), payload.get("sagaId"))
         except Exception as e:
-            logger.error(f"Failed to publish event '{routing_key}': {e}")
+            logger.error("Failed to publish %s: %s", routing_key, type(e).__name__)
+            raise
 
 rabbitmq_manager = RabbitMQManager()

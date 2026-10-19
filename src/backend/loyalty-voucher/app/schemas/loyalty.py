@@ -9,6 +9,16 @@ class AdjustmentTypeEnum(str, Enum):
     EARN = "EARN"
     REDEEM = "REDEEM"
 
+
+class AwardPointsCommandPayload(BaseModel):
+    flightId: UUID
+    ticketId: UUID
+    userId: UUID
+    points: int = Field(ge=0, strict=True)
+    referenceEventId: UUID
+
+    model_config = ConfigDict(extra="forbid")
+
 class LoyaltyMemberResponse(BaseModel):
     user_id: UUID = Field(serialization_alias="userId")
     tier: LoyaltyTierEnum

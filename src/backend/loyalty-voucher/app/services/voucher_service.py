@@ -1,9 +1,18 @@
 from typing import List, Optional, Tuple
 from uuid import UUID
+from datetime import datetime, timezone
+from decimal import Decimal, localcontext
 from fastapi import HTTPException, status
 from app.repositories.postgres.voucher_repository import VoucherRepository
-from app.models.postgres_models import Voucher, VoucherStatusEnum
+from app.models.postgres_models import DiscountTypeEnum, Voucher, VoucherStatusEnum
 from app.schemas.voucher import VoucherCreate, VoucherBulkCreate, VoucherStatusUpdate
+
+class VoucherApplicationError(HTTPException):
+    def __init__(self, code: str, message: str, voucher_id=None, status_code=422):
+        super().__init__(status_code=status_code, detail=message)
+        self.code = code
+        self.voucher_id = voucher_id
+
 
 class VoucherService:
     def __init__(self, repository: VoucherRepository):
@@ -153,58 +162,9 @@ class VoucherService:
     async def apply_voucher(
         self, dto, current_user_id: Optional[UUID]
     ) -> dict:
-        from decimal import Decimal
-        from datetime import datetime, timezone
-        from app.models.postgres_models import DiscountTypeEnum
-
-        voucher = await self.repository.get_by_code_for_update(dto.code)
-        if not voucher:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Voucher with code '{dto.code}' not found."
-            )
-
-        # Idempotency check: if this booking already successfully applied this voucher
-        if voucher.status == VoucherStatusEnum.USED and voucher.used_by_booking_id == dto.booking_id:
-            return {
-                "voucher_id": voucher.id,
-                "code": voucher.code,
-                "discount_type": voucher.discount_type.value,
-                "discount_value": voucher.discount_value,
-                "discount_amount": voucher.discount_value if voucher.discount_type == DiscountTypeEnum.FIXED else None,
-                "final_amount": None,
-                "status": voucher.status.value,
-                "booking_id": dto.booking_id
-            }
-
-        if voucher.status != VoucherStatusEnum.AVAILABLE:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Voucher is not available. Status: {voucher.status.value}"
-            )
-
-        now = datetime.now(timezone.utc)
-        expires_at = voucher.expires_at if voucher.expires_at.tzinfo else voucher.expires_at.replace(tzinfo=timezone.utc)
-        if expires_at <= now:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Voucher has expired."
-            )
-
-        # Strict owner validation: if voucher has an owner, caller MUST be that owner
-        if voucher.owner_user_id:
-            if not current_user_id or voucher.owner_user_id != current_user_id:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Voucher does not belong to the current user."
-                )
-
-        # Atomic lock: transition status to USED and bind booking_id
-        voucher.status = VoucherStatusEnum.USED
-        voucher.used_by_booking_id = dto.booking_id
-        voucher.used_at = datetime.now(timezone.utc)
-        await self.repository.update(voucher)
-
+        voucher = await self.apply_voucher_for_booking(
+            dto.booking_id, current_user_id, voucher_code=dto.code
+        )
         return {
             "voucher_id": voucher.id,
             "code": voucher.code,
@@ -215,6 +175,52 @@ class VoucherService:
             "status": voucher.status.value,
             "booking_id": dto.booking_id
         }
+
+    async def apply_voucher_for_booking(
+        self, booking_id: UUID, user_id: Optional[UUID],
+        voucher_code: Optional[str] = None, voucher_id: Optional[UUID] = None,
+    ) -> Voucher:
+        if voucher_code:
+            voucher = await self.repository.get_by_code_for_update(voucher_code)
+        elif voucher_id:
+            voucher = await self.repository.get_by_id_for_update(voucher_id)
+        else:
+            raise ValueError("voucherCode or voucherId is required")
+        if not voucher:
+            raise VoucherApplicationError("VOUCHER_NOT_FOUND", "Voucher not found.", status_code=404)
+        if voucher_id and voucher.id != voucher_id:
+            raise ValueError("voucherId and voucherCode refer to different vouchers")
+        # Ownership must also be checked on idempotent HTTP/Saga retries.
+        if voucher.owner_user_id and voucher.owner_user_id != user_id:
+            raise VoucherApplicationError(
+                "VOUCHER_NOT_ELIGIBLE", "Voucher does not belong to the current user.", voucher.id
+            )
+        if voucher.status == VoucherStatusEnum.USED and voucher.used_by_booking_id == booking_id:
+            return voucher
+        if voucher.status != VoucherStatusEnum.AVAILABLE:
+            code = "VOUCHER_ALREADY_USED" if voucher.status == VoucherStatusEnum.USED else "VOUCHER_NOT_ELIGIBLE"
+            raise VoucherApplicationError(code, f"Voucher is not available. Status: {voucher.status.value}", voucher.id)
+        expires_at = voucher.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at <= datetime.now(timezone.utc):
+            raise VoucherApplicationError("VOUCHER_EXPIRED", "Voucher has expired.", voucher.id)
+        voucher.status = VoucherStatusEnum.USED
+        voucher.used_by_booking_id = booking_id
+        voucher.used_at = datetime.now(timezone.utc)
+        return await self.repository.update(voucher)
+
+    @staticmethod
+    def calculate_discount(voucher: Voucher, amount: Decimal):
+        if not amount.is_finite() or amount < 0:
+            raise ValueError("amountSnapshot must be a non-negative monetary amount")
+        with localcontext() as context:
+            context.prec = max(len(amount.as_tuple().digits), len(voucher.discount_value.as_tuple().digits)) + 6
+            discount = voucher.discount_value
+            if voucher.discount_type == DiscountTypeEnum.PERCENT:
+                discount = amount * discount / Decimal("100")
+            discount = min(amount, discount).quantize(Decimal("0.01"))
+            return discount, amount - discount
 
     async def delete_voucher(self, voucher_id: UUID) -> None:
         voucher = await self.repository.get_by_id(voucher_id)

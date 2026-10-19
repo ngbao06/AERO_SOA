@@ -1,73 +1,94 @@
 import asyncio
 import json
 import logging
+
 from aio_pika.abc import AbstractIncomingMessage
-from app.messaging.connection import rabbitmq_manager
+from aio_pika.exceptions import AMQPException
+from pymongo.errors import PyMongoError
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.core.config import settings
 from app.core.database import AsyncSessionLocal
-from app.messaging.saga_handlers import (
-    handle_apply_voucher,
-    handle_restore_voucher,
-    handle_award_points,
-    handle_flight_completed
-)
+from app.messaging.connection import rabbitmq_manager
+from app.messaging.saga_handlers import handle_apply_voucher, handle_restore_voucher, handle_award_points
+from app.schemas.envelope import EventEnvelope
+from app.schemas.loyalty import AwardPointsCommandPayload
+from app.schemas.voucher import ApplyVoucherCommandPayload, RestoreVoucherCommandPayload
 
 logger = logging.getLogger("loyalty.consumer")
 
-async def process_command_message(message: AbstractIncomingMessage):
-    async with message.process(ignore_processed=True):
-        routing_key = message.routing_key or ""
-        try:
-            body = json.loads(message.body.decode("utf-8"))
-            logger.info(f"Received command [{routing_key}]: {body}")
+COMMANDS = {
+    "ApplyVoucherCommand": ("loyalty.command.apply_voucher", ApplyVoucherCommandPayload),
+    "RestoreVoucherCommand": ("loyalty.command.restore_voucher", RestoreVoucherCommandPayload),
+    "AwardPointsCommand": ("loyalty.command.award_points", AwardPointsCommandPayload),
+}
 
+
+async def process_command_message(message: AbstractIncomingMessage):
+    try:
+        envelope = EventEnvelope.model_validate(json.loads(message.body))
+        route, payload_schema = COMMANDS[envelope.eventType]
+        if message.routing_key != route:
+            raise ValueError("Routing key does not match eventType")
+        payload_schema.model_validate(envelope.payload)
+    except (ValueError, KeyError, TypeError):
+        logger.warning("Invalid Saga command on %s; rejecting to DLQ", message.routing_key)
+        await message.reject(requeue=False)
+        return
+
+    handlers = {
+        "ApplyVoucherCommand": handle_apply_voucher,
+        "RestoreVoucherCommand": handle_restore_voucher,
+        "AwardPointsCommand": handle_award_points,
+    }
+    # Only apply has a replay guard suitable for these bounded retries.
+    attempts = settings.RABBITMQ_COMMAND_ATTEMPTS if envelope.eventType == "ApplyVoucherCommand" else 1
+    for attempt in range(attempts):
+        try:
             async with AsyncSessionLocal() as session:
-                cmd_type = body.get("eventType") or body.get("command")
-                if routing_key == "loyalty.command.apply_voucher" or cmd_type == "ApplyVoucherCommand":
-                    await handle_apply_voucher(body, session)
-                elif routing_key == "loyalty.command.restore_voucher" or cmd_type == "RestoreVoucherCommand":
-                    await handle_restore_voucher(body, session)
-                elif routing_key == "loyalty.command.award_points" or cmd_type == "AwardPointsCommand":
-                    await handle_award_points(body, session)
-                else:
-                    logger.warning(f"Unhandled routing key in commands queue: {routing_key}")
-        except Exception as e:
-            logger.error(f"Error processing command message [{routing_key}]: {e}", exc_info=True)
-            # Message will be rejected and sent to dead letter exchange aero.dlx
+                await handlers[envelope.eventType](envelope.model_dump(mode="json", exclude_none=True), session)
+        except (AMQPException, PyMongoError, SQLAlchemyError, ConnectionError, OSError) as error:
+            logger.warning("Command %s sagaId=%s attempt=%s failed: %s",
+                           envelope.commandId or envelope.eventId, envelope.sagaId,
+                           attempt + 1, type(error).__name__)
+            if attempt + 1 < attempts:
+                await asyncio.sleep(settings.RABBITMQ_RETRY_DELAY * 2 ** attempt)
+                continue
             await message.reject(requeue=False)
+            return
+        except Exception:
+            logger.exception("Saga command failed; preserving original message in DLQ")
+            await message.reject(requeue=False)
+            return
+        await message.ack()
+        return
+
 
 async def process_event_message(message: AbstractIncomingMessage):
-    async with message.process(ignore_processed=True):
-        routing_key = message.routing_key or ""
-        try:
-            body = json.loads(message.body.decode("utf-8"))
-            logger.info(f"Received event [{routing_key}]: {body}")
+    # FlightCompleted needs a ticket/passenger lookup contract in a later sprint.
+    # Keep the original message in the configured DLQ rather than ACKing no work.
+    logger.warning("Loyalty event %s awaits the post-flight integration; deferring to DLQ", message.routing_key)
+    await message.reject(requeue=False)
 
-            async with AsyncSessionLocal() as session:
-                if routing_key == "flight.completed" or body.get("event") == "FlightCompleted":
-                    await handle_flight_completed(body, session)
-                else:
-                    logger.info(f"Ignored non-relevant event: {routing_key}")
-        except Exception as e:
-            logger.error(f"Error processing event message [{routing_key}]: {e}", exc_info=True)
-            await message.reject(requeue=False)
 
 async def start_consumers():
-    """
-    Bắt đầu lắng nghe message từ loyalty.commands.queue và loyalty.events.queue
-    """
-    while not rabbitmq_manager._is_connected:
-        await asyncio.sleep(2)
-        if not rabbitmq_manager._is_connected:
-            await rabbitmq_manager.connect()
-
-    channel = rabbitmq_manager.channel
-    try:
-        commands_queue = await channel.get_queue("loyalty.commands.queue")
-        await commands_queue.consume(process_command_message)
-        logger.info("Consuming loyalty.commands.queue...")
-
-        events_queue = await channel.get_queue("loyalty.events.queue")
-        await events_queue.consume(process_event_message)
-        logger.info("Consuming loyalty.events.queue...")
-    except Exception as e:
-        logger.error(f"Error while setting up consumers: {e}")
+    while True:
+        try:
+            if not rabbitmq_manager._is_connected:
+                await rabbitmq_manager.connect()
+            if not rabbitmq_manager._is_connected:
+                await asyncio.sleep(2)
+                continue
+            channel = rabbitmq_manager.channel
+            commands_queue = await channel.get_queue("loyalty.commands.queue")
+            events_queue = await channel.get_queue("loyalty.events.queue")
+            await commands_queue.consume(process_command_message)
+            await events_queue.consume(process_event_message)
+            logger.info("Loyalty command/event consumers registered")
+            await asyncio.Future()  # Robust queues restore consumers after reconnect.
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Cannot register Loyalty consumers; retrying")
+            await rabbitmq_manager.close()
+            await asyncio.sleep(2)

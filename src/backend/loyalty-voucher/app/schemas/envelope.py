@@ -1,9 +1,41 @@
-from pydantic import BaseModel, Field
-from typing import Generic, TypeVar, Optional, Any, List
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from typing import Generic, TypeVar, Optional, Any, List, Literal
 from datetime import datetime
 import uuid
 
 T = TypeVar("T")
+
+class EventEnvelope(BaseModel):
+    """Version 1 envelope from shared/contracts/events/envelope.json."""
+
+    eventId: Optional[uuid.UUID] = None
+    commandId: Optional[uuid.UUID] = None
+    eventType: str = Field(min_length=1)
+    eventVersion: Literal[1]
+    occurredAt: AwareDatetime
+    producer: str = Field(min_length=1)
+    sagaId: uuid.UUID
+    correlationId: uuid.UUID
+    causationId: Optional[uuid.UUID] = None
+    payload: dict[str, Any]
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def validate_identity(cls, value):
+        if isinstance(value, dict):
+            if not value.get("eventId") and not value.get("commandId"):
+                raise ValueError("eventId or commandId is required")
+            for name in ("eventId", "commandId", "causationId"):
+                if name in value and value[name] is None:
+                    raise ValueError(f"{name} must be a UUID when supplied")
+            if type(value.get("eventVersion")) is not int:
+                raise ValueError("eventVersion must be an integer")
+            if not isinstance(value.get("occurredAt"), str):
+                raise ValueError("occurredAt must be an ISO-8601 string")
+        return value
+
 
 class APIErrorDetail(BaseModel):
     field: Optional[str] = None

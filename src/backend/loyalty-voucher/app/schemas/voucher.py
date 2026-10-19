@@ -145,3 +145,32 @@ class RestoreVoucherRequest(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
+
+class ApplyVoucherCommandPayload(BaseModel):
+    bookingId: UUID
+    userId: UUID
+    amountSnapshot: str = Field(pattern=r"^[0-9]+(\.[0-9]{1,2})?$")
+    voucherId: Optional[UUID] = None
+    voucherCode: Optional[str] = Field(default=None, min_length=1, max_length=30)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def validate_voucher_reference(cls, value):
+        if isinstance(value, dict):
+            if not value.get("voucherId") and not value.get("voucherCode"):
+                raise ValueError("voucherId or voucherCode is required")
+            for name in ("voucherId", "voucherCode"):
+                if name in value and value[name] is None:
+                    raise ValueError(f"{name} cannot be null")
+        return value
+
+
+class RestoreVoucherCommandPayload(BaseModel):
+    bookingId: UUID
+    voucherId: UUID
+    operationKey: str = Field(min_length=1)
+
+    model_config = ConfigDict(extra="forbid")
+

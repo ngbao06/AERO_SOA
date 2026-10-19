@@ -3,6 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+from contextlib import suppress
 from datetime import datetime
 import uuid
 
@@ -22,11 +23,18 @@ async def lifespan(app: FastAPI):
     await connect_to_mongo()
     await rabbitmq_manager.connect()
     consumer_task = asyncio.create_task(start_consumers())
-    yield
-    # Shutdown actions
-    consumer_task.cancel()
-    await rabbitmq_manager.close()
-    await close_mongo_connection()
+    try:
+        yield
+    finally:
+        consumer_task.cancel()
+        try:
+            with suppress(asyncio.CancelledError):
+                await consumer_task
+        finally:
+            try:
+                await rabbitmq_manager.close()
+            finally:
+                await close_mongo_connection()
 
 app = FastAPI(
     title="AERO Loyalty and Voucher Service",
