@@ -3,6 +3,7 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use App\Http\Middleware\EnsureRequestIdHeader;
 
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -12,7 +13,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->append(EnsureRequestIdHeader::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (\Illuminate\Validation\ValidationException $e, \Illuminate\Http\Request $request) {
@@ -26,6 +27,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
                 }
             }
 
+            $requestId = $request->header('X-Request-Id') ?: (string) \Illuminate\Support\Str::uuid();
+
             return response()->json([
                 'success' => false,
                 'message' => 'Validation error',
@@ -35,11 +38,13 @@ $app = Application::configure(basePath: dirname(__DIR__))
                     'details' => $details,
                 ],
                 'timestamp' => now()->toIso8601ZuluString(),
-                'requestId' => $request->header('X-Request-Id', (string) \Illuminate\Support\Str::uuid()),
-            ], 400);
+                'requestId' => $requestId,
+            ], 400)->header('X-Request-Id', $requestId);
         });
 
         $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException $e, \Illuminate\Http\Request $request) {
+            $requestId = $request->header('X-Request-Id') ?: (string) \Illuminate\Support\Str::uuid();
+
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage() ?: 'Resource not found',
@@ -49,11 +54,13 @@ $app = Application::configure(basePath: dirname(__DIR__))
                     'details' => [],
                 ],
                 'timestamp' => now()->toIso8601ZuluString(),
-                'requestId' => $request->header('X-Request-Id', (string) \Illuminate\Support\Str::uuid()),
-            ], 404);
+                'requestId' => $requestId,
+            ], 404)->header('X-Request-Id', $requestId);
         });
 
         $exceptions->render(function (\Illuminate\Auth\AuthenticationException $e, \Illuminate\Http\Request $request) {
+            $requestId = $request->header('X-Request-Id') ?: (string) \Illuminate\Support\Str::uuid();
+
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthenticated',
@@ -63,8 +70,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
                     'details' => [],
                 ],
                 'timestamp' => now()->toIso8601ZuluString(),
-                'requestId' => $request->header('X-Request-Id', (string) \Illuminate\Support\Str::uuid()),
-            ], 401);
+                'requestId' => $requestId,
+            ], 401)->header('X-Request-Id', $requestId);
         });
     })->create();
 

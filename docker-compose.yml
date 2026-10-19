@@ -112,16 +112,17 @@ services:
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
       JWT_SECRET: ${JWT_ACCESS_SECRET:-local-aero-access-secret-change-in-production}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-aero-clients}
-      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-TESTTMN1}
-      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-replace-with-vnpay-sandbox-secret}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET}
       VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
-      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost/payment/vnpay-return}
-      MOMO_PARTNER_CODE: ${MOMO_PARTNER_CODE:-MOMO_TEST_PARTNER}
-      MOMO_ACCESS_KEY: ${MOMO_ACCESS_KEY:-replace-with-momo-sandbox-access-key}
-      MOMO_SECRET_KEY: ${MOMO_SECRET_KEY:-replace-with-momo-sandbox-secret}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:8082/api/v1/payments/providers/vnpay/callback}
+      MOMO_PARTNER_CODE: ${MOMO_PARTNER_CODE}
+      MOMO_ACCESS_KEY: ${MOMO_ACCESS_KEY}
+      MOMO_SECRET_KEY: ${MOMO_SECRET_KEY}
       MOMO_ENDPOINT: ${MOMO_ENDPOINT:-https://test-payment.momo.vn/v2/gateway/api/create}
-      MOMO_REDIRECT_URL: ${MOMO_REDIRECT_URL:-http://localhost/payment/momo-return}
-      MOMO_IPN_URL: ${MOMO_IPN_URL:-http://localhost/api/v1/payments/providers/momo/callback}
+      MOMO_REDIRECT_URL: ${MOMO_REDIRECT_URL:-http://localhost:8082/api/v1/payments/providers/momo/callback}
+      MOMO_IPN_URL: ${MOMO_IPN_URL:-http://localhost:8082/api/v1/payments/providers/momo/callback}
+      BANK_TRANSFER_WEBHOOK_SECRET: ${BANK_TRANSFER_WEBHOOK_SECRET:-bank_transfer_secret_key_2026}
     expose:
       - "9000"
     networks:
@@ -229,7 +230,14 @@ services:
       RABBITMQ_QUEUE_NOTIFICATION: ${RABBITMQ_QUEUE_NOTIFICATION:-notification.events.queue}
       RABBITMQ_ROUTING_KEY_TICKET_ISSUED: ${RABBITMQ_ROUTING_KEY_TICKET_ISSUED:-ticket.issued}
       RABBITMQ_ROUTING_KEY_USER_REGISTERED: ${RABBITMQ_ROUTING_KEY_USER_REGISTERED:-identity.user.registered}
-      SMTP_HOST: ${SMTP_HOST:-host.docker.internal}
+      RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND: ${RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND:-notification.campaign.send}
+      RABBITMQ_NOTIFICATION_RETRY_EXCHANGE: ${RABBITMQ_NOTIFICATION_RETRY_EXCHANGE:-aero.notification.retry}
+      NOTIFICATION_WORKER_ENABLED: ${NOTIFICATION_WORKER_ENABLED:-true}
+      NOTIFICATION_WORKER_PREFETCH: ${NOTIFICATION_WORKER_PREFETCH:-10}
+      NOTIFICATION_MAX_RETRIES: ${NOTIFICATION_MAX_RETRIES:-3}
+      NOTIFICATION_RETRY_DELAYS_MS: ${NOTIFICATION_RETRY_DELAYS_MS:-5000,30000,120000}
+      EMAIL_VERIFICATION_URL: ${EMAIL_VERIFICATION_URL:-http://localhost:5173/verify-email}
+      SMTP_HOST: mailpit
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:-}
@@ -252,6 +260,8 @@ services:
       redis:
         condition: service_healthy
       message-broker:
+        condition: service_healthy
+      mailpit:
         condition: service_healthy
 
   analytics-reporting-service:

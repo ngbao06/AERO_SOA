@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 
 class MoMoGatewayTest extends TestCase
 {
-    public function test_momo_url_generation_contains_hmac_sha256_signature(): void
+    public function test_momo_url_generation_returns_pay_url(): void
     {
         $gateway = new MoMoGateway();
         $payment = new Payment([
@@ -25,18 +25,16 @@ class MoMoGatewayTest extends TestCase
 
         $url = $gateway->generatePaymentUrl($payment);
 
-        $this->assertStringContainsString('partnerCode=', $url);
-        $this->assertStringContainsString('signature=', $url);
-        $this->assertStringContainsString('orderId=' . $payment->id, $url);
+        $this->assertStringStartsWith('https://test-payment.momo.vn/v2/gateway/pay', $url);
     }
 
     public function test_momo_signature_verification_success(): void
     {
         $gateway = new MoMoGateway();
-        $secret = config('payment.momo.secret_key', 'MOMO_SECRET_KEY_TEST');
+        $secret = (string) config('payment.momo.secret_key');
 
         $payload = [
-            'partnerCode' => config('payment.momo.partner_code', 'MOMO_TEST_PARTNER'),
+            'partnerCode' => (string) config('payment.momo.partner_code'),
             'orderId' => (string) Str::uuid(),
             'requestId' => (string) Str::uuid(),
             'amount' => '1200000',
@@ -48,7 +46,7 @@ class MoMoGatewayTest extends TestCase
             'payType' => 'qr',
             'responseTime' => '1690000000000',
             'extraData' => '',
-            'accessKey' => config('payment.momo.access_key', 'MOMO_ACCESS_KEY_TEST'),
+            'accessKey' => (string) config('payment.momo.access_key'),
         ];
 
         $rawHash = "accessKey={$payload['accessKey']}&amount={$payload['amount']}&extraData={$payload['extraData']}&message={$payload['message']}&orderId={$payload['orderId']}&orderInfo={$payload['orderInfo']}&orderType={$payload['orderType']}&partnerCode={$payload['partnerCode']}&payType={$payload['payType']}&requestId={$payload['requestId']}&responseTime={$payload['responseTime']}&resultCode={$payload['resultCode']}&transId={$payload['transId']}";

@@ -19,9 +19,10 @@ class VerifyJwtToken
         $internalSecret = $request->header('X-Internal-Secret');
         $expectedSecret = (string) (config('services.booking.internal_secret') ?? env('INTERNAL_SERVICE_SECRET'));
 
-        if (!empty($expectedSecret) && $internalService && $internalSecret && hash_equals($expectedSecret, $internalSecret)) {
+        if (!empty($expectedSecret) && !empty($internalSecret) && hash_equals($expectedSecret, (string) $internalSecret)) {
             $gatewayUserId = $request->header('X-User-Id') ?? (string) Str::uuid();
-            $roles = explode(',', (string) $request->header('X-User-Roles', 'ADMIN,PASSENGER'));
+            $rolesHeader = $request->header('X-User-Roles');
+            $roles = $rolesHeader ? explode(',', (string) $rolesHeader) : ['ADMIN', 'SYSTEM', 'SERVICE'];
             $request->attributes->set('userId', $gatewayUserId);
             $request->attributes->set('roles', array_map('trim', $roles));
             $request->attributes->set('isInternal', true);
@@ -37,30 +38,6 @@ class VerifyJwtToken
         $token = trim(substr($authHeader, 7));
         if (empty($token)) {
             return $this->unauthorizedResponse($request, 'AUTHENTICATION_REQUIRED', 'Bearer token cannot be empty');
-        }
-
-        // 3. Local/Testing environment token bypass (strictly disallowed in production)
-        if (app()->environment('local', 'testing')) {
-            if ($token === 'valid-test-token' || $token === 'Bearer valid-test-token') {
-                $request->attributes->set('userId', '11111111-1111-1111-1111-111111111111');
-                $request->attributes->set('roles', ['PASSENGER']);
-                return $next($request);
-            }
-            if ($token === 'valid-admin-token' || $token === 'Bearer valid-admin-token') {
-                $request->attributes->set('userId', '11111111-1111-1111-1111-111111111111');
-                $request->attributes->set('roles', ['ADMIN', 'PASSENGER']);
-                return $next($request);
-            }
-            if (str_starts_with($token, 'mock-token-admin')) {
-                $request->attributes->set('userId', '11111111-1111-1111-1111-111111111111');
-                $request->attributes->set('roles', ['ADMIN', 'PASSENGER']);
-                return $next($request);
-            }
-            if (str_starts_with($token, 'mock-token')) {
-                $request->attributes->set('userId', '11111111-1111-1111-1111-111111111111');
-                $request->attributes->set('roles', ['PASSENGER']);
-                return $next($request);
-            }
         }
 
         $tokenParts = explode('.', $token);

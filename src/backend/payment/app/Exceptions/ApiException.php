@@ -38,6 +38,8 @@ class ApiException extends Exception
 
     public function render(Request $request): JsonResponse
     {
+        $requestId = $request->header('X-Request-Id', (string) Str::uuid());
+
         return response()->json([
             'success' => false,
             'message' => $this->getMessage(),
@@ -47,7 +49,7 @@ class ApiException extends Exception
                 'details' => $this->details,
             ],
             'timestamp' => now()->toIso8601ZuluString(),
-            'requestId' => $request->header('X-Request-Id', (string) Str::uuid()),
-        ], $this->statusCode);
+            'requestId' => $requestId,
+        ], $this->statusCode)->header('X-Request-Id', $requestId);
     }
 }

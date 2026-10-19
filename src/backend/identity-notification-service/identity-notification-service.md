@@ -1,65 +1,56 @@
-# Cấu trúc Identity & Notification Service
+# Identity & Notification Service
 
-[← Tổng quan dự án](../Folder_Structure.md) · [Mã nguồn](../../../src/backend/identity-notification-service/)
+Node.js/Express service sở hữu danh tính người dùng, token, audit và notification. PostgreSQL lưu user; MongoDB lưu audit/notification/campaign; Redis lưu token/OTP; RabbitMQ vận chuyển event; Mailpit SMTP gửi email; Socket.IO phát realtime notification.
 
-Service Node.js/Express, dùng ES modules theo `package.json`. Phạm vi nghiệp vụ theo SRS gồm identity và notification; mã nguồn hiện có chủ yếu là phần xác thực và Google OAuth.
-
-## Cây thư mục hiện tại
-
-Các đường dẫn tương đối với `src/backend/identity-notification-service/`. Cây lược bỏ dependencies, build output, cache và các file quản lý Git; giữ `.gitkeep` ở những nhánh chỉ là khung.
+## Cấu trúc
 
 ```text
 identity-notification-service/
-├── src/
-│   ├── config/
-│   │   └── jwt.js
-│   ├── controllers/
-│   │   └── auth.controller.js
-│   ├── dto/
-│   │   └── request/
-│   │       └── auth.request.js
-│   ├── repositories/
-│   │   └── token.repository.js
-│   ├── routes/
-│   │   └── auth.routes.js
-│   └── services/
-│       └── auth/
-│           ├── auth.service.js
-│           └── google-oauth.service.js
-├── tests/
-│   ├── auth-config.test.js
-│   └── auth.test.js
+├── index.js                         # Bootstrap, HTTP/Socket.IO, worker, shutdown
+├── Dockerfile
 ├── package.json
-└── README.md
+├── src/
+│   ├── config/                      # env, JWT, CORS, DB, Redis, RabbitMQ, SMTP, readiness
+│   ├── contracts/                   # runtime event validators
+│   ├── controllers/                 # auth, user, notification
+│   ├── dto/{request,response}/      # validation và response mapping
+│   ├── events/                      # publishers và notification consumers
+│   ├── middlewares/                 # auth, RBAC, validation, correlation, error
+│   ├── models/                      # Sequelize/Mongoose models
+│   ├── repositories/                # PostgreSQL, MongoDB, Redis access
+│   ├── routes/                      # auth, user, notification routes
+│   ├── services/{auth,notification,rbac}/
+│   ├── templates/e-ticket.html
+│   └── server.js                    # Express app, health/readiness
+└── tests/                            # unit, regression, integration, Postman
 ```
 
-## Vai trò các thành phần
+## Luồng chính
 
-| Đường dẫn | Trách nhiệm / nội dung hiện có |
-| --- | --- |
-| `package.json` | Dependencies và npm scripts; `main`/`dev` hiện trỏ đến `index.js`. |
-| `README.md` | Hướng dẫn cấu hình JWT và Google OAuth. |
-| `src/routes/auth.routes.js` | Đăng ký routes xác thực, Google login/callback; gắn authentication/validation. |
-| `src/controllers/auth.controller.js` | Nhận request auth, gọi service, trả response và xử lý redirect OAuth. |
-| `src/dto/request/auth.request.js` | Schemas kiểm tra dữ liệu đầu vào auth. |
-| `src/services/auth/auth.service.js` | Use case xác thực. |
-| `src/services/auth/google-oauth.service.js` | Xử lý tích hợp Google OAuth. |
-| `src/repositories/token.repository.js` | Persistence token/state liên quan xác thực. |
-| `src/config/jwt.js` | Cấu hình JWT. |
-| `tests/auth-config.test.js`, `tests/auth.test.js` | Các file kiểm thử auth hiện có. |
+- Auth: route → controller → service → user/token repository → PostgreSQL/Redis.
+- Registration publish `UserRegistered` bằng publisher confirm; worker gửi activation email và ghi `notification_logs`.
+- `TicketIssued` được validate, tra user theo `userId`, gửi HTML/PDF/QR và emit Socket.IO vào room của user.
+- `PaymentStarted` được validate, tra user active, tạo OTP HMAC, chỉ lưu SHA-256 hash trong Redis với TTL tối đa 300 giây và gửi email.
+- Campaign được lưu trong `notification_campaigns`, phân giải audience `userIds`/`roles` từ PostgreSQL và chuyển `QUEUED → PROCESSING → COMPLETED|FAILED`.
+- Loyalty tier bị từ chối cho đến khi có contract liên service; service không truy cập database Loyalty.
 
-## Luồng xử lý
+## Dependency và health
 
-`src/routes/auth.routes.js → middleware được import → src/controllers/auth.controller.js → src/services/auth → repositories/config`.
+PostgreSQL, MongoDB, Redis và RabbitMQ là dependency bootstrap bắt buộc. SMTP lỗi không làm dừng Auth, nhưng `/ready` trả `503` với `smtp: DOWN`; `/health` chỉ phản ánh process liveness. Worker retry sau 5/30/120 giây rồi chuyển DLQ.
 
-## Ghi chú hiện trạng
+## Bảo mật và idempotency
 
-Trong cây hiện tại chưa có `index.js`, `src/server.js`, `src/middlewares/`, `src/models/`, `src/events/` hoặc các module notification/user. Routes auth đang import middleware chưa hiện diện. Một số npm scripts còn trỏ đến tests chưa có (`user.test.js`, `notification.test.js`, `skeleton.test.js`, `check-connections.js`). Dependencies và README thể hiện định hướng service, nhưng không thay thế các file bootstrap/tích hợp còn thiếu. Chưa có Dockerfile.
+- Không có memory fallback trong production repository.
+- Refresh token và OTP chỉ được lưu dưới dạng hash.
+- Notification idempotent theo `(event_id, channel)`; campaign có delivery ID ổn định riêng cho từng user.
+- Email, token, OTP và dữ liệu nhạy cảm không được ghi application log.
+- Socket.IO xác thực JWT, blacklist và trạng thái user trước khi join `user:{userId}`.
 
-Tài liệu phản ánh cấu trúc mã nguồn hiện có; quy tắc nghiệp vụ và hợp đồng tiếp tục theo đặc tả. Khi bổ sung hoặc di chuyển module, cập nhật cây và bảng vai trò tương ứng.
+## Kiểm thử
 
-## Tài liệu liên quan
+```bash
+npm test
+node tests/check-connections.js
+```
 
-- [Identity API](../../contracts/identity_contract.yaml)
-- [SRS](../SRS.md), [Database Design](../Database_Design.md) và [API specification](../APIs.md).
-- [Hạ tầng local](../../../infrastructure/docker-compose.yml) và [kiểm thử hệ thống](../../../test/README.md).
+Connection checker chỉ thành công khi PostgreSQL, MongoDB, Redis, RabbitMQ và SMTP đều sẵn sàng.

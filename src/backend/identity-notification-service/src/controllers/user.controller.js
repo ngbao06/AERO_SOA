@@ -41,7 +41,7 @@ export class UserController {
    */
   updateMe = async (req, res, next) => {
     try {
-      const updated = await this.userService.updateProfile(req.user.userId, req.body);
+      const updated = await this.userService.updateProfile(req.user.userId, req.body, req.user);
       return ApiResponse.success(res, {
         statusCode: 200,
         message: 'Profile updated successfully',
@@ -58,7 +58,7 @@ export class UserController {
    */
   changePassword = async (req, res, next) => {
     try {
-      await this.userService.changePassword(req.user.userId, req.body);
+      await this.userService.changePassword(req.user.userId, req.body, req.user);
       return ApiResponse.success(res, { statusCode: 204 });
     } catch (error) {
       next(error);
@@ -71,7 +71,7 @@ export class UserController {
    */
   changeEmail = async (req, res, next) => {
     try {
-      const result = await this.userService.requestChangeEmail(req.user.userId, req.body);
+      const result = await this.userService.requestChangeEmail(req.user.userId, req.body, req.user);
       return ApiResponse.success(res, {
         statusCode: 202,
         message: 'Email verification code sent',
@@ -88,7 +88,7 @@ export class UserController {
    */
   verifyEmailChange = async (req, res, next) => {
     try {
-      const result = await this.userService.verifyEmailChange(req.user.userId, req.body);
+      const result = await this.userService.verifyEmailChange(req.user.userId, req.body, req.user);
       return ApiResponse.success(res, {
         statusCode: 200,
         message: 'Email changed successfully',
@@ -139,7 +139,7 @@ export class UserController {
    */
   updateUserRole = async (req, res, next) => {
     try {
-      const result = await this.userService.updateUserRole(req.params.userId, req.body);
+      const result = await this.userService.updateUserRole(req.params.userId, req.body, req.user);
       return ApiResponse.success(res, {
         statusCode: 200,
         message: 'User role updated successfully',
@@ -156,7 +156,7 @@ export class UserController {
    */
   updateUserStatus = async (req, res, next) => {
     try {
-      const result = await this.userService.updateUserStatus(req.params.userId, req.body);
+      const result = await this.userService.updateUserStatus(req.params.userId, req.body, req.user);
       return ApiResponse.success(res, {
         statusCode: 200,
         message: 'User status updated successfully',
@@ -173,7 +173,7 @@ export class UserController {
    */
   deleteUser = async (req, res, next) => {
     try {
-      await this.userService.deleteUser(req.params.userId);
+      await this.userService.deleteUser(req.params.userId, req.user);
       return ApiResponse.success(res, { statusCode: 204 });
     } catch (error) {
       next(error);

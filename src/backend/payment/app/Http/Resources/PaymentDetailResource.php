@@ -33,8 +33,6 @@ class PaymentDetailResource extends JsonResource
             'status' => $this->status instanceof PaymentStatus ? $this->status->value : (string) $this->status,
             'providerTransactionId' => $this->provider_transaction_id,
             'expiresAt' => $this->expires_at ? $this->expires_at->toIso8601ZuluString() : null,
-            'createdAt' => $this->created_at ? $this->created_at->toIso8601ZuluString() : null,
-            'updatedAt' => $this->updated_at ? $this->updated_at->toIso8601ZuluString() : null,
         ];
     }
 }

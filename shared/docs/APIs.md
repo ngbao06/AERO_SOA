@@ -1146,7 +1146,7 @@ Internal response vẫn dùng response envelope hoặc protobuf equivalent, có 
 
 | Event | Publisher | Consumers | Required identifiers |
 | --- | --- | --- | --- |
-| `UserRegistered` | Identity | Loyalty, Notification | `eventId`, `userId`, `occurredAt` |
+| `UserRegistered` | Identity | Loyalty, Notification | Envelope v1: `eventId`, `eventType`, `eventVersion`, `occurredAt`, `producer`, `correlationId`, `causationId`; payload: `userId`; routing key: `identity.user.registered` |
 | `FlightStatusChanged` | Flight | Booking, Analytics | `eventId`, `flightId`, `previousStatus`, `newStatus` |
 | `FlightDeparted` | Flight | Booking, Loyalty, Analytics | `eventId`, `flightId`, `occurredAt` |
 | `BookingCreated` | Booking | Payment, Analytics | `eventId`, `bookingId`, `sagaId` |

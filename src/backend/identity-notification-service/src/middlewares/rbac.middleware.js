@@ -1,6 +1,6 @@
 import { ApiResponse } from '../dto/response/api.response.js';
 import { authenticate, optionalAuthenticate } from './auth.middleware.js';
-import { userRepository } from '../repositories/user.repository.js';
+import { authService } from '../services/auth/auth.service.js';
 
 export { authenticate, optionalAuthenticate };
 
@@ -26,7 +26,7 @@ export const authorize = (...args) => {
 
     if (strict) {
       try {
-        const userInDb = await userRepository.findById(req.user.userId);
+        const userInDb = await authService.userRepository.findById(req.user.userId);
         if (!userInDb || userInDb.deleted_at) {
            return ApiResponse.error(res, {
             statusCode: 401,

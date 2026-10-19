@@ -2,12 +2,32 @@ from datetime import datetime
 from app.core.database import get_database
 
 class ReportRepository:
-    def __init__(self):
-        self.db = get_database()
-        self.daily_revenue_col = self.db["daily_revenue"]
-        self.flight_occupancy_col = self.db["flight_occupancy"]
-        self.route_popularity_col = self.db["route_popularity"]
-        self.report_snapshots_col = self.db["report_snapshots"]
+    def __init__(self, db=None):
+        self._db = db
+
+    @property
+    def db(self):
+        return self._db if self._db is not None else get_database()
+
+    @property
+    def daily_revenue_col(self):
+        db = self.db
+        return db["daily_revenue"] if db is not None else None
+
+    @property
+    def flight_occupancy_col(self):
+        db = self.db
+        return db["flight_occupancy"] if db is not None else None
+
+    @property
+    def route_popularity_col(self):
+        db = self.db
+        return db["route_popularity"] if db is not None else None
+
+    @property
+    def report_snapshots_col(self):
+        db = self.db
+        return db["report_snapshots"] if db is not None else None
 
     # --- Writers (Event Handlers) ---
     
@@ -125,20 +145,34 @@ class ReportRepository:
         }
 
     async def get_revenue_by_date(self, from_date: datetime, to_date: datetime, group_by: str = "day") -> list:
-        # Currently we only have daily_revenue, so we group by day
-        # For a full implementation, we'd need route/airline data joined here
-        pipeline = [
-            {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
-            {"$sort": {"date": 1}},
-            {"$project": {
-                "_id": 0, 
-                "key": "$date", 
-                "revenue": {"$toString": "$total_revenue"}, 
-                "bookingCount": "$successful_bookings"
-            }}
-        ]
-        cursor = self.daily_revenue_col.aggregate(pipeline)
-        return await cursor.to_list(length=1000)
+        if group_by == "route":
+            pipeline = [
+                {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
+                {"$project": {
+                    "_id": 0,
+                    "key": "$route_key",
+                    "revenue": {"$toString": "$total_revenue"},
+                    "bookingCount": "$bookings_count"
+                }}
+            ]
+            cursor = self.route_popularity_col.aggregate(pipeline)
+            return await cursor.to_list(length=1000)
+        elif group_by == "airline":
+            return []
+        else:
+            pipeline = [
+                {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
+                {"$sort": {"date": 1}},
+                {"$project": {
+                    "_id": 0, 
+                    "key": "$date", 
+                    "revenue": {"$toString": "$total_revenue"}, 
+                    "bookingCount": "$successful_bookings"
+                }}
+            ]
+            cursor = self.daily_revenue_col.aggregate(pipeline)
+            return await cursor.to_list(length=1000)
+
 
     async def get_load_factor(self, from_date: datetime, to_date: datetime, flight_id: str = None) -> tuple:
         match_stage = {"updated_at": {"$gte": from_date, "$lte": to_date}}
