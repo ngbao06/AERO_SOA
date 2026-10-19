@@ -184,32 +184,6 @@ export const useAuthStore = create((set, get) => ({
     }
   },
 
-  register: async (fullName, email, password) => {
-    set({ isLoading: true, error: null });
-    try {
-      try {
-        const result = await authApi.register({ fullName, email, password });
-        localStorage.setItem('aero_access_token', result.accessToken);
-        set({ user: result.user, isAuthenticated: true, isAuthModalOpen: false });
-      } catch {
-        // Fallback demo user
-        const demoUser = {
-          id: `u-${Date.now()}`,
-          fullName: fullName || email.split('@')[0] || "Hành Khách AERO",
-          email: email,
-          role: "PASSENGER"
-        };
-        set({ user: demoUser, isAuthenticated: true, isAuthModalOpen: false });
-      }
-    } catch (err) {
-      const errorMsg = err.message || 'Đăng nhập Google không thành công.';
-      set({ error: errorMsg });
-      useToastStore.getState().showToast(errorMsg, 'error', 3000);
-    } finally {
-      set({ isLoading: false });
-    }
-  },
-
   // Đăng xuất
   logout: async () => {
     try {
