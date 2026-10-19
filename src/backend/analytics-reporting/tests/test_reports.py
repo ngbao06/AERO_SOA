@@ -1,3 +1,7 @@
+import asyncio
+import json
+from types import SimpleNamespace
+from app.messaging import consumer
 import pytest
 from fastapi.testclient import TestClient
 from unittest.mock import patch, AsyncMock
@@ -217,3 +221,133 @@ def test_rebuild_with_reversed_dates_rejected():
     assert data["success"] is False
     assert data["error"]["code"] == "VALIDATION_ERROR"
 
+
+
+# Sprint 5 transport checks. Projection/replay remains a Sprint 7 dependency.
+
+
+def _reporting_event(event_type):
+    def identifier():
+        return str(uuid.uuid4())
+    payloads = {
+        "PaymentCompleted": {"paymentId": identifier(), "bookingId": identifier(),
+                             "amount": "1000000.00", "transactionReference": "TXN-1"},
+        "TicketIssued": {"bookingId": identifier(), "userId": identifier(), "paymentId": identifier(),
+                         "tickets": [{"ticketId": identifier(), "seatId": identifier(),
+                                      "pnrCode": "ABC123", "qrCode": "ticket:ABC123"}]},
+        "BookingCreated": {"bookingId": identifier(), "userId": identifier(), "flightId": identifier(),
+                           "sagaId": identifier(), "status": "PENDING_PAYMENT",
+                           "amountSnapshot": "1000000.00", "expiresAt": "2026-10-20T12:00:00Z"},
+        "FlightStatusChanged": {"flightId": identifier(), "oldStatus": "SCHEDULED", "newStatus": "DELAYED"},
+        "FlightDeparted": {"flightId": identifier(), "previousStatus": "BOARDING", "newStatus": "DEPARTED"},
+        "FlightCompleted": {"flightId": identifier(), "completedAt": "2026-10-19T12:00:00Z"},
+    }
+    return {"eventId": identifier(), "eventType": event_type, "eventVersion": 1,
+            "occurredAt": "2026-10-19T12:00:00Z", "producer": "test-producer",
+            "sagaId": payloads[event_type].get("sagaId", identifier()),
+            "correlationId": identifier(), "payload": payloads[event_type]}
+
+
+def _reporting_message(body, routing_key):
+    return SimpleNamespace(body=json.dumps(body).encode(), routing_key=routing_key,
+                           ack=AsyncMock(), reject=AsyncMock())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("event_type", list(consumer.EVENTS))
+async def test_reporting_accepts_contract_envelope_without_invented_fields(event_type):
+    body = _reporting_event(event_type)
+    message = _reporting_message(body, consumer.EVENTS[event_type][0])
+    with patch.object(consumer, "process_event", new_callable=AsyncMock) as project:
+        await consumer.process_event_message(message)
+    envelope = project.await_args.args[0]
+    assert str(envelope.eventId) == body["eventId"]
+    assert envelope.payload == body["payload"]
+    message.ack.assert_awaited_once()
+    message.reject.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("event_type", list(consumer.EVENTS))
+async def test_pending_reporting_projections_retain_original_event_in_dlq(event_type):
+    body = _reporting_event(event_type)
+    message = _reporting_message(body, consumer.EVENTS[event_type][0])
+    original = message.body
+    await consumer.process_event_message(message)
+    message.ack.assert_not_awaited()
+    message.reject.assert_awaited_once_with(requeue=False)
+    assert message.body == original
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["flat", "bad_amount", "missing_reference", "wrong_route", "missing_identity", "unknown_type"])
+async def test_invalid_reporting_events_do_not_reach_projector(case):
+    body = _reporting_event("PaymentCompleted")
+    route = "payment.completed"
+    if case == "flat":
+        body = {"eventType": "PaymentCompleted", **body["payload"]}
+    elif case == "bad_amount":
+        body["payload"]["amount"] = "NaN"
+    elif case == "missing_reference":
+        del body["payload"]["transactionReference"]
+    elif case == "wrong_route":
+        route = "PaymentCompleted"
+    elif case == "unknown_type":
+        body["eventType"] = "PaymentComplete"
+    else:
+        del body["eventId"]
+    message = _reporting_message(body, route)
+    with patch.object(consumer, "process_event", new_callable=AsyncMock) as project:
+        await consumer.process_event_message(message)
+    project.assert_not_awaited()
+    message.ack.assert_not_awaited()
+    message.reject.assert_awaited_once_with(requeue=False)
+
+
+@pytest.mark.asyncio
+async def test_event_from_another_context_does_not_trigger_reporting_work():
+    message = _reporting_message({"eventType": "UserRegistered", "payload": {"userId": str(uuid.uuid4())}},
+                                 "identity.user.registered")
+    with patch.object(consumer, "process_event", new_callable=AsyncMock) as project:
+        await consumer.process_event_message(message)
+    project.assert_not_awaited()
+    message.ack.assert_awaited_once()
+    message.reject.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_reporting_consumer_uses_broker_queue_and_can_be_cancelled():
+    channel, queue = AsyncMock(), AsyncMock()
+    channel.get_queue.return_value = queue
+    with (patch.object(consumer.rabbitmq, "connect", new_callable=AsyncMock),
+          patch.object(consumer.rabbitmq, "channel", channel)):
+        task = asyncio.create_task(consumer.start_consumer())
+        await asyncio.sleep(0)
+        channel.get_queue.assert_awaited_once_with("analytics.events.queue")
+        queue.consume.assert_awaited_once_with(consumer.process_event_message)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+
+@pytest.mark.asyncio
+async def test_analytics_shutdown_cancels_consumer_and_closes_dependencies():
+    from app import main
+    started, stopped = asyncio.Event(), asyncio.Event()
+
+    async def worker():
+        started.set()
+        try:
+            await asyncio.Future()
+        finally:
+            stopped.set()
+
+    with (patch.object(main, "connect_to_mongo", new_callable=AsyncMock),
+          patch.object(main, "start_consumer", side_effect=worker),
+          patch.object(main.rabbitmq, "close", new_callable=AsyncMock) as close_broker,
+          patch.object(main, "close_mongo_connection", new_callable=AsyncMock) as close_mongo):
+        async with main.lifespan(main.app):
+            await started.wait()
+        assert stopped.is_set()
+        close_broker.assert_awaited_once()
+        close_mongo.assert_awaited_once()

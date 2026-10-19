@@ -2,6 +2,7 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
+from contextlib import suppress
 import asyncio
 import logging
 import uuid
@@ -22,18 +23,19 @@ async def lifespan(app: FastAPI):
     logger.info("Starting up Analytics & Reporting Service...")
     await connect_to_mongo()
     
-    # Connect to RabbitMQ
-    await rabbitmq.connect()
-    
-    # Start the consumer in the background
-    asyncio.create_task(start_consumer())
-    
-    yield
-    
-    # Shutdown
-    logger.info("Shutting down Analytics & Reporting Service...")
-    await close_mongo_connection()
-    await rabbitmq.close()
+    consumer_task = asyncio.create_task(start_consumer())
+    try:
+        yield
+    finally:
+        consumer_task.cancel()
+        try:
+            with suppress(asyncio.CancelledError):
+                await consumer_task
+        finally:
+            try:
+                await rabbitmq.close()
+            finally:
+                await close_mongo_connection()
 
 app = FastAPI(
     title=settings.PROJECT_NAME,

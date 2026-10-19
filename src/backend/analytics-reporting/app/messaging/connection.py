@@ -19,15 +19,20 @@ class RabbitMQConnection:
                     client_properties={"connection_name": "analytics-reporting-service"}
                 )
                 self.channel = await self.connection.channel()
+                await self.channel.set_qos(prefetch_count=settings.RABBITMQ_PREFETCH)
                 logger.info("Successfully connected to RabbitMQ")
                 break
             except Exception as e:
-                logger.error(f"Failed to connect to RabbitMQ: {e}. Retrying in {self.reconnect_delay} seconds...")
+                logger.warning("RabbitMQ connection failed (%s); retrying in %ss", type(e).__name__, self.reconnect_delay)
+                await self.close()
                 await asyncio.sleep(self.reconnect_delay)
 
     async def close(self):
-        if self.connection and not self.connection.is_closed:
-            await self.connection.close()
-            logger.info("RabbitMQ connection closed")
+        try:
+            if self.connection and not self.connection.is_closed:
+                await self.connection.close()
+                logger.info("RabbitMQ connection closed")
+        finally:
+            self.connection = self.channel = None
 
 rabbitmq = RabbitMQConnection()

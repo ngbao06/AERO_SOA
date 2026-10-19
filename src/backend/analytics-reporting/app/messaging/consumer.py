@@ -1,110 +1,77 @@
-import logging
-import json
 import asyncio
-import aio_pika
-from datetime import datetime
-from typing import Any
+import json
+import logging
+
 from app.messaging.connection import rabbitmq
-from app.repositories.mongo.report_repository import ReportRepository
+from app.schemas.envelope import EventEnvelope
+from app.schemas.report import (
+    BookingCreatedPayload, FlightCompletedPayload, FlightDepartedPayload,
+    FlightStatusChangedPayload, PaymentCompletedPayload, TicketIssuedPayload,
+)
 
 logger = logging.getLogger(__name__)
 
-async def process_event(event_name: str, payload: dict[str, Any]):
-    repo = ReportRepository()
-    
-    if event_name == "PaymentCompleted":
-        # FIXME: (Sprint 7) Deduplicate by eventId to achieve idempotency
-        # payload: eventId, paymentId, bookingId, amount
-        amount = payload.get("amount", 0.0)
-        today_str = datetime.utcnow().strftime("%Y-%m-%d")
-        await repo.increment_daily_revenue(today_str, amount)
-        logger.info(f"Updated daily_revenue for {today_str} with amount {amount}")
+EVENTS = {
+    "BookingCreated": ("booking.created", BookingCreatedPayload),
+    "PaymentCompleted": ("payment.completed", PaymentCompletedPayload),
+    "TicketIssued": ("ticket.issued", TicketIssuedPayload),
+    "FlightStatusChanged": ("flight.status.changed", FlightStatusChangedPayload),
+    "FlightDeparted": ("flight.departed", FlightDepartedPayload),
+    "FlightCompleted": ("flight.completed", FlightCompletedPayload),
+}
 
-    elif event_name == "TicketIssued":
-        # FIXME: (Sprint 7) Deduplicate by eventId to achieve idempotency
-        # payload: eventId, ticketId, bookingId, pnrCode, (flightId should be there or in Booking)
-        # Assuming payload contains flightId
-        flight_id = payload.get("flightId")
-        if flight_id:
-            await repo.increment_sold_seats(flight_id, 1)
-            logger.info(f"Incremented sold_seats for flight {flight_id}")
 
-    elif event_name == "FlightStatusChanged":
-        # payload: eventId, flightId, previousStatus, newStatus
-        flight_id = payload.get("flightId")
-        new_status = payload.get("newStatus")
-        if flight_id and new_status:
-            await repo.update_flight_status(flight_id, new_status)
-            logger.info(f"Updated flight {flight_id} status to {new_status}")
-            
-    elif event_name == "FlightDeparted":
-        flight_id = payload.get("flightId")
-        if flight_id:
-            await repo.update_flight_status(flight_id, "DEPARTED")
-            logger.info(f"Updated flight {flight_id} status to DEPARTED")
+async def process_event(envelope: EventEnvelope):
+    # ponytail: Sprint 5 prepares transport only. The former projectors assumed missing
+    # payload fields and had no persistent deduplication. Preserve the original
+    # events in the broker's existing DLQ for replay after Sprint 7 integration.
+    raise NotImplementedError(f"{envelope.eventType} projection awaits CQRS integration")
 
-    elif event_name == "FlightCompleted":
-        flight_id = payload.get("flightId")
-        if flight_id:
-            await repo.update_flight_status(flight_id, "COMPLETED")
-            logger.info(f"Updated flight {flight_id} status to COMPLETED")
 
-    elif event_name == "BookingCreated":
-        # payload: eventId, bookingId, sagaId, flightId, departureTime, totalSeats (optional details for init)
-        flight_id = payload.get("flightId")
-        departure_time_str = payload.get("departureTime")
-        total_seats = payload.get("totalSeats")
-        if not total_seats:
-            logger.warning(f"BookingCreated event {payload.get('eventId')} missing totalSeats, using fallback 240. FIXME: CQRS deduplication and accurate seats.")
-            total_seats = 240
-        
-        if flight_id and departure_time_str:
-            # We initialize flight occupancy if not exist
-            departure_time = datetime.fromisoformat(departure_time_str.replace("Z", "+00:00"))
-            await repo.init_flight_occupancy(flight_id, departure_time, total_seats)
-            logger.info(f"Initialized flight occupancy for flight {flight_id}")
+async def process_event_message(message):
+    try:
+        body = json.loads(message.body)
+        if not isinstance(body, dict) or not isinstance(body.get("eventType"), str):
+            raise ValueError("Expected an event envelope")
+        if body["eventType"] not in EVENTS:
+            if message.routing_key in {route for route, _ in EVENTS.values()}:
+                raise ValueError("Reporting routing key has an unexpected eventType")
+            # The configured '#' binding also delivers unrelated domain events.
+            logger.info("Ignoring event outside reporting scope: %s", body["eventType"])
+            await message.ack()
+            return
+        envelope = EventEnvelope.model_validate(body)
+        route, payload_schema = EVENTS[envelope.eventType]
+        if message.routing_key != route:
+            raise ValueError("Routing key does not match eventType")
+        payload_schema.model_validate(envelope.payload)
+        await process_event(envelope)
+    except NotImplementedError:
+        logger.warning("Reporting projection pending; preserving %s in DLQ", message.routing_key)
+        await message.reject(requeue=False)
+        return
+    except (ValueError, KeyError, TypeError):
+        logger.warning("Invalid reporting event on %s; rejecting to DLQ", message.routing_key)
+        await message.reject(requeue=False)
+        return
+    except Exception:
+        logger.exception("Reporting event failed; retaining original message in DLQ")
+        await message.reject(requeue=False)
+        return
+    await message.ack()
+
 
 async def start_consumer():
-    if not rabbitmq.channel:
-        logger.error("RabbitMQ channel is not open. Cannot start consumer.")
-        return
-
-    exchange = await rabbitmq.channel.declare_exchange(
-        name="aero.events",
-        type=aio_pika.ExchangeType.TOPIC,
-        durable=True
-    )
-
-    queue = await rabbitmq.channel.declare_queue(
-        name="analytics_reporting_events_queue",
-        durable=True
-    )
-    
-    # Bind to relevant events
-    events_to_bind = [
-        "PaymentCompleted",
-        "TicketIssued",
-        "FlightStatusChanged",
-        "FlightDeparted",
-        "FlightCompleted",
-        "BookingCreated"
-    ]
-    
-    for event in events_to_bind:
-        await queue.bind(exchange, routing_key=event)
-    
-    logger.info(f"Analytics Reporting Service is waiting for events on aero.events exchange")
-
-    async with queue.iterator() as queue_iter:
-        async for message in queue_iter:
-            try:
-                event_name = message.routing_key
-                body = message.body.decode()
-                payload = json.loads(body)
-                logger.info(f"Received event {event_name}: {payload}")
-                await process_event(event_name, payload)
-                await message.ack()
-            except Exception as e:
-                logger.error(f"Error processing event {message.routing_key}: {e}", exc_info=True)
-                # Reject without requeue (to DLQ if configured)
-                await message.reject(requeue=False)
+    while True:
+        try:
+            await rabbitmq.connect()
+            queue = await rabbitmq.channel.get_queue("analytics.events.queue")
+            await queue.consume(process_event_message)
+            logger.info("Analytics consumer registered on analytics.events.queue")
+            await asyncio.Future()  # Robust queues restore consumers after reconnect.
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Cannot register Analytics consumer; retrying")
+            await rabbitmq.close()
+            await asyncio.sleep(5)

@@ -1,5 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field
-from typing import Optional, Any
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from typing import Optional, Any, Annotated, Literal
+from uuid import UUID
 from datetime import datetime
 import uuid
 
@@ -75,7 +76,6 @@ class LoadFactorResponse(BaseModel):
 class SnapshotListResponse(BaseModel):
     items: list[ReportSnapshot]
 
-from pydantic import field_validator, model_validator
 
 class RebuildSnapshotRequest(BaseModel):
     snapshotType: str
@@ -101,3 +101,68 @@ class RebuildSnapshotRequest(BaseModel):
 class RebuildSnapshotResponse(BaseModel):
     jobId: str
     status: str
+
+
+Money = Annotated[str, Field(pattern=r"^[0-9]+(\.[0-9]{1,2})?$")]
+
+
+class EventPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_null_properties(cls, value):
+        if isinstance(value, dict) and any(item is None for item in value.values()):
+            raise ValueError("Event properties cannot be null")
+        return value
+
+
+class PaymentCompletedPayload(EventPayload):
+    paymentId: UUID
+    bookingId: UUID
+    amount: Money
+    transactionReference: str = Field(min_length=1)
+
+
+class IssuedTicketPayload(EventPayload):
+    ticketId: UUID
+    seatId: UUID
+    pnrCode: str = Field(min_length=1, max_length=10)
+    qrCode: str = Field(min_length=1)
+    cabinClass: Optional[Literal["ECONOMY", "BUSINESS"]] = None
+
+
+class TicketIssuedPayload(EventPayload):
+    bookingId: UUID
+    userId: UUID
+    paymentId: UUID
+    tickets: list[IssuedTicketPayload] = Field(min_length=1)
+
+
+class BookingCreatedPayload(EventPayload):
+    bookingId: UUID
+    userId: UUID
+    flightId: UUID
+    sagaId: UUID
+    status: Literal["PENDING_PAYMENT"]
+    amountSnapshot: Money
+    expiresAt: AwareDatetime
+
+
+class FlightStatusChangedPayload(EventPayload):
+    flightId: UUID
+    oldStatus: str
+    newStatus: Literal["SCHEDULED", "DELAYED", "BOARDING", "DEPARTED", "CANCELLED"]
+    estimatedDepartureTime: Optional[AwareDatetime] = None
+    reason: Optional[str] = None
+
+
+class FlightDepartedPayload(EventPayload):
+    flightId: UUID
+    previousStatus: Literal["SCHEDULED", "DELAYED", "BOARDING"]
+    newStatus: Literal["DEPARTED"]
+
+
+class FlightCompletedPayload(EventPayload):
+    flightId: UUID
+    completedAt: AwareDatetime

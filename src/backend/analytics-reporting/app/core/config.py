@@ -1,4 +1,5 @@
 from pydantic_settings import BaseSettings
+from pydantic import Field
 import os
 from typing import Optional
 
@@ -9,6 +10,7 @@ class Settings(BaseSettings):
     
     MONGODB_URL: str
     RABBITMQ_URL: str
+    RABBITMQ_PREFETCH: int = Field(default=10, ge=1)
     
     JWT_SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
