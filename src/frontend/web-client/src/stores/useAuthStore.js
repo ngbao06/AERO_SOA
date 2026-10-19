@@ -204,6 +204,7 @@ export const useAuthStore = create((set, get) => ({
       message: 'Bạn đã đăng xuất tài khoản.'
     }));
     window.location.reload();
+    window.location.href = '/';;
   },
 }));
 
