@@ -65,6 +65,7 @@ services:
     volumes:
       - ./init-db/06_init_mongo.js:/docker-entrypoint-initdb.d/06_init_mongo.js:ro
       - ./seed-data/seed_06_mongo.js:/docker-entrypoint-initdb.d/07_seed_mongo.js:ro
+      - ./seed-data/seed_07_analytics_charts.js:/docker-entrypoint-initdb.d/08_seed_analytics.js:ro
       - mongo_data:/data/db
     networks:
       - aero-network
@@ -136,6 +137,56 @@ services:
       timeout: 5s
       start_period: 5s
       retries: 10
+
+  postgres-seeder:
+    image: postgres:15-alpine
+    restart: "no"
+    environment:
+      PGPASSWORD: ${POSTGRES_ROOT_PASSWORD:-postgres_dev_root_secret}
+      POSTGRES_USER: ${POSTGRES_ROOT_USER:-postgres}
+    volumes:
+      - ./seed-data:/seed-data:ro
+    networks:
+      - aero-network
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - |
+        for sql_file in /seed-data/*.sql; do
+          echo ">>> [postgres-seeder] Applying $$sql_file..."
+          psql -v ON_ERROR_STOP=1 -h postgres-db -U "$$POSTGRES_USER" -d postgres -f "$$sql_file"
+        done
+        echo ">>> [postgres-seeder] Completed successfully! <<<"
+
+  mongo-seeder:
+    image: mongo:6-jammy
+    restart: "no"
+    environment:
+      MONGO_ROOT_USER: ${MONGO_ROOT_USER:-admin}
+      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-mongo_dev_root_secret}
+      MONGO_IDENTITY_DB: ${MONGO_IDENTITY_DB:-identity_mongo}
+      MONGO_BOOKING_DB: ${MONGO_BOOKING_DB:-booking_mongo}
+      MONGO_LOYALTY_DB: ${MONGO_LOYALTY_DB:-loyalty_mongo}
+      MONGO_ANALYTICS_DB: ${MONGO_ANALYTICS_DB:-reporting_mongo}
+    volumes:
+      - ./seed-data:/seed-data:ro
+    networks:
+      - aero-network
+    depends_on:
+      mongo-db:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - |
+        for js_file in /seed-data/*.js; do
+          echo ">>> [mongo-seeder] Applying $$js_file..."
+          mongosh "mongodb://$${MONGO_ROOT_USER}:$${MONGO_ROOT_PASSWORD}@mongo-db:27017/admin?authSource=admin" "$$js_file"
+        done
+        echo ">>> [mongo-seeder] Completed successfully! <<<"
 
 networks:
   aero-network:

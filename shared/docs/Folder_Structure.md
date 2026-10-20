@@ -19,7 +19,7 @@ AERO_SOA/
 ├── src/                                # Mã nguồn ứng dụng
 │   ├── frontend/
 │   │   ├── web-client/                 # React/Vite: giao diện khách hàng
-│   │   └── web-admin/                  # Hiện chỉ có .gitkeep
+│   │   └── web-admin/                  # React/Vite: giao diện quản trị Admin
 │   ├── gateway/
 │   │   └── api-gateway/                # nginx.conf
 │   └── backend/
@@ -69,7 +69,7 @@ AERO_SOA/
 | Đường dẫn | Nội dung |
 | --- | --- |
 | `src/frontend/web-client/` | `src/api/`, `components/`, `pages/`, `stores/`, assets và cấu hình Vite. |
-| `src/frontend/web-admin/` | Khung thư mục cho ứng dụng quản trị; chưa có mã nguồn ứng dụng. |
+| `src/frontend/web-admin/` | React/Vite: giao diện quản trị (Dashboard, Lịch bay, Sân bay, Hãng bay, Máy bay, Saga Bookings, Vouchers, Tier rules, Phân quyền RBAC, Báo cáo). |
 | `src/gateway/api-gateway/` | Cấu hình Nginx trong khu vực mã nguồn gateway. |
 | `src/backend/` | Sáu bounded context; mỗi service quản lý dữ liệu của mình. |
 | `shared/contracts/` | Hợp đồng API/event/gRPC dùng chung; không chứa business logic riêng của service. |
