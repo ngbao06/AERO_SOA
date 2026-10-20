@@ -11,9 +11,16 @@ servers:
       gateway-host:
         default: gateway
 
+tags:
+  - name: Payments
+    description: Payment session creation (with Idempotency-Key), status queries, cancellation, and refund
+  - name: Provider Webhooks & IPN
+    description: Third-party payment gateway IPN/webhook callbacks (VNPay, MoMo, Bank Transfer, Mock)
+
 paths:
   /payments:
     post:
+      tags: [Payments]
       operationId: createPayment
       summary: Initialize payment session and generate redirect URL to payment gateway
       description: >
@@ -68,8 +75,63 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
 
+  /payments/create-url:
+    post:
+      tags: [Payments]
+      operationId: createPaymentUrlAlias
+      summary: Initialize payment session and generate redirect URL (Alias for POST /payments)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Unique idempotency key to prevent double charge
+          schema:
+            type: string
+            minLength: 16
+            maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePaymentRequest'
+      responses:
+        '201':
+          description: Payment session created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopePaymentCreated'
+        '400':
+          description: Validation error or missing headers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Booking not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Idempotency conflict or booking not in PENDING_PAYMENT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
   /payments/{paymentId}:
     get:
+      tags: [Payments]
       operationId: getPaymentStatus
       summary: Query payment transaction status
       description: Returns current payment status and details. Never exposes provider secrets.
@@ -111,6 +173,7 @@ paths:
 
   /bookings/{bookingId}/payment:
     get:
+      tags: [Payments]
       operationId: getBookingPayment
       summary: Retrieve current payment of a booking
       security:
@@ -145,6 +208,7 @@ paths:
 
   /payments/{paymentId}/cancel:
     post:
+      tags: [Payments]
       operationId: cancelPayment
       summary: Cancel a PROCESSING payment session
       description: Only transitions payments currently in PROCESSING state to CANCELLED.
@@ -195,6 +259,7 @@ paths:
 
   /payments/{paymentId}/refund:
     post:
+      tags: [Payments]
       operationId: refundPayment
       summary: Refund a COMPLETED payment session
       description: >
@@ -273,6 +338,7 @@ paths:
 
   /payments/providers/{provider}/callback:
     post:
+      tags: [Provider Webhooks & IPN]
       operationId: handleProviderCallback
       summary: Handle provider webhook / IPN callback
       description: >
@@ -318,6 +384,7 @@ paths:
 
   /payments/vnpay-ipn:
     get:
+      tags: [Provider Webhooks & IPN]
       operationId: handleVNPayIpnGet
       summary: VNPay IPN Webhook (GET)
       description: Returns raw VNPay acknowledgment { RspCode, Message }
@@ -329,6 +396,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/VNPayIpnAck'
     post:
+      tags: [Provider Webhooks & IPN]
       operationId: handleVNPayIpnPost
       summary: VNPay IPN Webhook (POST)
       description: Returns raw VNPay acknowledgment { RspCode, Message }
@@ -342,6 +410,7 @@ paths:
 
   /payments/momo-ipn:
     get:
+      tags: [Provider Webhooks & IPN]
       operationId: handleMoMoIpnGet
       summary: MoMo IPN Webhook (GET)
       description: Returns raw MoMo acknowledgment { resultCode, message, ... }
@@ -353,6 +422,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MoMoIpnAck'
     post:
+      tags: [Provider Webhooks & IPN]
       operationId: handleMoMoIpnPost
       summary: MoMo IPN Webhook (POST)
       description: Returns raw MoMo acknowledgment { resultCode, message, ... }
@@ -366,6 +436,7 @@ paths:
 
   /payments/webhook/ipn:
     post:
+      tags: [Provider Webhooks & IPN]
       operationId: handlePaymentIpnWebhook
       summary: Unified IPN Webhook endpoint
       responses:

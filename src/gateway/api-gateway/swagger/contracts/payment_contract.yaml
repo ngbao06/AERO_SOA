@@ -1,0 +1,852 @@
+openapi: 3.0.3
+info:
+  title: AERO Payment Service Contract
+  version: 1.0.0
+  description: >
+    Public and internal synchronous payment contract for Payment Service (PHP/Laravel).
+    Strictly synchronized with shared/docs/APIs.md (Section 6 and Section 12.3) and SRS.
+servers:
+  - url: https://{gateway-host}/api/v1
+    variables:
+      gateway-host:
+        default: gateway
+
+tags:
+  - name: Payments
+    description: Payment session creation (with Idempotency-Key), status queries, cancellation, and refund
+  - name: Provider Webhooks & IPN
+    description: Third-party payment gateway IPN/webhook callbacks (VNPay, MoMo, Bank Transfer, Mock)
+
+paths:
+  /payments:
+    post:
+      tags: [Payments]
+      operationId: createPayment
+      summary: Initialize payment session and generate redirect URL to payment gateway
+      description: >
+        Creates a PROCESSING payment session with 300s TTL. Does not accept amount from client;
+        retrieves fixed price from Booking Service contract snapshot.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Unique idempotency key to prevent double charge
+          schema:
+            type: string
+            minLength: 16
+            maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePaymentRequest'
+      responses:
+        '201':
+          description: Payment session created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopePaymentCreated'
+        '400':
+          description: Validation error or missing headers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required or invalid Bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Booking not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Idempotency conflict or booking not in PENDING_PAYMENT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /payments/create-url:
+    post:
+      tags: [Payments]
+      operationId: createPaymentUrlAlias
+      summary: Initialize payment session and generate redirect URL (Alias for POST /payments)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Unique idempotency key to prevent double charge
+          schema:
+            type: string
+            minLength: 16
+            maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePaymentRequest'
+      responses:
+        '201':
+          description: Payment session created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopePaymentCreated'
+        '400':
+          description: Validation error or missing headers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Booking not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Idempotency conflict or booking not in PENDING_PAYMENT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /payments/{paymentId}:
+    get:
+      tags: [Payments]
+      operationId: getPaymentStatus
+      summary: Query payment transaction status
+      description: Returns current payment status and details. Never exposes provider secrets.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          description: Payment UUID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Payment retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopePaymentDetail'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Access denied (must be owner or ADMIN)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Payment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /bookings/{bookingId}/payment:
+    get:
+      tags: [Payments]
+      operationId: getBookingPayment
+      summary: Retrieve current payment of a booking
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          description: Booking UUID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Booking payment retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeBookingPayment'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: No payment created for this booking
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /payments/{paymentId}/cancel:
+    post:
+      tags: [Payments]
+      operationId: cancelPayment
+      summary: Cancel a PROCESSING payment session
+      description: Only transitions payments currently in PROCESSING state to CANCELLED.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  example: Payment timeout
+      responses:
+        '200':
+          description: Payment cancelled successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopePaymentCancelled'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Payment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Payment not in PROCESSING status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /payments/{paymentId}/refund:
+    post:
+      tags: [Payments]
+      operationId: refundPayment
+      summary: Refund a COMPLETED payment session
+      description: >
+        Admin or internal Saga call to refund a COMPLETED payment.
+        Returns HTTP 202 Accepted. Prevents duplicate refunds at service and database levels.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Internal-Service
+          in: header
+          required: false
+          description: Internal service caller identifier (for Saga orchestrator)
+          schema:
+            type: string
+        - name: X-Internal-Secret
+          in: header
+          required: false
+          description: Shared secret for internal inter-service authentication
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundPaymentRequest'
+      responses:
+        '202':
+          description: Refund request accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopePaymentRefunded'
+        '400':
+          description: Missing or invalid refund reason
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role or authenticated Saga internal call
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Payment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Payment not COMPLETED or already refunded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Business rule violation (e.g. refund amount mismatch)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /payments/providers/{provider}/callback:
+    post:
+      tags: [Provider Webhooks & IPN]
+      operationId: handleProviderCallback
+      summary: Handle provider webhook / IPN callback
+      description: >
+        Receives webhook notification from third-party gateway (VNPay, MoMo, Bank Transfer, Mock).
+        Verifies cryptographic signature, deduplicates callback, and transitions payment status.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [vnpay, momo, bank_transfer, mock]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Callback accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeCallbackAccepted'
+        '401':
+          description: Invalid provider signature / checksum
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Provider mismatch or transaction validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /payments/vnpay-ipn:
+    get:
+      tags: [Provider Webhooks & IPN]
+      operationId: handleVNPayIpnGet
+      summary: VNPay IPN Webhook (GET)
+      description: Returns raw VNPay acknowledgment { RspCode, Message }
+      responses:
+        '200':
+          description: VNPay IPN Acknowledgment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VNPayIpnAck'
+    post:
+      tags: [Provider Webhooks & IPN]
+      operationId: handleVNPayIpnPost
+      summary: VNPay IPN Webhook (POST)
+      description: Returns raw VNPay acknowledgment { RspCode, Message }
+      responses:
+        '200':
+          description: VNPay IPN Acknowledgment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VNPayIpnAck'
+
+  /payments/momo-ipn:
+    get:
+      tags: [Provider Webhooks & IPN]
+      operationId: handleMoMoIpnGet
+      summary: MoMo IPN Webhook (GET)
+      description: Returns raw MoMo acknowledgment { resultCode, message, ... }
+      responses:
+        '200':
+          description: MoMo IPN Acknowledgment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoMoIpnAck'
+    post:
+      tags: [Provider Webhooks & IPN]
+      operationId: handleMoMoIpnPost
+      summary: MoMo IPN Webhook (POST)
+      description: Returns raw MoMo acknowledgment { resultCode, message, ... }
+      responses:
+        '200':
+          description: MoMo IPN Acknowledgment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoMoIpnAck'
+
+  /payments/webhook/ipn:
+    post:
+      tags: [Provider Webhooks & IPN]
+      operationId: handlePaymentIpnWebhook
+      summary: Unified IPN Webhook endpoint
+      responses:
+        '200':
+          description: IPN Acknowledgment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VNPayIpnAck'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    PaymentMethod:
+      type: string
+      enum: [VNPAY, MOMO, BANK_TRANSFER, MOCK]
+
+    PaymentStatus:
+      type: string
+      enum: [PROCESSING, COMPLETED, FAILED, CANCELLED, REFUNDED]
+
+    CreatePaymentRequest:
+      type: object
+      required:
+        - bookingId
+        - method
+      additionalProperties: false
+      properties:
+        bookingId:
+          type: string
+          format: uuid
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+
+    PaymentCreatedData:
+      type: object
+      required:
+        - paymentId
+        - bookingId
+        - amount
+        - method
+        - status
+        - checkoutUrl
+        - expiresAt
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        bookingId:
+          type: string
+          format: uuid
+        amount:
+          type: string
+          example: '1200000.00'
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        status:
+          type: string
+          enum: [PROCESSING]
+        checkoutUrl:
+          type: string
+          format: uri
+        expiresAt:
+          type: string
+          format: date-time
+
+    PaymentDetailData:
+      type: object
+      required:
+        - paymentId
+        - bookingId
+        - amount
+        - method
+        - status
+        - expiresAt
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        bookingId:
+          type: string
+          format: uuid
+        amount:
+          type: string
+          example: '1200000.00'
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        providerTransactionId:
+          type: string
+          nullable: true
+          example: 'VNPAY-TX-100001'
+        expiresAt:
+          type: string
+          format: date-time
+
+    BookingPaymentData:
+      type: object
+      required:
+        - paymentId
+        - bookingId
+        - amount
+        - status
+        - expiresAt
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        bookingId:
+          type: string
+          format: uuid
+        amount:
+          type: string
+          example: '1200000.00'
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        expiresAt:
+          type: string
+          format: date-time
+
+    PaymentCancelledData:
+      type: object
+      required:
+        - paymentId
+        - status
+        - cancelledAt
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [CANCELLED]
+        cancelledAt:
+          type: string
+          format: date-time
+
+    RefundPaymentRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          example: TICKET_ISSUANCE_FAILED
+        amount:
+          type: string
+          example: '1200000.00'
+          description: Optional server-side cross-check amount
+
+    PaymentRefundedData:
+      type: object
+      required:
+        - paymentId
+        - status
+        - refundReference
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [REFUNDED]
+        refundReference:
+          type: string
+          format: uuid
+
+    CallbackAcceptedData:
+      type: object
+      required:
+        - accepted
+        - duplicate
+      properties:
+        accepted:
+          type: boolean
+          example: true
+        duplicate:
+          type: boolean
+          example: false
+
+    VNPayIpnAck:
+      type: object
+      required:
+        - RspCode
+        - Message
+      properties:
+        RspCode:
+          type: string
+          example: '00'
+        Message:
+          type: string
+          example: Confirm Success
+
+    MoMoIpnAck:
+      type: object
+      required:
+        - partnerCode
+        - orderId
+        - resultCode
+        - message
+        - responseTime
+      properties:
+        partnerCode:
+          type: string
+        orderId:
+          type: string
+        resultCode:
+          type: integer
+          example: 0
+        message:
+          type: string
+          example: Confirm Success
+        responseTime:
+          type: integer
+
+    EnvelopePaymentCreated:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/PaymentCreatedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopePaymentDetail:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/PaymentDetailData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeBookingPayment:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/BookingPaymentData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopePaymentCancelled:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/PaymentCancelledData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopePaymentRefunded:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/PaymentRefundedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeCallbackAccepted:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/CallbackAcceptedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeError:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        message:
+          type: string
+        data:
+          nullable: true
+        error:
+          type: object
+          required:
+            - code
+            - details
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            details:
+              type: array
+              items:
+                type: object
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
