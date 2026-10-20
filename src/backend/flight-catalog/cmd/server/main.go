@@ -16,6 +16,7 @@ import (
 	airportCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airport"
 	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
 	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
+	"github.com/aero-soa/flight-catalog-service/internal/events/publisher"
 	"github.com/aero-soa/flight-catalog-service/internal/grpc/pb"
 	grpcServer "github.com/aero-soa/flight-catalog-service/internal/grpc/server"
 	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
@@ -28,13 +29,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"google.golang.org/grpc"
-	// NOTE: [Tuần 5 - Saga Orchestration & RabbitMQ] Bỏ comment khi tích hợp Message Broker
-	// "github.com/aero-soa/flight-catalog-service/internal/events/consumer"
-	// "github.com/aero-soa/flight-catalog-service/internal/events/publisher"
 )
 
 func main() {
 	binding.EnableDecoderDisallowUnknownFields = true
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	if err := config.InitDB(); err != nil {
 		log.Fatalf("database init failed: %v", err)
@@ -51,16 +52,20 @@ func main() {
 	redisClient, _ := config.InitRedis()
 	flightCache := redisRepo.NewFlightCache(redisClient, 90*time.Second)
 
-	// NOTE: [Tuần 5 - Saga Events]
-	// eventPublisher := publisher.NewPublisher()
-	// eventConsumer := consumer.NewConsumer()
-	// _ = eventConsumer.Start()
+	// [Tuần 5 - Saga Events & RabbitMQ]
+	rabbitURL := os.Getenv("RABBITMQ_URL")
+	if rabbitURL == "" {
+		rabbitURL = os.Getenv("IDE_RABBITMQ_URL")
+	}
+	eventPublisher := publisher.NewPublisher(rabbitURL)
+	defer eventPublisher.Close()
 
 	// 2. Services
 	airports := airportSvc.NewService(airportRepo)
 	airlines := airlineSvc.NewService(airlineRepo)
 	planes := planeSvc.NewService(planeRepo, airlineRepo)
 	flights := flightSvc.NewService(flightRepo, airportRepo, airlineRepo, planeRepo, flightCache)
+	flights.SetPublisher(eventPublisher)
 
 	// 3. Controllers
 	airportC := airportCtrl.NewController(airports)
@@ -97,9 +102,6 @@ func main() {
 	pb.RegisterFlightCatalogServiceServer(grpcSrv, grpcServer.NewFlightServer(flights))
 
 	httpSrv := &http.Server{Addr: ":" + port, Handler: r}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	errCh := make(chan error, 2)
 	go func() {

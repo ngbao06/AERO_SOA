@@ -4,9 +4,8 @@
 # Cho phép Git duyệt vào tất cả thư mục
 !**/
 
-# Bỏ qua code module chưa đến tiến trình (W5 - Saga RabbitMQ)
-/internal/events/**
-!/internal/events/**/
+# Đã triển khai Sprint 5 (Saga RabbitMQ & Events)
+# /internal/events/** đã được mở để git theo dõi code production
 
 # Giữ lại toàn bộ file .gitkeep trong mọi thư mục
 !**/.gitkeep

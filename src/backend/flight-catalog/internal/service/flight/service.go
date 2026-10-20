@@ -3,8 +3,10 @@ package flight
 import (
 	"context"
 	"fmt"
+	"log"
 	"time"
 
+	"github.com/aero-soa/flight-catalog-service/internal/events/publisher"
 	"github.com/aero-soa/flight-catalog-service/internal/model"
 	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
 	"github.com/aero-soa/flight-catalog-service/internal/repository/redis"
@@ -17,6 +19,7 @@ type Service struct {
 	airlineRepo *postgres.AirlineRepo
 	planeRepo   *postgres.PlaneRepo
 	flightCache *redis.FlightCache
+	publisher   publisher.Publisher
 }
 
 // NewService initializes a new flight Service with database repositories and cache.
@@ -34,6 +37,16 @@ func NewService(
 		planeRepo:   planeRepo,
 		flightCache: flightCache,
 	}
+}
+
+// SetPublisher assigns an event publisher for Saga and domain events
+func (s *Service) SetPublisher(p publisher.Publisher) {
+	s.publisher = p
+}
+
+// GetPublisher returns the assigned event publisher
+func (s *Service) GetPublisher() publisher.Publisher {
+	return s.publisher
 }
 
 type ListResult struct {
@@ -320,7 +333,17 @@ func (s *Service) UpdateStatus(id, nextStatus, reason string) (*model.Flight, er
 		return nil, err
 	}
 
-	// NOTE: [Tuần 5 - Saga Orchestration & RabbitMQ] Emit FlightDeparted event when nextStatus == "DEPARTED"
+	// [Tuần 5 - Saga Orchestration & RabbitMQ] Emit domain events to aero.events
+	if s.publisher != nil {
+		if pubErr := s.publisher.PublishFlightStatusChanged(context.Background(), id, current, nextStatus, nil, reason); pubErr != nil {
+			log.Printf("[Flight-Service] ERROR: Failed to publish FlightStatusChanged event for flight %s: %v", id, pubErr)
+		}
+		if nextStatus == "DEPARTED" {
+			if pubErr := s.publisher.PublishFlightDeparted(context.Background(), id, current); pubErr != nil {
+				log.Printf("[Flight-Service] ERROR: Failed to publish FlightDeparted event for flight %s: %v", id, pubErr)
+			}
+		}
+	}
 
 	// Invalidate search cache
 	_ = s.flightCache.InvalidateAllSearch(context.Background())
@@ -329,36 +352,138 @@ func (s *Service) UpdateStatus(id, nextStatus, reason string) (*model.Flight, er
 	return flight, nil
 }
 
+// CloseCheckIn closes passenger check-in for a flight and moves status to BOARDING (Tuần 5 requirement)
+func (s *Service) CloseCheckIn(id, reason string) (*model.Flight, error) {
+	flight, err := s.flightRepo.GetByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if flight == nil {
+		return nil, nil
+	}
+
+	current := flight.Status
+	if current != "SCHEDULED" && current != "DELAYED" {
+		return nil, fmt.Errorf("%w: cannot close check-in for flight with status %s", ErrStatusTransition, current)
+	}
+
+	nextStatus := "BOARDING"
+	if reason == "" {
+		reason = "Check-in closed, boarding commenced"
+	}
+
+	if err := s.flightRepo.UpdateStatus(id, nextStatus); err != nil {
+		return nil, err
+	}
+
+	if s.publisher != nil {
+		if pubErr := s.publisher.PublishFlightStatusChanged(context.Background(), id, current, nextStatus, nil, reason); pubErr != nil {
+			log.Printf("[Flight-Service] ERROR: Failed to publish FlightStatusChanged on close-checkin for flight %s: %v", id, pubErr)
+		}
+	}
+
+	_ = s.flightCache.InvalidateAllSearch(context.Background())
+
+	flight.Status = nextStatus
+	return flight, nil
+}
+
+// CabinAvailability describes seats availability breakdown for a cabin
+type CabinAvailability struct {
+	Total     int `json:"total"`
+	Available int `json:"available"`
+}
+
+// AvailabilityResult wraps real-time seat availability data
+type AvailabilityResult struct {
+	FlightID       string            `json:"flightId"`
+	FlightNumber   string            `json:"flightNumber"`
+	Status         string            `json:"status"`
+	TotalSeats     int               `json:"totalSeats"`
+	AvailableSeats int               `json:"availableSeats"`
+	Economy        CabinAvailability `json:"economy"`
+	Business       CabinAvailability `json:"business"`
+}
+
+// GetAvailability returns catalog capacity. Live seat state is owned by Booking & Seat Service.
+func (s *Service) GetAvailability(_ context.Context, id string) (*AvailabilityResult, error) {
+	flight, err := s.GetByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if flight == nil {
+		return nil, nil
+	}
+
+	businessTotal, economyTotal := SeatCounts(flight)
+	maxSeats := businessTotal + economyTotal
+
+	return &AvailabilityResult{
+		FlightID:       flight.ID,
+		FlightNumber:   flight.FlightNumber,
+		Status:         flight.Status,
+		TotalSeats:     maxSeats,
+		AvailableSeats: maxSeats,
+		Economy: CabinAvailability{
+			Total:     economyTotal,
+			Available: economyTotal,
+		},
+		Business: CabinAvailability{
+			Total:     businessTotal,
+			Available: businessTotal,
+		},
+	}, nil
+}
+
 // SeatSlot is one seat in the generated layout of a flight.
 type SeatSlot struct {
 	Number     string
 	CabinClass string // "BUSINESS" or "ECONOMY"
 }
 
-// SeatCounts splits the plane capacity into 20% business / 80% economy (180 seats when capacity is unknown).
+// SeatCounts derives capacity from the plane's authoritative cabin layout.
 func SeatCounts(f *model.Flight) (business, economy int) {
-	maxSeats := 180
-	if f.Plane != nil && f.Plane.MaxSeats > 0 {
-		maxSeats = f.Plane.MaxSeats
-	}
-	economy = int(float64(maxSeats) * 0.8)
-	return maxSeats - economy, economy
-}
-
-// BuildSeatMap lays out business rows of 4 (A C D G), then economy rows of 6 (A-F); the last row of a cabin may be partial.
-func BuildSeatMap(f *model.Flight) []SeatSlot {
-	business, economy := SeatCounts(f)
-	seats := make([]SeatSlot, 0, business+economy)
-	row := 1
-	add := func(count int, cols []string, cabin string) {
-		for i := 0; i < count; i++ {
-			seats = append(seats, SeatSlot{Number: fmt.Sprintf("%d%s", row, cols[i%len(cols)]), CabinClass: cabin})
-			if i%len(cols) == len(cols)-1 || i == count-1 {
-				row++
-			}
+	for _, seat := range BuildSeatMap(f) {
+		if seat.CabinClass == "BUSINESS" {
+			business++
+		} else if seat.CabinClass == "ECONOMY" {
+			economy++
 		}
 	}
-	add(business, []string{"A", "C", "D", "G"}, "BUSINESS")
-	add(economy, []string{"A", "B", "C", "D", "E", "F"}, "ECONOMY")
+	return business, economy
+}
+
+// BuildSeatMap reads the authoritative rows/seats stored in planes.cabin_layout.
+func BuildSeatMap(f *model.Flight) []SeatSlot {
+	if f == nil || f.Plane == nil || f.Plane.CabinLayout == nil {
+		return nil
+	}
+	rows, ok := f.Plane.CabinLayout["rows"].([]any)
+	if !ok {
+		return nil
+	}
+	seats := make([]SeatSlot, 0, f.Plane.MaxSeats)
+	for _, rawRow := range rows {
+		row, ok := rawRow.(map[string]any)
+		if !ok {
+			continue
+		}
+		rawSeats, ok := row["seats"].([]any)
+		if !ok {
+			continue
+		}
+		for _, rawSeat := range rawSeats {
+			seat, ok := rawSeat.(map[string]any)
+			if !ok {
+				continue
+			}
+			number, numberOK := seat["number"].(string)
+			cabinClass, cabinOK := seat["cabinClass"].(string)
+			if !numberOK || !cabinOK || number == "" || (cabinClass != "BUSINESS" && cabinClass != "ECONOMY") {
+				continue
+			}
+			seats = append(seats, SeatSlot{Number: number, CabinClass: cabinClass})
+		}
+	}
 	return seats
 }
