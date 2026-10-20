@@ -1,0 +1,41 @@
+/* PAYMENT BOOKING PAGE STYLES */
+.payment-booking-page-wrapper {
+  min-height: 100vh;
+  background-color: var(--bg-main);
+  padding-bottom: 60px;
+}
+
+.payment-booking-main-container {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 7rem 20px 40px;
+}
+
+/* 2-COLUMN LAYOUT GRID */
+.payment-booking-layout-grid {
+  display: grid;
+  grid-template-columns: 1fr 380px;
+  gap: 28px;
+  align-items: start;
+}
+
+.payment-methods-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.payment-summary-col {
+  position: relative;
+}
+
+@media (max-width: 1024px) {
+  .payment-booking-layout-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .payment-summary-card-sidebar {
+    position: static;
+    top: 0;
+  }
+}
+

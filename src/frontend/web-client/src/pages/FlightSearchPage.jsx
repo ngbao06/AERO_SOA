@@ -316,16 +316,6 @@ export default function FlightSearchPage() {
 
       <div className="flight-search-container">
         
-        {/* Tiêu đề & Tóm tắt hành trình */}
-        <div className="search-results-hero-strip">
-          <div className="search-results-heading">
-            <h1>Chuyến bay từ {airportFromName} ({fromIata}) đến {airportToName} ({toIata})</h1>
-            <p>
-              Khởi hành: <strong>{departureDate}</strong> · {totalPassengers} hành khách
-            </p>
-          </div>
-        </div>
-
         {/* 2. Bố cục 3 Cột: Cột trái (Bộ lọc) | Cột giữa (Kết quả) | Cột phải (Lịch tuần) */}
         <div className="search-results-layout-grid">
           

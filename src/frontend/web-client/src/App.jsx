@@ -6,7 +6,9 @@ import ToastNotification from './components/common/ToastNotification';
 import HomePage from './pages/HomePage';
 import FlightSearchPage from './pages/FlightSearchPage';
 import PassengerBookingPage from './pages/PassengerBookingPage';
-import BookingStepperHeader from './components/booking/BookingStepperHeader';
+import SeatSelectionPage from './pages/SeatSelectionPage';
+import PaymentBookingPage from './pages/PaymentBookingPage';
+import BookingResultPage from './pages/BookingResultPage';
 import ProfilePage from './pages/ProfilePage';
 import { useCurrentRoute, navigate } from './utils/navigation';
 import { useAuthStore } from './stores/useAuthStore';
@@ -74,37 +76,13 @@ export default function App() {
       return <PassengerBookingPage />;
     }
     if (pathname.startsWith('/booking/seats')) {
-      return (
-        <div style={{ minHeight: '80vh', backgroundColor: 'var(--bg-main)', paddingTop: '72px', paddingBottom: '60px' }}>
-          <BookingStepperHeader currentStep={2} />
-          <div style={{ maxWidth: '800px', margin: '40px auto 0', padding: '0 20px', textAlign: 'center' }}>
-            <div style={{ background: '#fff', border: '1.5px solid var(--border)', borderRadius: '16px', padding: '48px 24px', boxShadow: 'var(--shadow-sm)' }}>
-              <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--navy)', marginBottom: '8px' }}>
-                Bước 2: Sơ Đồ Ghế Máy Bay & Khóa Ghế 5 Phút (/booking/seats)
-              </h2>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', marginBottom: '24px' }}>
-                Thông tin hành khách đã được xác nhận thành công! Sơ đồ tương tác phân chia khoang Business/Economy và bộ đếm giữ ghế 5 phút sẽ được triển khai tại bước tiếp theo.
-              </p>
-              <div style={{ display: 'flex', justifyContent: 'center', gap: '12px' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => navigate('/booking/passengers')}
-                >
-                  Quay lại thông tin hành khách
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => navigate('/flights/search/1')}
-                >
-                  Tìm chuyến bay khác
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      );
+      return <SeatSelectionPage />;
+    }
+    if (pathname.startsWith('/booking/payment')) {
+      return <PaymentBookingPage />;
+    }
+    if (pathname.startsWith('/booking/result')) {
+      return <BookingResultPage />;
     }
     if (
       pathname === '/me' ||
