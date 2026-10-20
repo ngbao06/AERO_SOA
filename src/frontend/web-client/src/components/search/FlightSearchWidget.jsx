@@ -83,15 +83,7 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
     if (onSearchSubmit) {
       onSearchSubmit(searchData);
     } else {
-      const query = new URLSearchParams({
-        from: searchData.from,
-        to: searchData.to,
-        departureDate: searchData.departureDate,
-        passengers: String(searchData.passengers),
-        cabinClass: searchData.cabinClass,
-        tripType: 'one-way',
-      });
-      navigate(`/flights?${query.toString()}`);
+      navigate('/flights/search/1');
     }
   };
 

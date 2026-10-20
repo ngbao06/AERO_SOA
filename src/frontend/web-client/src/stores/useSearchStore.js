@@ -20,8 +20,10 @@ export const useSearchStore = create((set) => ({
     infants: 0,
   },
   cabinClass: 'ECONOMY', // 'ECONOMY' | 'BUSINESS' (chuẩn Bounded Context)
+  selectedFlight: null, // Chuyến bay đã chọn để chuyển sang bước chọn ghế
 
   setTripType: (type) => set({ tripType: type }),
+  setSelectedFlight: (flight) => set({ selectedFlight: flight }),
   setFromAirport: (airport) => set({ fromAirport: airport }),
   setToAirport: (airport) => set({ toAirport: airport }),
   swapAirports: () => set((state) => ({

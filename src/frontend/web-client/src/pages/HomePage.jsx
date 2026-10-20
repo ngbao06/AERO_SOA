@@ -6,6 +6,8 @@ import FlightsGridView from '../components/home/FlightsGridView';
 import BestSellers from '../components/home/BestSellers';
 import LoyaltyOffers from '../components/home/LoyaltyOffers';
 import { X, Ticket, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { useSearchStore } from '../stores/useSearchStore';
+import { MOCK_AIRPORTS } from '../data/mockData';
 import { flightApi } from '../api/flightApi';
 import { navigate } from '../utils/navigation';
 import './HomePage.css';
@@ -25,16 +27,12 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [isPnrModalOpen, onClosePnrModal]);
 
-  const handleSearchSubmit = (searchParams) => {
-    const query = new URLSearchParams({
-      from: searchParams.from,
-      to: searchParams.to,
-      departureDate: searchParams.departureDate,
-      passengers: String(searchParams.passengers),
-      cabinClass: searchParams.cabinClass,
-      tripType: 'one-way',
-    });
-    navigate(`/flights?${query.toString()}`);
+  const setToAirport = useSearchStore((state) => state.setToAirport);
+  const setSelectedFlight = useSearchStore((state) => state.setSelectedFlight);
+  const setCabinClass = useSearchStore((state) => state.setCabinClass);
+
+  const handleSearchSubmit = () => {
+    navigate('/flights/search/1');
   };
 
   // Tra cứu mã PNR
@@ -81,13 +79,17 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
       {/* 4. Flights Grid View (Redis TTL 60s) */}
       <div id="flights-grid-anchor">
         <FlightsGridView onSelectFlight={(flight) => {
-          alert(`Bạn đã chọn chuyến bay ${flight.flightNumber} (${flight.airline}): ${flight.from.city} ➔ ${flight.to.city}. Giá: ${flight.priceEconomy.toLocaleString()} ₫.`);
+          setSelectedFlight(flight);
+          setCabinClass('ECONOMY');
+          navigate('/booking/seats');
         }} />
       </div>
 
       {/* 5. Best Sellers (Điểm đến thịnh hành) */}
       <BestSellers onSelectDestination={(dest) => {
-        alert(`Khám phá vé máy bay đi ${dest.city} chỉ từ ${dest.fromPrice}`);
+        const destAirport = MOCK_AIRPORTS.find((a) => a.city === dest.city || a.city.includes(dest.city));
+        if (destAirport) setToAirport(destAirport);
+        navigate('/flights/search/1');
       }} />
 
       {/* 6. Loyalty Offers (Silver / Gold / Diamond & Gate Upgrade) */}
