@@ -1,0 +1,230 @@
+/* ==========================================================================
+   FLIGHT FILTER SIDEBAR STYLES
+   Sticky sidebar, fixed header, content scroll underneath, clipped by header
+   ========================================================================== */
+
+.filter-sidebar-wrapper {
+  position: sticky;
+  top: 154px; /* 16px gap below FlightSearchCompactBar */
+  max-height: calc(100vh - 170px);
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden; /* Header fixed on top, content scrolls underneath */
+  width: 260px;
+  flex-shrink: 0;
+  z-index: 20;
+}
+
+.filter-sidebar-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg-surface);
+  padding: 16px 18px 12px;
+  border-bottom: 1.5px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.filter-sidebar-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.filter-sidebar-title svg {
+  color: var(--primary);
+}
+
+.btn-filter-reset {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-filter-reset:hover {
+  color: var(--primary-dark);
+  text-decoration: underline;
+}
+
+/* Scrollable content container: items scroll underneath the fixed header */
+.filter-scrollable-body {
+  overflow-y: auto;
+  flex: 1;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Custom scrollbar for sidebar */
+.filter-scrollable-body::-webkit-scrollbar {
+  width: 5px;
+}
+
+.filter-scrollable-body::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+.filter-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.filter-section-block:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.filter-section-title {
+  font-size: 0.84rem;
+  font-weight: 750;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.filter-checkbox-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.84rem;
+  color: var(--text-main);
+  cursor: pointer;
+  padding: 3px 0;
+  user-select: none;
+}
+
+.filter-checkbox-row:hover {
+  color: var(--primary-dark);
+}
+
+.filter-checkbox-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-checkbox-left input[type="checkbox"],
+.filter-checkbox-left input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.filter-airline-code {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+}
+
+.filter-row-count {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+/* Time slots grid */
+.filter-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.filter-slot-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-main);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  text-align: center;
+}
+
+.filter-slot-card:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.filter-slot-card.active {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary-dark);
+}
+
+.filter-slot-card strong {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.filter-slot-card span {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.filter-slot-card.active span {
+  color: var(--primary-dark);
+}
+
+/* Price Range Slider */
+.price-slider-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.price-slider-input {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.price-slider-labels {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.price-slider-labels strong {
+  font-size: 0.88rem;
+  color: var(--accent);
+  font-weight: 800;
+}
+
+/* Mobile responsive */
+@media (max-width: 992px) {
+  .filter-sidebar-wrapper {
+    position: static;
+    max-height: none;
+    width: 100%;
+  }
+}

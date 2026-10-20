@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 820" role="img" aria-labelledby="cls16-title cls16-desc" id="d-16-class-loyalty-voucher-service-root">
+      <title id="cls16-title">UML Class Diagram — Loyalty &amp; Voucher Service (Python FastAPI)</title>
+      <desc id="cls16-desc">Sơ đồ lớp UML cho Loyalty &amp; Voucher Service gồm 7 lớp: SagaHandlers, LoyaltyService, VoucherService, LoyaltyHistoryRepository, LoyaltyMember, Voucher, và TierRule.</desc>
+      <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #d-16-class-loyalty-voucher-service-root { --paper: #f7f9fa;
+    --paper-2: #edf2f7;
+    --ink: #1c2430;
+    --muted: #52606d;
+    --soft: #334e68;
+    --accent: #c8430e;
+    --accent-tint: rgba(200, 67, 14, 0.08);
+    --link: #07509e;
+    --rule: rgba(28, 36, 48, 0.14); }
+      #d-16-class-loyalty-voucher-service-root { color: var(--ink); font-family: 'DM Sans', -apple-system, sans-serif; }
+      #d-16-class-loyalty-voucher-service-root .page { max-width: 1400px; margin: 0 auto; }
+      #d-16-class-loyalty-voucher-service-root .subtitle { font-size: 13.5px;
+    color: var(--muted);
+    max-width: 900px;
+    line-height: 1.5; }
+      #d-16-class-loyalty-voucher-service-root .meta { font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.6; }
+      #d-16-class-loyalty-voucher-service-root .diagram-container { width: 100%;
+    overflow-x: auto;
+    background: #ffffff;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 16px; }
+      #d-16-class-loyalty-voucher-service-root .diagram-container { overflow-x: visible; }
+      #d-16-class-loyalty-voucher-service-root .footer-notes { margin-top: 20px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px; }
+      #d-16-class-loyalty-voucher-service-root .note-card { background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 12px 14px; }
+      #d-16-class-loyalty-voucher-service-root .note-card h3 { font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--soft);
+    margin-bottom: 6px; }
+      #d-16-class-loyalty-voucher-service-root .note-card p { font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45; }</style>
+        <marker id="d-16-class-loyalty-voucher-service-uml-inherit" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto">
+          <polygon points="0 0, 11 5, 0 10" fill="#f7f9fa" stroke="#1c2430" stroke-width="1.3"/>
+        </marker>
+        <marker id="d-16-class-loyalty-voucher-service-uml-comp-start" markerWidth="12" markerHeight="8" refX="1" refY="4" orient="auto">
+          <polygon points="1 4, 6 1, 11 4, 6 7" fill="#1c2430" stroke="#1c2430" stroke-width="1"/>
+        </marker>
+        <marker id="d-16-class-loyalty-voucher-service-uml-agg-start" markerWidth="12" markerHeight="8" refX="1" refY="4" orient="auto">
+          <polygon points="1 4, 6 1, 11 4, 6 7" fill="#f7f9fa" stroke="#1c2430" stroke-width="1.2"/>
+        </marker>
+        <marker id="d-16-class-loyalty-voucher-service-uml-arrow" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+          <polyline points="0 0, 8 3.5, 0 7" fill="none" stroke="#52606d" stroke-width="1.3"/>
+        </marker>
+        <marker id="d-16-class-loyalty-voucher-service-uml-arrow-accent" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+          <polyline points="0 0, 8 3.5, 0 7" fill="none" stroke="#c8430e" stroke-width="1.5"/>
+        </marker>
+      </defs>
+
+      <!-- ========================================================= -->
+      <!-- ORTHOGONAL CONNECTORS (Drawn before all 7 class boxes) -->
+      <!-- ========================================================= -->
+
+      <!-- 1. SagaHandlers (right x=380, y=110) -> LoyaltyService (left x=470, y=110) [Dependency] -->
+      <line x1="380" y1="110" x2="470" y2="110" stroke="#c8430e" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#d-16-class-loyalty-voucher-service-uml-arrow-accent)"/>
+      <rect x="398" y="90" width="54" height="15" rx="2" fill="#ffffff"/>
+      <text x="425" y="101" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#c8430e">«invokes»</text>
+
+      <!-- 2. SagaHandlers (bottom x=210, y=224) -> VoucherService (top x=210, y=316) [Dependency] -->
+      <line x1="210" y1="224" x2="210" y2="316" stroke="#52606d" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#d-16-class-loyalty-voucher-service-uml-arrow)"/>
+      <rect x="165" y="260" width="90" height="15" rx="2" fill="#ffffff"/>
+      <text x="210" y="271" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">«apply/restore»</text>
+
+      <!-- 3. LoyaltyService (right x=840, y=120) -> LoyaltyHistoryRepository (left x=930, y=120) [Dependency] -->
+      <line x1="840" y1="120" x2="930" y2="120" stroke="#52606d" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#d-16-class-loyalty-voucher-service-uml-arrow)"/>
+      <rect x="858" y="100" width="54" height="15" rx="2" fill="#ffffff"/>
+      <text x="885" y="111" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">«appends»</text>
+
+      <!-- 4. LoyaltyService (bottom x=655, y=284) -> LoyaltyMember (top x=655, y=360) [Association 1..*] -->
+      <line x1="655" y1="284" x2="655" y2="360" stroke="#52606d" stroke-width="1.3" marker-end="url(#d-16-class-loyalty-voucher-service-uml-arrow)"/>
+      <text x="665" y="350" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">0..*</text>
+
+      <!-- 5. LoyaltyMember (right x=840, y=450) -> TierRule (left x=930, y=450) [Association *..1] -->
+      <line x1="840" y1="450" x2="930" y2="450" stroke="#52606d" stroke-width="1.3" marker-end="url(#d-16-class-loyalty-voucher-service-uml-arrow)"/>
+      <text x="850" y="442" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">0..*</text>
+      <text x="912" y="442" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">1</text>
+
+      <!-- 6. VoucherService (bottom x=210, y=522) -> Voucher (top x=210, y=580) [Association 1..*] -->
+      <line x1="210" y1="522" x2="210" y2="580" stroke="#52606d" stroke-width="1.3" marker-end="url(#d-16-class-loyalty-voucher-service-uml-arrow)"/>
+      <text x="220" y="570" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">0..*</text>
+
+      <!-- 7. LoyaltyMember (bottom x=655, y=548) -> Voucher (right x=380, y=660) [Aggregation 0..* redeemed vouchers] -->
+      <path d="M 655 548 V 652 Q 655 660 647 660 H 380" fill="none" stroke="#1c2430" stroke-width="1.3" marker-start="url(#d-16-class-loyalty-voucher-service-uml-agg-start)" marker-end="url(#d-16-class-loyalty-voucher-service-uml-arrow)"/>
+      <rect x="465" y="651" width="110" height="16" rx="2" fill="#ffffff"/>
+      <text x="520" y="662" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#1c2430">redeems 0..*</text>
+
+      <!-- ========================================================= -->
+      <!-- 7 UML CLASS BOXES -->
+      <!-- ========================================================= -->
+
+      <!-- CLASS 1: SagaHandlers (Top Left: x=40, y=36, w=340, h=188) -->
+      <rect x="40" y="36" width="340" height="188" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="210" y="54" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«amqp consumer · saga_handlers.py»</text>
+      <text x="210" y="72" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">SagaHandlers</text>
+      <line x1="40" y1="82" x2="380" y2="82" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="52" y="100" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- loyalty_service: LoyaltyService</text>
+      <text x="52" y="117" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- voucher_service: VoucherService</text>
+      <line x1="40" y1="129" x2="380" y2="129" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="52" y="147" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ handle_apply_voucher(payload): dict</text>
+      <text x="52" y="165" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ handle_restore_voucher(payload): dict</text>
+      <text x="52" y="183" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ handle_award_points(payload): dict</text>
+      <text x="52" y="201" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ handle_flight_completed(payload): dict</text>
+
+      <!-- CLASS 2: LoyaltyService (Top Center — FOCAL CORAL: x=470, y=28, w=370, h=256) -->
+      <rect x="470" y="28" width="370" height="256" rx="6" fill="#c8430e" stroke="#c8430e" stroke-width="2" fill-opacity="0.08"/>
+      <text x="655" y="46" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#c8430e">«application service · focal»</text>
+      <text x="655" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13.5" font-weight="800" fill="#1c2430">LoyaltyService</text>
+      <line x1="470" y1="74" x2="840" y2="74" stroke="#c8430e" stroke-width="1" stroke-opacity="0.3"/>
+      <text x="484" y="92" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- member_repo: LoyaltyMemberRepository</text>
+      <text x="484" y="109" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- tier_repo: TierRuleRepository</text>
+      <text x="484" y="126" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- voucher_repo: VoucherRepository</text>
+      <text x="484" y="143" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- history_repo: LoyaltyHistoryRepository</text>
+      <line x1="470" y1="155" x2="840" y2="155" stroke="#c8430e" stroke-width="1" stroke-opacity="0.3"/>
+      <text x="484" y="175" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">+ get_or_create_member(user_id): LoyaltyMember</text>
+      <text x="484" y="193" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">+ record_flight(user_id, flight_id, amt): dict</text>
+      <text x="484" y="211" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">+ redeem_voucher(user_id, pts, val): dict</text>
+      <text x="484" y="229" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ adjust_points(user_id, delta, reason): dict</text>
+      <text x="484" y="247" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- _evaluate_and_update_tier(member): str</text>
+
+      <!-- CLASS 3: LoyaltyHistoryRepository (Top Right: x=930, y=36, w=350, h=196) -->
+      <rect x="930" y="36" width="350" height="196" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="1105" y="54" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«mongodb repository»</text>
+      <text x="1105" y="72" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">LoyaltyHistoryRepository</text>
+      <line x1="930" y1="82" x2="1280" y2="82" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="944" y="100" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- history_col: AsyncIOMotorCollection</text>
+      <text x="944" y="117" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- processed_col: AsyncIOMotorCollection</text>
+      <text x="944" y="134" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- audit_col: AsyncIOMotorCollection</text>
+      <line x1="930" y1="146" x2="1280" y2="146" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="944" y="164" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ append_entry(user_id, type, pts, ref): str</text>
+      <text x="944" y="182" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ list_by_user(user_id, page, size): list</text>
+      <text x="944" y="200" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ is_command_processed(correlation_id): bool</text>
+      <text x="944" y="218" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ mark_command_processed(correlation_id): void</text>
+
+      <!-- CLASS 4: VoucherService (Middle Left: x=40, y=316, w=340, h=206) -->
+      <rect x="40" y="316" width="340" height="206" rx="6" fill="#ffffff" stroke="#07509e" stroke-width="1.5"/>
+      <text x="210" y="334" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#07509e">«application service»</text>
+      <text x="210" y="352" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">VoucherService</text>
+      <line x1="40" y1="362" x2="380" y2="362" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="52" y="380" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- voucher_repo: VoucherRepository</text>
+      <text x="52" y="397" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- history_repo: LoyaltyHistoryRepository</text>
+      <line x1="40" y1="409" x2="380" y2="409" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="52" y="427" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ create_voucher(schema): Voucher</text>
+      <text x="52" y="445" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#07509e">+ validate_voucher(code, booking_amt): dict</text>
+      <text x="52" y="463" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#07509e">+ apply_voucher_for_saga(code, amt): dict</text>
+      <text x="52" y="481" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#07509e">+ restore_voucher_for_saga(code, id): bool</text>
+      <text x="52" y="499" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ deactivate_voucher(voucher_id): Voucher</text>
+
+      <!-- CLASS 5: LoyaltyMember (Middle Center: x=470, y=360, w=370, h=188) -->
+      <rect x="470" y="360" width="370" height="188" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="655" y="378" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«sqlalchemy model · loyalty_members»</text>
+      <text x="655" y="396" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">LoyaltyMember</text>
+      <line x1="470" y1="406" x2="840" y2="406" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="484" y="426" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ id: UUID {PK}</text>
+      <text x="484" y="444" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ user_id: UUID {UK}</text>
+      <text x="484" y="462" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ tier_name: str {FK → tier_rules.tier_name}</text>
+      <text x="484" y="480" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ points_balance: int (&gt;= 0)</text>
+      <text x="484" y="498" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ total_flights: int · tier_updated_at: datetime</text>
+      <line x1="470" y1="510" x2="840" y2="510" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="484" y="530" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">+ to_dict(): dict</text>
+
+      <!-- CLASS 6: TierRule (Middle Right: x=930, y=360, w=350, h=188) -->
+      <rect x="930" y="360" width="350" height="188" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="1105" y="378" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«sqlalchemy model · tier_rules»</text>
+      <text x="1105" y="396" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">TierRule</text>
+      <line x1="930" y1="406" x2="1280" y2="406" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="944" y="426" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ id: int {PK}</text>
+      <text x="944" y="444" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ tier_name: str {UK} (STANDARD..PLATINUM)</text>
+      <text x="944" y="462" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ min_points: int</text>
+      <text x="944" y="480" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ points_multiplier: Decimal(3,2)</text>
+      <text x="944" y="498" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ benefits_json: dict (JSONB)</text>
+      <line x1="930" y1="510" x2="1280" y2="510" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="944" y="530" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">+ calculate_earned_points(amount): int</text>
+
+      <!-- CLASS 7: Voucher (Bottom Left: x=40, y=580, w=340, h=168) -->
+      <rect x="40" y="580" width="340" height="168" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="210" y="598" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«sqlalchemy model · vouchers»</text>
+      <text x="210" y="616" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">Voucher</text>
+      <line x1="40" y1="626" x2="380" y2="626" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="52" y="644" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ id: UUID {PK} · code: str {UK}</text>
+      <text x="52" y="661" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ discount_type: str (PERCENTAGE|FIXED)</text>
+      <text x="52" y="678" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ discount_value: Decimal · max_uses: int</text>
+      <text x="52" y="695" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ used_count: int · owner_user_id: UUID</text>
+      <line x1="40" y1="707" x2="380" y2="707" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="52" y="727" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ is_usable_for(user_id, amount): bool</text>
+
+      <!-- ========================================================= -->
+      <!-- COMPLETE 6-RELATIONSHIP UML LEGEND BAR -->
+      <!-- ========================================================= -->
+      <rect x="40" y="764" width="1240" height="40" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1" stroke-opacity="0.14"/>
+      <text x="56" y="788" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#334e68">UML LEGEND:</text>
+      <line x1="145" y1="784" x2="180" y2="784" stroke="#1c2430" stroke-width="1.3" marker-end="url(#d-16-class-loyalty-voucher-service-uml-inherit)"/>
+      <text x="188" y="788" font-size="10.5" fill="#1c2430">Inheritance</text>
+      <line x1="275" y1="784" x2="310" y2="784" stroke="#1c2430" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#d-16-class-loyalty-voucher-service-uml-inherit)"/>
+      <text x="318" y="788" font-size="10.5" fill="#1c2430">Realization</text>
+      <line x1="405" y1="784" x2="445" y2="784" stroke="#1c2430" stroke-width="1.3" marker-start="url(#d-16-class-loyalty-voucher-service-uml-comp-start)"/>
+      <text x="453" y="788" font-size="10.5" fill="#1c2430">Composition</text>
+      <line x1="550" y1="784" x2="590" y2="784" stroke="#1c2430" stroke-width="1.3" marker-start="url(#d-16-class-loyalty-voucher-service-uml-agg-start)"/>
+      <text x="598" y="788" font-size="10.5" fill="#1c2430">Aggregation</text>
+      <line x1="695" y1="784" x2="730" y2="784" stroke="#52606d" stroke-width="1.3" marker-end="url(#d-16-class-loyalty-voucher-service-uml-arrow)"/>
+      <text x="738" y="788" font-size="10.5" fill="#1c2430">Association</text>
+      <line x1="830" y1="784" x2="865" y2="784" stroke="#52606d" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#d-16-class-loyalty-voucher-service-uml-arrow)"/>
+      <text x="873" y="788" font-size="10.5" fill="#1c2430">Dependency</text>
+      <rect x="970" y="775" width="14" height="14" rx="3" fill="#c8430e" stroke="#c8430e" stroke-width="1.6" fill-opacity="0.08"/>
+      <text x="990" y="788" font-size="10.5" font-weight="600" fill="#c8430e">Focal Domain Service</text>
+    </svg>

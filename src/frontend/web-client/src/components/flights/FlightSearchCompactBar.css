@@ -1,0 +1,180 @@
+/* ==========================================================================
+   COMPACT SEARCH BAR STYLES (STICKY SUB-NAVBAR)
+   Reusable 1-row horizontal bar sitting right below Navbar
+   ========================================================================== */
+
+.search-compact-bar {
+  position: sticky;
+  top: 72px; /* Fixed Navbar height */
+  z-index: 100;
+  background: var(--bg-surface);
+  border-bottom: 1.5px solid var(--border);
+  box-shadow: 0 4px 14px rgba(12, 35, 64, 0.05);
+}
+
+.search-compact-container {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.compact-field-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-main);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  text-align: left;
+  position: relative;
+  min-height: 44px;
+}
+
+.compact-field-btn:hover,
+.compact-field-btn.active {
+  border-color: var(--primary);
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(1, 148, 243, 0.1);
+}
+
+.compact-field-btn .field-icon {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.compact-field-content {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.compact-field-content strong {
+  font-size: 0.84rem;
+  font-weight: 750;
+  color: var(--navy);
+  white-space: nowrap;
+}
+
+.compact-field-content span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Specific buttons widths */
+.compact-origin-btn,
+.compact-destination-btn {
+  flex: 1.2;
+  min-width: 170px;
+}
+
+.compact-date-btn {
+  flex: 1;
+  min-width: 140px;
+}
+
+.compact-passenger-btn {
+  flex: 1;
+  min-width: 140px;
+}
+
+.btn-compact-submit {
+  padding: 0 18px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+  margin-left: auto;
+}
+
+.btn-compact-submit:hover {
+  background: var(--accent-hover);
+  box-shadow: 0 4px 12px rgba(255, 94, 31, 0.3);
+  transform: translateY(-1px);
+}
+
+/* Swap button inside compact bar */
+.btn-compact-swap {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.btn-compact-swap:hover {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  transform: rotate(180deg);
+}
+
+/* Anchors for Popovers */
+.compact-popover-anchor {
+  position: relative;
+}
+
+/* Mobile responsive */
+@media (max-width: 1100px) {
+  .search-compact-container {
+    gap: 8px;
+  }
+  .compact-origin-btn,
+  .compact-destination-btn {
+    flex: 1 1 calc(50% - 24px);
+  }
+  .btn-compact-swap {
+    order: 0;
+  }
+  .compact-date-btn,
+  .compact-passenger-btn,
+  .compact-cabin-btn {
+    flex: 1 1 calc(33.33% - 8px);
+  }
+}
+
+@media (max-width: 768px) {
+  .search-compact-bar {
+    top: 68px; /* Mobile navbar height */
+  }
+  .compact-origin-btn,
+  .compact-destination-btn,
+  .compact-date-btn,
+  .compact-passenger-btn,
+  .compact-cabin-btn {
+    flex: 1 1 100%;
+  }
+  .btn-compact-swap {
+    align-self: center;
+    margin: -4px auto;
+  }
+  .btn-compact-submit {
+    width: 100%;
+    justify-content: center;
+    margin-left: 0;
+  }
+}
