@@ -73,7 +73,7 @@
 }
 
 body {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family:  'Segoe UI', sans-serif;
   color: var(--text-main);
   background-color: var(--bg-main);
   line-height: 1.5;
@@ -83,7 +83,7 @@ body {
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-family: 'Outfit', 'Inter', sans-serif;
+  font-family: 'Segoe UI', sans-serif;
   color: inherit;
   font-weight: 700;
   line-height: 1.25;

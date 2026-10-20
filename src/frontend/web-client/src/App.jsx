@@ -4,7 +4,11 @@ import Footer from './components/layout/Footer';
 import AuthModal from './components/auth/AuthModal';
 import ToastNotification from './components/common/ToastNotification';
 import HomePage from './pages/HomePage';
-import FlightsPage from './pages/FlightsPage';
+import FlightSearchPage from './pages/FlightSearchPage';
+import PassengerBookingPage from './pages/PassengerBookingPage';
+import SeatSelectionPage from './pages/SeatSelectionPage';
+import PaymentBookingPage from './pages/PaymentBookingPage';
+import BookingResultPage from './pages/BookingResultPage';
 import ProfilePage from './pages/ProfilePage';
 import { useCurrentRoute, navigate } from './utils/navigation';
 import { useAuthStore } from './stores/useAuthStore';
@@ -65,8 +69,20 @@ export default function App() {
 
   // Điều hướng hiển thị trang dựa trên pathname
   const renderCurrentPage = () => {
-    if (pathname === '/flights') {
-      return <FlightsPage />;
+    if (pathname === '/flights' || pathname.startsWith('/flights/search')) {
+      return <FlightSearchPage />;
+    }
+    if (pathname === '/booking/passengers') {
+      return <PassengerBookingPage />;
+    }
+    if (pathname.startsWith('/booking/seats')) {
+      return <SeatSelectionPage />;
+    }
+    if (pathname.startsWith('/booking/payment')) {
+      return <PaymentBookingPage />;
+    }
+    if (pathname.startsWith('/booking/result')) {
+      return <BookingResultPage />;
     }
     if (
       pathname === '/me' ||

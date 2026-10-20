@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 820" role="img" aria-labelledby="cls17-title cls17-desc" id="d-17-class-flight-identity-analytics-root">
+      <title id="cls17-title">UML Class Diagram — Flight Catalog, Identity &amp; Notification, Analytics Services</title>
+      <desc id="cls17-desc">Sơ đồ lớp UML cho 3 microservices: Flight Catalog (FlightGrpcServer, FlightService, Flight), Identity &amp; Notification (AuthService, TokenService, NotificationService), và Analytics (ReportService).</desc>
+      <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #d-17-class-flight-identity-analytics-root { --paper: #f7f9fa;
+    --paper-2: #edf2f7;
+    --ink: #1c2430;
+    --muted: #52606d;
+    --soft: #334e68;
+    --accent: #c8430e;
+    --accent-tint: rgba(200, 67, 14, 0.08);
+    --link: #07509e;
+    --rule: rgba(28, 36, 48, 0.14); }
+      #d-17-class-flight-identity-analytics-root { color: var(--ink); font-family: 'DM Sans', -apple-system, sans-serif; }
+      #d-17-class-flight-identity-analytics-root .page { max-width: 1400px; margin: 0 auto; }
+      #d-17-class-flight-identity-analytics-root .subtitle { font-size: 13.5px;
+    color: var(--muted);
+    max-width: 900px;
+    line-height: 1.5; }
+      #d-17-class-flight-identity-analytics-root .meta { font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.6; }
+      #d-17-class-flight-identity-analytics-root .diagram-container { width: 100%;
+    overflow-x: auto;
+    background: #ffffff;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 16px; }
+      #d-17-class-flight-identity-analytics-root .diagram-container { overflow-x: visible; }
+      #d-17-class-flight-identity-analytics-root .footer-notes { margin-top: 20px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px; }
+      #d-17-class-flight-identity-analytics-root .note-card { background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 12px 14px; }
+      #d-17-class-flight-identity-analytics-root .note-card h3 { font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--soft);
+    margin-bottom: 6px; }
+      #d-17-class-flight-identity-analytics-root .note-card p { font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45; }</style>
+        <marker id="d-17-class-flight-identity-analytics-uml-inherit" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto">
+          <polygon points="0 0, 11 5, 0 10" fill="#f7f9fa" stroke="#1c2430" stroke-width="1.3"/>
+        </marker>
+        <marker id="d-17-class-flight-identity-analytics-uml-comp-start" markerWidth="12" markerHeight="8" refX="1" refY="4" orient="auto">
+          <polygon points="1 4, 6 1, 11 4, 6 7" fill="#1c2430" stroke="#1c2430" stroke-width="1"/>
+        </marker>
+        <marker id="d-17-class-flight-identity-analytics-uml-agg-start" markerWidth="12" markerHeight="8" refX="1" refY="4" orient="auto">
+          <polygon points="1 4, 6 1, 11 4, 6 7" fill="#f7f9fa" stroke="#1c2430" stroke-width="1.2"/>
+        </marker>
+        <marker id="d-17-class-flight-identity-analytics-uml-arrow" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+          <polyline points="0 0, 8 3.5, 0 7" fill="none" stroke="#52606d" stroke-width="1.3"/>
+        </marker>
+        <marker id="d-17-class-flight-identity-analytics-uml-arrow-accent" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+          <polyline points="0 0, 8 3.5, 0 7" fill="none" stroke="#c8430e" stroke-width="1.5"/>
+        </marker>
+      </defs>
+
+      <!-- PACKAGE CONTAINERS (Visual Grouping for 3 Bounded Contexts) -->
+      <rect x="24" y="20" width="416" height="726" rx="8" fill="#c8430e" stroke="#c8430e" stroke-width="1.2" stroke-dasharray="5,4" fill-opacity="0.03" stroke-opacity="0.28"/>
+      <text x="40" y="42" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#c8430e">PACKAGE 1 · FLIGHT CATALOG SERVICE (GO :8081/:9090)</text>
+
+      <rect x="456" y="20" width="416" height="726" rx="8" fill="#07509e" stroke="#07509e" stroke-width="1.2" stroke-dasharray="5,4" fill-opacity="0.025" stroke-opacity="0.24"/>
+      <text x="472" y="42" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#07509e">PACKAGE 2 · IDENTITY &amp; NOTIFICATION (NODE :8085)</text>
+
+      <rect x="888" y="20" width="408" height="726" rx="8" fill="#1c2430" stroke="#1c2430" stroke-width="1.2" stroke-dasharray="5,4" fill-opacity="0.015" stroke-opacity="0.22"/>
+      <text x="904" y="42" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#334e68">PACKAGE 3 · ANALYTICS &amp; REPORTING (FASTAPI :8086)</text>
+
+      <!-- ========================================================= -->
+      <!-- ORTHOGONAL CONNECTORS (Drawn before all 7 class boxes) -->
+      <!-- ========================================================= -->
+
+      <!-- 1. FlightGrpcServer (bottom x=232, y=224) -> FlightService (top x=232, y=268) [Dependency] -->
+      <line x1="232" y1="224" x2="232" y2="268" stroke="#c8430e" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#d-17-class-flight-identity-analytics-uml-arrow-accent)"/>
+
+      <!-- 2. FlightService (bottom x=232, y=498) -> Flight (top x=232, y=542) [Association 1..*] -->
+      <line x1="232" y1="498" x2="232" y2="542" stroke="#52606d" stroke-width="1.3" marker-end="url(#d-17-class-flight-identity-analytics-uml-arrow)"/>
+      <text x="242" y="532" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">0..*</text>
+
+      <!-- 3. AuthService (bottom x=664, y=268) -> TokenService (top x=664, y=316) [Dependency] -->
+      <line x1="664" y1="268" x2="664" y2="316" stroke="#52606d" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#d-17-class-flight-identity-analytics-uml-arrow)"/>
+      <rect x="619" y="282" width="90" height="15" rx="2" fill="#ffffff"/>
+      <text x="664" y="293" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">«issues JWT»</text>
+
+      <!-- 4. AuthService (right x=848, y=160) -> NotificationService (right x=848, y=620) [Dependency welcome email] -->
+      <path d="M 848 160 H 860 V 620 H 848" fill="none" stroke="#52606d" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#d-17-class-flight-identity-analytics-uml-arrow)"/>
+
+      <!-- 5. FlightService (right x=416, y=380) -> ReportService (left x=912, y=180) [Async Event Stream via RabbitMQ] -->
+      <path d="M 416 380 H 444 V 52 H 1092 V 62" fill="none" stroke="#52606d" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#d-17-class-flight-identity-analytics-uml-arrow)"/>
+
+      <!-- ========================================================= -->
+      <!-- PACKAGE 1 CLASSES: FLIGHT CATALOG SERVICE (GO) -->
+      <!-- ========================================================= -->
+
+      <!-- CLASS 1: FlightGrpcServer (x=48, y=62, w=368, h=162) -->
+      <rect x="48" y="62" width="368" height="162" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="232" y="80" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«grpc server · internal/grpc/server.go»</text>
+      <text x="232" y="98" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">FlightGrpcServer</text>
+      <line x1="48" y1="108" x2="416" y2="108" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="60" y="126" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- flightService: *FlightService</text>
+      <text x="60" y="143" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- listenPort: string = ":9090"</text>
+      <line x1="48" y1="155" x2="416" y2="155" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="60" y="175" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ VerifyFlightStatus(ctx, req): (*FlightStatusResp, error)</text>
+      <text x="60" y="193" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ StartGrpcServer(port, svc): error</text>
+
+      <!-- CLASS 2: FlightService (FOCAL CORAL: x=48, y=268, w=368, h=230) -->
+      <rect x="48" y="268" width="368" height="230" rx="6" fill="#c8430e" stroke="#c8430e" stroke-width="2" fill-opacity="0.08"/>
+      <text x="232" y="286" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#c8430e">«domain service · internal/service/flight.go»</text>
+      <text x="232" y="304" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13.5" font-weight="800" fill="#1c2430">FlightService</text>
+      <line x1="48" y1="314" x2="416" y2="314" stroke="#c8430e" stroke-width="1" stroke-opacity="0.3"/>
+      <text x="60" y="332" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- flightRepo: FlightRepository (pgxpool)</text>
+      <text x="60" y="349" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- cacheRepo: *CacheRepository (Redis TTL 300s)</text>
+      <text x="60" y="366" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- publisher: *RabbitMQPublisher</text>
+      <line x1="48" y1="378" x2="416" y2="378" stroke="#c8430e" stroke-width="1" stroke-opacity="0.3"/>
+      <text x="60" y="398" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">+ SearchFlights(ctx, filter): ([]Flight, error)</text>
+      <text x="60" y="416" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">+ GetFlightByID(ctx, id): (*Flight, error)</text>
+      <text x="60" y="434" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ CreateFlight(ctx, req): (*Flight, error)</text>
+      <text x="60" y="452" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ UpdateFlightStatus(ctx, id, status): error</text>
+      <text x="60" y="470" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ AdjustAvailableSeats(ctx, id, class, delta): error</text>
+
+      <!-- CLASS 3: Flight (x=48, y=542, w=368, h=184) -->
+      <rect x="48" y="542" width="368" height="184" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="232" y="560" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«go struct · table: flights»</text>
+      <text x="232" y="578" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">Flight</text>
+      <line x1="48" y1="588" x2="416" y2="588" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="60" y="606" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ ID: uuid.UUID {PK} · Code: string {UK}</text>
+      <text x="60" y="623" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ AirlineID: int · PlaneID: int</text>
+      <text x="60" y="640" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ OriginID: int · DestinationID: int</text>
+      <text x="60" y="657" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ DepartureTime: time.Time · ArrivalTime: time.Time</text>
+      <text x="60" y="674" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ EconomyPrice: float64 · BusinessPrice: float64</text>
+      <line x1="48" y1="686" x2="416" y2="686" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="60" y="706" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ IsBookable(): bool</text>
+
+      <!-- ========================================================= -->
+      <!-- PACKAGE 2 CLASSES: IDENTITY & NOTIFICATION (NODE.JS) -->
+      <!-- ========================================================= -->
+
+      <!-- CLASS 4: AuthService (x=480, y=62, w=368, h=206) -->
+      <rect x="480" y="62" width="368" height="206" rx="6" fill="#ffffff" stroke="#07509e" stroke-width="1.5"/>
+      <text x="664" y="80" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#07509e">«service · services/auth.service.js»</text>
+      <text x="664" y="98" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">AuthService</text>
+      <line x1="480" y1="108" x2="848" y2="108" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="492" y="126" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- userRepository: UserRepository (Sequelize)</text>
+      <text x="492" y="143" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- googleOAuthService: GoogleOAuthService</text>
+      <line x1="480" y1="155" x2="848" y2="155" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="492" y="175" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ register(dto): Promise&lt;{user, tokens}&gt;</text>
+      <text x="492" y="193" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ login(email, password): Promise&lt;{user, tokens}&gt;</text>
+      <text x="492" y="211" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#07509e">+ googleLogin(idToken): Promise&lt;{user, tokens}&gt;</text>
+      <text x="492" y="229" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ refreshToken(token): Promise&lt;{accessToken}&gt;</text>
+      <text x="492" y="247" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ forgotPassword(email) / resetPassword(token, pwd)</text>
+
+      <!-- CLASS 5: TokenService (x=480, y=316, w=368, h=188) -->
+      <rect x="480" y="316" width="368" height="188" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="664" y="334" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«security service · services/token.service.js»</text>
+      <text x="664" y="352" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">TokenService</text>
+      <line x1="480" y1="362" x2="848" y2="362" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="492" y="380" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- tokenRepo: TokenRepository (Redis 7)</text>
+      <text x="492" y="397" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- jwtSecret: string · accessTtl: 15m · refreshTtl: 7d</text>
+      <line x1="480" y1="409" x2="848" y2="409" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="492" y="429" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ generateAuthTokens(user): Promise&lt;Tokens&gt;</text>
+      <text x="492" y="447" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#07509e">+ verifyAccessToken(token): Promise&lt;Claims&gt;</text>
+      <text x="492" y="465" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ blacklistToken(jti, exp): Promise&lt;void&gt;</text>
+      <text x="492" y="483" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ revokeAllUserTokens(userId): Promise&lt;void&gt;</text>
+
+      <!-- CLASS 6: NotificationService (x=480, y=542, w=368, h=184) -->
+      <rect x="480" y="542" width="368" height="184" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="664" y="560" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«service · services/notification.service.js»</text>
+      <text x="664" y="578" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">NotificationService</text>
+      <line x1="480" y1="588" x2="848" y2="588" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="492" y="606" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- emailService: EmailService (Nodemailer)</text>
+      <text x="492" y="623" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- eticketService: ETicketService (PDFKit)</text>
+      <text x="492" y="640" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- websocketService: WebSocketService (Socket.IO)</text>
+      <line x1="480" y1="652" x2="848" y2="652" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="492" y="672" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ sendBookingConfirmedETicket(event): Promise&lt;void&gt;</text>
+      <text x="492" y="690" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ pushRealtimeAlert(userId, payload): Promise&lt;void&gt;</text>
+      <text x="492" y="708" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ executeBroadcastCampaign(campaignId): Promise&lt;void&gt;</text>
+
+      <!-- ========================================================= -->
+      <!-- PACKAGE 3 CLASS: ANALYTICS & REPORTING (PYTHON FASTAPI) -->
+      <!-- ========================================================= -->
+
+      <!-- CLASS 7: ReportService (x=912, y=62, w=360, h=304) -->
+      <rect x="912" y="62" width="360" height="304" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="1092" y="80" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«analytics service · app/services/report_service.py»</text>
+      <text x="1092" y="98" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">ReportService</text>
+      <line x1="912" y1="108" x2="1272" y2="108" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="924" y="126" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- report_repo: ReportRepository (MongoDB)</text>
+      <text x="924" y="143" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- collection: "report_snapshots"</text>
+      <line x1="912" y1="155" x2="1272" y2="155" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
+      <text x="924" y="175" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ get_bookings_report(period, start, end): dict</text>
+      <text x="924" y="195" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ get_revenue_report(period, gateway): dict</text>
+      <text x="924" y="215" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ get_loyalty_report(period): dict</text>
+      <text x="924" y="235" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ get_load_factor_report(flight_id): dict</text>
+      <text x="924" y="255" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ get_saga_outcome_report(period): dict</text>
+      <text x="924" y="275" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#07509e">+ ingest_domain_event(routing_key, event): void</text>
+      <text x="924" y="295" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- _upsert_snapshot(report_type, period, delta): void</text>
+
+      <!-- Summary Box inside Package 3 for Event Consumer -->
+      <rect x="912" y="400" width="360" height="326" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.2" stroke-opacity="0.2"/>
+      <text x="928" y="424" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#334e68">RABBITMQ ANALYTICS CONSUMER MATRIX</text>
+      <text x="928" y="448" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">• booking.confirmed / cancelled / expired</text>
+      <text x="928" y="466" font-size="10.5" fill="#52606d">  → Cập nhật SAGA_OUTCOME &amp; BOOKINGS_SUMMARY</text>
+      <text x="928" y="494" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">• payment.succeeded / failed / refunded</text>
+      <text x="928" y="512" font-size="10.5" fill="#52606d">  → Cộng dồn REVENUE_SUMMARY theo cổng VNPAY/MoMo</text>
+      <text x="928" y="540" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">• flight.completed &amp; seat.status.updated</text>
+      <text x="928" y="558" font-size="10.5" fill="#52606d">  → Tính hệ số lấp đầy ghế (FLIGHT_LOAD_FACTOR)</text>
+      <text x="928" y="586" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">• loyalty.points.earned / redeemed / tier.upgraded</text>
+      <text x="928" y="604" font-size="10.5" fill="#52606d">  → Cập nhật LOYALTY_SUMMARY &amp; tỷ lệ đổi voucher</text>
+      <text x="928" y="640" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#c8430e">Storage Pattern: Read-Optimized CQRS Snapshots</text>
+      <text x="928" y="658" font-size="10.5" fill="#52606d">Không bao giờ join trực tiếp sang DB của service khác.</text>
+
+      <!-- ========================================================= -->
+      <!-- COMPLETE 6-RELATIONSHIP UML LEGEND BAR -->
+      <!-- ========================================================= -->
+      <rect x="24" y="764" width="1272" height="40" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1" stroke-opacity="0.14"/>
+      <text x="42" y="788" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#334e68">UML LEGEND:</text>
+      <line x1="135" y1="784" x2="170" y2="784" stroke="#1c2430" stroke-width="1.3" marker-end="url(#d-17-class-flight-identity-analytics-uml-inherit)"/>
+      <text x="178" y="788" font-size="10.5" fill="#1c2430">Inheritance</text>
+      <line x1="265" y1="784" x2="300" y2="784" stroke="#1c2430" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#d-17-class-flight-identity-analytics-uml-inherit)"/>
+      <text x="308" y="788" font-size="10.5" fill="#1c2430">Realization</text>
+      <line x1="395" y1="784" x2="435" y2="784" stroke="#1c2430" stroke-width="1.3" marker-start="url(#d-17-class-flight-identity-analytics-uml-comp-start)"/>
+      <text x="443" y="788" font-size="10.5" fill="#1c2430">Composition</text>
+      <line x1="540" y1="784" x2="580" y2="784" stroke="#1c2430" stroke-width="1.3" marker-start="url(#d-17-class-flight-identity-analytics-uml-agg-start)"/>
+      <text x="588" y="788" font-size="10.5" fill="#1c2430">Aggregation</text>
+      <line x1="685" y1="784" x2="720" y2="784" stroke="#52606d" stroke-width="1.3" marker-end="url(#d-17-class-flight-identity-analytics-uml-arrow)"/>
+      <text x="728" y="788" font-size="10.5" fill="#1c2430">Association</text>
+      <line x1="820" y1="784" x2="855" y2="784" stroke="#52606d" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#d-17-class-flight-identity-analytics-uml-arrow)"/>
+      <text x="863" y="788" font-size="10.5" fill="#1c2430">Dependency</text>
+      <rect x="960" y="775" width="14" height="14" rx="3" fill="#c8430e" stroke="#c8430e" stroke-width="1.6" fill-opacity="0.08"/>
+      <text x="980" y="788" font-size="10.5" font-weight="600" fill="#c8430e">Focal Catalog Service</text>
+    </svg>
