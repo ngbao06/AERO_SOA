@@ -441,49 +441,72 @@ type SeatSlot struct {
 	CabinClass string // "BUSINESS" or "ECONOMY"
 }
 
-// SeatCounts derives capacity from the plane's authoritative cabin layout.
+// SeatCounts derives capacity from the plane's authoritative cabin layout or falls back to 20% business / 80% economy.
 func SeatCounts(f *model.Flight) (business, economy int) {
-	for _, seat := range BuildSeatMap(f) {
-		if seat.CabinClass == "BUSINESS" {
-			business++
-		} else if seat.CabinClass == "ECONOMY" {
-			economy++
+	if f != nil && f.Plane != nil && f.Plane.CabinLayout != nil {
+		if rows, ok := f.Plane.CabinLayout["rows"].([]any); ok && len(rows) > 0 {
+			for _, seat := range BuildSeatMap(f) {
+				if seat.CabinClass == "BUSINESS" {
+					business++
+				} else if seat.CabinClass == "ECONOMY" {
+					economy++
+				}
+			}
+			return business, economy
 		}
 	}
-	return business, economy
+
+	maxSeats := 180
+	if f != nil && f.Plane != nil && f.Plane.MaxSeats > 0 {
+		maxSeats = f.Plane.MaxSeats
+	}
+	economy = int(float64(maxSeats) * 0.8)
+	return maxSeats - economy, economy
 }
 
-// BuildSeatMap reads the authoritative rows/seats stored in planes.cabin_layout.
+// BuildSeatMap reads the authoritative rows/seats stored in planes.cabin_layout, or generates layout based on SeatCounts.
 func BuildSeatMap(f *model.Flight) []SeatSlot {
-	if f == nil || f.Plane == nil || f.Plane.CabinLayout == nil {
-		return nil
-	}
-	rows, ok := f.Plane.CabinLayout["rows"].([]any)
-	if !ok {
-		return nil
-	}
-	seats := make([]SeatSlot, 0, f.Plane.MaxSeats)
-	for _, rawRow := range rows {
-		row, ok := rawRow.(map[string]any)
-		if !ok {
-			continue
-		}
-		rawSeats, ok := row["seats"].([]any)
-		if !ok {
-			continue
-		}
-		for _, rawSeat := range rawSeats {
-			seat, ok := rawSeat.(map[string]any)
-			if !ok {
-				continue
+	if f != nil && f.Plane != nil && f.Plane.CabinLayout != nil {
+		if rows, ok := f.Plane.CabinLayout["rows"].([]any); ok && len(rows) > 0 {
+			seats := make([]SeatSlot, 0, f.Plane.MaxSeats)
+			for _, rawRow := range rows {
+				row, ok := rawRow.(map[string]any)
+				if !ok {
+					continue
+				}
+				rawSeats, ok := row["seats"].([]any)
+				if !ok {
+					continue
+				}
+				for _, rawSeat := range rawSeats {
+					seat, ok := rawSeat.(map[string]any)
+					if !ok {
+						continue
+					}
+					number, numberOK := seat["number"].(string)
+					cabinClass, cabinOK := seat["cabinClass"].(string)
+					if !numberOK || !cabinOK || number == "" || (cabinClass != "BUSINESS" && cabinClass != "ECONOMY") {
+						continue
+					}
+					seats = append(seats, SeatSlot{Number: number, CabinClass: cabinClass})
+				}
 			}
-			number, numberOK := seat["number"].(string)
-			cabinClass, cabinOK := seat["cabinClass"].(string)
-			if !numberOK || !cabinOK || number == "" || (cabinClass != "BUSINESS" && cabinClass != "ECONOMY") {
-				continue
-			}
-			seats = append(seats, SeatSlot{Number: number, CabinClass: cabinClass})
+			return seats
 		}
 	}
+
+	business, economy := SeatCounts(f)
+	seats := make([]SeatSlot, 0, business+economy)
+	row := 1
+	add := func(count int, cols []string, cabin string) {
+		for i := 0; i < count; i++ {
+			seats = append(seats, SeatSlot{Number: fmt.Sprintf("%d%s", row, cols[i%len(cols)]), CabinClass: cabin})
+			if i%len(cols) == len(cols)-1 || i == count-1 {
+				row++
+			}
+		}
+	}
+	add(business, []string{"A", "C", "D", "G"}, "BUSINESS")
+	add(economy, []string{"A", "B", "C", "D", "E", "F"}, "ECONOMY")
 	return seats
 }

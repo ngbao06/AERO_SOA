@@ -40,6 +40,7 @@ func NewEnvelope(eventType string, sagaID, correlationID string, payload interfa
 		Producer:      "flight-catalog-service",
 		SagaID:        sagaID,
 		CorrelationID: correlationID,
+		CausationID:   correlationID,
 		Payload:       payloadBytes,
 	}, nil
 }
