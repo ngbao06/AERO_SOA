@@ -64,6 +64,7 @@ services:
       MONGO_BOOKING_PASSWORD: ${MONGO_BOOKING_PASSWORD:-booking_mongo_secret_123}
       TICKET_QR_SECRET: ${TICKET_QR_SECRET:-local-ticket-qr-signing-secret-change-in-production}
       BOOKING_IDENTITY_ENCRYPTION_KEY: ${BOOKING_IDENTITY_ENCRYPTION_KEY:-local-booking-identity-encryption-key-change-in-production}
+      BOOKING_SAGA_PAYMENT_METHOD: ${BOOKING_SAGA_PAYMENT_METHOD:-BANK_TRANSFER}
     expose:
       - "8082"
     networks:
