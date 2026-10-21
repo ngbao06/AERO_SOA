@@ -7,6 +7,7 @@ import (
 
 	"github.com/aero-soa/flight-catalog-service/internal/dto/request"
 	"github.com/aero-soa/flight-catalog-service/internal/dto/response"
+	"github.com/aero-soa/flight-catalog-service/internal/middleware"
 	airportSvc "github.com/aero-soa/flight-catalog-service/internal/service/airport"
 	"github.com/gin-gonic/gin"
 )
@@ -24,7 +25,7 @@ func NewController(svc *airportSvc.Service) *Controller {
 func (ctrl *Controller) List(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "20"))
-	includeDeleted := c.Query("includeDeleted") == "true"
+	includeDeleted := c.Query("includeDeleted") == "true" && middleware.HasRole(c, "ADMIN")
 
 	result, err := ctrl.svc.List(
 		c.Query("keyword"),

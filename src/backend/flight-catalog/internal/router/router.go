@@ -25,16 +25,17 @@ func Setup(
 	api := r.Group("/api/v1")
 
 	// ==========================================
-	// AIRPORTS (CRUD & Status - Admin Only)
+	// AIRPORTS (public list; detail, mutations, and status are Admin only)
 	// ==========================================
-	ap := api.Group("/airports", middleware.RequireRole("ADMIN"))
+	api.GET("/airports", airports.List)
+
+	apAdmin := api.Group("/airports", middleware.RequireRole("ADMIN"))
 	{
-		ap.GET("", airports.List)
-		ap.POST("", airports.Create)
-		ap.GET("/:id", airports.GetByID)
-		ap.PATCH("/:id", airports.Update)
-		ap.PATCH("/:id/status", airports.UpdateStatus)
-		ap.DELETE("/:id", airports.Delete)
+		apAdmin.POST("", airports.Create)
+		apAdmin.GET("/:id", airports.GetByID)
+		apAdmin.PATCH("/:id", airports.Update)
+		apAdmin.PATCH("/:id/status", airports.UpdateStatus)
+		apAdmin.DELETE("/:id", airports.Delete)
 	}
 
 	// ==========================================

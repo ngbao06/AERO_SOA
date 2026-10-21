@@ -481,7 +481,7 @@
       "name": "03 - Airport lifecycle",
       "item": [
         {
-          "name": "[NORMAL][200] List airports",
+          "name": "[NORMAL][200] List airports publicly",
           "event": [
             {
               "listen": "test",
@@ -499,11 +499,6 @@
               {
                 "key": "Accept",
                 "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}",
                 "type": "text"
               }
             ],
@@ -532,7 +527,7 @@
           }
         },
         {
-          "name": "[ABNORMAL][403][ERR:ROLE_REQUIRED] Reject passenger listing airports",
+          "name": "[NORMAL][200] Allow passenger listing airports",
           "request": {
             "method": "GET",
             "header": [
