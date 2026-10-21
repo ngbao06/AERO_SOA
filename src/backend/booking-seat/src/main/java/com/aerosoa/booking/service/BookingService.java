@@ -275,9 +275,17 @@ public class BookingService {
 
     public Page<BookingResponse> list(UUID userId, BookingStatus status, int page, int pageSize) {
         Pageable pageable = PageRequest.of(page - 1, pageSize);
-        Page<Booking> bookings = status == null
-                ? bookingRepository.findByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(userId, pageable)
-                : bookingRepository.findByUserIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(userId, status, pageable);
+        Page<Booking> bookings;
+        if (userId == null) {
+            // Admin querying all bookings — no user filter
+            bookings = status == null
+                    ? bookingRepository.findByDeletedAtIsNullOrderByCreatedAtDesc(pageable)
+                    : bookingRepository.findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(status, pageable);
+        } else {
+            bookings = status == null
+                    ? bookingRepository.findByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(userId, pageable)
+                    : bookingRepository.findByUserIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(userId, status, pageable);
+        }
         return bookings.map(this::toResponse);
     }
 

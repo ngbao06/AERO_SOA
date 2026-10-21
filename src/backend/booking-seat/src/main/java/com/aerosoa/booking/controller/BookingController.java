@@ -71,7 +71,9 @@ public class BookingController {
         if (page < 1 || pageSize < 1 || pageSize > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be >= 1 and pageSize must be between 1 and 100");
         }
-        UUID effectiveUserId = isPrivileged(roles) && userIdFilter != null ? userIdFilter : userId;
+        UUID effectiveUserId = isPrivileged(roles)
+                ? userIdFilter          // null → all bookings; non-null → filter by that user
+                : userId;               // passenger always sees only their own bookings
         Page<BookingResponse> result = bookingService.list(effectiveUserId, status, page, pageSize);
         PageResponse<BookingResponse> data = PageResponse.<BookingResponse>builder()
                 .items(result.getContent())

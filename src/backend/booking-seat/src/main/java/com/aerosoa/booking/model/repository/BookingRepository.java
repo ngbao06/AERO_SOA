@@ -29,4 +29,8 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     Optional<Booking> findBySagaIdAndDeletedAtIsNullForUpdate(@Param("sagaId") UUID sagaId);
     Page<Booking> findByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId, Pageable pageable);
     Page<Booking> findByUserIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId, BookingStatus status, Pageable pageable);
+
+    // Admin: query all bookings without user filter
+    Page<Booking> findByDeletedAtIsNullOrderByCreatedAtDesc(Pageable pageable);
+    Page<Booking> findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(BookingStatus status, Pageable pageable);
 }
