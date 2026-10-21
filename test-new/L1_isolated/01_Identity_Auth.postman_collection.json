@@ -452,7 +452,7 @@
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"adminToken\", data.accessToken);",
                   "  pm.environment.set(\"adminTokenRefresh\", data.refreshToken);",
-                  "  pm.environment.set(\"adminUserId\", data.user.id);",
+                  "  pm.environment.set(\"adminUserId\", data.userProfile.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Token response follows the contract\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
@@ -460,8 +460,8 @@
                   "    pm.expect(data.expiresIn).to.be.a(\"number\").and.above(0);",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshExpiresIn).to.be.a(\"number\").and.above(0);",
-                  "    pm.expect(data.user.role).to.eql(\"ADMIN\");",
-                  "    pm.expect(data.user.status).to.eql(\"ACTIVE\");",
+                  "    pm.expect(data.userProfile.role).to.eql(\"ADMIN\");",
+                  "    pm.expect(data.userProfile.status).to.eql(\"ACTIVE\");",
                   "  });",
                   "}"
                 ]
@@ -507,7 +507,7 @@
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"passengerToken\", data.accessToken);",
                   "  pm.environment.set(\"passengerTokenRefresh\", data.refreshToken);",
-                  "  pm.environment.set(\"passengerUserId\", data.user.id);",
+                  "  pm.environment.set(\"passengerUserId\", data.userProfile.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Token response follows the contract\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
@@ -515,8 +515,8 @@
                   "    pm.expect(data.expiresIn).to.be.a(\"number\").and.above(0);",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshExpiresIn).to.be.a(\"number\").and.above(0);",
-                  "    pm.expect(data.user.role).to.eql(\"PASSENGER\");",
-                  "    pm.expect(data.user.status).to.eql(\"ACTIVE\");",
+                  "    pm.expect(data.userProfile.role).to.eql(\"PASSENGER\");",
+                  "    pm.expect(data.userProfile.status).to.eql(\"ACTIVE\");",
                   "  });",
                   "}"
                 ]
@@ -562,7 +562,7 @@
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"logoutToken\", data.accessToken);",
                   "  pm.environment.set(\"logoutTokenRefresh\", data.refreshToken);",
-                  "  pm.environment.set(\"passenger2UserId\", data.user.id);",
+                  "  pm.environment.set(\"passenger2UserId\", data.userProfile.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Token response follows the contract\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
@@ -570,8 +570,8 @@
                   "    pm.expect(data.expiresIn).to.be.a(\"number\").and.above(0);",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshExpiresIn).to.be.a(\"number\").and.above(0);",
-                  "    pm.expect(data.user.role).to.eql(\"PASSENGER\");",
-                  "    pm.expect(data.user.status).to.eql(\"ACTIVE\");",
+                  "    pm.expect(data.userProfile.role).to.eql(\"PASSENGER\");",
+                  "    pm.expect(data.userProfile.status).to.eql(\"ACTIVE\");",
                   "  });",
                   "}"
                 ]
