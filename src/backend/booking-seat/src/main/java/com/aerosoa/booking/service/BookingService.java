@@ -49,12 +49,14 @@ public class BookingService {
     private final SagaInstanceStateRepository sagaInstanceStateRepository;
     private final SensitiveDataEncryptionService encryptionService;
     private final FlightCatalogGrpcClient flightCatalogGrpcClient;
+    private final BookingSagaOrchestrator bookingSagaOrchestrator;
 
     public BookingService(BookingRepository bookingRepository, SeatRepository seatRepository,
                           TicketRepository ticketRepository, SeatLockManager seatLockManager,
                           SagaInstanceStateRepository sagaInstanceStateRepository,
                           SensitiveDataEncryptionService encryptionService,
-                          FlightCatalogGrpcClient flightCatalogGrpcClient) {
+                          FlightCatalogGrpcClient flightCatalogGrpcClient,
+                          BookingSagaOrchestrator bookingSagaOrchestrator) {
         this.bookingRepository = bookingRepository;
         this.seatRepository = seatRepository;
         this.ticketRepository = ticketRepository;
@@ -62,6 +64,7 @@ public class BookingService {
         this.sagaInstanceStateRepository = sagaInstanceStateRepository;
         this.encryptionService = encryptionService;
         this.flightCatalogGrpcClient = flightCatalogGrpcClient;
+        this.bookingSagaOrchestrator = bookingSagaOrchestrator;
     }
 
     /**
@@ -134,22 +137,7 @@ public class BookingService {
                     .build();
             booking = bookingRepository.save(booking);
 
-            // 7. Save Saga state in MongoDB
-            SagaInstanceState sagaState = SagaInstanceState.builder()
-                    .sagaId(booking.getSagaId())
-                    .bookingId(booking.getId())
-                    .userId(userId)
-                    .flightId(request.getFlightId())
-                    .state("SEATS_LOCKED")
-                    .completedSteps(Collections.singletonList("SEATS_LOCKED"))
-                    .seatLockOwner(lock.ownerToken())
-                    .amountSnapshot(subtotal)
-                    .createdAt(java.time.Instant.now())
-                    .updatedAt(java.time.Instant.now())
-                    .build();
-            sagaInstanceStateRepository.save(sagaState);
-
-            // 8. Create tickets for each seat (passenger data stored directly in ticket)
+            // 7. Create tickets for each seat (passenger data stored directly in ticket)
             for (int i = 0; i < seats.size(); i++) {
                 Seat seat = seats.get(i);
                 PassengerRequest passengerReq = request.getPassengers().get(i);
@@ -169,7 +157,12 @@ public class BookingService {
                         .build());
             }
 
-            // 9. Build response
+            // Saga history is stored in Mongo; commands enter the PostgreSQL outbox
+            // in the same booking transaction and are published asynchronously.
+            bookingSagaOrchestrator.start(booking, lock.ownerToken(), seats,
+                    request.getVoucherCode());
+
+            // 8. Build response
             List<TicketResponse> ticketResponses = ticketRepository.findByBookingIdAndDeletedAtIsNull(booking.getId())
                     .stream().map(this::toTicketResponse).toList();
 
@@ -323,10 +316,7 @@ public class BookingService {
 
     public String getSagaCurrentStep(UUID sagaId) {
         return sagaInstanceStateRepository.findById(sagaId)
-                .map(state -> {
-                    List<String> steps = state.getCompletedSteps();
-                    return (steps != null && !steps.isEmpty()) ? steps.get(steps.size() - 1) : "UNKNOWN";
-                })
+                .map(state -> state.getState() == null ? "UNKNOWN" : state.getState())
                 .orElse("UNKNOWN");
     }
 

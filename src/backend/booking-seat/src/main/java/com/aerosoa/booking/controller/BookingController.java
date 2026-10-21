@@ -22,9 +22,13 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/bookings")
+@SecurityRequirement(name = "bearerAuth")
+@Tag(name = "Bookings")
 public class BookingController {
     private final BookingService bookingService;
 

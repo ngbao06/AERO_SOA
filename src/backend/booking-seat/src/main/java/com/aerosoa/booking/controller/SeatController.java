@@ -14,9 +14,12 @@ import org.springframework.web.bind.annotation.*;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1")
+@Tag(name = "Seats")
 public class SeatController {
     private final SeatService seatService;
     public SeatController(SeatService seatService) { this.seatService = seatService; }
@@ -30,6 +33,7 @@ public class SeatController {
     }
 
     @PostMapping("/seats/locks")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<ApiResponse<SeatLockResponse>> lock(
             @Valid @RequestBody LockSeatsRequest request,
             @RequestHeader("X-User-Id") UUID userId,
@@ -40,6 +44,7 @@ public class SeatController {
     }
 
     @DeleteMapping("/seats/locks/{lockId}")
+    @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<Void> release(
             @PathVariable UUID lockId,
             @RequestHeader("X-User-Id") UUID userId,

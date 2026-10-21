@@ -3,6 +3,10 @@ package com.aerosoa.booking.model.repository;
 import com.aerosoa.booking.model.entity.Booking;
 import com.aerosoa.booking.model.enums.BookingStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
 
 import java.util.List;
 import java.util.Optional;
@@ -14,6 +18,15 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     List<Booking> findByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId);
     List<Booking> findByUserIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId, BookingStatus status);
     Optional<Booking> findByIdAndDeletedAtIsNull(UUID id);
+    Optional<Booking> findBySagaIdAndDeletedAtIsNull(UUID sagaId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from Booking b where b.id = :id and b.deletedAt is null")
+    Optional<Booking> findByIdAndDeletedAtIsNullForUpdate(@Param("id") UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from Booking b where b.sagaId = :sagaId and b.deletedAt is null")
+    Optional<Booking> findBySagaIdAndDeletedAtIsNullForUpdate(@Param("sagaId") UUID sagaId);
     Page<Booking> findByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId, Pageable pageable);
     Page<Booking> findByUserIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId, BookingStatus status, Pageable pageable);
 }

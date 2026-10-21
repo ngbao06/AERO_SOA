@@ -1,0 +1,359 @@
+package com.aerosoa.booking.service;
+
+import com.aerosoa.booking.config.TicketQrCodeService;
+import com.aerosoa.booking.model.entity.Booking;
+import com.aerosoa.booking.model.entity.BookingOutboxMessage;
+import com.aerosoa.booking.model.entity.SagaInstanceState;
+import com.aerosoa.booking.model.entity.Seat;
+import com.aerosoa.booking.model.entity.Ticket;
+import com.aerosoa.booking.model.enums.BookingStatus;
+import com.aerosoa.booking.model.enums.CabinClass;
+import com.aerosoa.booking.model.enums.PaymentMethod;
+import com.aerosoa.booking.model.enums.SeatStatus;
+import com.aerosoa.booking.model.enums.TicketStatus;
+import com.aerosoa.booking.model.repository.BookingInboxRepository;
+import com.aerosoa.booking.model.repository.BookingOutboxRepository;
+import com.aerosoa.booking.model.repository.BookingRepository;
+import com.aerosoa.booking.model.repository.SagaInstanceStateRepository;
+import com.aerosoa.booking.model.repository.SeatRepository;
+import com.aerosoa.booking.model.repository.TicketRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class BookingSagaOrchestratorTest {
+    private final BookingRepository bookings = mock(BookingRepository.class);
+    private final SeatRepository seats = mock(SeatRepository.class);
+    private final TicketRepository tickets = mock(TicketRepository.class);
+    private final SagaInstanceStateRepository sagas = mock(SagaInstanceStateRepository.class);
+    private final BookingOutboxRepository outbox = mock(BookingOutboxRepository.class);
+    private final BookingInboxRepository inbox = mock(BookingInboxRepository.class);
+    private final SeatLockManager locks = mock(SeatLockManager.class);
+    private final TicketQrCodeService qrCodes = mock(TicketQrCodeService.class);
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final UUID lockOwner = UUID.randomUUID();
+    private final UUID voucherId = UUID.randomUUID();
+    private final UUID paymentId = UUID.randomUUID();
+    private final Booking booking = Booking.builder()
+            .id(UUID.randomUUID()).sagaId(UUID.randomUUID()).userId(UUID.randomUUID())
+            .flightId(UUID.randomUUID()).status(BookingStatus.PENDING_PAYMENT)
+            .subtotalAmount(new BigDecimal("100.00")).totalAmount(new BigDecimal("100.00"))
+            .discountAmount(BigDecimal.ZERO).expiresAt(OffsetDateTime.now().plusMinutes(15)).build();
+    private final Seat seat = Seat.builder()
+            .id(UUID.randomUUID()).flightId(booking.getFlightId()).seatNumber("1A")
+            .cabinClass(CabinClass.ECONOMY).status(SeatStatus.LOCKED).lockToken(lockOwner)
+            .lockedUntil(booking.getExpiresAt()).build();
+    private SagaInstanceState storedSaga;
+
+    @BeforeEach
+    void setUp() {
+        when(sagas.save(any(SagaInstanceState.class))).thenAnswer(invocation -> {
+            storedSaga = invocation.getArgument(0);
+            return storedSaga;
+        });
+        when(sagas.findById(booking.getSagaId())).thenAnswer(ignored -> Optional.ofNullable(storedSaga));
+        when(bookings.findBySagaIdAndDeletedAtIsNullForUpdate(booking.getSagaId()))
+                .thenReturn(Optional.of(booking));
+    }
+
+    @AfterEach
+    void clearTransactionSynchronization() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(PaymentMethod.class)
+    void withoutVoucherSnapshotsConfiguredMethodAndQueuesPayment(PaymentMethod method) throws Exception {
+        orchestrator(method).start(booking, lockOwner, List.of(seat), null);
+
+        assertThat(storedSaga.getPaymentMethod()).isEqualTo(method.name());
+        assertThat(storedSaga.getState()).isEqualTo("PAYMENT_PROCESSING");
+        assertThat(storedSaga.getStepHistory().get(1).getPayload()).containsEntry("method", method.name());
+        assertPaymentCommand(lastMessage(1), method, "100.00");
+    }
+
+    @ParameterizedTest
+    @EnumSource(PaymentMethod.class)
+    void withVoucherUsesSnapshotAndAuthoritativeDiscountedAmount(PaymentMethod method) throws Exception {
+        BookingSagaOrchestrator orchestrator = orchestrator(method);
+        orchestrator.start(booking, lockOwner, List.of(seat), "DEMO10");
+        assertThat(storedSaga.getState()).isEqualTo("SEATS_LOCKED");
+        assertThat(storedSaga.getPaymentMethod()).isEqualTo(method.name());
+        BookingOutboxMessage voucherCommand = lastMessage(1);
+        assertThat(voucherCommand.getEventType()).isEqualTo("ApplyVoucherCommand");
+        assertThat(voucherCommand.getRoutingKey()).isEqualTo("loyalty.command.apply_voucher");
+        assertThat(mapper.readTree(voucherCommand.getPayload()).path("payload").path("amountSnapshot").asText())
+                .isEqualTo("100.00");
+
+        ObjectNode event = voucherApplied();
+        acceptFirstDelivery(event, "VoucherApplied");
+        orchestrator.onVoucherApplied(event);
+
+        assertThat(booking.getTotalAmount()).isEqualByComparingTo("90.00");
+        assertThat(booking.getVoucherId()).isEqualTo(voucherId);
+        assertThat(storedSaga.getState()).isEqualTo("PAYMENT_PROCESSING");
+        assertThat(storedSaga.getAmountSnapshot()).isEqualByComparingTo("90.00");
+        assertPaymentCommand(lastMessage(2), method, "90.00");
+    }
+
+    @Test
+    void restartingWithDifferentConfigurationPreservesExistingSagaMethod() throws Exception {
+        orchestrator(PaymentMethod.BANK_TRANSFER).start(booking, lockOwner, List.of(seat), "DEMO10");
+        ObjectNode event = voucherApplied();
+        acceptFirstDelivery(event, "VoucherApplied");
+
+        orchestrator(PaymentMethod.MOMO).onVoucherApplied(event);
+
+        assertThat(storedSaga.getPaymentMethod()).isEqualTo("BANK_TRANSFER");
+        assertPaymentCommand(lastMessage(2), PaymentMethod.BANK_TRANSFER, "90.00");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "CASH"})
+    void invalidLegacySnapshotFailsWithoutQueuingPayment(String snapshot) {
+        BookingSagaOrchestrator orchestrator = orchestrator(PaymentMethod.BANK_TRANSFER);
+        orchestrator.start(booking, lockOwner, List.of(seat), "DEMO10");
+        storedSaga.setPaymentMethod(snapshot);
+        clearInvocations(outbox, bookings);
+        ObjectNode event = voucherApplied();
+        acceptFirstDelivery(event, "VoucherApplied");
+
+        assertThatThrownBy(() -> orchestrator.onVoucherApplied(event))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("payment method")
+                .hasMessageContaining(booking.getSagaId().toString());
+
+        verifyNoInteractions(outbox);
+        verify(bookings, never()).save(any(Booking.class));
+    }
+
+    @Test
+    void duplicateVoucherEventDoesNotQueueAnotherPaymentOrDuplicateHistory() {
+        BookingSagaOrchestrator orchestrator = orchestrator(PaymentMethod.VNPAY);
+        orchestrator.start(booking, lockOwner, List.of(seat), "DEMO10");
+        ObjectNode event = voucherApplied();
+        acceptFirstDelivery(event, "VoucherApplied");
+        orchestrator.onVoucherApplied(event);
+        int historySize = storedSaga.getStepHistory().size();
+        clearInvocations(outbox, bookings);
+
+        orchestrator.onVoucherApplied(event);
+
+        verifyNoInteractions(outbox);
+        verify(bookings, never()).save(any(Booking.class));
+        assertThat(storedSaga.getStepHistory()).hasSize(historySize);
+        assertThat(booking.getTotalAmount()).isEqualByComparingTo("90.00");
+    }
+
+    @Test
+    void paymentSuccessUpdatesLocalEntitiesThenDefersAuditAndLockReleaseUntilCommit() throws Exception {
+        BookingSagaOrchestrator orchestrator = orchestrator(PaymentMethod.BANK_TRANSFER);
+        orchestrator.start(booking, lockOwner, List.of(seat), null);
+        Ticket ticket = prepareLockedTicket();
+        ObjectNode event = paymentCompleted();
+        acceptFirstDelivery(event, "PaymentCompleted");
+        clearInvocations(outbox, sagas);
+        TransactionSynchronizationManager.initSynchronization();
+
+        orchestrator.onPaymentCompleted(event);
+
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.ISSUED);
+        assertThat(ticket.getIssuedAt()).isNotNull();
+        assertThat(seat.getStatus()).isEqualTo(SeatStatus.SOLD);
+        assertThat(seat.getLockToken()).isNull();
+        assertThat(seat.getLockedUntil()).isNull();
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        verify(tickets).save(ticket);
+        verify(seats).save(seat);
+        verify(bookings).save(booking);
+        assertThat(storedSaga.getState()).isEqualTo("PAYMENT_PROCESSING");
+        verify(sagas, never()).save(any(SagaInstanceState.class));
+        verify(locks, never()).release(any());
+        BookingOutboxMessage issued = lastMessage(1);
+        assertThat(issued.getEventType()).isEqualTo("TicketIssued");
+        assertThat(issued.getRoutingKey()).isEqualTo("ticket.issued");
+        assertThat(mapper.readTree(issued.getPayload()).at("/payload/tickets/0/ticketId").asText())
+                .isEqualTo(ticket.getId().toString());
+
+        // These callbacks exercise application sequencing, not real database commit/rollback.
+        TransactionSynchronizationManager.getSynchronizations()
+                .forEach(TransactionSynchronization::afterCommit);
+
+        assertThat(storedSaga.getState()).isEqualTo("CONFIRMED");
+        assertThat(storedSaga.getPaymentId()).isEqualTo(paymentId);
+        assertThat(storedSaga.getCompletedSteps())
+                .contains("PAYMENT_COMPLETED", "TICKET_ISSUED", "CONFIRMED");
+        verify(sagas).save(storedSaga);
+        verify(locks).release(any(SeatLockManager.LockHandle.class));
+    }
+
+    @Test
+    void duplicatePaymentEventDoesNotIssueTicketsOrPublishAgain() {
+        BookingSagaOrchestrator orchestrator = orchestrator(PaymentMethod.MOMO);
+        orchestrator.start(booking, lockOwner, List.of(seat), null);
+        prepareLockedTicket();
+        ObjectNode event = paymentCompleted();
+        acceptFirstDelivery(event, "PaymentCompleted");
+        orchestrator.onPaymentCompleted(event);
+        int historySize = storedSaga.getStepHistory().size();
+        clearInvocations(outbox, tickets, seats, bookings, locks, qrCodes);
+
+        orchestrator.onPaymentCompleted(event);
+
+        verifyNoInteractions(outbox, tickets, seats, locks, qrCodes);
+        verify(bookings, never()).save(any(Booking.class));
+        assertThat(storedSaga.getStepHistory()).hasSize(historySize);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+    }
+
+    @Test
+    void rollbackDoesNotConfirmSagaAuditOrReleaseLocks() {
+        BookingSagaOrchestrator orchestrator = orchestrator(PaymentMethod.BANK_TRANSFER);
+        orchestrator.start(booking, lockOwner, List.of(seat), null);
+        prepareLockedTicket();
+        ObjectNode event = paymentCompleted();
+        acceptFirstDelivery(event, "PaymentCompleted");
+        clearInvocations(sagas);
+        TransactionSynchronizationManager.initSynchronization();
+
+        orchestrator.onPaymentCompleted(event);
+        TransactionSynchronizationManager.getSynchronizations()
+                .forEach(callback -> callback.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+
+        assertThat(storedSaga.getState()).isEqualTo("PAYMENT_PROCESSING");
+        verify(sagas, never()).save(any(SagaInstanceState.class));
+        verify(locks, never()).release(any());
+    }
+
+    @Test
+    void paymentMismatchCannotIssueTickets() {
+        BookingSagaOrchestrator orchestrator = orchestrator(PaymentMethod.BANK_TRANSFER);
+        orchestrator.start(booking, lockOwner, List.of(seat), null);
+        ObjectNode event = paymentCompleted();
+        ((ObjectNode) event.get("payload")).put("amount", "1.00");
+        acceptFirstDelivery(event, "PaymentCompleted");
+        clearInvocations(outbox);
+
+        assertThatThrownBy(() -> orchestrator.onPaymentCompleted(event))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("amount");
+
+        verifyNoInteractions(tickets, seats, outbox);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.PENDING_PAYMENT);
+    }
+
+    @Test
+    void orchestrationUsesSpringTransactionBoundaries() throws Exception {
+        Transactional start = BookingSagaOrchestrator.class
+                .getMethod("start", Booking.class, UUID.class, List.class, String.class)
+                .getAnnotation(Transactional.class);
+        assertThat(start).isNotNull();
+        assertThat(start.propagation()).isEqualTo(Propagation.MANDATORY);
+        for (String handler : List.of("onVoucherApplied", "onPaymentCompleted")) {
+            Transactional transaction = BookingSagaOrchestrator.class.getMethod(handler, JsonNode.class)
+                    .getAnnotation(Transactional.class);
+            assertThat(transaction).isNotNull();
+            assertThat(transaction.propagation()).isEqualTo(Propagation.REQUIRED);
+        }
+    }
+
+    private BookingSagaOrchestrator orchestrator(PaymentMethod method) {
+        return new BookingSagaOrchestrator(bookings, seats, tickets, sagas, outbox, inbox,
+                locks, qrCodes, mapper, method);
+    }
+
+    private BookingOutboxMessage lastMessage(int total) {
+        ArgumentCaptor<BookingOutboxMessage> messages = ArgumentCaptor.forClass(BookingOutboxMessage.class);
+        verify(outbox, times(total)).save(messages.capture());
+        return messages.getValue();
+    }
+
+    private void assertPaymentCommand(BookingOutboxMessage message, PaymentMethod method, String amount)
+            throws Exception {
+        assertThat(message.getEventType()).isEqualTo("InitiatePaymentCommand");
+        assertThat(message.getExchangeName()).isEqualTo("aero.commands");
+        assertThat(message.getRoutingKey()).isEqualTo("payment.command.initiate_payment");
+        JsonNode envelope = mapper.readTree(message.getPayload());
+        assertThat(envelope.path("sagaId").asText()).isEqualTo(booking.getSagaId().toString());
+        assertThat(envelope.path("commandId").asText()).isEqualTo(message.getMessageId().toString());
+        JsonNode payload = envelope.path("payload");
+        assertThat(payload.path("method").asText()).isEqualTo(method.name());
+        assertThat(payload.path("amountSnapshot").asText()).isEqualTo(amount);
+        assertThat(payload.path("bookingId").asText()).isEqualTo(booking.getId().toString());
+        assertThat(payload.path("idempotencyKey").asText()).isEqualTo("booking-saga-" + booking.getSagaId());
+        assertThat(payload.path("expiresAt").asText()).isEqualTo(booking.getExpiresAt().toInstant().toString());
+    }
+
+    private void acceptFirstDelivery(ObjectNode event, String type) {
+        when(inbox.insertIfNew(UUID.fromString(event.path("eventId").asText()), booking.getSagaId(), type))
+                .thenReturn(1, 0);
+    }
+
+    private ObjectNode voucherApplied() {
+        ObjectNode event = event("VoucherApplied", "loyalty-voucher-service");
+        event.withObject("/payload").put("voucherId", voucherId.toString())
+                .put("discountAmount", "10.00").put("finalAmount", "90.00");
+        return event;
+    }
+
+    private ObjectNode paymentCompleted() {
+        ObjectNode event = event("PaymentCompleted", "payment-service");
+        event.withObject("/payload").put("paymentId", paymentId.toString())
+                .put("amount", "100.00").put("transactionReference", "bank-demo-reference");
+        return event;
+    }
+
+    private ObjectNode event(String type, String producer) {
+        ObjectNode event = mapper.createObjectNode()
+                .put("eventId", UUID.randomUUID().toString()).put("eventType", type).put("eventVersion", 1)
+                .put("occurredAt", OffsetDateTime.now().toInstant().toString()).put("producer", producer)
+                .put("sagaId", booking.getSagaId().toString()).put("correlationId", booking.getSagaId().toString())
+                .put("causationId", storedSaga.getLastCommandId().toString());
+        event.putObject("payload").put("bookingId", booking.getId().toString());
+        return event;
+    }
+
+    private Ticket prepareLockedTicket() {
+        Ticket ticket = Ticket.builder().id(UUID.randomUUID()).bookingId(booking.getId())
+                .seatId(seat.getId()).pnrCode("DEMO01").status(TicketStatus.LOCKED)
+                .cabinClass(CabinClass.ECONOMY).build();
+        when(tickets.findByBookingIdAndDeletedAtIsNull(booking.getId())).thenReturn(List.of(ticket));
+        when(seats.findById(seat.getId())).thenReturn(Optional.of(seat));
+        when(seats.save(seat)).thenReturn(seat);
+        when(qrCodes.issue(ticket, seat)).thenReturn("signed-ticket-qr");
+        when(locks.handle(booking.getFlightId(), List.of("1A"), lockOwner))
+                .thenReturn(new SeatLockManager.LockHandle(lockOwner, List.of("seat-lock")));
+        return ticket;
+    }
+}
