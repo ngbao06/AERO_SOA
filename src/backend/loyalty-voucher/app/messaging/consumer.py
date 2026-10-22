@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from contextlib import suppress
 
 from aio_pika.abc import AbstractIncomingMessage
 from aio_pika.exceptions import AMQPException
@@ -76,9 +77,6 @@ async def start_consumers():
         try:
             if not rabbitmq_manager._is_connected:
                 await rabbitmq_manager.connect()
-            if not rabbitmq_manager._is_connected:
-                await asyncio.sleep(2)
-                continue
             channel = rabbitmq_manager.channel
             commands_queue = await channel.get_queue("loyalty.commands.queue")
             events_queue = await channel.get_queue("loyalty.events.queue")
@@ -90,5 +88,6 @@ async def start_consumers():
             raise
         except Exception:
             logger.exception("Cannot register Loyalty consumers; retrying")
-            await rabbitmq_manager.close()
+            with suppress(Exception):
+                await rabbitmq_manager.close()
             await asyncio.sleep(2)

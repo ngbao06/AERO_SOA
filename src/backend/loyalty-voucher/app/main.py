@@ -19,17 +19,18 @@ import asyncio
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup actions
-    await connect_to_mongo()
-    await rabbitmq_manager.connect()
-    consumer_task = asyncio.create_task(start_consumers())
+    consumer_task = None
     try:
+        await connect_to_mongo()
+        await rabbitmq_manager.connect()
+        consumer_task = asyncio.create_task(start_consumers())
         yield
     finally:
-        consumer_task.cancel()
         try:
-            with suppress(asyncio.CancelledError):
-                await consumer_task
+            if consumer_task is not None:
+                consumer_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await consumer_task
         finally:
             try:
                 await rabbitmq_manager.close()

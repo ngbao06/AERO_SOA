@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     RABBITMQ_PREFETCH: int = Field(default=10, ge=1)
     RABBITMQ_COMMAND_ATTEMPTS: int = Field(default=3, ge=1, le=5)
     RABBITMQ_RETRY_DELAY: float = Field(default=1, gt=0)
+    RABBITMQ_SAGA_COMMANDS_EXCHANGE: str = "aero.saga.commands"
+    RABBITMQ_SAGA_EVENTS_EXCHANGE: str = "aero.saga.events"
 
     model_config = SettingsConfigDict(
         env_file=os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), ".env"),

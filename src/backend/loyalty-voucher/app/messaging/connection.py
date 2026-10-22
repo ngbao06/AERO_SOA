@@ -24,12 +24,12 @@ class RabbitMQManager:
             )
             self.channel = await self.connection.channel(publisher_confirms=True, on_return_raises=True)
             await self.channel.set_qos(prefetch_count=settings.RABBITMQ_PREFETCH)
-            # Declare existing durable topic exchanges
+            # Sprint 5 Saga topology is provisioned in shared broker definitions.
             self.events_exchange = await self.channel.declare_exchange(
-                "aero.events", type=aio_pika.ExchangeType.TOPIC, durable=True
+                settings.RABBITMQ_SAGA_EVENTS_EXCHANGE, type=aio_pika.ExchangeType.TOPIC, durable=True
             )
             self.commands_exchange = await self.channel.declare_exchange(
-                "aero.commands", type=aio_pika.ExchangeType.TOPIC, durable=True
+                settings.RABBITMQ_SAGA_COMMANDS_EXCHANGE, type=aio_pika.ExchangeType.TOPIC, durable=True
             )
             self._is_connected = True
             logger.info("Connected to RabbitMQ successfully.")
@@ -37,7 +37,8 @@ class RabbitMQManager:
             self._is_connected = False
             with suppress(Exception):
                 await self.close()
-            logger.warning("RabbitMQ connection failed (%s); retrying in background", type(e).__name__)
+            logger.error("RabbitMQ connection failed (%s)", type(e).__name__)
+            raise ConnectionError("Cannot initialize Loyalty Saga RabbitMQ connection") from e
 
     async def close(self):
         self._is_connected = False

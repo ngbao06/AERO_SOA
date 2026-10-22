@@ -530,3 +530,47 @@ async def test_command_cache_prioritizes_exact_command_over_operation_key():
     with patch.object(saga_handlers, "get_mongo_db", return_value={"processed_commands": collection}):
         event = await saga_handlers.check_command_idempotency("original", "same-operation")
     assert event["eventType"] == "VoucherApplied"
+
+
+@pytest.mark.asyncio
+async def test_rabbitmq_connection_failure_is_propagated_and_state_is_cleared():
+    manager = RabbitMQManager()
+    with patch("app.messaging.connection.aio_pika.connect_robust", new_callable=AsyncMock,
+               side_effect=OSError("broker unavailable")):
+        with pytest.raises(ConnectionError, match="Cannot initialize Loyalty Saga") as error:
+            await manager.connect()
+    assert isinstance(error.value.__cause__, OSError)
+    assert not manager._is_connected
+    assert manager.connection is manager.channel is manager.events_exchange is manager.commands_exchange is None
+
+
+@pytest.mark.asyncio
+async def test_partial_rabbitmq_initialization_failure_closes_connection():
+    manager = RabbitMQManager()
+    connection, channel = AsyncMock(), AsyncMock()
+    connection.is_closed = False
+    connection.channel.return_value = channel
+    channel.declare_exchange.side_effect = RuntimeError("topology mismatch")
+    with patch("app.messaging.connection.aio_pika.connect_robust", return_value=connection):
+        with pytest.raises(ConnectionError):
+            await manager.connect()
+    connection.close.assert_awaited_once()
+    assert not manager._is_connected
+    assert manager.connection is manager.channel is None
+
+
+@pytest.mark.asyncio
+async def test_loyalty_startup_failure_closes_mongo_without_starting_consumer():
+    from app import main
+    with (patch.object(main, "connect_to_mongo", new_callable=AsyncMock),
+          patch.object(main.rabbitmq_manager, "connect", new_callable=AsyncMock,
+                       side_effect=ConnectionError("broker unavailable")),
+          patch.object(main, "start_consumers", new_callable=AsyncMock) as start,
+          patch.object(main.rabbitmq_manager, "close", new_callable=AsyncMock) as close_broker,
+          patch.object(main, "close_mongo_connection", new_callable=AsyncMock) as close_mongo):
+        with pytest.raises(ConnectionError):
+            async with main.lifespan(main.app):
+                pytest.fail("Application must not start after RabbitMQ connection failure")
+    start.assert_not_called()
+    close_broker.assert_awaited_once()
+    close_mongo.assert_awaited_once()
