@@ -1,0 +1,603 @@
+openapi: 3.0.3
+info:
+  title: AERO Analytics & Reporting Service Contract
+  version: 1.0.0
+  description: >
+    Administrative reporting and read-model analytics contract for Analytics & Reporting Service (Python/FastAPI).
+    Reads exclusively from the MongoDB CQRS read model (never queries transactional databases directly).
+    Strictly synchronized with shared/docs/APIs.md (Section 9 and Section 12.5) and SRS.
+servers:
+  - url: https://{gateway-host}/api/v1
+    variables:
+      gateway-host:
+        default: gateway
+
+tags:
+  - name: Analytics & Reports
+    description: Executive dashboard KPIs, revenue breakdown, seat load factor, and CQRS read-model snapshots
+
+paths:
+  /reports/dashboard:
+    get:
+      tags: [Analytics & Reports]
+      operationId: getDashboardMetrics
+      summary: Retrieve executive dashboard metrics (total revenue, successful bookings, load factor)
+      description: >
+        Requires ADMIN role. Either `from` and `to` or `preset` (`TODAY`, `YESTERDAY`, `LAST_WEEK`) must be supplied.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: Start timestamp (ISO-8601 UTC)
+          schema:
+            type: string
+            format: date-time
+            example: '2026-09-01T00:00:00Z'
+        - name: to
+          in: query
+          required: false
+          description: End timestamp (ISO-8601 UTC)
+          schema:
+            type: string
+            format: date-time
+            example: '2026-09-10T23:59:59Z'
+        - name: preset
+          in: query
+          required: false
+          description: Quick date range preset
+          schema:
+            type: string
+            enum: [TODAY, YESTERDAY, LAST_WEEK]
+      responses:
+        '200':
+          description: Dashboard report retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeDashboardMetrics'
+        '400':
+          description: Missing or invalid date range / preset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /reports/revenue:
+    get:
+      tags: [Analytics & Reports]
+      operationId: getRevenueReport
+      summary: Retrieve revenue breakdown grouped by airline, route, or day (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Start timestamp (ISO-8601 UTC)
+          schema:
+            type: string
+            format: date-time
+            example: '2026-09-01T00:00:00Z'
+        - name: to
+          in: query
+          required: true
+          description: End timestamp (ISO-8601 UTC)
+          schema:
+            type: string
+            format: date-time
+            example: '2026-09-10T23:59:59Z'
+        - name: groupBy
+          in: query
+          required: false
+          description: Aggregation dimension
+          schema:
+            type: string
+            enum: [airline, route, day]
+            default: day
+      responses:
+        '200':
+          description: Revenue report retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeRevenueReport'
+        '400':
+          description: Invalid date range or groupBy value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /reports/load-factor:
+    get:
+      tags: [Analytics & Reports]
+      operationId: getLoadFactorReport
+      summary: Retrieve seat occupancy / load factor metrics (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Start timestamp (ISO-8601 UTC)
+          schema:
+            type: string
+            format: date-time
+            example: '2026-09-01T00:00:00Z'
+        - name: to
+          in: query
+          required: true
+          description: End timestamp (ISO-8601 UTC)
+          schema:
+            type: string
+            format: date-time
+            example: '2026-09-10T23:59:59Z'
+        - name: flightId
+          in: query
+          required: false
+          description: Optional flight UUID filter
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Load factor report retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeLoadFactorReport'
+        '400':
+          description: Invalid date range or flightId
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /reports/snapshots:
+    get:
+      tags: [Analytics & Reports]
+      operationId: getReportSnapshots
+      summary: Retrieve pre-computed read-model report snapshots (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: snapshotType
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [DAILY, WEEKLY, MONTHLY]
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+            example: '2026-09-01T00:00:00Z'
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+            example: '2026-09-10T23:59:59Z'
+      responses:
+        '200':
+          description: Report snapshots retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeSnapshotList'
+        '400':
+          description: Invalid snapshotType or date range
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /reports/snapshots/rebuild:
+    post:
+      tags: [Analytics & Reports]
+      operationId: rebuildReportSnapshots
+      summary: Queue an asynchronous rebuild of CQRS read-model snapshots (ADMIN only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RebuildSnapshotRequest'
+      responses:
+        '202':
+          description: Report rebuild queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeSnapshotRebuildQueued'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    DashboardMetricsData:
+      type: object
+      required:
+        - period
+        - metrics
+      properties:
+        period:
+          type: object
+          required: [from, to]
+          properties:
+            from:
+              type: string
+              format: date-time
+              example: '2026-09-01T00:00:00Z'
+            to:
+              type: string
+              format: date-time
+              example: '2026-09-10T23:59:59Z'
+        metrics:
+          type: object
+          required:
+            - totalRevenue
+            - successfulBookings
+            - soldSeats
+            - totalSeats
+            - loadFactor
+          properties:
+            totalRevenue:
+              type: string
+              example: '125000000.00'
+            successfulBookings:
+              type: integer
+              example: 120
+            soldSeats:
+              type: integer
+              example: 180
+            totalSeats:
+              type: integer
+              example: 240
+            loadFactor:
+              type: number
+              format: float
+              example: 0.75
+
+    RevenueItem:
+      type: object
+      required:
+        - key
+        - revenue
+        - bookingCount
+      properties:
+        key:
+          type: string
+          example: VN
+        revenue:
+          type: string
+          example: '125000000.00'
+        bookingCount:
+          type: integer
+          example: 120
+
+    RevenueReportData:
+      type: object
+      required:
+        - groupBy
+        - items
+        - from
+        - to
+      properties:
+        groupBy:
+          type: string
+          enum: [airline, route, day]
+          example: airline
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RevenueItem'
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+
+    LoadFactorReportData:
+      type: object
+      required:
+        - soldSeats
+        - totalSeats
+        - loadFactor
+        - from
+        - to
+      properties:
+        soldSeats:
+          type: integer
+          example: 180
+        totalSeats:
+          type: integer
+          example: 240
+        loadFactor:
+          type: number
+          format: float
+          example: 0.75
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        flightId:
+          type: string
+          format: uuid
+          nullable: true
+
+    ReportSnapshotItem:
+      type: object
+      required:
+        - snapshotType
+        - periodStart
+        - periodEnd
+        - generatedAt
+        - metrics
+      properties:
+        snapshotType:
+          type: string
+          enum: [DAILY, WEEKLY, MONTHLY]
+          example: DAILY
+        periodStart:
+          type: string
+          format: date-time
+        periodEnd:
+          type: string
+          format: date-time
+        generatedAt:
+          type: string
+          format: date-time
+        metrics:
+          type: object
+          additionalProperties: true
+
+    RebuildSnapshotRequest:
+      type: object
+      required:
+        - snapshotType
+        - from
+        - to
+      additionalProperties: false
+      properties:
+        snapshotType:
+          type: string
+          enum: [DAILY, WEEKLY, MONTHLY]
+          example: DAILY
+        from:
+          type: string
+          format: date-time
+          example: '2026-09-01T00:00:00Z'
+        to:
+          type: string
+          format: date-time
+          example: '2026-09-10T23:59:59Z'
+
+    RebuildSnapshotQueuedData:
+      type: object
+      required:
+        - jobId
+        - status
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [QUEUED]
+
+    EnvelopeDashboardMetrics:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/DashboardMetricsData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeRevenueReport:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/RevenueReportData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeLoadFactorReport:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/LoadFactorReportData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeSnapshotList:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ReportSnapshotItem'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeSnapshotRebuildQueued:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/RebuildSnapshotQueuedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeError:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        message:
+          type: string
+        data:
+          nullable: true
+        error:
+          type: object
+          required: [code, details]
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            details:
+              type: array
+              items:
+                type: object
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+

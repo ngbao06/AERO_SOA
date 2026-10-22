@@ -1,14 +1,1350 @@
 openapi: 3.0.3
 info:
-  title: AERO Flight Catalog Internal Contract
+  title: AERO Flight Catalog Service Contract
   version: 1.0.0
-  description: Internal synchronous contract owned by Flight Catalog Service.
+  description: >
+    Public search, administrative catalog (Airports, Airlines, Planes, Flights), and internal synchronous
+    contract owned by Flight Catalog Service (Go/Gin).
+    Strictly synchronized with shared/docs/APIs.md (Section 4 and Section 10.1) and SRS.
 servers:
-  - url: https://flight-catalog.internal
+  - url: https://{gateway-host}/api/v1
+    variables:
+      gateway-host:
+        default: gateway
+
+tags:
+  - name: Public Flights
+    description: Public flight search, flight details, and seat availability
+  - name: Admin Flights
+    description: Administrative flight scheduling, updates, operational status transitions, and soft delete
+  - name: Admin Airports
+    description: Administrative airport catalog management (IATA/ICAO)
+  - name: Admin Airlines
+    description: Administrative airline catalog management
+  - name: Admin Planes
+    description: Administrative aircraft fleet and cabin layout management
+  - name: Internal Flight Verification
+    description: Internal service-to-service verification and seat layout source contracts
+
 paths:
-  /internal/flights/{flightId}/verify:
+  /flights/search:
     get:
+      tags: [Public Flights]
+      operationId: searchFlights
+      summary: Search scheduled or delayed flights by route and departure date
+      description: >
+        Returns SCHEDULED or DELAYED flights where airport, airline, and plane are active.
+        Results are cached in Redis for 60-120 seconds.
+      parameters:
+        - name: departureAirport
+          in: query
+          required: true
+          description: Departure airport IATA code (e.g. HAN) or UUID
+          schema:
+            type: string
+            example: HAN
+        - name: arrivalAirport
+          in: query
+          required: true
+          description: Arrival airport IATA code (e.g. SGN) or UUID
+          schema:
+            type: string
+            example: SGN
+        - name: departureDate
+          in: query
+          required: true
+          description: Departure date in YYYY-MM-DD format
+          schema:
+            type: string
+            format: date
+            example: '2026-10-01'
+        - name: passengers
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: cabinClass
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ECONOMY, BUSINESS]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Flights search retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeFlightSearchList'
+        '400':
+          description: Invalid search query parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /flights:
+    get:
+      tags: [Admin Flights]
+      operationId: listFlightsAdmin
+      summary: List and filter flights with pagination (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: flightNumber
+          in: query
+          schema:
+            type: string
+        - name: airlineId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: planeId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: departureAirportId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: arrivalAirportId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: includeDeleted
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Flights retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeFlightList'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    post:
+      tags: [Admin Flights]
+      operationId: createFlight
+      summary: Create a new scheduled flight (ADMIN only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFlightRequest'
+      responses:
+        '201':
+          description: Flight created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeFlight'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Flight number conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Business rule violation (inactive airport/airline/plane or invalid times/prices)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /flights/{flightId}:
+    get:
+      tags: [Public Flights]
+      operationId: getFlightById
+      summary: Get flight details by ID
+      parameters:
+        - name: flightId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Flight retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeFlight'
+        '400':
+          description: Invalid flight UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Flight not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    patch:
+      tags: [Admin Flights]
+      operationId: updateFlight
+      summary: Update flight departure/arrival times or base prices (ADMIN only)
+      description: Route, airline, and plane cannot be modified after creation. Departed flights cannot be updated.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: flightId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateFlightRequest'
+      responses:
+        '200':
+          description: Flight updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeFlight'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Flight not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Flight already departed (INVALID_STATUS_TRANSITION)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Business rule violation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    delete:
+      tags: [Admin Flights]
+      operationId: deleteFlight
+      summary: Soft delete a flight before departure (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: flightId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Flight soft-deleted successfully
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Flight not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Flight has already departed or has confirmed bookings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /flights/{flightId}/availability:
+    get:
+      tags: [Public Flights]
+      operationId: getFlightAvailability
+      summary: Retrieve aggregated seat availability for a flight
+      parameters:
+        - name: flightId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Flight seat availability retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeFlightAvailability'
+        '404':
+          description: Flight not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /flights/{flightId}/status:
+    patch:
+      tags: [Admin Flights]
+      operationId: updateFlightStatus
+      summary: Transition flight operational status (ADMIN only)
+      description: >
+        Allowed transitions: SCHEDULED -> DELAYED/BOARDING/CANCELLED,
+        DELAYED -> BOARDING/CANCELLED, BOARDING -> DEPARTED/CANCELLED.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: flightId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateFlightStatusRequest'
+      responses:
+        '200':
+          description: Flight status updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeFlight'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Flight not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Invalid status transition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /airports:
+    get:
+      tags: [Admin Airports]
+      operationId: listAirports
+      summary: List and filter airports with pagination (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: city
+          in: query
+          schema:
+            type: string
+        - name: country
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ACTIVE, UNDER_MAINTENANCE, INACTIVE]
+        - name: includeDeleted
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Airports retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeAirportList'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    post:
+      tags: [Admin Airports]
+      operationId: createAirport
+      summary: Create a new airport (ADMIN only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAirportRequest'
+      responses:
+        '201':
+          description: Airport created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeAirport'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: IATA or ICAO code conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /airports/{airportId}:
+    get:
+      tags: [Admin Airports]
+      operationId: getAirportById
+      summary: Get airport details by UUID (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: airportId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Airport retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeAirport'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Airport not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    patch:
+      tags: [Admin Airports]
+      operationId: updateAirport
+      summary: Update airport details (ADMIN only)
+      description: Only name, city, country, and timezone may be modified.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: airportId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAirportRequest'
+      responses:
+        '200':
+          description: Airport updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeAirport'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Airport not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    delete:
+      tags: [Admin Airports]
+      operationId: deleteAirport
+      summary: Soft delete airport (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: airportId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Airport soft-deleted successfully
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Airport not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Airport is referenced by active flights
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /airports/{airportId}/status:
+    patch:
+      tags: [Admin Airports]
+      operationId: updateAirportStatus
+      summary: Update airport operational status (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: airportId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAirportStatusRequest'
+      responses:
+        '200':
+          description: Airport status updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeAirport'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Airport not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /airlines:
+    get:
+      tags: [Admin Airlines]
+      operationId: listAirlines
+      summary: List and filter airlines with pagination (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: country
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ACTIVE, INACTIVE]
+        - name: includeDeleted
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Airlines retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeAirlineList'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    post:
+      tags: [Admin Airlines]
+      operationId: createAirline
+      summary: Create a new airline (ADMIN only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAirlineRequest'
+      responses:
+        '201':
+          description: Airline created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeAirline'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Airline code conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /airlines/{airlineId}:
+    get:
+      tags: [Admin Airlines]
+      operationId: getAirlineById
+      summary: Get airline details by UUID (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: airlineId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Airline retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeAirline'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Airline not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    patch:
+      tags: [Admin Airlines]
+      operationId: updateAirline
+      summary: Update airline name and country (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: airlineId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAirlineRequest'
+      responses:
+        '200':
+          description: Airline updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeAirline'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Airline not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    delete:
+      tags: [Admin Airlines]
+      operationId: deleteAirline
+      summary: Soft delete airline (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: airlineId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Airline soft-deleted successfully
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Airline not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Airline has active planes or flights
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /airlines/{airlineId}/status:
+    patch:
+      tags: [Admin Airlines]
+      operationId: updateAirlineStatus
+      summary: Update airline operational status (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: airlineId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAirlineStatusRequest'
+      responses:
+        '200':
+          description: Airline status updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeAirline'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Airline not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /planes:
+    get:
+      tags: [Admin Planes]
+      operationId: listPlanes
+      summary: List and filter planes with pagination (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: airlineId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ACTIVE, MAINTENANCE, RETIRED, INACTIVE]
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: includeDeleted
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Planes retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopePlaneList'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    post:
+      tags: [Admin Planes]
+      operationId: createPlane
+      summary: Create a new plane with cabin seat layout (ADMIN only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePlaneRequest'
+      responses:
+        '201':
+          description: Plane created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopePlane'
+        '400':
+          description: Validation error or invalid cabinLayout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Registration code conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Referenced airline does not exist or is inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /planes/{planeId}:
+    get:
+      tags: [Admin Planes]
+      operationId: getPlaneById
+      summary: Get plane details by UUID (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: planeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Plane retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopePlane'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Plane not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    patch:
+      tags: [Admin Planes]
+      operationId: updatePlane
+      summary: Update plane configuration and cabin layout (ADMIN only)
+      description: Cannot modify cabinLayout if plane is already used by flights with sold tickets.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: planeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePlaneRequest'
+      responses:
+        '200':
+          description: Plane updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopePlane'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Plane not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Plane already used by active flight
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Airline not found or inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    delete:
+      tags: [Admin Planes]
+      operationId: deletePlane
+      summary: Soft delete plane (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: planeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Plane soft-deleted successfully
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Plane not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Plane is referenced by active flights
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /planes/{planeId}/status:
+    patch:
+      tags: [Admin Planes]
+      operationId: updatePlaneStatus
+      summary: Update plane operational status (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: planeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePlaneStatusRequest'
+      responses:
+        '200':
+          description: Plane status updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopePlane'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Plane not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /internal/flights/{flightId}/verify:
+    servers:
+      - url: https://flight-catalog.internal
+    get:
+      tags: [Internal Flight Verification]
       operationId: verifyFlightStatus
+      summary: Verify flight status and base prices (Internal service-to-service)
       parameters:
         - name: flightId
           in: path
@@ -27,9 +1363,14 @@ paths:
           description: Flight not found
         '409':
           description: Flight cannot be booked
+
   /internal/flights/{flightId}/seats-source:
+    servers:
+      - url: https://flight-catalog.internal
     get:
+      tags: [Internal Flight Verification]
       operationId: getFlightSeatSource
+      summary: Get plane seat layout source for flight (Internal service-to-service)
       parameters:
         - name: flightId
           in: path
@@ -46,8 +1387,555 @@ paths:
                 $ref: '#/components/schemas/EnvelopeSeatSource'
         '404':
           description: Flight or plane layout not found
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   schemas:
+    Airport:
+      type: object
+      required:
+        - id
+        - iataCode
+        - icaoCode
+        - name
+        - city
+        - country
+        - timezone
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        iataCode:
+          type: string
+          minLength: 3
+          maxLength: 3
+          example: HAN
+        icaoCode:
+          type: string
+          minLength: 4
+          maxLength: 4
+          example: VVNB
+        name:
+          type: string
+          example: Noi Bai International Airport
+        city:
+          type: string
+          example: Ha Noi
+        country:
+          type: string
+          example: Vietnam
+        timezone:
+          type: string
+          example: Asia/Ho_Chi_Minh
+        status:
+          type: string
+          enum: [ACTIVE, UNDER_MAINTENANCE, INACTIVE]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateAirportRequest:
+      type: object
+      required:
+        - iataCode
+        - icaoCode
+        - name
+        - city
+        - country
+        - timezone
+      additionalProperties: false
+      properties:
+        iataCode:
+          type: string
+          minLength: 3
+          maxLength: 3
+          example: HAN
+        icaoCode:
+          type: string
+          minLength: 4
+          maxLength: 4
+          example: VVNB
+        name:
+          type: string
+          example: Noi Bai International Airport
+        city:
+          type: string
+          example: Ha Noi
+        country:
+          type: string
+          example: Vietnam
+        timezone:
+          type: string
+          example: Asia/Ho_Chi_Minh
+
+    UpdateAirportRequest:
+      type: object
+      required:
+        - name
+        - city
+        - country
+        - timezone
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          example: Noi Bai International Airport
+        city:
+          type: string
+          example: Ha Noi
+        country:
+          type: string
+          example: Vietnam
+        timezone:
+          type: string
+          example: Asia/Ho_Chi_Minh
+
+    UpdateAirportStatusRequest:
+      type: object
+      required:
+        - status
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [ACTIVE, UNDER_MAINTENANCE, INACTIVE]
+          example: UNDER_MAINTENANCE
+        reason:
+          type: string
+          example: Runway maintenance
+
+    Airline:
+      type: object
+      required:
+        - id
+        - code
+        - name
+        - country
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: VN
+        name:
+          type: string
+          example: Vietnam Airlines
+        country:
+          type: string
+          example: Vietnam
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateAirlineRequest:
+      type: object
+      required:
+        - code
+        - name
+        - country
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          example: VN
+        name:
+          type: string
+          example: Vietnam Airlines
+        country:
+          type: string
+          example: Vietnam
+
+    UpdateAirlineRequest:
+      type: object
+      required:
+        - name
+        - country
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          example: Vietnam Airlines
+        country:
+          type: string
+          example: Vietnam
+
+    UpdateAirlineStatusRequest:
+      type: object
+      required:
+        - status
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+          example: INACTIVE
+        reason:
+          type: string
+          example: Airline no longer operates
+
+    Plane:
+      type: object
+      required:
+        - id
+        - airlineId
+        - registrationCode
+        - maxSeats
+        - cabinLayout
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        airlineId:
+          type: string
+          format: uuid
+        registrationCode:
+          type: string
+          example: VN-A123
+        maxSeats:
+          type: integer
+          example: 180
+        cabinLayout:
+          type: object
+          additionalProperties: true
+        status:
+          type: string
+          enum: [ACTIVE, MAINTENANCE, RETIRED, INACTIVE]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreatePlaneRequest:
+      type: object
+      required:
+        - airlineId
+        - registrationCode
+        - maxSeats
+        - cabinLayout
+      additionalProperties: false
+      properties:
+        airlineId:
+          type: string
+          format: uuid
+        registrationCode:
+          type: string
+          example: VN-A123
+        maxSeats:
+          type: integer
+          minimum: 1
+          example: 180
+        cabinLayout:
+          type: object
+          additionalProperties: true
+          example:
+            rows:
+              - row: 1
+                seats:
+                  - number: 1A
+                    cabinClass: BUSINESS
+
+    UpdatePlaneRequest:
+      type: object
+      required:
+        - airlineId
+        - registrationCode
+        - maxSeats
+        - cabinLayout
+      additionalProperties: false
+      properties:
+        airlineId:
+          type: string
+          format: uuid
+        registrationCode:
+          type: string
+          example: VN-A123
+        maxSeats:
+          type: integer
+          minimum: 1
+          example: 180
+        cabinLayout:
+          type: object
+          additionalProperties: true
+
+    UpdatePlaneStatusRequest:
+      type: object
+      required:
+        - status
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [ACTIVE, MAINTENANCE, RETIRED, INACTIVE]
+          example: MAINTENANCE
+        reason:
+          type: string
+          example: Scheduled maintenance
+
+    Flight:
+      type: object
+      required:
+        - id
+        - flightNumber
+        - airlineId
+        - planeId
+        - departureAirportId
+        - arrivalAirportId
+        - departureTime
+        - arrivalTime
+        - status
+        - basePriceEconomy
+        - basePriceBusiness
+      properties:
+        id:
+          type: string
+          format: uuid
+        flightNumber:
+          type: string
+          example: VN123
+        airlineId:
+          type: string
+          format: uuid
+        planeId:
+          type: string
+          format: uuid
+        departureAirportId:
+          type: string
+          format: uuid
+        arrivalAirportId:
+          type: string
+          format: uuid
+        departureTime:
+          type: string
+          format: date-time
+        arrivalTime:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+        basePriceEconomy:
+          type: string
+          example: '1200000.00'
+        basePriceBusiness:
+          type: string
+          example: '3500000.00'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    FlightSearchItem:
+      type: object
+      required:
+        - id
+        - flightNumber
+        - airline
+        - departure
+        - arrival
+        - status
+        - prices
+      properties:
+        id:
+          type: string
+          format: uuid
+        flightNumber:
+          type: string
+          example: VN123
+        airline:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            code:
+              type: string
+              example: VN
+            name:
+              type: string
+              example: Vietnam Airlines
+        departure:
+          type: object
+          properties:
+            airportId:
+              type: string
+              format: uuid
+            iataCode:
+              type: string
+              example: HAN
+            time:
+              type: string
+              format: date-time
+        arrival:
+          type: object
+          properties:
+            airportId:
+              type: string
+              format: uuid
+            iataCode:
+              type: string
+              example: SGN
+            time:
+              type: string
+              format: date-time
+        status:
+          type: string
+          enum: [SCHEDULED, DELAYED]
+        prices:
+          type: object
+          properties:
+            economy:
+              type: string
+              example: '1200000.00'
+            business:
+              type: string
+              example: '3500000.00'
+
+    CreateFlightRequest:
+      type: object
+      required:
+        - flightNumber
+        - airlineId
+        - planeId
+        - departureAirportId
+        - arrivalAirportId
+        - departureTime
+        - arrivalTime
+        - basePriceEconomy
+        - basePriceBusiness
+      additionalProperties: false
+      properties:
+        flightNumber:
+          type: string
+          minLength: 2
+          maxLength: 10
+          example: VN123
+        airlineId:
+          type: string
+          format: uuid
+        planeId:
+          type: string
+          format: uuid
+        departureAirportId:
+          type: string
+          format: uuid
+        arrivalAirportId:
+          type: string
+          format: uuid
+        departureTime:
+          type: string
+          format: date-time
+          example: '2026-10-01T08:00:00Z'
+        arrivalTime:
+          type: string
+          format: date-time
+          example: '2026-10-01T10:15:00Z'
+        basePriceEconomy:
+          type: string
+          example: '1200000.00'
+        basePriceBusiness:
+          type: string
+          example: '3500000.00'
+
+    UpdateFlightRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        departureTime:
+          type: string
+          format: date-time
+          example: '2026-10-01T08:30:00Z'
+        arrivalTime:
+          type: string
+          format: date-time
+          example: '2026-10-01T10:45:00Z'
+        basePriceEconomy:
+          type: string
+          example: '1250000.00'
+        basePriceBusiness:
+          type: string
+          example: '3500000.00'
+
+    UpdateFlightStatusRequest:
+      type: object
+      required:
+        - status
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+          example: DELAYED
+        reason:
+          type: string
+          example: Weather conditions
+
+    FlightAvailabilityData:
+      type: object
+      required:
+        - flightId
+        - flightNumber
+        - status
+        - totalSeats
+        - availableSeats
+        - economy
+        - business
+      properties:
+        flightId:
+          type: string
+          format: uuid
+        flightNumber:
+          type: string
+          example: VN123
+        status:
+          type: string
+          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+        totalSeats:
+          type: integer
+          example: 180
+        availableSeats:
+          type: integer
+          example: 180
+        economy:
+          type: object
+          properties:
+            total:
+              type: integer
+              example: 144
+            available:
+              type: integer
+              example: 144
+        business:
+          type: object
+          properties:
+            total:
+              type: integer
+              example: 36
+            available:
+              type: integer
+              example: 36
+
     FlightVerificationData:
       type: object
       required:
@@ -81,6 +1969,7 @@ components:
             business:
               type: string
               pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+
     SeatDefinition:
       type: object
       required:
@@ -94,6 +1983,7 @@ components:
         cabinClass:
           type: string
           enum: [ECONOMY, BUSINESS]
+
     SeatSourceData:
       type: object
       required:
@@ -107,6 +1997,277 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SeatDefinition'
+
+    EnvelopeFlightSearchList:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          required: [items, page, pageSize, totalItems, totalPages]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/FlightSearchItem'
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            totalItems:
+              type: integer
+            totalPages:
+              type: integer
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeFlightList:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          required: [items, page, pageSize, totalItems, totalPages]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Flight'
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            totalItems:
+              type: integer
+            totalPages:
+              type: integer
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeFlight:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Flight'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeFlightAvailability:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/FlightAvailabilityData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeAirportList:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          required: [items, page, pageSize, totalItems, totalPages]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Airport'
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            totalItems:
+              type: integer
+            totalPages:
+              type: integer
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeAirport:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Airport'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeAirlineList:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          required: [items, page, pageSize, totalItems, totalPages]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Airline'
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            totalItems:
+              type: integer
+            totalPages:
+              type: integer
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeAirline:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Airline'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopePlaneList:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          required: [items, page, pageSize, totalItems, totalPages]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Plane'
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            totalItems:
+              type: integer
+            totalPages:
+              type: integer
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopePlane:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Plane'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
     EnvelopeFlightVerification:
       type: object
       required:
@@ -132,6 +2293,7 @@ components:
         requestId:
           type: string
           format: uuid
+
     EnvelopeSeatSource:
       type: object
       required:
@@ -151,6 +2313,35 @@ components:
           $ref: '#/components/schemas/SeatSourceData'
         error:
           nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeError:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        message:
+          type: string
+        data:
+          nullable: true
+        error:
+          type: object
+          required: [code, details]
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            details:
+              type: array
+              items:
+                type: object
         timestamp:
           type: string
           format: date-time

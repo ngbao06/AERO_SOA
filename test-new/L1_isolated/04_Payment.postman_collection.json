@@ -206,12 +206,12 @@
                   "if (pm.response.code === 200) {",
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"adminToken\", data.accessToken);",
-                  "  pm.environment.set(\"adminUserId\", data.user.id);",
+                  "  pm.environment.set(\"adminUserId\", data.userProfileProfile.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Login returns expected role and token pair\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
-                  "    pm.expect(data.user.role).to.eql(\"ADMIN\");",
+                  "    pm.expect(data.userProfileProfile.role).to.eql(\"ADMIN\");",
                   "  });",
                   "}"
                 ]
@@ -255,12 +255,12 @@
                   "if (pm.response.code === 200) {",
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"passengerToken\", data.accessToken);",
-                  "  pm.environment.set(\"passengerUserId\", data.user.id);",
+                  "  pm.environment.set(\"passengerUserId\", data.userProfileProfile.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Login returns expected role and token pair\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
-                  "    pm.expect(data.user.role).to.eql(\"PASSENGER\");",
+                  "    pm.expect(data.userProfileProfile.role).to.eql(\"PASSENGER\");",
                   "  });",
                   "}"
                 ]
@@ -304,12 +304,12 @@
                   "if (pm.response.code === 200) {",
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"passenger2Token\", data.accessToken);",
-                  "  pm.environment.set(\"passenger2UserId\", data.user.id);",
+                  "  pm.environment.set(\"passenger2UserId\", data.userProfileProfile.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Login returns expected role and token pair\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
-                  "    pm.expect(data.user.role).to.eql(\"PASSENGER\");",
+                  "    pm.expect(data.userProfileProfile.role).to.eql(\"PASSENGER\");",
                   "  });",
                   "}"
                 ]
