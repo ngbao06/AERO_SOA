@@ -297,39 +297,6 @@ func (ctrl *Controller) UpdateStatus(c *gin.Context) {
 	response.OK(c, http.StatusOK, "Flight status updated successfully", response.ToFlightResponse(flight))
 }
 
-// CloseCheckIn godoc: POST /api/v1/flights/:id/close-checkin
-func (ctrl *Controller) CloseCheckIn(c *gin.Context) {
-	id := c.Param("id")
-	if _, err := uuid.Parse(id); err != nil {
-		response.Fail(c, http.StatusBadRequest, "Invalid flight UUID", "VALIDATION_ERROR", nil)
-		return
-	}
-
-	req, err := decodeCloseCheckInRequest(c.Request.Body)
-	if err != nil {
-		response.Fail(c, http.StatusBadRequest, "Validation error", "VALIDATION_ERROR", []response.ErrDetail{
-			{Field: "body", Issue: err.Error()},
-		})
-		return
-	}
-
-	flight, err := ctrl.svc.CloseCheckIn(id, req.Reason)
-	if err != nil {
-		if errors.Is(err, flightSvc.ErrStatusTransition) {
-			response.Fail(c, http.StatusConflict, fmt.Sprintf("Invalid status transition: %v", err), "INVALID_STATUS_TRANSITION", nil)
-			return
-		}
-		response.Fail(c, http.StatusInternalServerError, "Failed to close check-in", "INTERNAL_ERROR", nil)
-		return
-	}
-	if flight == nil {
-		response.Fail(c, http.StatusNotFound, "Flight not found", "RESOURCE_NOT_FOUND", nil)
-		return
-	}
-
-	response.OK(c, http.StatusOK, "Flight check-in closed successfully, boarding started", response.ToFlightResponse(flight))
-}
-
 // GetAvailability godoc: GET /api/v1/flights/:id/availability
 func (ctrl *Controller) GetAvailability(c *gin.Context) {
 	if _, err := uuid.Parse(c.Param("id")); err != nil {

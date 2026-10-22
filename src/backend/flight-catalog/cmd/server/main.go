@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	bookingClient "github.com/aero-soa/flight-catalog-service/internal/client/booking"
 	"github.com/aero-soa/flight-catalog-service/internal/config"
 	airlineCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airline"
 	airportCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airport"
@@ -26,6 +27,7 @@ import (
 	airportSvc "github.com/aero-soa/flight-catalog-service/internal/service/airport"
 	flightSvc "github.com/aero-soa/flight-catalog-service/internal/service/flight"
 	planeSvc "github.com/aero-soa/flight-catalog-service/internal/service/plane"
+	boardingWorker "github.com/aero-soa/flight-catalog-service/internal/worker/boarding"
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"google.golang.org/grpc"
@@ -66,6 +68,13 @@ func main() {
 	planes := planeSvc.NewService(planeRepo, airlineRepo)
 	flights := flightSvc.NewService(flightRepo, airportRepo, airlineRepo, planeRepo, flightCache)
 	flights.SetPublisher(eventPublisher)
+	bookingURL := os.Getenv("BOOKING_SERVICE_URL")
+	if bookingURL == "" {
+		bookingURL = "http://booking-seat-service:8082"
+	}
+	flights.SetSeatProvider(bookingClient.NewClient(bookingURL, &http.Client{Timeout: 3 * time.Second}))
+
+	go boardingWorker.Run(ctx, flights, 30*time.Second)
 
 	// 3. Controllers
 	airportC := airportCtrl.NewController(airports)

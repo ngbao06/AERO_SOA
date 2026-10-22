@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
+	bookingClient "github.com/aero-soa/flight-catalog-service/internal/client/booking"
 	"github.com/aero-soa/flight-catalog-service/internal/events/publisher"
 	"github.com/aero-soa/flight-catalog-service/internal/model"
 	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
@@ -14,12 +16,18 @@ import (
 
 // Service handles business rules for flights.
 type Service struct {
-	flightRepo  *postgres.FlightRepo
-	airportRepo *postgres.AirportRepo
-	airlineRepo *postgres.AirlineRepo
-	planeRepo   *postgres.PlaneRepo
-	flightCache *redis.FlightCache
-	publisher   publisher.Publisher
+	flightRepo   *postgres.FlightRepo
+	airportRepo  *postgres.AirportRepo
+	airlineRepo  *postgres.AirlineRepo
+	planeRepo    *postgres.PlaneRepo
+	flightCache  *redis.FlightCache
+	publisher    publisher.Publisher
+	seatProvider bookingClient.SeatProvider
+}
+
+// SetSeatProvider assigns the Booking & Seat Service query boundary.
+func (s *Service) SetSeatProvider(provider bookingClient.SeatProvider) {
+	s.seatProvider = provider
 }
 
 // NewService initializes a new flight Service with database repositories and cache.
@@ -98,6 +106,11 @@ func (s *Service) GetByID(id string) (*model.Flight, error) {
 // GetForVerificationByID serves the latency-sensitive booking gRPC path.
 func (s *Service) GetForVerificationByID(id string) (*model.Flight, error) {
 	return s.flightRepo.GetForVerificationByID(id)
+}
+
+// GetWithPlaneByID serves the seat map lookups that need the plane cabin layout.
+func (s *Service) GetWithPlaneByID(id string) (*model.Flight, error) {
+	return s.flightRepo.GetWithPlaneByID(id)
 }
 
 // Error definitions for status codes
@@ -352,42 +365,6 @@ func (s *Service) UpdateStatus(id, nextStatus, reason string) (*model.Flight, er
 	return flight, nil
 }
 
-// CloseCheckIn closes passenger check-in for a flight and moves status to BOARDING (Tuần 5 requirement)
-func (s *Service) CloseCheckIn(id, reason string) (*model.Flight, error) {
-	flight, err := s.flightRepo.GetByID(id)
-	if err != nil {
-		return nil, err
-	}
-	if flight == nil {
-		return nil, nil
-	}
-
-	current := flight.Status
-	if current != "SCHEDULED" && current != "DELAYED" {
-		return nil, fmt.Errorf("%w: cannot close check-in for flight with status %s", ErrStatusTransition, current)
-	}
-
-	nextStatus := "BOARDING"
-	if reason == "" {
-		reason = "Check-in closed, boarding commenced"
-	}
-
-	if err := s.flightRepo.UpdateStatus(id, nextStatus); err != nil {
-		return nil, err
-	}
-
-	if s.publisher != nil {
-		if pubErr := s.publisher.PublishFlightStatusChanged(context.Background(), id, current, nextStatus, nil, reason); pubErr != nil {
-			log.Printf("[Flight-Service] ERROR: Failed to publish FlightStatusChanged on close-checkin for flight %s: %v", id, pubErr)
-		}
-	}
-
-	_ = s.flightCache.InvalidateAllSearch(context.Background())
-
-	flight.Status = nextStatus
-	return flight, nil
-}
-
 // CabinAvailability describes seats availability breakdown for a cabin
 type CabinAvailability struct {
 	Total     int `json:"total"`
@@ -405,9 +382,30 @@ type AvailabilityResult struct {
 	Business       CabinAvailability `json:"business"`
 }
 
-// GetAvailability returns catalog capacity. Live seat state is owned by Booking & Seat Service.
-func (s *Service) GetAvailability(_ context.Context, id string) (*AvailabilityResult, error) {
-	flight, err := s.GetByID(id)
+type flightGetter interface {
+	GetByID(id string) (*model.Flight, error)
+}
+
+// AvailabilityService isolates the live Booking seat aggregation boundary for tests.
+type AvailabilityService struct {
+	flights      flightGetter
+	seatProvider bookingClient.SeatProvider
+}
+
+// NewAvailabilityService builds a live availability reader without fallback data.
+func NewAvailabilityService(flights flightGetter, provider bookingClient.SeatProvider) *AvailabilityService {
+	return &AvailabilityService{flights: flights, seatProvider: provider}
+}
+
+// GetAvailability returns live Booking-owned seat state.
+func (s *Service) GetAvailability(ctx context.Context, id string) (*AvailabilityResult, error) {
+	reader := &AvailabilityService{flights: s.flightRepo, seatProvider: s.seatProvider}
+	return reader.GetAvailability(ctx, id)
+}
+
+// GetAvailability returns live Booking-owned seat state and never substitutes catalog capacity.
+func (s *AvailabilityService) GetAvailability(ctx context.Context, id string) (*AvailabilityResult, error) {
+	flight, err := s.flights.GetByID(id)
 	if err != nil {
 		return nil, err
 	}
@@ -415,24 +413,109 @@ func (s *Service) GetAvailability(_ context.Context, id string) (*AvailabilityRe
 		return nil, nil
 	}
 
-	businessTotal, economyTotal := SeatCounts(flight)
-	maxSeats := businessTotal + economyTotal
+	if s.seatProvider == nil {
+		return nil, fmt.Errorf("booking seat provider is not configured")
+	}
 
-	return &AvailabilityResult{
-		FlightID:       flight.ID,
-		FlightNumber:   flight.FlightNumber,
-		Status:         flight.Status,
-		TotalSeats:     maxSeats,
-		AvailableSeats: maxSeats,
-		Economy: CabinAvailability{
-			Total:     economyTotal,
-			Available: economyTotal,
-		},
-		Business: CabinAvailability{
-			Total:     businessTotal,
-			Available: businessTotal,
-		},
-	}, nil
+	seats, err := s.seatProvider.GetSeats(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return aggregateAvailability(flight, seats)
+}
+
+func aggregateAvailability(flight *model.Flight, seats []bookingClient.Seat) (*AvailabilityResult, error) {
+	result := &AvailabilityResult{
+		FlightID:     flight.ID,
+		FlightNumber: flight.FlightNumber,
+		Status:       flight.Status,
+	}
+	for _, seat := range seats {
+		var cabin *CabinAvailability
+		switch strings.ToUpper(seat.CabinClass) {
+		case "ECONOMY":
+			cabin = &result.Economy
+		case "BUSINESS":
+			cabin = &result.Business
+		default:
+			return nil, fmt.Errorf("unsupported cabin class %q for seat %s", seat.CabinClass, seat.SeatNumber)
+		}
+		status := strings.ToUpper(seat.Status)
+		switch status {
+		case "AVAILABLE", "LOCKED", "SOLD", "BLOCKED":
+		default:
+			return nil, fmt.Errorf("unsupported seat status %q for seat %s", seat.Status, seat.SeatNumber)
+		}
+		cabin.Total++
+		result.TotalSeats++
+		if status == "AVAILABLE" && !seat.TemporarilyLocked {
+			cabin.Available++
+			result.AvailableSeats++
+		}
+	}
+	return result, nil
+}
+
+// MoveDueFlightsToBoarding advances flights whose departure time has passed.
+func (s *Service) MoveDueFlightsToBoarding(ctx context.Context, now time.Time) error {
+	ids, err := s.flightRepo.ListDueForBoarding(now, 100)
+	if err != nil {
+		return err
+	}
+
+	var transitions []postgres.ClaimedStatusTransition
+	for _, id := range ids {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		transition, claimed, err := s.flightRepo.ClaimForBoarding(id, now)
+		if err != nil {
+			return err
+		}
+		if !claimed {
+			continue
+		}
+		transitions = append(transitions, transition)
+	}
+
+	var firstErr error
+	for _, transition := range transitions {
+		if s.publisher != nil {
+			if err := publishWithRetry(ctx, s.publisher, transition.Flight.ID, transition.PreviousStatus); err != nil {
+				if firstErr == nil {
+					firstErr = fmt.Errorf("publish BOARDING transition for flight %s: %w", transition.Flight.ID, err)
+				}
+			}
+		}
+	}
+
+	if len(transitions) > 0 {
+		_ = s.flightCache.InvalidateAllSearch(ctx)
+	}
+	return firstErr
+}
+
+// publishWithRetry attempts to publish with retries and exponential backoff.
+// Returns the last error if all retries fail, or nil on success.
+func publishWithRetry(ctx context.Context, pub publisher.Publisher, flightID, previousStatus string) error {
+	const maxRetries = 3
+	var lastErr error
+	for attempt := 0; attempt < maxRetries; attempt++ {
+		err := pub.PublishFlightStatusChanged(ctx, flightID, previousStatus, "BOARDING", nil, "Departure time reached")
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		if attempt < maxRetries-1 {
+			backoff := time.Duration(attempt+1) * 200 * time.Millisecond
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(backoff):
+			}
+		}
+	}
+	return fmt.Errorf("publish failed after %d retries: %w", maxRetries, lastErr)
 }
 
 // SeatSlot is one seat in the generated layout of a flight.
@@ -441,7 +524,7 @@ type SeatSlot struct {
 	CabinClass string // "BUSINESS" or "ECONOMY"
 }
 
-// SeatCounts derives capacity from the plane's authoritative cabin layout or falls back to 20% business / 80% economy.
+// SeatCounts derives capacity only from the plane's authoritative cabin layout.
 func SeatCounts(f *model.Flight) (business, economy int) {
 	if f != nil && f.Plane != nil && f.Plane.CabinLayout != nil {
 		if rows, ok := f.Plane.CabinLayout["rows"].([]any); ok && len(rows) > 0 {
@@ -456,15 +539,10 @@ func SeatCounts(f *model.Flight) (business, economy int) {
 		}
 	}
 
-	maxSeats := 180
-	if f != nil && f.Plane != nil && f.Plane.MaxSeats > 0 {
-		maxSeats = f.Plane.MaxSeats
-	}
-	economy = int(float64(maxSeats) * 0.8)
-	return maxSeats - economy, economy
+	return 0, 0
 }
 
-// BuildSeatMap reads the authoritative rows/seats stored in planes.cabin_layout, or generates layout based on SeatCounts.
+// BuildSeatMap reads the authoritative rows/seats stored in planes.cabin_layout.
 func BuildSeatMap(f *model.Flight) []SeatSlot {
 	if f != nil && f.Plane != nil && f.Plane.CabinLayout != nil {
 		if rows, ok := f.Plane.CabinLayout["rows"].([]any); ok && len(rows) > 0 {
@@ -495,18 +573,5 @@ func BuildSeatMap(f *model.Flight) []SeatSlot {
 		}
 	}
 
-	business, economy := SeatCounts(f)
-	seats := make([]SeatSlot, 0, business+economy)
-	row := 1
-	add := func(count int, cols []string, cabin string) {
-		for i := 0; i < count; i++ {
-			seats = append(seats, SeatSlot{Number: fmt.Sprintf("%d%s", row, cols[i%len(cols)]), CabinClass: cabin})
-			if i%len(cols) == len(cols)-1 || i == count-1 {
-				row++
-			}
-		}
-	}
-	add(business, []string{"A", "C", "D", "G"}, "BUSINESS")
-	add(economy, []string{"A", "B", "C", "D", "E", "F"}, "ECONOMY")
-	return seats
+	return nil
 }

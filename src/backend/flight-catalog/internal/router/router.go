@@ -87,9 +87,4 @@ func Setup(
 		flAdmin.DELETE("/:id", flights.Delete)
 	}
 
-	// Flight operations (Tuần 5: Close check-in - Admin or Gate Agent)
-	flOps := api.Group("/flights", middleware.RequireRole("ADMIN", "GATE_AGENT"))
-	{
-		flOps.POST("/:id/close-checkin", flights.CloseCheckIn)
-	}
 }

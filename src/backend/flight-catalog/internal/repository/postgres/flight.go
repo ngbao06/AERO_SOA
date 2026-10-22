@@ -112,6 +112,21 @@ func (r *FlightRepo) GetByID(id string) (*model.Flight, error) {
 	return &f, err
 }
 
+// GetWithPlaneByID fetches a flight together with its plane cabin layout, which is
+// the authoritative seat map source. The seat map must never be fabricated when the
+// layout is missing.
+func (r *FlightRepo) GetWithPlaneByID(id string) (*model.Flight, error) {
+	var f model.Flight
+	err := r.db.
+		Preload("Plane").
+		Where("id = ? AND deleted_at IS NULL", id).
+		First(&f).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &f, err
+}
+
 // GetForVerificationByID fetches only the fields required by the booking gRPC
 // contract. Avoiding the REST endpoint's association preloads keeps this hot
 // path to a single database query.
@@ -227,4 +242,62 @@ func (r *FlightRepo) UpdateStatus(id, status string) error {
 		return errors.New("flight not found")
 	}
 	return nil
+}
+
+// ClaimedStatusTransition is one atomic flight status transition claimed by a worker.
+type ClaimedStatusTransition struct {
+	Flight         model.Flight `gorm:"embedded"`
+	PreviousStatus string       `gorm:"column:previous_status"`
+}
+
+// ListDueForBoarding returns the identifiers of flights eligible for the BOARDING
+// transition: not soft deleted, still SCHEDULED or DELAYED, departure time reached.
+func (r *FlightRepo) ListDueForBoarding(now time.Time, limit int) ([]string, error) {
+	if limit < 1 || limit > 1000 {
+		limit = 100
+	}
+
+	var ids []string
+	err := r.db.Raw(`
+		SELECT id
+		FROM flights
+		WHERE deleted_at IS NULL
+		  AND status IN ('SCHEDULED', 'DELAYED')
+		  AND departure_time <= ?
+		ORDER BY departure_time ASC
+		LIMIT ?
+	`, now.UTC(), limit).Scan(&ids).Error
+	return ids, err
+}
+
+// ClaimForBoarding atomically moves one eligible flight to BOARDING. The conditional
+// UPDATE is a compare-and-set: only the caller that actually changes the row receives
+// the transition, so parallel Flight instances never process or publish it twice.
+func (r *FlightRepo) ClaimForBoarding(id string, now time.Time) (ClaimedStatusTransition, bool, error) {
+	var claimed []ClaimedStatusTransition
+	err := r.db.Raw(`
+		WITH due AS (
+			SELECT id, status::text AS previous_status
+			FROM flights
+			WHERE id = ?
+			  AND deleted_at IS NULL
+			  AND status IN ('SCHEDULED', 'DELAYED')
+			  AND departure_time <= ?
+			FOR UPDATE
+		), updated AS (
+			UPDATE flights AS flight
+			SET status = 'BOARDING', updated_at = ?
+			FROM due
+			WHERE flight.id = due.id
+			RETURNING flight.*, due.previous_status
+		)
+		SELECT * FROM updated
+	`, id, now.UTC(), time.Now().UTC()).Scan(&claimed).Error
+	if err != nil {
+		return ClaimedStatusTransition{}, false, err
+	}
+	if len(claimed) == 0 {
+		return ClaimedStatusTransition{}, false, nil
+	}
+	return claimed[0], true, nil
 }
