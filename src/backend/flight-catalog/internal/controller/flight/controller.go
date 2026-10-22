@@ -272,6 +272,12 @@ func (ctrl *Controller) Update(c *gin.Context) {
 
 // UpdateStatus godoc: PATCH /api/v1/flights/:id/status
 func (ctrl *Controller) UpdateStatus(c *gin.Context) {
+	id := c.Param("id")
+	if _, err := uuid.Parse(id); err != nil {
+		response.Fail(c, http.StatusBadRequest, "Invalid flight UUID", "VALIDATION_ERROR", nil)
+		return
+	}
+
 	var req request.UpdateFlightStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "Validation error", "VALIDATION_ERROR", []response.ErrDetail{
@@ -280,7 +286,7 @@ func (ctrl *Controller) UpdateStatus(c *gin.Context) {
 		return
 	}
 
-	flight, err := ctrl.svc.UpdateStatus(c.Param("id"), req.Status, req.Reason)
+	flight, err := ctrl.svc.UpdateStatus(id, req.Status, req.Reason)
 	if err != nil {
 		if errors.Is(err, flightSvc.ErrStatusTransition) {
 			response.Fail(c, http.StatusConflict, fmt.Sprintf("Invalid status transition: %v", err), "INVALID_STATUS_TRANSITION", nil)
@@ -306,6 +312,10 @@ func (ctrl *Controller) GetAvailability(c *gin.Context) {
 
 	avail, err := ctrl.svc.GetAvailability(c.Request.Context(), c.Param("id"))
 	if err != nil {
+		if errors.Is(err, flightSvc.ErrSeatProviderUnavailable) {
+			response.Fail(c, http.StatusBadGateway, "Booking & Seat Service is unavailable", "UPSTREAM_UNAVAILABLE", nil)
+			return
+		}
 		response.Fail(c, http.StatusInternalServerError, "Failed to retrieve flight availability", "INTERNAL_ERROR", nil)
 		return
 	}

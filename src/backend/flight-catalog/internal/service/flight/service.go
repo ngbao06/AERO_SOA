@@ -2,6 +2,7 @@ package flight
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -117,6 +118,7 @@ func (s *Service) GetWithPlaneByID(id string) (*model.Flight, error) {
 var ErrConflict = &serviceError{code: "RESOURCE_CONFLICT"}
 var ErrBusiness = &serviceError{code: "BUSINESS_RULE_VIOLATION"}
 var ErrStatusTransition = &serviceError{code: "INVALID_STATUS_TRANSITION"}
+var ErrSeatProviderUnavailable = errors.New("booking seat provider unavailable")
 
 type serviceError struct{ code string }
 
@@ -414,12 +416,12 @@ func (s *AvailabilityService) GetAvailability(ctx context.Context, id string) (*
 	}
 
 	if s.seatProvider == nil {
-		return nil, fmt.Errorf("booking seat provider is not configured")
+		return nil, fmt.Errorf("%w: booking seat provider is not configured", ErrSeatProviderUnavailable)
 	}
 
 	seats, err := s.seatProvider.GetSeats(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrSeatProviderUnavailable, err)
 	}
 	return aggregateAvailability(flight, seats)
 }
