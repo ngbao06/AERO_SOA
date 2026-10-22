@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 import java.util.UUID;
 
 public interface BookingInboxRepository extends JpaRepository<BookingInboxMessage, UUID> {
+    boolean existsBySagaIdAndEventType(UUID sagaId, String eventType);
+
     @Modifying
     @Query(value = "INSERT INTO booking_inbox_messages (event_id, saga_id, event_type, received_at) " +
             "VALUES (:eventId, :sagaId, :eventType, now()) ON CONFLICT (event_id) DO NOTHING", nativeQuery = true)

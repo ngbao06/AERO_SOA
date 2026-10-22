@@ -1,5 +1,6 @@
 package com.aerosoa.booking.service;
 
+import com.aerosoa.booking.client.FlightCatalogGrpcClient;
 import com.aerosoa.booking.config.TicketQrCodeService;
 import com.aerosoa.booking.model.entity.Booking;
 import com.aerosoa.booking.model.entity.BookingOutboxMessage;
@@ -59,6 +60,7 @@ class BookingSagaOrchestratorTest {
     private final BookingInboxRepository inbox = mock(BookingInboxRepository.class);
     private final SeatLockManager locks = mock(SeatLockManager.class);
     private final TicketQrCodeService qrCodes = mock(TicketQrCodeService.class);
+    private final FlightCatalogGrpcClient flightCatalog = mock(FlightCatalogGrpcClient.class);
     private final ObjectMapper mapper = new ObjectMapper();
     private final UUID lockOwner = UUID.randomUUID();
     private final UUID voucherId = UUID.randomUUID();
@@ -191,12 +193,9 @@ class BookingSagaOrchestratorTest {
 
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.ISSUED);
         assertThat(ticket.getIssuedAt()).isNotNull();
-        assertThat(seat.getStatus()).isEqualTo(SeatStatus.SOLD);
-        assertThat(seat.getLockToken()).isNull();
-        assertThat(seat.getLockedUntil()).isNull();
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
         verify(tickets).save(ticket);
-        verify(seats).save(seat);
+        verify(seats).transitionLockedSeat(seat.getId(), lockOwner, seat.getVersion(), SeatStatus.SOLD.name());
         verify(bookings).save(booking);
         assertThat(storedSaga.getState()).isEqualTo("PAYMENT_PROCESSING");
         verify(sagas, never()).save(any(SagaInstanceState.class));
@@ -290,7 +289,7 @@ class BookingSagaOrchestratorTest {
 
     private BookingSagaOrchestrator orchestrator(PaymentMethod method) {
         return new BookingSagaOrchestrator(bookings, seats, tickets, sagas, outbox, inbox,
-                locks, qrCodes, mapper, method);
+                locks, qrCodes, mapper, method, flightCatalog);
     }
 
     private BookingOutboxMessage lastMessage(int total) {
@@ -350,7 +349,8 @@ class BookingSagaOrchestratorTest {
                 .cabinClass(CabinClass.ECONOMY).build();
         when(tickets.findByBookingIdAndDeletedAtIsNull(booking.getId())).thenReturn(List.of(ticket));
         when(seats.findById(seat.getId())).thenReturn(Optional.of(seat));
-        when(seats.save(seat)).thenReturn(seat);
+        when(seats.transitionLockedSeat(seat.getId(), lockOwner, seat.getVersion(), SeatStatus.SOLD.name()))
+                .thenReturn(1);
         when(qrCodes.issue(ticket, seat)).thenReturn("signed-ticket-qr");
         when(locks.handle(booking.getFlightId(), List.of("1A"), lockOwner))
                 .thenReturn(new SeatLockManager.LockHandle(lockOwner, List.of("seat-lock")));

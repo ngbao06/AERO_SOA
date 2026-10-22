@@ -12,6 +12,8 @@ import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -43,35 +45,67 @@ public class SeatService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seat numbers must be unique");
         }
         List<Seat> locked = request.getSeatNumbers().stream().map(number -> seatRepository.findByFlightIdAndSeatNumberAndDeletedAtIsNull(request.getFlightId(), number).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Seat not found: " + number))).toList();
+        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime expiresAt = now.plus(seatLockManager.getLockTtl());
         SeatLockManager.LockHandle lock = seatLockManager.tryAcquire(request.getFlightId(), request.getSeatNumbers(), userId);
         if (lock == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Seat already locked by another passenger");
+        boolean transactionOwnsCleanup = releaseOnRollback(lock);
         try {
-            OffsetDateTime now = OffsetDateTime.now();
-            OffsetDateTime expiresAt = now.plus(SeatLockManager.LOCK_TTL);
             for (Seat seat : locked) {
-                if (seat.getStatus() == SeatStatus.SOLD || seat.getStatus() == SeatStatus.BLOCKED ||
-                        seatRepository.lockIfAvailable(seat.getId(), SeatStatus.LOCKED.name(), lock.ownerToken(), expiresAt, now) != 1) {
+                if (seat.getStatus() != SeatStatus.AVAILABLE ||
+                        seatRepository.lockIfAvailable(seat.getId(), SeatStatus.LOCKED.name(), lock.ownerToken(), expiresAt, now, seat.getVersion()) != 1) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Seat already locked by another passenger");
                 }
             }
             return SeatLockResponse.builder().lockId(lock.ownerToken()).flightId(request.getFlightId()).seatNumbers(request.getSeatNumbers()).expiresAt(expiresAt).build();
         } catch (RuntimeException exception) {
-            seatLockManager.release(lock);
+            if (!transactionOwnsCleanup) {
+                try {
+                    seatLockManager.release(lock);
+                } catch (RuntimeException releaseFailure) {
+                    exception.addSuppressed(releaseFailure);
+                }
+            }
             throw exception;
         }
     }
 
     @Transactional
     public void release(UUID lockId, UUID userId) {
-        List<Seat> seats = seatRepository.findByLockTokenAndDeletedAtIsNull(lockId);
+        List<Seat> seats = seatRepository.findByLockTokenAndDeletedAtIsNullForUpdate(lockId);
         if (seats.isEmpty() || !seatLockManager.isOwnedBy(lockId, userId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Seat lock not found");
         }
-        seatLockManager.release(seatLockManager.handle(
+        SeatLockManager.LockHandle handle = seatLockManager.handle(
             seats.get(0).getFlightId(),
             seats.stream().map(Seat::getSeatNumber).toList(),
-            lockId));
-        seats.forEach(seat -> { seat.setStatus(SeatStatus.AVAILABLE); seat.setLockToken(null); seat.setLockedUntil(null); seatRepository.save(seat); });
+            lockId);
+        for (Seat seat : seats) {
+            if (seatRepository.transitionLockedSeat(seat.getId(), lockId, seat.getVersion(), SeatStatus.AVAILABLE.name()) != 1) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Seat lock changed before release");
+            }
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    seatLockManager.release(handle);
+                }
+            });
+        } else {
+            seatLockManager.release(handle);
+        }
+    }
+
+    private boolean releaseOnRollback(SeatLockManager.LockHandle lock) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) return false;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) seatLockManager.release(lock);
+            }
+        });
+        return true;
     }
 
     private SeatResponse toResponse(Seat seat) {

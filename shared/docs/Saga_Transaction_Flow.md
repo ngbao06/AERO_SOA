@@ -158,7 +158,7 @@ Không nhận `amount` từ client. Voucher chỉ được áp dụng sau khi c�
 
 **Success event:** `SeatsLocked`  
 **Failure event:** `SeatLockFailed` với code `SEAT_ALREADY_LOCKED`  
-**Compensation:** `ReleaseSeatLocksCommand` -> `SeatsReleased`; Booking `CANCELLED`.
+**Compensation:** `ReleaseSeatLocksCommand` được Booking xử lý nội bộ và ghi kết quả trong Saga; Booking `CANCELLED`. Sprint 6 chưa phát event `SeatsReleased`.
 
 #### Bước 2 - Áp dụng voucher (tùy chọn)
 **Command:** `ApplyVoucherCommand`  
@@ -170,7 +170,7 @@ Không nhận `amount` từ client. Voucher chỉ được áp dụng sau khi c�
 - Ghi operation idempotency `sagaId + voucherId + APPLY`.
 
 **Success event:** `VoucherApplied` chứa `discountAmount`, `finalAmount`, `voucherId`. Orchestrator cập nhật amount snapshot dùng cho Payment.  
-**Failure event:** `VoucherApplyFailed`; nếu voucher là tùy chọn, client có thể tiếp tục không dùng voucher theo policy endpoint, còn nếu client yêu cầu bắt buộc thì Saga bồi hoàn ghế và kết thúc `CANCELLED`.  
+**Failure event:** `VoucherApplyFailed`; với các endpoint Booking hiện tại, voucher đã được gửi được coi là bắt buộc: Saga bồi hoàn ghế và kết thúc `CANCELLED`. Không tự động tiếp tục với giá chưa giảm; request không có voucher vẫn bỏ qua bước này.
 **Compensation:** `RestoreVoucherCommand`; chỉ chuyển `USED -> AVAILABLE` nếu voucher còn hạn và operation hiện tại thuộc Saga đó. Nếu hết hạn, chuyển `EXPIRED` và ghi audit, không khôi phục.
 
 #### Bước 3 - Khởi tạo phiên thanh toán và Webhook IPN
@@ -250,7 +250,7 @@ Compensation phải idempotent. Nếu một compensation thất bại, retry ri�
 - Không dựa chỉ vào keyspace notification của Redis vì notification có thể mất; reconciliation là cơ chế đảm bảo cuối.
 
 ### 7.3 Payment thất bại
-Nhận `PaymentFailed` -> đánh dấu Saga `COMPENSATING` -> restore voucher -> release seat -> Booking `PAYMENT_FAILED`, sau đó `CANCELLED` theo policy. Chỉ phát cancellation notification sau khi compensation hoàn tất hoặc chuyển `MANUAL_REVIEW`.
+Nhận `PaymentFailed` -> đánh dấu Saga `COMPENSATING` -> restore voucher -> release seat -> Booking `PAYMENT_FAILED`. Policy Booking hiện tại giữ `PAYMENT_FAILED` để bảo toàn nguyên nhân; không tự động chuyển tiếp `CANCELLED`. `compensationState` phân biệt đang xử lý, hoàn tất hoặc cần `MANUAL_REVIEW`. Chỉ phát cancellation notification sau khi compensation hoàn tất hoặc chuyển `MANUAL_REVIEW`.
 
 ### 7.4 Xuất vé thất bại sau khi đã thu tiền
 Nhận `TicketIssuanceFailed` -> giữ state `COMPENSATING_PAYMENT` -> phát refund -> chờ `RefundCompleted`/`RefundFailed` -> void ticket nếu cần -> restore voucher -> release seat. Nếu refund chưa xác nhận, giữ `MANUAL_REVIEW`; không báo khách đã hoàn tiền chỉ dựa trên command đã gửi.
@@ -297,6 +297,18 @@ Mọi command mutation seat/ticket phải kiểm tra flight status tại thời 
 | `AwardPointsCommand` / `PointsAwarded` | Command/event | Loyalty flow |
 
 Payload contract phải được lưu versioned dưới `shared/contracts/events/`. Breaking change tạo schema version mới; consumer phải hỗ trợ transition period.
+
+### 8.3 Booking failure handlers và topology Sprint 6
+
+`booking.saga.events.queue` bind `payment.*`, `loyalty.*`, `flight.*` trên `aero.events`. Booking xử lý `PaymentFailed` (`payment.failed`), `PaymentExpired` (`payment.expired`), `VoucherApplyFailed` (`loyalty.voucher_apply_failed`), `VoucherRestored` (`loyalty.voucher_restored`) và `VoucherRestoreFailed` (`loyalty.voucher_restore_failed`) ngoài các success event hiện có. Voucher restore thành công với trạng thái `EXPIRED` vẫn hoàn tất bồi hoàn, không kích hoạt lại voucher hết hạn. Response schema lấy từ producer Loyalty hiện có; `VoucherApplyFailed.voucherId` có thể null khi mã voucher không tồn tại.
+
+`ReleaseSeatLocksCommand` dùng `aero.commands` / `booking.command.release_seat_locks` / `booking.commands.queue`, cùng retry và DLQ `aero.dlx` (`dead-letter.booking`) như consumer sự kiện. Handler kiểm tra owner token, version và trạng thái trước khi release; vé `LOCKED` chuyển `VOIDED` và được giữ để audit. Unique index ghế-vé chỉ áp dụng cho vé chưa `VOIDED` và chưa soft-delete.
+
+Event có envelope hợp lệ nhưng `eventType` ngoài danh sách hỗ trợ được log WARN (eventType, messageId) rồi ack; JSON/envelope/payload hỏng của event được hỗ trợ vẫn retry rồi DLQ. Saga identity được kiểm tra nghiêm ngặt với Booking đã lưu; không thay `sagaId` sai bằng `bookingId` hoặc suy đoán Saga khác.
+
+Scheduler `booking.saga.expiry.fixed-delay-ms` (mặc định 10000 ms), `booking.saga.expiry.batch-size` (100) lấy batch `PENDING_PAYMENT` quá `expiresAt`, sắp theo `expiresAt`, `id`. Mỗi booking có transaction riêng, chỉ instance thắng cập nhật có điều kiện pending + quá hạn mới ghi compensation Outbox. TTL giữ 300 giây theo cấu hình lock hiện có; scheduler dùng `expiresAt` đã lưu, không tính lại TTL.
+
+**Giới hạn tích hợp hiện tại:** Payment chưa có consumer `InitiatePaymentCommand`/`CancelPaymentCommand`/`RefundPaymentCommand`; REST cancel/refund chưa phát `RefundCompleted`/`RefundFailed`. Payment Outbox hiện gán `sagaId = bookingId`, khác Saga ID Booking, nên các event đó vẫn bị từ chối cho đến khi producer sửa đúng contract. Các thay đổi này chỉ trong Booking, không tuyên bố đã hoàn tất payment/refund end-to-end. Flight publisher vẫn là TODO; không tạo alias `SeatReleased`/`VoucherReleased` hoặc giả lập xác nhận hoàn tiền.
 
 ## 9. Recovery, retry và DLQ
 

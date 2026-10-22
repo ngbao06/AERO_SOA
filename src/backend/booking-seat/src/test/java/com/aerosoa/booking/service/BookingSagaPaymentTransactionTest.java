@@ -1,5 +1,6 @@
 package com.aerosoa.booking.service;
 
+import com.aerosoa.booking.client.FlightCatalogGrpcClient;
 import com.aerosoa.booking.config.TicketQrCodeService;
 import com.aerosoa.booking.model.entity.Booking;
 import com.aerosoa.booking.model.entity.SagaInstanceState;
@@ -233,6 +234,11 @@ class BookingSagaPaymentTransactionTest {
         @Bean
         TicketQrCodeService ticketQrCodeService() {
             return mock(TicketQrCodeService.class);
+        }
+
+        @Bean
+        FlightCatalogGrpcClient flightCatalogGrpcClient() {
+            return mock(FlightCatalogGrpcClient.class);
         }
 
         @Bean

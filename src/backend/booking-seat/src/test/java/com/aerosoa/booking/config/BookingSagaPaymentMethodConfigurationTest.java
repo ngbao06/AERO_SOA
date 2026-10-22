@@ -1,5 +1,6 @@
 package com.aerosoa.booking.config;
 
+import com.aerosoa.booking.client.FlightCatalogGrpcClient;
 import com.aerosoa.booking.model.enums.PaymentMethod;
 import com.aerosoa.booking.model.repository.BookingInboxRepository;
 import com.aerosoa.booking.model.repository.BookingOutboxRepository;
@@ -50,6 +51,7 @@ class BookingSagaPaymentMethodConfigurationTest {
             .withBean(BookingInboxRepository.class, () -> mock(BookingInboxRepository.class))
             .withBean(SeatLockManager.class, () -> mock(SeatLockManager.class))
             .withBean(TicketQrCodeService.class, () -> mock(TicketQrCodeService.class))
+            .withBean(FlightCatalogGrpcClient.class, () -> mock(FlightCatalogGrpcClient.class))
             .withBean(ObjectMapper.class, ObjectMapper::new);
 
     @ParameterizedTest

@@ -1,6 +1,8 @@
 package com.aerosoa.booking.service;
 
 import com.aerosoa.booking.config.TicketQrCodeService;
+import com.aerosoa.booking.client.FlightCatalogGrpcClient;
+import com.aerosoa.flight.v1.FlightStatus;
 import com.aerosoa.booking.model.entity.Booking;
 import com.aerosoa.booking.model.entity.BookingOutboxMessage;
 import com.aerosoa.booking.model.entity.SagaInstanceState;
@@ -37,6 +39,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -55,6 +58,7 @@ public class BookingSagaOrchestrator {
     private final TicketQrCodeService ticketQrCodeService;
     private final ObjectMapper objectMapper;
     private final PaymentMethod configuredPaymentMethod;
+    private final FlightCatalogGrpcClient flightCatalog;
 
     public BookingSagaOrchestrator(BookingRepository bookingRepository,
                                    SeatRepository seatRepository,
@@ -65,7 +69,8 @@ public class BookingSagaOrchestrator {
                                    SeatLockManager seatLockManager,
                                    TicketQrCodeService ticketQrCodeService,
                                    ObjectMapper objectMapper,
-                                   @Value("${booking.saga.payment-method}") PaymentMethod configuredPaymentMethod) {
+                                   @Value("${booking.saga.payment-method}") PaymentMethod configuredPaymentMethod,
+                                   FlightCatalogGrpcClient flightCatalog) {
         this.bookingRepository = bookingRepository;
         this.seatRepository = seatRepository;
         this.ticketRepository = ticketRepository;
@@ -75,6 +80,7 @@ public class BookingSagaOrchestrator {
         this.seatLockManager = seatLockManager;
         this.ticketQrCodeService = ticketQrCodeService;
         this.objectMapper = objectMapper;
+        this.flightCatalog = flightCatalog;
         this.configuredPaymentMethod = Objects.requireNonNull(configuredPaymentMethod,
                 "booking.saga.payment-method (BOOKING_SAGA_PAYMENT_METHOD) is required; "
                         + "expected BANK_TRANSFER, VNPAY or MOMO");
@@ -149,30 +155,47 @@ public class BookingSagaOrchestrator {
         BigDecimal discount = requiredMoney(payload, "discountAmount");
         BigDecimal finalAmount = requiredMoney(payload, "finalAmount");
 
-        SagaInstanceState saga = findSaga(sagaId);
         Booking booking = bookingRepository.findBySagaIdAndDeletedAtIsNullForUpdate(sagaId)
                 .orElseThrow(() -> new IllegalStateException("Booking missing for saga " + sagaId));
+        SagaInstanceState saga = findSaga(sagaId);
         verifySagaBooking(saga, booking, bookingId);
 
         if (inboxRepository.insertIfNew(eventId, sagaId, "VoucherApplied") == 0) {
-            recordVoucherAuditIfMissing(sagaId, eventId, payload, voucherId, finalAmount);
+            recordVoucherAuditIfMissing(booking, eventId, payload, voucherId, finalAmount);
             return;
         }
 
-        if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
-            throw new IllegalStateException("VoucherApplied received for non-pending booking " + bookingId);
-        }
         BigDecimal calculatedFinal = booking.getSubtotalAmount().subtract(discount);
         if (discount.signum() < 0 || discount.compareTo(booking.getSubtotalAmount()) > 0
                 || calculatedFinal.compareTo(finalAmount) != 0) {
             throw new IllegalStateException("VoucherApplied amounts do not match booking snapshot " + bookingId);
         }
 
+        if (isCompensating(booking)) {
+            // An apply result can arrive after expiry. Restore the actual voucher without restarting payment.
+            if (booking.getVoucherId() != null && !voucherId.equals(booking.getVoucherId())) {
+                throw new IllegalStateException("Conflicting voucher for terminated booking " + bookingId);
+            }
+            booking.setVoucherId(voucherId);
+            bookingRepository.save(booking);
+            enqueueVoucherRestore(booking, voucherId, eventId);
+            afterCommit(sagaId, state -> {
+                state.setVoucherId(voucherId);
+                appendHistoryOnce(state, "VOUCHER_APPLIED", "LATE_RESTORE_QUEUED", payload, eventId);
+                projectCompensation(state, booking);
+            });
+            return;
+        }
+        if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
+            log.info("Ignoring VoucherApplied eventId={} for bookingId={} status={}", eventId, bookingId, booking.getStatus());
+            return;
+        }
+
         if ("PAYMENT_PROCESSING".equals(saga.getState())) {
             if (!voucherId.equals(saga.getVoucherId()) || finalAmount.compareTo(booking.getTotalAmount()) != 0) {
                 throw new IllegalStateException("Conflicting VoucherApplied event for saga " + sagaId);
             }
-            recordVoucherAuditIfMissing(sagaId, eventId, payload, voucherId, finalAmount);
+            recordVoucherAuditIfMissing(booking, eventId, payload, voucherId, finalAmount);
             return;
         }
 
@@ -215,13 +238,13 @@ public class BookingSagaOrchestrator {
         UUID paymentId = requiredUuid(payload, "paymentId");
         BigDecimal amount = requiredMoney(payload, "amount");
 
-        SagaInstanceState saga = findSaga(sagaId);
         Booking booking = bookingRepository.findBySagaIdAndDeletedAtIsNullForUpdate(sagaId)
                 .orElseThrow(() -> new IllegalStateException("Booking missing for saga " + sagaId));
+        SagaInstanceState saga = findSaga(sagaId);
         verifySagaBooking(saga, booking, bookingId);
 
         if (inboxRepository.insertIfNew(eventId, sagaId, "PaymentCompleted") == 0) {
-            recordPaymentAuditIfMissing(sagaId, eventId, payload, paymentId);
+            recordPaymentAuditIfMissing(booking, eventId, payload, paymentId);
             return;
         }
 
@@ -229,11 +252,24 @@ public class BookingSagaOrchestrator {
             if (saga.getPaymentId() != null && !paymentId.equals(saga.getPaymentId())) {
                 throw new IllegalStateException("Different payment completed for confirmed booking " + bookingId);
             }
-            recordPaymentAuditIfMissing(sagaId, eventId, payload, paymentId);
+            recordPaymentAuditIfMissing(booking, eventId, payload, paymentId);
             return;
         }
         if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
-            throw new IllegalStateException("PaymentCompleted received for non-pending booking " + bookingId);
+            // Payment is real, but a terminated booking must never issue tickets or reopen seats.
+            UUID commandId = stableMessageId(sagaId, "RefundPaymentCommand");
+            Map<String, Object> refund = Map.of("bookingId", bookingId, "paymentId", paymentId,
+                    "reason", "Payment completed after booking termination");
+            enqueue(sagaId, commandId, "RefundPaymentCommand", "aero.commands",
+                    "payment.command.refund_payment", commandEnvelope("RefundPaymentCommand", commandId,
+                            sagaId, eventId, refund));
+            afterCommit(sagaId, state -> {
+                state.setPaymentId(paymentId);
+                state.setCompensationState("MANUAL_REVIEW");
+                state.setState("MANUAL_REVIEW");
+                appendHistoryOnce(state, "PAYMENT_COMPLETED", "LATE_REFUND_QUEUED", payload, eventId);
+            });
+            return;
         }
         if (!"PAYMENT_PROCESSING".equals(saga.getState())) {
             throw new IllegalStateException("PaymentCompleted received while Saga is in " + saga.getState());
@@ -265,10 +301,11 @@ public class BookingSagaOrchestrator {
             ticket.setIssuedAt(OffsetDateTime.now());
             ticketRepository.save(ticket);
 
-            seat.setStatus(SeatStatus.SOLD);
-            seat.setLockToken(null);
-            seat.setLockedUntil(null);
-            soldSeats.add(seatRepository.save(seat));
+            if (seatRepository.transitionLockedSeat(seat.getId(), saga.getSeatLockOwner(),
+                    seat.getVersion(), SeatStatus.SOLD.name()) != 1) {
+                throw new IllegalStateException("Seat lock expired or changed for ticket " + ticket.getId());
+            }
+            soldSeats.add(seat);
 
             Map<String, Object> issuedTicket = new LinkedHashMap<>();
             issuedTicket.put("ticketId", ticket.getId());
@@ -316,6 +353,338 @@ public class BookingSagaOrchestrator {
             afterCommit(() -> seatLockManager.release(lock));
         }
     }
+
+    @Transactional
+    public void onPaymentFailed(JsonNode envelope) {
+        JsonNode payload = requiredObject(envelope, "payload");
+        requiredUuid(payload, "paymentId");
+        requireCode(payload, Set.of("PAYMENT_DECLINED", "AMOUNT_MISMATCH", "PAYMENT_GATEWAY_ERROR"));
+        requiredText(payload, "reason");
+        terminateFromEvent(envelope, "PaymentFailed", BookingStatus.PAYMENT_FAILED);
+    }
+
+    @Transactional
+    public void onPaymentExpired(JsonNode envelope) {
+        JsonNode payload = requiredObject(envelope, "payload");
+        requiredUuid(payload, "paymentId");
+        OffsetDateTime.parse(requiredText(payload, "expiresAt"));
+        terminateFromEvent(envelope, "PaymentExpired", BookingStatus.EXPIRED);
+    }
+
+    @Transactional
+    public void onVoucherApplyFailed(JsonNode envelope) {
+        JsonNode payload = requiredObject(envelope, "payload");
+        requireCode(payload, Set.of("VOUCHER_NOT_FOUND", "VOUCHER_EXPIRED", "VOUCHER_ALREADY_USED", "VOUCHER_NOT_ELIGIBLE"));
+        requiredText(payload, "reason");
+        optionalUuid(payload, "voucherId");
+        terminateFromEvent(envelope, "VoucherApplyFailed", BookingStatus.CANCELLED);
+    }
+
+    private void terminateFromEvent(JsonNode envelope, String eventType, BookingStatus target) {
+        UUID eventId = requiredUuid(envelope, "eventId");
+        UUID sagaId = requiredUuid(envelope, "sagaId");
+        JsonNode payload = requiredObject(envelope, "payload");
+        UUID bookingId = requiredUuid(payload, "bookingId");
+        Booking booking = bookingRepository.findBySagaIdAndDeletedAtIsNullForUpdate(sagaId)
+                .orElseThrow(() -> new IllegalStateException("Booking missing for saga " + sagaId));
+        SagaInstanceState saga = findSaga(sagaId);
+        verifySagaBooking(saga, booking, bookingId);
+        UUID paymentId = optionalUuid(payload, "paymentId");
+        if (paymentId != null && saga.getPaymentId() != null && !paymentId.equals(saga.getPaymentId())) {
+            throw new IllegalStateException("Payment does not belong to current saga " + sagaId);
+        }
+        boolean staleVoucherFailure = "VoucherApplyFailed".equals(eventType)
+                && (booking.getVoucherId() != null || !"SEATS_LOCKED".equals(saga.getState()));
+        boolean fresh = inboxRepository.insertIfNew(eventId, sagaId, eventType) == 1;
+        if (!fresh || booking.getStatus() != BookingStatus.PENDING_PAYMENT || staleVoucherFailure) {
+            log.info("Ignoring duplicate or out-of-order {} eventId={} bookingId={} status={}",
+                    eventType, eventId, bookingId, booking.getStatus());
+            if (isCompensating(booking)) afterCommit(sagaId, state -> {
+                appendHistoryOnce(state, eventType, "RECONCILED", payload, eventId);
+                projectCompensation(state, booking);
+            });
+            return;
+        }
+        if (bookingRepository.transitionPending(bookingId, target, OffsetDateTime.now()) != 1) return;
+        booking.setStatus(target);
+        queueCompensation(booking, saga, eventId);
+        afterCommit(sagaId, state -> {
+            if (paymentId != null) state.setPaymentId(paymentId);
+            appendHistoryOnce(state, eventType, "COMPENSATION_QUEUED", payload, eventId);
+            projectCompensation(state, booking);
+        });
+    }
+
+    @Transactional
+    public void expireBooking(UUID bookingId, OffsetDateTime cutoff) {
+        Booking booking = bookingRepository.findByIdAndDeletedAtIsNullForUpdate(bookingId).orElse(null);
+        if (booking == null || booking.getStatus() != BookingStatus.PENDING_PAYMENT
+                || booking.getExpiresAt().isAfter(cutoff)) return;
+        SagaInstanceState saga = findSaga(booking.getSagaId());
+        verifySagaBooking(saga, booking, bookingId);
+        if (bookingRepository.expirePending(bookingId, cutoff) != 1) return;
+        booking.setStatus(BookingStatus.EXPIRED);
+        UUID expiryId = stableMessageId(booking.getSagaId(), "ExpireBookingCommand");
+        inboxRepository.insertIfNew(expiryId, booking.getSagaId(), "ExpireBookingCommand");
+        queueCompensation(booking, saga, expiryId);
+        if (saga.getPaymentId() != null) {
+            UUID cancelId = stableMessageId(booking.getSagaId(), "CancelPaymentCommand");
+            Map<String, Object> cancel = Map.of("bookingId", bookingId, "paymentId", saga.getPaymentId(),
+                    "reason", "Booking hold expired");
+            enqueue(booking.getSagaId(), cancelId, "CancelPaymentCommand", "aero.commands",
+                    "payment.command.cancel_payment", commandEnvelope("CancelPaymentCommand", cancelId,
+                            booking.getSagaId(), expiryId, cancel));
+        }
+        afterCommit(booking.getSagaId(), state -> {
+            appendHistoryOnce(state, "BOOKING_EXPIRED", "COMPENSATION_QUEUED",
+                    objectMapper.valueToTree(Map.of("bookingId", bookingId, "expiresAt", booking.getExpiresAt().toString())), expiryId);
+            projectCompensation(state, booking);
+        });
+    }
+
+    @Transactional
+    public Booking cancelBooking(UUID bookingId, String reason) {
+        Booking booking = bookingRepository.findByIdAndDeletedAtIsNullForUpdate(bookingId)
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Booking not found"));
+        if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "Only pending bookings can be cancelled");
+        }
+        if (flightCatalog.verifyFlightStatus(booking.getFlightId().toString()).getStatus() == FlightStatus.DEPARTED) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Cannot cancel booking after flight departure");
+        }
+        SagaInstanceState saga = findSaga(booking.getSagaId());
+        verifySagaBooking(saga, booking, bookingId);
+        if (bookingRepository.transitionPending(bookingId, BookingStatus.CANCELLED, OffsetDateTime.now()) != 1) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "Booking status changed during cancellation");
+        }
+        booking.setStatus(BookingStatus.CANCELLED);
+        UUID cancelId = stableMessageId(booking.getSagaId(), "CancelBookingCommand");
+        inboxRepository.insertIfNew(cancelId, booking.getSagaId(), "CancelBookingCommand");
+        queueCompensation(booking, saga, cancelId);
+        if (saga.getPaymentId() != null) {
+            UUID paymentCancelId = stableMessageId(booking.getSagaId(), "CancelPaymentCommand");
+            Map<String, Object> cancel = Map.of("bookingId", bookingId, "paymentId", saga.getPaymentId(),
+                    "reason", reason == null || reason.isBlank() ? "Booking cancelled" : reason);
+            enqueue(booking.getSagaId(), paymentCancelId, "CancelPaymentCommand", "aero.commands",
+                    "payment.command.cancel_payment", commandEnvelope("CancelPaymentCommand", paymentCancelId,
+                            booking.getSagaId(), cancelId, cancel));
+        }
+        afterCommit(booking.getSagaId(), state -> projectCompensation(state, booking));
+        return booking;
+    }
+
+    private void queueCompensation(Booking booking, SagaInstanceState saga, UUID causationId) {
+        UUID owner = saga.getSeatLockOwner();
+        if (owner == null) throw new IllegalStateException("Saga is missing seat lock ownership " + saga.getSagaId());
+        List<Ticket> tickets = ticketRepository.findByBookingIdAndDeletedAtIsNull(booking.getId());
+        if (tickets.isEmpty()) throw new IllegalStateException("Booking has no tickets to compensate " + booking.getId());
+        List<Map<String, Object>> seats = new ArrayList<>();
+        for (Ticket ticket : tickets) {
+            Seat seat = seatRepository.findById(ticket.getSeatId())
+                    .orElseThrow(() -> new IllegalStateException("Booking seat missing " + ticket.getSeatId()));
+            if (!booking.getFlightId().equals(seat.getFlightId())) {
+                throw new IllegalStateException("Booking seat belongs to another flight");
+            }
+            seats.add(Map.of("seatId", seat.getId(), "seatNumber", seat.getSeatNumber(),
+                    "lockToken", owner, "expectedVersion", seat.getVersion()));
+        }
+        UUID releaseId = stableMessageId(booking.getSagaId(), "ReleaseSeatLocksCommand");
+        Map<String, Object> release = Map.of("bookingId", booking.getId(), "flightId", booking.getFlightId(), "seats", seats);
+        enqueue(booking.getSagaId(), releaseId, "ReleaseSeatLocksCommand", "aero.commands",
+                "booking.command.release_seat_locks", commandEnvelope("ReleaseSeatLocksCommand", releaseId,
+                        booking.getSagaId(), causationId, release));
+        if (booking.getVoucherId() != null) enqueueVoucherRestore(booking, booking.getVoucherId(), causationId);
+    }
+
+    private void enqueueVoucherRestore(Booking booking, UUID voucherId, UUID causationId) {
+        UUID restoreId = stableMessageId(booking.getSagaId(), "RestoreVoucherCommand");
+        Map<String, Object> restore = Map.of("bookingId", booking.getId(), "voucherId", voucherId,
+                "operationKey", booking.getSagaId() + ":" + voucherId + ":RESTORE");
+        enqueue(booking.getSagaId(), restoreId, "RestoreVoucherCommand", "aero.commands",
+                "loyalty.command.restore_voucher", commandEnvelope("RestoreVoucherCommand", restoreId,
+                        booking.getSagaId(), causationId, restore));
+    }
+
+    @Transactional
+    public void onVoucherRestored(JsonNode envelope) {
+        JsonNode payload = requiredObject(envelope, "payload");
+        String status = requiredText(payload, "status");
+        if (!Set.of("AVAILABLE", "EXPIRED").contains(status)) throw new IllegalArgumentException("Invalid restored voucher status");
+        recordVoucherCompensation(envelope, "VoucherRestored");
+    }
+
+    @Transactional
+    public void onVoucherRestoreFailed(JsonNode envelope) {
+        JsonNode payload = requiredObject(envelope, "payload");
+        requireCode(payload, Set.of("VOUCHER_NOT_FOUND", "VOUCHER_NOT_ELIGIBLE"));
+        requiredText(payload, "reason");
+        recordVoucherCompensation(envelope, "VoucherRestoreFailed");
+    }
+
+    private void recordVoucherCompensation(JsonNode envelope, String eventType) {
+        UUID eventId = requiredUuid(envelope, "eventId");
+        UUID sagaId = requiredUuid(envelope, "sagaId");
+        JsonNode payload = requiredObject(envelope, "payload");
+        UUID bookingId = requiredUuid(payload, "bookingId");
+        UUID voucherId = requiredUuid(payload, "voucherId");
+        Booking booking = bookingRepository.findBySagaIdAndDeletedAtIsNullForUpdate(sagaId)
+                .orElseThrow(() -> new IllegalStateException("Booking missing for saga " + sagaId));
+        SagaInstanceState saga = findSaga(sagaId);
+        verifySagaBooking(saga, booking, bookingId);
+        if (!isCompensating(booking)) {
+            log.info("Ignoring out-of-order {} eventId={} bookingId={} status={}", eventType, eventId, bookingId, booking.getStatus());
+            return;
+        }
+        if (!voucherId.equals(booking.getVoucherId())
+                || !outboxRepository.existsByMessageId(stableMessageId(sagaId, "RestoreVoucherCommand"))) {
+            throw new IllegalStateException("Voucher compensation response has no matching command " + sagaId);
+        }
+        inboxRepository.insertIfNew(eventId, sagaId, eventType);
+        afterCommit(sagaId, state -> {
+            appendHistoryOnce(state, eventType, "VoucherRestored".equals(eventType) ? "SUCCESS" : "FAILED", payload, eventId);
+            if ("VoucherRestored".equals(eventType)) addCompletedStep(state, "VOUCHER_RESTORED");
+            projectCompensation(state, booking);
+        });
+    }
+
+    @Transactional
+    public void releaseSeatLocks(JsonNode envelope) {
+        UUID commandId = requiredUuid(envelope, "commandId");
+        UUID sagaId = requiredUuid(envelope, "sagaId");
+        JsonNode payload = requiredObject(envelope, "payload");
+        UUID bookingId = requiredUuid(payload, "bookingId");
+        UUID flightId = requiredUuid(payload, "flightId");
+        JsonNode seatPayload = payload.get("seats");
+        if (seatPayload == null || !seatPayload.isArray() || seatPayload.isEmpty()) {
+            throw new IllegalArgumentException("ReleaseSeatLocksCommand requires seats");
+        }
+        Booking booking = bookingRepository.findBySagaIdAndDeletedAtIsNullForUpdate(sagaId)
+                .orElseThrow(() -> new IllegalStateException("Booking missing for saga " + sagaId));
+        SagaInstanceState saga = findSaga(sagaId);
+        verifySagaBooking(saga, booking, bookingId);
+        if (!flightId.equals(booking.getFlightId()) || !commandId.equals(stableMessageId(sagaId, "ReleaseSeatLocksCommand"))) {
+            throw new IllegalStateException("Seat release command does not match booking ownership");
+        }
+        if (!isCompensating(booking)) {
+            log.info("Ignoring seat release for bookingId={} status={}", bookingId, booking.getStatus());
+            return;
+        }
+        List<SeatRelease> releases = new ArrayList<>();
+        Set<UUID> ticketSeats = ticketRepository.findByBookingIdAndDeletedAtIsNull(bookingId).stream()
+                .map(Ticket::getSeatId).collect(java.util.stream.Collectors.toSet());
+        Set<UUID> commandSeats = new java.util.HashSet<>();
+        for (JsonNode item : seatPayload) {
+            UUID seatId = requiredUuid(item, "seatId");
+            UUID owner = requiredUuid(item, "lockToken");
+            String number = requiredText(item, "seatNumber");
+            JsonNode version = item.get("expectedVersion");
+            if (version == null || !version.isIntegralNumber() || !version.canConvertToLong() || version.asLong() < 0) {
+                throw new IllegalArgumentException("Seat expectedVersion must be a non-negative integer");
+            }
+            if (!owner.equals(saga.getSeatLockOwner()) || !ticketSeats.contains(seatId) || !commandSeats.add(seatId)) {
+                throw new IllegalStateException("Seat release payload does not match booking tickets/owner");
+            }
+            releases.add(new SeatRelease(seatId, number, owner, version.asLong()));
+        }
+        if (!commandSeats.equals(ticketSeats)) throw new IllegalStateException("Seat release must include every booking seat");
+        if (inboxRepository.existsById(commandId)) {
+            if (inboxRepository.existsBySagaIdAndEventType(sagaId, "ReleaseSeatLocksCommand")) {
+                afterCommit(() -> releaseRedisLocks(flightId, releases));
+            }
+            afterCommit(sagaId, state -> projectCompensation(state, booking));
+            return;
+        }
+        if (flightCatalog.verifyFlightStatus(flightId.toString()).getStatus() == FlightStatus.DEPARTED) {
+            inboxRepository.insertIfNew(commandId, sagaId, "SeatReleaseBlocked");
+            afterCommit(sagaId, state -> {
+                appendHistoryOnce(state, "RELEASE_SEAT_LOCKS", "FLIGHT_DEPARTED", payload, commandId);
+                projectCompensation(state, booking);
+            });
+            return;
+        }
+        // Validate the whole command before changing any seat; a different owner is never released.
+        for (SeatRelease release : releases) {
+            Seat seat = seatRepository.findById(release.seatId())
+                    .orElseThrow(() -> new IllegalStateException("Seat missing " + release.seatId()));
+            if (!flightId.equals(seat.getFlightId()) || !release.seatNumber().equals(seat.getSeatNumber())) {
+                throw new IllegalStateException("Seat release coordinates do not match persisted seat");
+            }
+            if (seat.getStatus() != SeatStatus.LOCKED || !release.owner().equals(seat.getLockToken())
+                    || !Objects.equals(release.version(), seat.getVersion())) {
+                inboxRepository.insertIfNew(commandId, sagaId, "SeatReleaseBlocked");
+                afterCommit(sagaId, state -> {
+                    appendHistoryOnce(state, "RELEASE_SEAT_LOCKS", "OWNERSHIP_CHANGED", payload, commandId);
+                    projectCompensation(state, booking);
+                });
+                return;
+            }
+        }
+        for (SeatRelease release : releases) {
+            if (seatRepository.transitionLockedSeat(release.seatId(), release.owner(), release.version(), SeatStatus.AVAILABLE.name()) != 1) {
+                throw new IllegalStateException("Seat changed concurrently during compensation " + release.seatId());
+            }
+        }
+        ticketRepository.voidLockedTickets(bookingId);
+        inboxRepository.insertIfNew(commandId, sagaId, "ReleaseSeatLocksCommand");
+        afterCommit(() -> releaseRedisLocks(flightId, releases));
+        afterCommit(sagaId, state -> {
+            addCompletedStep(state, "SEAT_LOCKS_RELEASED");
+            appendHistoryOnce(state, "RELEASE_SEAT_LOCKS", "SUCCESS", payload, commandId);
+            projectCompensation(state, booking);
+        });
+    }
+
+    private void releaseRedisLocks(UUID flightId, List<SeatRelease> releases) {
+        seatLockManager.release(seatLockManager.handle(flightId,
+                releases.stream().map(SeatRelease::seatNumber).toList(), releases.get(0).owner()));
+    }
+
+    private boolean isCompensating(Booking booking) {
+        return booking.getStatus() == BookingStatus.PAYMENT_FAILED || booking.getStatus() == BookingStatus.EXPIRED
+                || booking.getStatus() == BookingStatus.CANCELLED;
+    }
+
+    private void projectCompensation(SagaInstanceState state, Booking booking) {
+        if (!isCompensating(booking)) return;
+        UUID sagaId = booking.getSagaId();
+        state.setCompensationReason(booking.getStatus().name());
+        state.setVoucherId(booking.getVoucherId());
+        boolean released = inboxRepository.existsBySagaIdAndEventType(sagaId, "ReleaseSeatLocksCommand");
+        boolean restored = inboxRepository.existsBySagaIdAndEventType(sagaId, "VoucherRestored");
+        boolean restoreRequired = outboxRepository.existsByMessageId(stableMessageId(sagaId, "RestoreVoucherCommand"));
+        boolean awaitingVoucher = outboxRepository.existsByMessageId(stableMessageId(sagaId, "ApplyVoucherCommand"))
+                && !inboxRepository.existsBySagaIdAndEventType(sagaId, "VoucherApplied")
+                && !inboxRepository.existsBySagaIdAndEventType(sagaId, "VoucherApplyFailed");
+        boolean manual = inboxRepository.existsBySagaIdAndEventType(sagaId, "SeatReleaseBlocked")
+                || (!restored && inboxRepository.existsBySagaIdAndEventType(sagaId, "VoucherRestoreFailed"))
+                || outboxRepository.existsByMessageId(stableMessageId(sagaId, "RefundPaymentCommand"))
+                || outboxRepository.existsByMessageId(stableMessageId(sagaId, "CancelPaymentCommand"));
+        if (released) addCompletedStep(state, "SEAT_LOCKS_RELEASED");
+        if (restored) addCompletedStep(state, "VOUCHER_RESTORED");
+        state.setCompensationState(manual ? "MANUAL_REVIEW" : released && (!restoreRequired || restored) && !awaitingVoucher
+                ? "COMPLETED" : "PENDING");
+        state.setState(manual ? "MANUAL_REVIEW" : "COMPLETED".equals(state.getCompensationState()) ? "COMPENSATED" : "COMPENSATING");
+    }
+
+    private void appendHistoryOnce(SagaInstanceState state, String step, String result, JsonNode payload, UUID eventId) {
+        if (containsEvent(state, eventId)) return;
+        state.setLastEventId(eventId);
+        appendHistory(state, step, result, objectMapper.convertValue(payload, Map.class), eventId, null);
+    }
+
+    private void requireCode(JsonNode payload, Set<String> codes) {
+        if (!codes.contains(requiredText(payload, "code"))) throw new IllegalArgumentException("Unsupported failure code");
+    }
+
+    private UUID optionalUuid(JsonNode node, String field) {
+        return node.hasNonNull(field) ? requiredUuid(node, field) : null;
+    }
+
+    private record SeatRelease(UUID seatId, String seatNumber, UUID owner, Long version) { }
 
     private PaymentMethod savedPaymentMethod(SagaInstanceState saga) {
         String method = saga.getPaymentMethod();
@@ -373,6 +742,7 @@ public class BookingSagaOrchestrator {
 
     private void enqueue(UUID sagaId, UUID messageId, String eventType, String exchange,
                          String routingKey, Map<String, Object> envelope) {
+        if (outboxRepository.existsByMessageId(messageId)) return;
         try {
             BookingOutboxMessage message = BookingOutboxMessage.builder()
                     .messageId(messageId)
@@ -390,13 +760,18 @@ public class BookingSagaOrchestrator {
         }
     }
 
-    private void recordVoucherAuditIfMissing(UUID sagaId, UUID eventId, JsonNode payload,
+    private void recordVoucherAuditIfMissing(Booking booking, UUID eventId, JsonNode payload,
                                              UUID voucherId, BigDecimal finalAmount) {
+        UUID sagaId = booking.getSagaId();
         updateSagaDocument(sagaId, state -> {
+            if (isCompensating(booking)) {
+                appendHistoryOnce(state, "VOUCHER_APPLIED", "DUPLICATE_AFTER_TERMINATION", payload, eventId);
+                projectCompensation(state, booking);
+                return;
+            }
             if (containsEvent(state, eventId)) return;
-            if ("CONFIRMED".equals(state.getState())) {
-                appendHistory(state, "VOUCHER_APPLIED", "DUPLICATE_AFTER_CONFIRMATION",
-                        objectMapper.convertValue(payload, Map.class), eventId, null);
+            if (booking.getStatus() == BookingStatus.CONFIRMED) {
+                appendHistoryOnce(state, "VOUCHER_APPLIED", "DUPLICATE_AFTER_CONFIRMATION", payload, eventId);
                 return;
             }
             PaymentMethod method = savedPaymentMethod(state);
@@ -416,8 +791,15 @@ public class BookingSagaOrchestrator {
         });
     }
 
-    private void recordPaymentAuditIfMissing(UUID sagaId, UUID eventId, JsonNode payload, UUID paymentId) {
+    private void recordPaymentAuditIfMissing(Booking booking, UUID eventId, JsonNode payload, UUID paymentId) {
+        UUID sagaId = booking.getSagaId();
         updateSagaDocument(sagaId, state -> {
+            if (isCompensating(booking)) {
+                state.setPaymentId(paymentId);
+                appendHistoryOnce(state, "PAYMENT_COMPLETED", "DUPLICATE_AFTER_TERMINATION", payload, eventId);
+                projectCompensation(state, booking);
+                return;
+            }
             if (containsEvent(state, eventId)) return;
             state.setPaymentId(paymentId);
             state.setLastEventId(eventId);

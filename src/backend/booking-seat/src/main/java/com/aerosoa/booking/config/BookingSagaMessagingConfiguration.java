@@ -21,6 +21,8 @@ public class BookingSagaMessagingConfiguration {
     public static final String COMMANDS_EXCHANGE = "aero.commands";
     public static final String DEAD_LETTER_EXCHANGE = "aero.dlx";
     public static final String EVENTS_QUEUE = "booking.saga.events.queue";
+    public static final String COMMANDS_QUEUE = "booking.commands.queue";
+    public static final String RELEASE_SEAT_LOCKS_ROUTING_KEY = "booking.command.release_seat_locks";
 
     @Bean
     public TopicExchange aeroEventsExchange() {
@@ -46,19 +48,33 @@ public class BookingSagaMessagingConfiguration {
     }
 
     @Bean
-    public Binding bookingPaymentEventsBinding(Queue bookingSagaEventsQueue,
+    public Queue bookingCommandsQueue() {
+        return QueueBuilder.durable(COMMANDS_QUEUE)
+                .deadLetterExchange(DEAD_LETTER_EXCHANGE)
+                .deadLetterRoutingKey("dead-letter.booking")
+                .build();
+    }
+
+    @Bean
+    public Binding bookingReleaseSeatLocksBinding(@Qualifier("bookingCommandsQueue") Queue queue,
+                                                  @Qualifier("aeroCommandsExchange") TopicExchange exchange) {
+        return BindingBuilder.bind(queue).to(exchange).with(RELEASE_SEAT_LOCKS_ROUTING_KEY);
+    }
+
+    @Bean
+    public Binding bookingPaymentEventsBinding(@Qualifier("bookingSagaEventsQueue") Queue bookingSagaEventsQueue,
                                               @Qualifier("aeroEventsExchange") TopicExchange aeroEventsExchange) {
         return BindingBuilder.bind(bookingSagaEventsQueue).to(aeroEventsExchange).with("payment.*");
     }
 
     @Bean
-    public Binding bookingLoyaltyEventsBinding(Queue bookingSagaEventsQueue,
+    public Binding bookingLoyaltyEventsBinding(@Qualifier("bookingSagaEventsQueue") Queue bookingSagaEventsQueue,
                                                @Qualifier("aeroEventsExchange") TopicExchange aeroEventsExchange) {
         return BindingBuilder.bind(bookingSagaEventsQueue).to(aeroEventsExchange).with("loyalty.*");
     }
 
     @Bean
-    public Binding bookingFlightEventsBinding(Queue bookingSagaEventsQueue,
+    public Binding bookingFlightEventsBinding(@Qualifier("bookingSagaEventsQueue") Queue bookingSagaEventsQueue,
                                               @Qualifier("aeroEventsExchange") TopicExchange aeroEventsExchange) {
         return BindingBuilder.bind(bookingSagaEventsQueue).to(aeroEventsExchange).with("flight.*");
     }

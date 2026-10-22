@@ -5,12 +5,14 @@ import com.aerosoa.booking.model.enums.BookingStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.time.OffsetDateTime;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -27,6 +29,25 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Booking b where b.sagaId = :sagaId and b.deletedAt is null")
     Optional<Booking> findBySagaIdAndDeletedAtIsNullForUpdate(@Param("sagaId") UUID sagaId);
+
+    @Query("select b.id from Booking b where b.deletedAt is null " +
+            "and b.status = com.aerosoa.booking.model.enums.BookingStatus.PENDING_PAYMENT " +
+            "and b.expiresAt <= :cutoff order by b.expiresAt, b.id")
+    List<UUID> findExpiredPendingIds(@Param("cutoff") OffsetDateTime cutoff, Pageable pageable);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Booking b set b.status = :status, b.updatedAt = :updatedAt " +
+            "where b.id = :id and b.deletedAt is null " +
+            "and b.status = com.aerosoa.booking.model.enums.BookingStatus.PENDING_PAYMENT")
+    int transitionPending(@Param("id") UUID id, @Param("status") BookingStatus status,
+                          @Param("updatedAt") OffsetDateTime updatedAt);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Booking b set b.status = com.aerosoa.booking.model.enums.BookingStatus.EXPIRED, " +
+            "b.updatedAt = :cutoff where b.id = :id and b.deletedAt is null " +
+            "and b.status = com.aerosoa.booking.model.enums.BookingStatus.PENDING_PAYMENT " +
+            "and b.expiresAt <= :cutoff")
+    int expirePending(@Param("id") UUID id, @Param("cutoff") OffsetDateTime cutoff);
     Page<Booking> findByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId, Pageable pageable);
     Page<Booking> findByUserIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId, BookingStatus status, Pageable pageable);
 
