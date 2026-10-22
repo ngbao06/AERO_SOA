@@ -129,7 +129,7 @@ payment/
 | `app/Services/Event/OutboxService.php` | Ghi nhận transactional outbox và xuất bản các domain event `PaymentCompleted`, `PaymentFailed`, `PaymentExpired` theo chuẩn schema `saga-messages.json`. |
 | `app/Models/PaymentTransaction.php` | Entity giao dịch, cung cấp accessors `saga_id` và `booking_id` trích xuất từ `raw_response`. |
 | `app/Services/Payment/PaymentService.php` | Nghiệp vụ thanh toán, hoàn tiền, tiếp nhận và xử lý callback IPN (VNPay, MoMo, Bank Transfer, Mock), kích hoạt xuất bản domain event. |
-| `config/payment.php` | Cấu hình cổng thanh toán sandbox và RabbitMQ (exchanges `aero.events`, `aero.commands`, queue `payment.commands.queue`, DLX `aero.dlx`). |
+| `config/payment.php` | Cấu hình cổng thanh toán sandbox và RabbitMQ (đồng bộ cả 2 cặp exchange `aero.events` / `aero.saga.events` và `aero.commands` / `aero.saga.commands`, queue `payment.commands.queue`, DLX `aero.dlx`). |
 
 ## Luồng Saga trong Sprint 5
 

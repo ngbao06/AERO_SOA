@@ -11,34 +11,50 @@ class RabbitMQService implements RabbitMQServiceInterface
     protected ?object $channel = null;
 
     /**
-     * Publish message to an exchange with a routing key
+     * Publish message to an exchange with a routing key.
+     * Supports dual-exchange compatibility between infrastructure (aero.events)
+     * and PROJECT_PLAN.md specification (aero.saga.events).
      */
     public function publish(string $exchange, string $routingKey, array $message): bool
     {
         $payloadJson = json_encode($message, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $targetExchanges = $this->resolvePublishExchanges($exchange);
 
         // 1. Try PECL ext-amqp (available inside container)
         if (extension_loaded('amqp') && class_exists(\AMQPConnection::class)) {
             try {
                 $conn = $this->getExtAmqpConnection();
                 $channel = new \AMQPChannel($conn);
-                $amqpExchange = new \AMQPExchange($channel);
-                $amqpExchange->setName($exchange);
-                $amqpExchange->setType(AMQP_EX_TYPE_TOPIC);
-                $amqpExchange->setFlags(AMQP_DURABLE);
+                $publishedAny = false;
 
-                $success = $amqpExchange->publish(
-                    $payloadJson,
-                    $routingKey,
-                    AMQP_NOPARAM,
-                    [
-                        'content_type' => 'application/json',
-                        'delivery_mode' => 2, // persistent
-                    ]
-                );
+                foreach ($targetExchanges as $targetExchange) {
+                    $amqpExchange = new \AMQPExchange($channel);
+                    $amqpExchange->setName($targetExchange);
+                    $amqpExchange->setType(AMQP_EX_TYPE_TOPIC);
+                    $amqpExchange->setFlags(AMQP_DURABLE);
+                    try {
+                        $amqpExchange->declareExchange();
+                    } catch (Throwable) {
+                        // Exchange may already be pre-declared by definitions.json
+                    }
 
-                if ($success) {
-                    Log::info("Published message to RabbitMQ exchange [{$exchange}] with routing key [{$routingKey}]");
+                    $success = $amqpExchange->publish(
+                        $payloadJson,
+                        $routingKey,
+                        AMQP_NOPARAM,
+                        [
+                            'content_type' => 'application/json',
+                            'delivery_mode' => 2, // persistent
+                        ]
+                    );
+
+                    if ($success) {
+                        $publishedAny = true;
+                        Log::info("Published message to RabbitMQ exchange [{$targetExchange}] with routing key [{$routingKey}]");
+                    }
+                }
+
+                if ($publishedAny) {
                     return true;
                 }
             } catch (Throwable $e) {
@@ -49,26 +65,29 @@ class RabbitMQService implements RabbitMQServiceInterface
         // 2. Try php-amqplib if installed
         if (class_exists(\PhpAmqpLib\Connection\AMQPStreamConnection::class)) {
             try {
-                $host = config('payment.rabbitmq.host', '127.0.0.1');
+                $host = (string) config('payment.rabbitmq.host', '127.0.0.1');
                 $port = (int) config('payment.rabbitmq.port', 5672);
-                $user = config('payment.rabbitmq.user', 'aero_user');
-                $pass = config('payment.rabbitmq.password', 'aero_dev_secret_123');
-                $vhost = config('payment.rabbitmq.vhost', '/');
+                $user = (string) config('payment.rabbitmq.user', 'aero_admin');
+                $pass = (string) config('payment.rabbitmq.password', '');
+                $vhost = (string) config('payment.rabbitmq.vhost', '/');
 
                 $streamConn = new \PhpAmqpLib\Connection\AMQPStreamConnection($host, $port, $user, $pass, $vhost);
                 $streamChannel = $streamConn->channel();
-                $streamChannel->exchange_declare($exchange, 'topic', false, true, false);
 
                 $msg = new \PhpAmqpLib\Message\AMQPMessage($payloadJson, [
                     'content_type' => 'application/json',
                     'delivery_mode' => \PhpAmqpLib\Message\AMQPMessage::DELIVERY_MODE_PERSISTENT,
                 ]);
 
-                $streamChannel->basic_publish($msg, $exchange, $routingKey);
+                foreach ($targetExchanges as $targetExchange) {
+                    $streamChannel->exchange_declare($targetExchange, 'topic', false, true, false);
+                    $streamChannel->basic_publish($msg, $targetExchange, $routingKey);
+                    Log::info("Published message via php-amqplib to [{$targetExchange}] with routing key [{$routingKey}]");
+                }
+
                 $streamChannel->close();
                 $streamConn->close();
 
-                Log::info("Published message via php-amqplib to [{$exchange}] with routing key [{$routingKey}]");
                 return true;
             } catch (Throwable $e) {
                 Log::warning("php-amqplib publish failed: " . $e->getMessage());
@@ -80,13 +99,16 @@ class RabbitMQService implements RabbitMQServiceInterface
     }
 
     /**
-     * Consume messages from a queue with a callback
+     * Consume messages from a queue with a callback.
+     * Binds queue to both aero.commands and aero.saga.commands exchanges for compatibility.
      */
     public function consume(string $queue, callable $callback, array $options = []): int
     {
         $once = (bool) ($options['once'] ?? false);
         $limit = (int) ($options['limit'] ?? 0);
         $processed = 0;
+        $commandExchanges = $this->resolveCommandExchanges();
+        $commandRoutingKey = (string) config('payment.rabbitmq.commands_routing_key', 'payment.command.*');
 
         if (extension_loaded('amqp') && class_exists(\AMQPConnection::class)) {
             try {
@@ -95,6 +117,19 @@ class RabbitMQService implements RabbitMQServiceInterface
                 $amqpQueue = new \AMQPQueue($channel);
                 $amqpQueue->setName($queue);
                 $amqpQueue->setFlags(AMQP_DURABLE);
+
+                foreach ($commandExchanges as $cmdExchangeName) {
+                    try {
+                        $cmdExchange = new \AMQPExchange($channel);
+                        $cmdExchange->setName($cmdExchangeName);
+                        $cmdExchange->setType(AMQP_EX_TYPE_TOPIC);
+                        $cmdExchange->setFlags(AMQP_DURABLE);
+                        $cmdExchange->declareExchange();
+                        $amqpQueue->bind($cmdExchangeName, $commandRoutingKey);
+                    } catch (Throwable) {
+                        // Ignore if exchange/binding already managed by broker definitions
+                    }
+                }
 
                 while (true) {
                     $envelope = $amqpQueue->get(AMQP_NOPARAM);
@@ -142,14 +177,23 @@ class RabbitMQService implements RabbitMQServiceInterface
 
         if (class_exists(\PhpAmqpLib\Connection\AMQPStreamConnection::class)) {
             try {
-                $host = config('payment.rabbitmq.host', '127.0.0.1');
+                $host = (string) config('payment.rabbitmq.host', '127.0.0.1');
                 $port = (int) config('payment.rabbitmq.port', 5672);
-                $user = config('payment.rabbitmq.user', 'aero_user');
-                $pass = config('payment.rabbitmq.password', 'aero_dev_secret_123');
-                $vhost = config('payment.rabbitmq.vhost', '/');
+                $user = (string) config('payment.rabbitmq.user', 'aero_admin');
+                $pass = (string) config('payment.rabbitmq.password', '');
+                $vhost = (string) config('payment.rabbitmq.vhost', '/');
 
                 $streamConn = new \PhpAmqpLib\Connection\AMQPStreamConnection($host, $port, $user, $pass, $vhost);
                 $streamChannel = $streamConn->channel();
+
+                foreach ($commandExchanges as $cmdExchangeName) {
+                    try {
+                        $streamChannel->exchange_declare($cmdExchangeName, 'topic', false, true, false);
+                        $streamChannel->queue_bind($queue, $cmdExchangeName, $commandRoutingKey);
+                    } catch (Throwable) {
+                        // Ignore if already declared/bound
+                    }
+                }
 
                 $consumerTag = 'payment_consumer_' . getmypid();
                 $streamChannel->basic_consume(
@@ -211,11 +255,41 @@ class RabbitMQService implements RabbitMQServiceInterface
     }
 
     /**
+     * Resolve event exchanges to publish to (ensuring both aero.events and aero.saga.events are supported)
+     *
+     * @return array<int, string>
+     */
+    public function resolvePublishExchanges(string $exchange): array
+    {
+        $eventsExchange = (string) config('payment.rabbitmq.events_exchange', 'aero.events');
+        $sagaEventsExchange = (string) config('payment.rabbitmq.saga_events_exchange', 'aero.saga.events');
+
+        if ($exchange === $eventsExchange || $exchange === $sagaEventsExchange) {
+            return array_values(array_unique(array_filter([$exchange, $eventsExchange, $sagaEventsExchange])));
+        }
+
+        return [$exchange];
+    }
+
+    /**
+     * Resolve command exchanges to bind payment.commands.queue to (aero.commands and aero.saga.commands)
+     *
+     * @return array<int, string>
+     */
+    public function resolveCommandExchanges(): array
+    {
+        $commandsExchange = (string) config('payment.rabbitmq.commands_exchange', 'aero.commands');
+        $sagaCommandsExchange = (string) config('payment.rabbitmq.saga_commands_exchange', 'aero.saga.commands');
+
+        return array_values(array_unique(array_filter([$commandsExchange, $sagaCommandsExchange])));
+    }
+
+    /**
      * Check if RabbitMQ broker is connected
      */
     public function isConnected(): bool
     {
-        $host = config('payment.rabbitmq.host', '127.0.0.1');
+        $host = (string) config('payment.rabbitmq.host', '127.0.0.1');
         $port = (int) config('payment.rabbitmq.port', 5672);
 
         $fp = @fsockopen($host, $port, $errno, $errstr, 1.5);
@@ -233,11 +307,11 @@ class RabbitMQService implements RabbitMQServiceInterface
             return $this->connection;
         }
 
-        $host = config('payment.rabbitmq.host', '127.0.0.1');
+        $host = (string) config('payment.rabbitmq.host', '127.0.0.1');
         $port = (int) config('payment.rabbitmq.port', 5672);
-        $user = config('payment.rabbitmq.user', 'aero_user');
-        $pass = config('payment.rabbitmq.password', 'aero_dev_secret_123');
-        $vhost = config('payment.rabbitmq.vhost', '/');
+        $user = (string) config('payment.rabbitmq.user', 'aero_admin');
+        $pass = (string) config('payment.rabbitmq.password', '');
+        $vhost = (string) config('payment.rabbitmq.vhost', '/');
 
         $this->connection = new \AMQPConnection([
             'host' => $host,

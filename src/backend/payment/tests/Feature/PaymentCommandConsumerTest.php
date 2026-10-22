@@ -178,4 +178,26 @@ class PaymentCommandConsumerTest extends TestCase
         $this->assertEquals($sagaId, $completedTx->saga_id);
         $this->assertEquals($bookingId, $completedTx->booking_id);
     }
+
+    public function test_artisan_commands_are_explicitly_registered_in_application(): void
+    {
+        $commands = Artisan::all();
+
+        $this->assertArrayHasKey('payments:consume-commands', $commands);
+        $this->assertArrayHasKey('payments:expire', $commands);
+        $this->assertArrayHasKey('payments:publish-outbox', $commands);
+    }
+
+    public function test_rabbitmq_service_supports_both_infrastructure_and_project_plan_saga_exchanges(): void
+    {
+        $service = new \App\Services\RabbitMQ\RabbitMQService();
+
+        $publishExchanges = $service->resolvePublishExchanges('aero.events');
+        $this->assertContains('aero.events', $publishExchanges);
+        $this->assertContains('aero.saga.events', $publishExchanges);
+
+        $commandExchanges = $service->resolveCommandExchanges();
+        $this->assertContains('aero.commands', $commandExchanges);
+        $this->assertContains('aero.saga.commands', $commandExchanges);
+    }
 }
