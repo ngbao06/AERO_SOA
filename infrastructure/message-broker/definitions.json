@@ -46,6 +46,16 @@
     ],
     "queues": [
         {
+            "name": "booking.commands.queue",
+            "vhost": "/",
+            "durable": true,
+            "auto_delete": false,
+            "arguments": {
+                "x-dead-letter-exchange": "aero.dlx",
+                "x-dead-letter-routing-key": "dead-letter.booking"
+            }
+        },
+        {
             "name": "booking.saga.events.queue",
             "vhost": "/",
             "durable": true,
@@ -147,6 +157,14 @@
         }
     ],
     "bindings": [
+        {
+            "source": "aero.commands",
+            "vhost": "/",
+            "destination": "booking.commands.queue",
+            "destination_type": "queue",
+            "routing_key": "booking.command.release_seat_locks",
+            "arguments": {}
+        },
         {
             "source": "aero.events",
             "vhost": "/",
