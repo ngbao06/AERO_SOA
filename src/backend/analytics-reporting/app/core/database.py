@@ -12,7 +12,7 @@ db_instance = Database()
 
 async def connect_to_mongo():
     logger.info("Connecting to MongoDB...")
-    db_instance.client = AsyncIOMotorClient(settings.MONGODB_URL)
+    db_instance.client = AsyncIOMotorClient(settings.MONGODB_URL, tz_aware=True)
     
     # Parse the database name from the URL, or default to reporting_db
     # e.g., mongodb://user:pass@localhost:27017/reporting_db?authSource=admin
@@ -21,6 +21,20 @@ async def connect_to_mongo():
         db_name = "reporting_db"
         
     db_instance.db = db_instance.client[db_name]
+    try:
+        await db_instance.client.admin.command("ping")
+        await db_instance.db["daily_revenue"].create_index("date", name="idx_revenue_business_date")
+        await db_instance.db["flight_occupancy"].create_index("departure_time", name="idx_occupancy_departure")
+        await db_instance.db["report_snapshots"].create_index(
+            [("snapshot_type", 1), ("period_start", 1), ("period_end", 1)],
+            unique=True, name="uq_snapshot_business_period",
+            partialFilterExpression={"snapshot_type": {"$type": "string"},
+                                     "period_start": {"$type": "date"}, "period_end": {"$type": "date"}},
+        )
+    except Exception:
+        db_instance.client.close()
+        db_instance.client = db_instance.db = None
+        raise
     logger.info(f"Connected to MongoDB database: {db_name}")
 
 async def close_mongo_connection():

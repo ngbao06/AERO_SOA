@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     MONGODB_URL: str
     RABBITMQ_URL: str
     RABBITMQ_PREFETCH: int = Field(default=10, ge=1)
+    RABBITMQ_SNAPSHOT_QUEUE: str = "analytics.snapshots.rebuild.queue"
     
     JWT_SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"

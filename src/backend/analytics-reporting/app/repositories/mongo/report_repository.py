@@ -1,5 +1,22 @@
-from datetime import datetime
+from datetime import datetime, timezone
+from decimal import Decimal
+from pymongo.errors import DuplicateKeyError
 from app.core.database import get_database
+
+
+class ReportDimensionUnavailable(RuntimeError):
+    """The existing read model cannot answer this dimension and date range."""
+
+
+def utc_datetime(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+def money_string(value) -> str:
+    if hasattr(value, "to_decimal"):
+        value = value.to_decimal()
+    return f"{Decimal(str(value)):.2f}"
+
 
 class ReportRepository:
     def __init__(self, db=None):
@@ -106,22 +123,23 @@ class ReportRepository:
     async def get_dashboard_metrics(self, from_date: datetime, to_date: datetime) -> dict:
         # Aggregate daily_revenue
         pipeline = [
-            {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
+            {"$match": {"date": {"$gte": utc_datetime(from_date).date().isoformat(),
+                                  "$lte": utc_datetime(to_date).date().isoformat()}}},
             {"$group": {
                 "_id": None,
-                "totalRevenue": {"$sum": "$total_revenue"},
+                "totalRevenue": {"$sum": {"$toDecimal": "$total_revenue"}},
                 "successfulBookings": {"$sum": "$successful_bookings"}
             }}
         ]
         rev_cursor = self.daily_revenue_col.aggregate(pipeline)
         rev_result = await rev_cursor.to_list(length=1)
         
-        total_revenue = rev_result[0]["totalRevenue"] if rev_result else 0.0
+        total_revenue = money_string(rev_result[0]["totalRevenue"] if rev_result else 0)
         successful_bookings = rev_result[0]["successfulBookings"] if rev_result else 0
 
         # Aggregate flight_occupancy
         occ_pipeline = [
-            {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
+            {"$match": {"departure_time": {"$gte": utc_datetime(from_date), "$lte": utc_datetime(to_date)}}},
             {"$group": {
                 "_id": None,
                 "totalSeats": {"$sum": "$total_seats"},
@@ -145,37 +163,26 @@ class ReportRepository:
         }
 
     async def get_revenue_by_date(self, from_date: datetime, to_date: datetime, group_by: str = "day") -> list:
+        if group_by == "airline":
+            raise ReportDimensionUnavailable("The current reporting schema has no airline revenue dimension.")
         if group_by == "route":
-            pipeline = [
-                {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
-                {"$project": {
-                    "_id": 0,
-                    "key": "$route_key",
-                    "revenue": {"$toString": "$total_revenue"},
-                    "bookingCount": "$bookings_count"
-                }}
-            ]
-            cursor = self.route_popularity_col.aggregate(pipeline)
-            return await cursor.to_list(length=1000)
-        elif group_by == "airline":
-            return []
-        else:
-            pipeline = [
-                {"$match": {"updated_at": {"$gte": from_date, "$lte": to_date}}},
-                {"$sort": {"date": 1}},
-                {"$project": {
-                    "_id": 0, 
-                    "key": "$date", 
-                    "revenue": {"$toString": "$total_revenue"}, 
-                    "bookingCount": "$successful_bookings"
-                }}
-            ]
-            cursor = self.daily_revenue_col.aggregate(pipeline)
-            return await cursor.to_list(length=1000)
+            raise ReportDimensionUnavailable("Route totals have no business date; a date-filtered route report is unavailable.")
+        if group_by != "day":
+            raise ValueError("Unsupported revenue grouping")
+        pipeline = [
+            {"$match": {"date": {"$gte": utc_datetime(from_date).date().isoformat(),
+                                  "$lte": utc_datetime(to_date).date().isoformat()}}},
+            {"$group": {"_id": "$date", "revenue": {"$sum": {"$toDecimal": "$total_revenue"}},
+                        "bookingCount": {"$sum": "$successful_bookings"}}},
+            {"$sort": {"_id": 1}},
+        ]
+        rows = await self.daily_revenue_col.aggregate(pipeline).to_list(length=None)
+        return [{"key": row["_id"], "revenue": money_string(row["revenue"]),
+                 "bookingCount": row["bookingCount"]} for row in rows]
 
 
     async def get_load_factor(self, from_date: datetime, to_date: datetime, flight_id: str = None) -> tuple:
-        match_stage = {"updated_at": {"$gte": from_date, "$lte": to_date}}
+        match_stage = {"departure_time": {"$gte": utc_datetime(from_date), "$lte": utc_datetime(to_date)}}
         if flight_id:
             match_stage["flight_id"] = flight_id
             
@@ -197,11 +204,17 @@ class ReportRepository:
         cursor = self.report_snapshots_col.find(
             {
                 "snapshot_type": snapshot_type,
-                "created_at": {"$gte": from_date, "$lte": to_date}
+                "period_start": {"$lte": utc_datetime(to_date)},
+                "period_end": {"$gte": utc_datetime(from_date)}
             }
-        ).sort("created_at", -1)
+        ).sort("period_start", -1)
         return await cursor.to_list(length=100)
         
     async def save_snapshot(self, snapshot_data: dict):
-        snapshot_data["created_at"] = datetime.utcnow()
-        await self.report_snapshots_col.insert_one(snapshot_data)
+        snapshot_data = {**snapshot_data, "created_at": datetime.now(timezone.utc)}
+        identity = {field: snapshot_data[field] for field in ("snapshot_type", "period_start", "period_end")}
+        try:
+            await self.report_snapshots_col.replace_one(identity, snapshot_data, upsert=True)
+        except DuplicateKeyError:
+            # Concurrent deliveries of the same job must update the same snapshot.
+            await self.report_snapshots_col.replace_one(identity, snapshot_data)

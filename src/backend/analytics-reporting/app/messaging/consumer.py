@@ -1,13 +1,17 @@
 import asyncio
 import json
 import logging
+from uuid import UUID
+from pymongo.errors import PyMongoError
 
 from app.messaging.connection import rabbitmq
 from app.schemas.envelope import EventEnvelope
 from app.schemas.report import (
     BookingCreatedPayload, FlightCompletedPayload, FlightDepartedPayload,
     FlightStatusChangedPayload, PaymentCompletedPayload, TicketIssuedPayload,
+    RebuildSnapshotRequest,
 )
+from app.services.report_service import ReportService
 
 logger = logging.getLogger(__name__)
 
@@ -61,12 +65,39 @@ async def process_event_message(message):
     await message.ack()
 
 
+async def process_snapshot_rebuild_message(message):
+    try:
+        UUID(message.message_id)
+        request = RebuildSnapshotRequest.model_validate_json(message.body)
+    except (ValueError, TypeError, AttributeError):
+        logger.warning("Invalid snapshot rebuild job; retaining original message in DLQ")
+        await message.reject(requeue=False)
+        return
+    for attempt in range(3):
+        try:
+            count = await ReportService().rebuild_snapshot_periods(request)
+        except (PyMongoError, ConnectionError, OSError):
+            if attempt < 2:
+                await asyncio.sleep(2 ** attempt)
+                continue
+            logger.exception("Snapshot rebuild job %s exhausted retries", message.message_id)
+        except Exception:
+            logger.exception("Snapshot rebuild job %s failed", message.message_id)
+        else:
+            await message.ack()
+            logger.info("Snapshot rebuild job %s completed: %s snapshots", message.message_id, count)
+            return
+        await message.reject(requeue=False)
+        return
+
+
 async def start_consumer():
     while True:
         try:
             await rabbitmq.connect()
             queue = await rabbitmq.channel.get_queue("analytics.events.queue")
             await queue.consume(process_event_message)
+            await rabbitmq.snapshot_queue.consume(process_snapshot_rebuild_message)
             logger.info("Analytics consumer registered on analytics.events.queue")
             await asyncio.Future()  # Robust queues restore consumers after reconnect.
         except asyncio.CancelledError:
