@@ -64,7 +64,7 @@ CREATE TABLE tickets (
     deleted_at TIMESTAMPTZ
 );
 CREATE UNIQUE INDEX uq_tickets_seat_active ON tickets (seat_id)
-WHERE deleted_at IS NULL;
+WHERE deleted_at IS NULL AND status <> 'VOIDED';
 CREATE UNIQUE INDEX uq_tickets_pnr_active ON tickets (pnr_code)
 WHERE deleted_at IS NULL;
 CREATE INDEX idx_tickets_booking_status ON tickets (booking_id, status)
