@@ -37,6 +37,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        if ($this->app->runningInConsole()) {
+            $this->commands([
+                \App\Console\Commands\ConsumePaymentCommandsCommand::class,
+                \App\Console\Commands\ExpirePaymentsCommand::class,
+                \App\Console\Commands\PublishOutboxCommand::class,
+            ]);
+        }
     }
 }

@@ -4,6 +4,9 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use App\Http\Middleware\EnsureRequestIdHeader;
+use App\Console\Commands\ConsumePaymentCommandsCommand;
+use App\Console\Commands\ExpirePaymentsCommand;
+use App\Console\Commands\PublishOutboxCommand;
 
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -12,6 +15,12 @@ $app = Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    ->withCommands([
+        __DIR__.'/../app/Console/Commands',
+        ConsumePaymentCommandsCommand::class,
+        ExpirePaymentsCommand::class,
+        PublishOutboxCommand::class,
+    ])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(EnsureRequestIdHeader::class);
     })
