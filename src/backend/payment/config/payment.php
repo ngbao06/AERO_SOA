@@ -37,6 +37,6 @@ return [
         'user' => env('RABBITMQ_USER', 'aero_user'),
         'password' => env('RABBITMQ_PASSWORD', 'aero_dev_secret_123'),
         'vhost' => env('RABBITMQ_VHOST', '/'),
-        'exchange' => env('RABBITMQ_EXCHANGE', 'aero.events'),
+        'exchange' => env('RABBITMQ_EXCHANGE', 'aero.saga.events'),
     ],
 ];

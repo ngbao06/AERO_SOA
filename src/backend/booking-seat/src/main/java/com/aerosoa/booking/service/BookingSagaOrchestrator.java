@@ -124,7 +124,7 @@ public class BookingSagaOrchestrator {
             payload.put("amountSnapshot", money(booking.getSubtotalAmount()));
             Map<String, Object> envelope = commandEnvelope("ApplyVoucherCommand", commandId,
                     booking.getSagaId(), booking.getSagaId(), payload);
-            enqueue(booking.getSagaId(), commandId, "ApplyVoucherCommand", "aero.commands",
+            enqueue(booking.getSagaId(), commandId, "ApplyVoucherCommand", "aero.saga.commands",
                     "loyalty.command.apply_voucher", envelope);
             saga.setLastCommandId(commandId);
             appendHistory(saga, "APPLY_VOUCHER_COMMAND", "QUEUED", payload, null, commandId);
@@ -132,7 +132,7 @@ public class BookingSagaOrchestrator {
             sagaRepository.save(saga);
         } else {
             PaymentCommand command = createPaymentCommand(booking, savedPaymentMethod(saga), booking.getSagaId());
-            enqueue(booking.getSagaId(), command.commandId(), "InitiatePaymentCommand", "aero.commands",
+            enqueue(booking.getSagaId(), command.commandId(), "InitiatePaymentCommand", "aero.saga.commands",
                     "payment.command.initiate_payment", command.envelope());
             saga.setState("PAYMENT_PROCESSING");
             saga.setLastCommandId(command.commandId());
@@ -210,7 +210,7 @@ public class BookingSagaOrchestrator {
         bookingRepository.save(booking);
 
         PaymentCommand command = createPaymentCommand(booking, method, eventId);
-        enqueue(sagaId, command.commandId(), "InitiatePaymentCommand", "aero.commands",
+        enqueue(sagaId, command.commandId(), "InitiatePaymentCommand", "aero.saga.commands",
                 "payment.command.initiate_payment", command.envelope());
 
         Map<String, Object> voucherPayload = objectMapper.convertValue(payload, Map.class);
@@ -260,7 +260,7 @@ public class BookingSagaOrchestrator {
             UUID commandId = stableMessageId(sagaId, "RefundPaymentCommand");
             Map<String, Object> refund = Map.of("bookingId", bookingId, "paymentId", paymentId,
                     "reason", "Payment completed after booking termination");
-            enqueue(sagaId, commandId, "RefundPaymentCommand", "aero.commands",
+            enqueue(sagaId, commandId, "RefundPaymentCommand", "aero.saga.commands",
                     "payment.command.refund_payment", commandEnvelope("RefundPaymentCommand", commandId,
                             sagaId, eventId, refund));
             afterCommit(sagaId, state -> {
@@ -327,7 +327,7 @@ public class BookingSagaOrchestrator {
         ticketIssuedPayload.put("tickets", ticketPayloads);
         Map<String, Object> ticketIssuedEnvelope = eventEnvelope("TicketIssued", ticketIssuedId,
                 sagaId, eventId, ticketIssuedPayload);
-        enqueue(sagaId, ticketIssuedId, "TicketIssued", "aero.events", "ticket.issued",
+        enqueue(sagaId, ticketIssuedId, "TicketIssued", "aero.saga.events", "ticket.issued",
                 ticketIssuedEnvelope);
 
         Map<String, Object> paymentPayload = objectMapper.convertValue(payload, Map.class);
@@ -431,7 +431,7 @@ public class BookingSagaOrchestrator {
             UUID cancelId = stableMessageId(booking.getSagaId(), "CancelPaymentCommand");
             Map<String, Object> cancel = Map.of("bookingId", bookingId, "paymentId", saga.getPaymentId(),
                     "reason", "Booking hold expired");
-            enqueue(booking.getSagaId(), cancelId, "CancelPaymentCommand", "aero.commands",
+            enqueue(booking.getSagaId(), cancelId, "CancelPaymentCommand", "aero.saga.commands",
                     "payment.command.cancel_payment", commandEnvelope("CancelPaymentCommand", cancelId,
                             booking.getSagaId(), expiryId, cancel));
         }
@@ -469,7 +469,7 @@ public class BookingSagaOrchestrator {
             UUID paymentCancelId = stableMessageId(booking.getSagaId(), "CancelPaymentCommand");
             Map<String, Object> cancel = Map.of("bookingId", bookingId, "paymentId", saga.getPaymentId(),
                     "reason", reason == null || reason.isBlank() ? "Booking cancelled" : reason);
-            enqueue(booking.getSagaId(), paymentCancelId, "CancelPaymentCommand", "aero.commands",
+            enqueue(booking.getSagaId(), paymentCancelId, "CancelPaymentCommand", "aero.saga.commands",
                     "payment.command.cancel_payment", commandEnvelope("CancelPaymentCommand", paymentCancelId,
                             booking.getSagaId(), cancelId, cancel));
         }
@@ -494,7 +494,7 @@ public class BookingSagaOrchestrator {
         }
         UUID releaseId = stableMessageId(booking.getSagaId(), "ReleaseSeatLocksCommand");
         Map<String, Object> release = Map.of("bookingId", booking.getId(), "flightId", booking.getFlightId(), "seats", seats);
-        enqueue(booking.getSagaId(), releaseId, "ReleaseSeatLocksCommand", "aero.commands",
+        enqueue(booking.getSagaId(), releaseId, "ReleaseSeatLocksCommand", "aero.saga.commands",
                 "booking.command.release_seat_locks", commandEnvelope("ReleaseSeatLocksCommand", releaseId,
                         booking.getSagaId(), causationId, release));
         if (booking.getVoucherId() != null) enqueueVoucherRestore(booking, booking.getVoucherId(), causationId);
@@ -504,7 +504,7 @@ public class BookingSagaOrchestrator {
         UUID restoreId = stableMessageId(booking.getSagaId(), "RestoreVoucherCommand");
         Map<String, Object> restore = Map.of("bookingId", booking.getId(), "voucherId", voucherId,
                 "operationKey", booking.getSagaId() + ":" + voucherId + ":RESTORE");
-        enqueue(booking.getSagaId(), restoreId, "RestoreVoucherCommand", "aero.commands",
+        enqueue(booking.getSagaId(), restoreId, "RestoreVoucherCommand", "aero.saga.commands",
                 "loyalty.command.restore_voucher", commandEnvelope("RestoreVoucherCommand", restoreId,
                         booking.getSagaId(), causationId, restore));
     }

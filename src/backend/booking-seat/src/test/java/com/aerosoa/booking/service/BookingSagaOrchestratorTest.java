@@ -301,7 +301,7 @@ class BookingSagaOrchestratorTest {
     private void assertPaymentCommand(BookingOutboxMessage message, PaymentMethod method, String amount)
             throws Exception {
         assertThat(message.getEventType()).isEqualTo("InitiatePaymentCommand");
-        assertThat(message.getExchangeName()).isEqualTo("aero.commands");
+        assertThat(message.getExchangeName()).isEqualTo("aero.saga.commands");
         assertThat(message.getRoutingKey()).isEqualTo("payment.command.initiate_payment");
         JsonNode envelope = mapper.readTree(message.getPayload());
         assertThat(envelope.path("sagaId").asText()).isEqualTo(booking.getSagaId().toString());

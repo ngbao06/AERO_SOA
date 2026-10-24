@@ -41,7 +41,7 @@ class BookingSagaOutboxPublisherTest {
                 """.formatted(messageId, sagaId, sagaId, sagaId, UUID.randomUUID(), sagaId);
         BookingOutboxMessage stored = BookingOutboxMessage.builder()
                 .messageId(messageId).sagaId(sagaId).eventType("InitiatePaymentCommand")
-                .exchangeName("aero.commands").routingKey("payment.command.initiate_payment")
+                .exchangeName("aero.saga.commands").routingKey("payment.command.initiate_payment")
                 .payload(payload).nextAttemptAt(OffsetDateTime.now()).build();
         when(outbox.lockPendingBatch(25)).thenReturn(List.of(stored));
         AtomicInteger attempts = new AtomicInteger();
@@ -64,7 +64,7 @@ class BookingSagaOutboxPublisherTest {
         assertThat(stored.getPublishedAt()).isNotNull();
         assertThat(stored.getLastError()).isNull();
         ArgumentCaptor<Message> sent = ArgumentCaptor.forClass(Message.class);
-        verify(rabbit, times(2)).send(eq("aero.commands"), eq("payment.command.initiate_payment"),
+        verify(rabbit, times(2)).send(eq("aero.saga.commands"), eq("payment.command.initiate_payment"),
                 sent.capture(), any(CorrelationData.class));
         for (Message message : sent.getAllValues()) {
             assertThat(new String(message.getBody(), StandardCharsets.UTF_8)).isEqualTo(payload);

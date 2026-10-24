@@ -17,8 +17,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @Configuration
 @EnableScheduling
 public class BookingSagaMessagingConfiguration {
-    public static final String EVENTS_EXCHANGE = "aero.events";
-    public static final String COMMANDS_EXCHANGE = "aero.commands";
+    public static final String EVENTS_EXCHANGE = "aero.saga.events";
+    public static final String COMMANDS_EXCHANGE = "aero.saga.commands";
     public static final String DEAD_LETTER_EXCHANGE = "aero.dlx";
     public static final String EVENTS_QUEUE = "booking.saga.events.queue";
     public static final String COMMANDS_QUEUE = "booking.commands.queue";
