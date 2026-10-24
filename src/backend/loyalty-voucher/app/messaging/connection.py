@@ -25,10 +25,10 @@ class RabbitMQManager:
             self.channel = await self.connection.channel()
             # Declare existing durable topic exchanges
             self.events_exchange = await self.channel.declare_exchange(
-                "aero.events", type=aio_pika.ExchangeType.TOPIC, durable=True
+                "aero.saga.events", type=aio_pika.ExchangeType.TOPIC, durable=True
             )
             self.commands_exchange = await self.channel.declare_exchange(
-                "aero.commands", type=aio_pika.ExchangeType.TOPIC, durable=True
+                "aero.saga.commands", type=aio_pika.ExchangeType.TOPIC, durable=True
             )
             self._is_connected = True
             logger.info("Connected to RabbitMQ successfully.")

@@ -70,7 +70,7 @@ async def start_consumer():
         return
 
     exchange = await rabbitmq.channel.declare_exchange(
-        name="aero.events",
+        name="aero.saga.events",
         type=aio_pika.ExchangeType.TOPIC,
         durable=True
     )
@@ -93,7 +93,7 @@ async def start_consumer():
     for event in events_to_bind:
         await queue.bind(exchange, routing_key=event)
     
-    logger.info(f"Analytics Reporting Service is waiting for events on aero.events exchange")
+    logger.info(f"Analytics Reporting Service is waiting for events on aero.saga.events exchange")
 
     async with queue.iterator() as queue_iter:
         async for message in queue_iter:

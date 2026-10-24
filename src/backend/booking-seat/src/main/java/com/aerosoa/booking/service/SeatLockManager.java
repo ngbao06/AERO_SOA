@@ -4,6 +4,7 @@ import org.redisson.api.RScript;
 import org.redisson.api.RedissonClient;
 import org.redisson.client.codec.StringCodec;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.time.Duration;
 import java.util.List;
@@ -11,7 +12,6 @@ import java.util.UUID;
 
 @Component
 public class SeatLockManager {
-    public static final Duration LOCK_TTL = Duration.ofSeconds(300);
     private static final String LOCK_KEY_PREFIX = "lock:seat:";
     private static final String OWNER_KEY_PREFIX = "lock:owner:";
 
@@ -37,9 +37,17 @@ public class SeatLockManager {
             """;
 
     private final RedissonClient redissonClient;
+    private final Duration lockTtl;
 
-    public SeatLockManager(RedissonClient redissonClient) {
+    public SeatLockManager(RedissonClient redissonClient,
+                           @Value("${booking.seat-lock.ttl-seconds:300}") long ttlSeconds) {
+        if (ttlSeconds <= 0) throw new IllegalArgumentException("Seat lock TTL must be positive");
         this.redissonClient = redissonClient;
+        this.lockTtl = Duration.ofSeconds(ttlSeconds);
+    }
+
+    public Duration getLockTtl() {
+        return lockTtl;
     }
 
     public LockHandle tryAcquire(UUID flightId, List<String> seatNumbers) {
@@ -57,15 +65,25 @@ public class SeatLockManager {
                 RScript.ReturnType.INTEGER,
                 keys,
                 ownerToken.toString(),
-                String.valueOf(LOCK_TTL.toMillis()));
+                String.valueOf(lockTtl.toMillis()));
         if (acquired == null || acquired != 1L) {
             return null;
         }
-        if (userId != null) {
-            redissonClient.<String>getBucket(ownerKey(ownerToken), StringCodec.INSTANCE)
-                    .set(userId.toString(), LOCK_TTL);
+        LockHandle handle = new LockHandle(ownerToken, keys);
+        try {
+            if (userId != null) {
+                redissonClient.<String>getBucket(ownerKey(ownerToken), StringCodec.INSTANCE)
+                        .set(userId.toString(), lockTtl);
+            }
+        } catch (RuntimeException exception) {
+            try {
+                release(handle);
+            } catch (RuntimeException releaseFailure) {
+                exception.addSuppressed(releaseFailure);
+            }
+            throw exception;
         }
-        return new LockHandle(ownerToken, keys);
+        return handle;
     }
 
     public boolean isOwnedBy(UUID lockId, UUID userId) {

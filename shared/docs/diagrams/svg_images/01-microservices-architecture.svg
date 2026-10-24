@@ -215,8 +215,8 @@
         <text x="686" y="265" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">AMQP</text>
         <text x="756" y="284" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">RabbitMQ 3.12</text>
         <text x="756" y="300" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Port :5672 / UI :15672</text>
-        <text x="756" y="320" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">ex: aero.commands (topic)</text>
-        <text x="756" y="336" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">ex: aero.events (topic)</text>
+        <text x="756" y="320" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">ex: aero.saga.commands (topic)</text>
+        <text x="756" y="336" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">ex: aero.saga.events (topic)</text>
         <text x="756" y="352" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">ex: aero.dlx + retry 5/30/120s</text>
         <text x="756" y="368" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">dead.letter.queue</text>
 

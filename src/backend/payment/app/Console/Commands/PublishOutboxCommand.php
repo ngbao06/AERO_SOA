@@ -31,7 +31,7 @@ class PublishOutboxCommand extends Command
         $user = config('payment.rabbitmq.user', 'aero_user');
         $pass = config('payment.rabbitmq.password', 'aero_dev_secret_123');
         $vhost = config('payment.rabbitmq.vhost', '/');
-        $exchange = config('payment.rabbitmq.exchange', 'aero.events');
+        $exchange = config('payment.rabbitmq.exchange', 'aero.saga.events');
 
         $publishedCount = 0;
 
