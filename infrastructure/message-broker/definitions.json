@@ -324,7 +324,15 @@
             "vhost": "/",
             "destination": "booking.saga.events.queue",
             "destination_type": "queue",
-            "routing_key": "flight.*",
+            "routing_key": "flight.status.changed",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
+            "vhost": "/",
+            "destination": "booking.saga.events.queue",
+            "destination_type": "queue",
+            "routing_key": "flight.departed",
             "arguments": {}
         },
         {
