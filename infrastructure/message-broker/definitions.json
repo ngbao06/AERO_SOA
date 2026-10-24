@@ -46,13 +46,13 @@
     ],
     "queues": [
         {
-            "name": "booking.commands.queue",
+            "name": "flight.commands.queue",
             "vhost": "/",
             "durable": true,
             "auto_delete": false,
             "arguments": {
                 "x-dead-letter-exchange": "aero.dlx",
-                "x-dead-letter-routing-key": "dead-letter.booking"
+                "x-dead-letter-routing-key": "flight.dlq"
             }
         },
         {
@@ -283,6 +283,78 @@
             "destination": "dead.letter.queue",
             "destination_type": "queue",
             "routing_key": "dead-letter.*",
+            "arguments": {}
+        },
+        {
+            "source": "aero.dlx",
+            "vhost": "/",
+            "destination": "dead.letter.queue",
+            "destination_type": "queue",
+            "routing_key": "flight.dlq",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.commands",
+            "vhost": "/",
+            "destination": "flight.commands.queue",
+            "destination_type": "queue",
+            "routing_key": "flight.command.#",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.commands",
+            "vhost": "/",
+            "destination": "flight.commands.queue",
+            "destination_type": "queue",
+            "routing_key": "flight.status.#",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
+            "vhost": "/",
+            "destination": "booking.saga.events.queue",
+            "destination_type": "queue",
+            "routing_key": "flight.status.changed",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
+            "vhost": "/",
+            "destination": "booking.saga.events.queue",
+            "destination_type": "queue",
+            "routing_key": "flight.departed",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
+            "vhost": "/",
+            "destination": "loyalty.events.queue",
+            "destination_type": "queue",
+            "routing_key": "flight.completed",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
+            "vhost": "/",
+            "destination": "notification.events.queue",
+            "destination_type": "queue",
+            "routing_key": "flight.*",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
+            "vhost": "/",
+            "destination": "analytics.events.queue",
+            "destination_type": "queue",
+            "routing_key": "#",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
+            "vhost": "/",
+            "destination": "aero.events",
+            "destination_type": "exchange",
+            "routing_key": "#",
             "arguments": {}
         }
     ]
