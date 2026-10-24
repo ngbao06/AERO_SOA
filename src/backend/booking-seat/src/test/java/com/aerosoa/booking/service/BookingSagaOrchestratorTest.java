@@ -99,9 +99,10 @@ class BookingSagaOrchestratorTest {
     void withoutVoucherSnapshotsConfiguredMethodAndQueuesPayment(PaymentMethod method) throws Exception {
         orchestrator(method).start(booking, lockOwner, List.of(seat), null);
 
+        assertThat(storedSaga.getStepHistory()).extracting("step").startsWith("STARTED", "SEATS_LOCKED");
         assertThat(storedSaga.getPaymentMethod()).isEqualTo(method.name());
         assertThat(storedSaga.getState()).isEqualTo("PAYMENT_PROCESSING");
-        assertThat(storedSaga.getStepHistory().get(1).getPayload()).containsEntry("method", method.name());
+        assertThat(storedSaga.getStepHistory().get(2).getPayload()).containsEntry("method", method.name());
         assertPaymentCommand(lastMessage(1), method, "100.00");
     }
 
@@ -111,6 +112,7 @@ class BookingSagaOrchestratorTest {
         BookingSagaOrchestrator orchestrator = orchestrator(method);
         orchestrator.start(booking, lockOwner, List.of(seat), "DEMO10");
         assertThat(storedSaga.getState()).isEqualTo("SEATS_LOCKED");
+        assertThat(storedSaga.getStepHistory()).extracting("step").startsWith("STARTED", "SEATS_LOCKED");
         assertThat(storedSaga.getPaymentMethod()).isEqualTo(method.name());
         BookingOutboxMessage voucherCommand = lastMessage(1);
         assertThat(voucherCommand.getEventType()).isEqualTo("ApplyVoucherCommand");
@@ -214,6 +216,8 @@ class BookingSagaOrchestratorTest {
         assertThat(storedSaga.getPaymentId()).isEqualTo(paymentId);
         assertThat(storedSaga.getCompletedSteps())
                 .contains("PAYMENT_COMPLETED", "TICKET_ISSUED", "CONFIRMED");
+        assertThat(storedSaga.getStepHistory()).extracting("step").containsExactly(
+                "STARTED", "SEATS_LOCKED", "PAYMENT_PROCESSING", "PAYMENT_COMPLETED", "TICKET_ISSUED", "CONFIRMED");
         verify(sagas).save(storedSaga);
         verify(locks).release(any(SeatLockManager.LockHandle.class));
     }
@@ -235,6 +239,65 @@ class BookingSagaOrchestratorTest {
         verify(bookings, never()).save(any(Booking.class));
         assertThat(storedSaga.getStepHistory()).hasSize(historySize);
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+    }
+
+    @Test
+    void newPaymentEventIdDoesNotDuplicateSuccessfulHistory() {
+        BookingSagaOrchestrator orchestrator = orchestrator(PaymentMethod.MOMO);
+        orchestrator.start(booking, lockOwner, List.of(seat), null);
+        prepareLockedTicket();
+        ObjectNode event = paymentCompleted();
+        acceptFirstDelivery(event, "PaymentCompleted");
+        orchestrator.onPaymentCompleted(event);
+        int historySize = storedSaga.getStepHistory().size();
+        clearInvocations(outbox, tickets, seats, locks, qrCodes);
+        event.put("eventId", UUID.randomUUID().toString());
+        acceptFirstDelivery(event, "PaymentCompleted");
+        orchestrator.onPaymentCompleted(event);
+        assertThat(storedSaga.getStepHistory()).hasSize(historySize);
+        verifyNoInteractions(outbox, tickets, seats, locks, qrCodes);
+    }
+
+    @Test
+    void reconciliationRestoresMissingHistoryOnceAfterPaymentCommit() {
+        BookingSagaOrchestrator orchestrator = orchestrator(PaymentMethod.MOMO);
+        orchestrator.start(booking, lockOwner, List.of(seat), null);
+        prepareLockedTicket();
+        ObjectNode event = paymentCompleted();
+        acceptFirstDelivery(event, "PaymentCompleted");
+        TransactionSynchronizationManager.initSynchronization();
+        orchestrator.onPaymentCompleted(event);
+        // Simulate a process stopping after SQL commit but before the Mongo callback.
+        TransactionSynchronizationManager.clearSynchronization();
+        clearInvocations(outbox, tickets, seats, locks, qrCodes);
+        orchestrator.onPaymentCompleted(event);
+        orchestrator.onPaymentCompleted(event);
+        assertThat(storedSaga.getState()).isEqualTo("CONFIRMED");
+        assertThat(storedSaga.getStepHistory()).extracting("step").containsExactly(
+                "STARTED", "SEATS_LOCKED", "PAYMENT_PROCESSING", "PAYMENT_COMPLETED", "TICKET_ISSUED", "CONFIRMED");
+        verifyNoInteractions(outbox, tickets, seats, locks, qrCodes);
+    }
+
+    @Test
+    void voucherFlowKeepsOrderedHistoryAcrossNewEventIds() {
+        BookingSagaOrchestrator orchestrator = orchestrator(PaymentMethod.MOMO);
+        orchestrator.start(booking, lockOwner, List.of(seat), "DEMO10");
+        ObjectNode voucher = voucherApplied();
+        acceptFirstDelivery(voucher, "VoucherApplied");
+        orchestrator.onVoucherApplied(voucher);
+        int historySize = storedSaga.getStepHistory().size();
+        voucher.put("eventId", UUID.randomUUID().toString());
+        acceptFirstDelivery(voucher, "VoucherApplied");
+        orchestrator.onVoucherApplied(voucher);
+        assertThat(storedSaga.getStepHistory()).hasSize(historySize);
+        prepareLockedTicket();
+        ObjectNode payment = paymentCompleted();
+        payment.withObject("/payload").put("amount", "90.00");
+        acceptFirstDelivery(payment, "PaymentCompleted");
+        orchestrator.onPaymentCompleted(payment);
+        assertThat(storedSaga.getStepHistory()).extracting("step").containsExactly(
+                "STARTED", "SEATS_LOCKED", "APPLY_VOUCHER_COMMAND", "VOUCHER_APPLIED",
+                "PAYMENT_PROCESSING", "PAYMENT_COMPLETED", "TICKET_ISSUED", "CONFIRMED");
     }
 
     @Test

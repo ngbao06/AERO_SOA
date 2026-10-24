@@ -304,7 +304,11 @@ Payload contract phải được lưu versioned dưới `shared/contracts/events
 
 `ReleaseSeatLocksCommand` dùng `aero.saga.commands` / `booking.command.release_seat_locks` / `booking.commands.queue`, cùng retry và DLQ `aero.dlx` (`dead-letter.booking`) như consumer sự kiện. Handler kiểm tra owner token, version và trạng thái trước khi release; vé `LOCKED` chuyển `VOIDED` và được giữ để audit. Unique index ghế-vé chỉ áp dụng cho vé chưa `VOIDED` và chưa soft-delete.
 
-Event có envelope hợp lệ nhưng `eventType` ngoài danh sách hỗ trợ được log WARN (eventType, messageId) rồi ack; JSON/envelope/payload hỏng của event được hỗ trợ vẫn retry rồi DLQ. Saga identity được kiểm tra nghiêm ngặt với Booking đã lưu; không thay `sagaId` sai bằng `bookingId` hoặc suy đoán Saga khác.
+Event có envelope hợp lệ nhưng `eventType` ngoài danh sách hỗ trợ phải log ERROR (eventType, messageId, sagaId), retry hữu hạn rồi reject vào DLQ, giữ nguyên message để điều tra; JSON/envelope/payload hỏng cũng retry rồi DLQ. Saga identity được kiểm tra nghiêm ngặt với Booking đã lưu; không thay `sagaId` sai bằng `bookingId` hoặc suy đoán Saga khác.
+
+Nghiệm thu history Booking: ghi `STARTED` trước `SEATS_LOCKED`, sau đó các bước thành công đúng thứ tự tới `CONFIRMED`; nhánh không voucher bỏ qua `VOUCHER_APPLIED`. Không yêu cầu persist riêng từng state trung gian. Transaction xuất vé được giữ nguyên; history `PAYMENT_COMPLETED`, `TICKET_ISSUED`, `CONFIRMED` được ghi sau commit cùng state cuối. Replay/reconciliation không thêm lại bước thành công đã ghi.
+
+Topology chuẩn dùng `aero.saga.commands` và `aero.saga.events`, bao gồm DLX của Notification retry queues. Đợt sửa này chỉ hỗ trợ database/broker dev mới, không reset volume cũ hoặc sửa Flyway history đã triển khai. Partial index vé do init SQL tạo; bỏ migration V3 drop/recreate index dư thừa. Consumer Booking kiểm tra đầy đủ envelope, bắt buộc `causationId` theo mục 1; Payment producer chưa đáp ứng vẫn là blocker tích hợp riêng.
 
 Scheduler `booking.saga.expiry.fixed-delay-ms` (mặc định 10000 ms), `booking.saga.expiry.batch-size` (100) lấy batch `PENDING_PAYMENT` quá `expiresAt`, sắp theo `expiresAt`, `id`. Mỗi booking có transaction riêng, chỉ instance thắng cập nhật có điều kiện pending + quá hạn mới ghi compensation Outbox. TTL giữ 300 giây theo cấu hình lock hiện có; scheduler dùng `expiresAt` đã lưu, không tính lại TTL.
 

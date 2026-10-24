@@ -33,7 +33,7 @@
   "$defs": {
     "Envelope": {
       "type": "object",
-      "required": ["eventType", "eventVersion", "occurredAt", "producer", "sagaId", "correlationId", "payload"],
+      "required": ["eventType", "eventVersion", "occurredAt", "producer", "sagaId", "correlationId", "causationId", "payload"],
       "properties": {
         "eventId": { "type": "string", "format": "uuid" },
         "commandId": { "type": "string", "format": "uuid" },

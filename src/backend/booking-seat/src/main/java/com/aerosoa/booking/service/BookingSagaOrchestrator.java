@@ -103,7 +103,7 @@ public class BookingSagaOrchestrator {
                 .userId(booking.getUserId())
                 .flightId(booking.getFlightId())
                 .state("SEATS_LOCKED")
-                .completedSteps(new ArrayList<>(List.of("SEATS_LOCKED")))
+                .completedSteps(new ArrayList<>(List.of("STARTED", "SEATS_LOCKED")))
                 .stepHistory(new ArrayList<>())
                 .seatLockOwner(seatLockOwner)
                 .amountSnapshot(booking.getTotalAmount())
@@ -112,6 +112,7 @@ public class BookingSagaOrchestrator {
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
+        appendHistory(saga, "STARTED", "SUCCESS", Map.of("bookingId", booking.getId()), null, null);
         appendHistory(saga, "SEATS_LOCKED", "SUCCESS", seatPayload, null, null);
         sagaRepository.save(saga);
 
@@ -774,6 +775,7 @@ public class BookingSagaOrchestrator {
                 appendHistoryOnce(state, "VOUCHER_APPLIED", "DUPLICATE_AFTER_CONFIRMATION", payload, eventId);
                 return;
             }
+            if (hasStepHistory(state, "VOUCHER_APPLIED")) return;
             PaymentMethod method = savedPaymentMethod(state);
             state.setVoucherId(voucherId);
             state.setAmountSnapshot(finalAmount);
@@ -807,13 +809,19 @@ public class BookingSagaOrchestrator {
             addCompletedStep(state, "PAYMENT_COMPLETED");
             addCompletedStep(state, "TICKET_ISSUED");
             addCompletedStep(state, "CONFIRMED");
-            appendHistory(state, "PAYMENT_COMPLETED", "DUPLICATE", objectMapper.convertValue(payload, Map.class),
-                    eventId, null);
+            if (!hasStepHistory(state, "PAYMENT_COMPLETED")) {
+                appendHistory(state, "PAYMENT_COMPLETED", "RECONCILED", objectMapper.convertValue(payload, Map.class),
+                        eventId, null);
+            }
             UUID ticketIssuedId = stableMessageId(sagaId, "TicketIssued");
-            appendHistory(state, "TICKET_ISSUED", "RECONCILED",
-                    Map.of("bookingId", state.getBookingId(), "paymentId", paymentId), ticketIssuedId, null);
-            appendHistory(state, "CONFIRMED", "RECONCILED",
-                    Map.of("bookingId", state.getBookingId()), null, null);
+            if (!hasStepHistory(state, "TICKET_ISSUED")) {
+                appendHistory(state, "TICKET_ISSUED", "RECONCILED",
+                        Map.of("bookingId", state.getBookingId(), "paymentId", paymentId), ticketIssuedId, null);
+            }
+            if (!hasStepHistory(state, "CONFIRMED")) {
+                appendHistory(state, "CONFIRMED", "RECONCILED",
+                        Map.of("bookingId", state.getBookingId()), null, null);
+            }
             state.setUpdatedAt(Instant.now());
         });
     }
@@ -877,6 +885,12 @@ public class BookingSagaOrchestrator {
                 .eventId(eventId)
                 .commandId(commandId)
                 .build());
+    }
+
+    private boolean hasStepHistory(SagaInstanceState saga, String step) {
+        return saga.getStepHistory() != null && saga.getStepHistory().stream()
+                .anyMatch(entry -> step.equals(entry.getStep())
+                        && ("SUCCESS".equals(entry.getResult()) || "RECONCILED".equals(entry.getResult())));
     }
 
     private boolean containsEvent(SagaInstanceState saga, UUID eventId) {
