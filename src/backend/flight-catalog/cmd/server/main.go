@@ -16,6 +16,7 @@ import (
 	airlineCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airline"
 	airportCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airport"
 	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
+	healthCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/health"
 	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
 	"github.com/aero-soa/flight-catalog-service/internal/events/publisher"
 	"github.com/aero-soa/flight-catalog-service/internal/grpc/pb"
@@ -50,6 +51,7 @@ func main() {
 	airlineRepo := postgres.NewAirlineRepo(db)
 	planeRepo := postgres.NewPlaneRepo(db)
 	flightRepo := postgres.NewFlightRepo(db)
+	outboxRepo := postgres.NewOutboxRepo(db)
 
 	redisClient, _ := config.InitRedis()
 	flightCache := redisRepo.NewFlightCache(redisClient, 90*time.Second)
@@ -68,6 +70,8 @@ func main() {
 	planes := planeSvc.NewService(planeRepo, airlineRepo)
 	flights := flightSvc.NewService(flightRepo, airportRepo, airlineRepo, planeRepo, flightCache)
 	flights.SetPublisher(eventPublisher)
+	flights.SetOutboxRepo(outboxRepo)
+
 	bookingURL := os.Getenv("BOOKING_SERVICE_URL")
 	if bookingURL == "" {
 		bookingURL = "http://booking-seat-service:8082"
@@ -81,13 +85,14 @@ func main() {
 	airlineC := airlineCtrl.NewController(airlines)
 	planeC := planeCtrl.NewController(planes)
 	flightC := flightCtrl.NewController(flights)
+	healthC := healthCtrl.NewController(eventPublisher)
 
 	// 4. Gin Engine & Routing
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
 
 	// Đăng ký routes API
-	router.Setup(r, airportC, airlineC, planeC, flightC)
+	router.Setup(r, airportC, airlineC, planeC, flightC, healthC)
 
 	// 5. Khởi động HTTP Server
 	port := os.Getenv("FLIGHT_PORT")

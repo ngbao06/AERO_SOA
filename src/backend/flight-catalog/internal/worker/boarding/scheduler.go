@@ -10,9 +10,17 @@ type dueFlightMover interface {
 	MoveDueFlightsToBoarding(ctx context.Context, now time.Time) error
 }
 
-// RunOnce performs one deterministic boarding transition scan.
+type outboxDrainer interface {
+	ProcessPendingOutbox(ctx context.Context) error
+}
+
+// RunOnce performs one deterministic boarding transition scan and drains pending outbox events.
 func RunOnce(ctx context.Context, mover dueFlightMover, now func() time.Time) error {
-	return mover.MoveDueFlightsToBoarding(ctx, now().UTC())
+	err := mover.MoveDueFlightsToBoarding(ctx, now().UTC())
+	if drainer, ok := mover.(outboxDrainer); ok {
+		_ = drainer.ProcessPendingOutbox(ctx)
+	}
+	return err
 }
 
 // Run executes boarding scans until ctx is cancelled.

@@ -29,7 +29,7 @@ ENV FLIGHT_PORT=8081
 EXPOSE 8081 50051
 
 USER 10001:10001
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-    CMD nc -z 127.0.0.1 8081 && nc -z 127.0.0.1 50051 || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD wget -qO- http://127.0.0.1:8081/readyz >/dev/null || exit 1
 
 ENTRYPOINT ["/app/flight-catalog"]

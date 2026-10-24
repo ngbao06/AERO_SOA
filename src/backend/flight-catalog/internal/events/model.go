@@ -15,8 +15,8 @@ type Envelope struct {
 	EventVersion  int             `json:"eventVersion"`
 	OccurredAt    string          `json:"occurredAt"`
 	Producer      string          `json:"producer"`
-	SagaID        string          `json:"sagaId,omitempty"`
-	CorrelationID string          `json:"correlationId,omitempty"`
+	SagaID        string          `json:"sagaId"`
+	CorrelationID string          `json:"correlationId"`
 	CausationID   string          `json:"causationId,omitempty"`
 	Payload       json.RawMessage `json:"payload"`
 }
@@ -28,8 +28,14 @@ func NewEnvelope(eventType string, sagaID, correlationID string, payload interfa
 		return nil, err
 	}
 
-	if correlationID == "" {
+	if _, err := uuid.Parse(correlationID); err != nil {
 		correlationID = uuid.NewString()
+	}
+	if sagaID == "" {
+		// RFC 4122 Nil UUID represents absence of an active Saga for standalone domain events
+		sagaID = uuid.Nil.String()
+	} else if _, err := uuid.Parse(sagaID); err != nil {
+		sagaID = uuid.Nil.String()
 	}
 
 	return &Envelope{

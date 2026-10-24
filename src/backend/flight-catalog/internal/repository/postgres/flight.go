@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -227,21 +228,60 @@ func (r *FlightRepo) Search(departureAirport, arrivalAirport, departureDate, sor
 	return flights, total, err
 }
 
-// UpdateStatus changes only the status field.
-func (r *FlightRepo) UpdateStatus(id, status string) error {
-	res := r.db.Model(&model.Flight{}).
-		Where("id = ? AND deleted_at IS NULL", id).
-		Updates(map[string]any{
-			"status":     status,
-			"updated_at": time.Now(),
-		})
-	if res.Error != nil {
-		return res.Error
+// ErrStatusConflict indicates a race condition or concurrent status transition
+var ErrStatusConflict = errors.New("concurrent status conflict")
+
+// UpdateStatus changes status with CAS optimistic check on oldStatus and returns the updated flight.
+func (r *FlightRepo) UpdateStatus(id, oldStatus, nextStatus string) (*model.Flight, error) {
+	return r.UpdateStatusWithOutbox(id, oldStatus, nextStatus)
+}
+
+// UpdateStatusWithOutbox changes status with CAS optimistic check and persists outbox events atomically in the same SQL transaction.
+func (r *FlightRepo) UpdateStatusWithOutbox(id, oldStatus, nextStatus string, outboxEvents ...*model.OutboxEvent) (*model.Flight, error) {
+	now := time.Now().UTC()
+	var updated model.Flight
+
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		var rows []model.Flight
+		res := tx.Raw(`
+			UPDATE flights
+			SET status = ?, updated_at = ?
+			WHERE id = ? AND status = ? AND deleted_at IS NULL
+			RETURNING *
+		`, nextStatus, now, id, oldStatus).Scan(&rows)
+		if res.Error != nil {
+			return res.Error
+		}
+		if len(rows) == 0 {
+			var exists bool
+			_ = tx.Raw("SELECT EXISTS(SELECT 1 FROM flights WHERE id = ? AND deleted_at IS NULL)", id).Scan(&exists)
+			if !exists {
+				return errors.New("flight not found")
+			}
+			return ErrStatusConflict
+		}
+		updated = rows[0]
+
+		for _, evt := range outboxEvents {
+			if evt != nil {
+				if evt.CreatedAt.IsZero() {
+					evt.CreatedAt = now
+				}
+				if evt.Status == "" {
+					evt.Status = "PENDING"
+				}
+				if err := tx.Create(evt).Error; err != nil {
+					return fmt.Errorf("create outbox event: %w", err)
+				}
+			}
+		}
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
 	}
-	if res.RowsAffected == 0 {
-		return errors.New("flight not found")
-	}
-	return nil
+	return &updated, nil
 }
 
 // ClaimedStatusTransition is one atomic flight status transition claimed by a worker.
@@ -270,34 +310,56 @@ func (r *FlightRepo) ListDueForBoarding(now time.Time, limit int) ([]string, err
 	return ids, err
 }
 
-// ClaimForBoarding atomically moves one eligible flight to BOARDING. The conditional
-// UPDATE is a compare-and-set: only the caller that actually changes the row receives
-// the transition, so parallel Flight instances never process or publish it twice.
-func (r *FlightRepo) ClaimForBoarding(id string, now time.Time) (ClaimedStatusTransition, bool, error) {
-	var claimed []ClaimedStatusTransition
-	err := r.db.Raw(`
-		WITH due AS (
-			SELECT id, status::text AS previous_status
-			FROM flights
-			WHERE id = ?
-			  AND deleted_at IS NULL
-			  AND status IN ('SCHEDULED', 'DELAYED')
-			  AND departure_time <= ?
-			FOR UPDATE
-		), updated AS (
-			UPDATE flights AS flight
-			SET status = 'BOARDING', updated_at = ?
-			FROM due
-			WHERE flight.id = due.id
-			RETURNING flight.*, due.previous_status
-		)
-		SELECT * FROM updated
-	`, id, now.UTC(), time.Now().UTC()).Scan(&claimed).Error
-	if err != nil {
-		return ClaimedStatusTransition{}, false, err
-	}
-	if len(claimed) == 0 {
-		return ClaimedStatusTransition{}, false, nil
-	}
-	return claimed[0], true, nil
+// ClaimForBoarding atomically moves one eligible flight to BOARDING and optionally persists an outbox event in the same transaction.
+func (r *FlightRepo) ClaimForBoarding(id string, now time.Time, outboxEvent ...*model.OutboxEvent) (ClaimedStatusTransition, bool, error) {
+	var transition ClaimedStatusTransition
+	var claimed bool
+
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		var rows []ClaimedStatusTransition
+		err := tx.Raw(`
+			WITH due AS (
+				SELECT id, status::text AS previous_status
+				FROM flights
+				WHERE id = ?
+				  AND deleted_at IS NULL
+				  AND status IN ('SCHEDULED', 'DELAYED')
+				  AND departure_time <= ?
+				FOR UPDATE
+			), updated AS (
+				UPDATE flights AS flight
+				SET status = 'BOARDING', updated_at = ?
+				FROM due
+				WHERE flight.id = due.id
+				RETURNING flight.*, due.previous_status
+			)
+			SELECT * FROM updated
+		`, id, now.UTC(), time.Now().UTC()).Scan(&rows).Error
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			claimed = false
+			return nil
+		}
+
+		transition = rows[0]
+		claimed = true
+
+		if len(outboxEvent) > 0 && outboxEvent[0] != nil {
+			evt := outboxEvent[0]
+			if evt.CreatedAt.IsZero() {
+				evt.CreatedAt = time.Now().UTC()
+			}
+			if evt.Status == "" {
+				evt.Status = "PENDING"
+			}
+			if err := tx.Create(evt).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+
+	return transition, claimed, err
 }

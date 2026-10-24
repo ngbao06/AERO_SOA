@@ -352,6 +352,27 @@ CREATE TABLE flights (
 );
 CREATE INDEX idx_flights_search ON flights (departure_airport_id, arrival_airport_id, departure_time) WHERE deleted_at IS NULL;
 CREATE INDEX idx_flights_status ON flights (status, departure_time) WHERE deleted_at IS NULL;
+
+CREATE TABLE flight_outbox_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_id UUID NOT NULL,
+  event_type VARCHAR(64) NOT NULL,
+  routing_key VARCHAR(128) NOT NULL,
+  payload JSONB NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  retry_count INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  published_at TIMESTAMPTZ
+);
+CREATE INDEX idx_flight_outbox_status_created ON flight_outbox_events (status, created_at);
+
+CREATE TABLE flight_inbox_events (
+  message_id UUID PRIMARY KEY,
+  event_type VARCHAR(64) NOT NULL,
+  producer VARCHAR(64),
+  processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 ```
 
 ### 4.3 `booking_db`

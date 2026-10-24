@@ -2,13 +2,14 @@ package flight
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
 	bookingClient "github.com/aero-soa/flight-catalog-service/internal/client/booking"
+	"github.com/aero-soa/flight-catalog-service/internal/events"
 	"github.com/aero-soa/flight-catalog-service/internal/events/publisher"
 	"github.com/aero-soa/flight-catalog-service/internal/model"
 	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
@@ -23,12 +24,18 @@ type Service struct {
 	planeRepo    *postgres.PlaneRepo
 	flightCache  *redis.FlightCache
 	publisher    publisher.Publisher
+	outboxRepo   *postgres.OutboxRepo
 	seatProvider bookingClient.SeatProvider
 }
 
 // SetSeatProvider assigns the Booking & Seat Service query boundary.
 func (s *Service) SetSeatProvider(provider bookingClient.SeatProvider) {
 	s.seatProvider = provider
+}
+
+// SetOutboxRepo assigns the Outbox repository for durable event storage.
+func (s *Service) SetOutboxRepo(repo *postgres.OutboxRepo) {
+	s.outboxRepo = repo
 }
 
 // NewService initializes a new flight Service with database repositories and cache.
@@ -344,27 +351,81 @@ func (s *Service) UpdateStatus(id, nextStatus, reason string) (*model.Flight, er
 		return nil, fmt.Errorf("%w: invalid transition from %s to %s", ErrStatusTransition, current, nextStatus)
 	}
 
-	if err := s.flightRepo.UpdateStatus(id, nextStatus); err != nil {
-		return nil, err
+	var outboxEvents []*model.OutboxEvent
+	if s.outboxRepo != nil {
+		payload := events.FlightStatusChangedPayload{
+			FlightID:  id,
+			OldStatus: current,
+			NewStatus: nextStatus,
+			Reason:    reason,
+		}
+		env, envErr := events.NewEnvelope("FlightStatusChanged", "", id, payload)
+		if envErr != nil {
+			return nil, fmt.Errorf("create FlightStatusChanged envelope: %w", envErr)
+		}
+		body, jsonErr := json.Marshal(env)
+		if jsonErr != nil {
+			return nil, fmt.Errorf("marshal FlightStatusChanged envelope: %w", jsonErr)
+		}
+		outboxEvents = append(outboxEvents, &model.OutboxEvent{
+			EventID:    env.EventID,
+			EventType:  env.EventType,
+			RoutingKey: publisher.RoutingKeyFlightStatusChanged,
+			Payload:    body,
+			Status:     "PENDING",
+		})
+
+		if nextStatus == "DEPARTED" {
+			payloadDep := events.FlightDepartedPayload{
+				FlightID:       id,
+				PreviousStatus: current,
+				NewStatus:      "DEPARTED",
+			}
+			envDep, depErr := events.NewEnvelope("FlightDeparted", "", id, payloadDep)
+			if depErr != nil {
+				return nil, fmt.Errorf("create FlightDeparted envelope: %w", depErr)
+			}
+			bodyDep, depJsonErr := json.Marshal(envDep)
+			if depJsonErr != nil {
+				return nil, fmt.Errorf("marshal FlightDeparted envelope: %w", depJsonErr)
+			}
+			outboxEvents = append(outboxEvents, &model.OutboxEvent{
+				EventID:    envDep.EventID,
+				EventType:  envDep.EventType,
+				RoutingKey: publisher.RoutingKeyFlightDeparted,
+				Payload:    bodyDep,
+				Status:     "PENDING",
+			})
+		}
 	}
 
-	// [Tuần 5 - Saga Orchestration & RabbitMQ] Emit domain events to aero.events
-	if s.publisher != nil {
-		if pubErr := s.publisher.PublishFlightStatusChanged(context.Background(), id, current, nextStatus, nil, reason); pubErr != nil {
-			log.Printf("[Flight-Service] ERROR: Failed to publish FlightStatusChanged event for flight %s: %v", id, pubErr)
+	// [FLT-S5-002] Atomic CAS status update AND outbox persistence in the same transaction
+	updatedFlight, err := s.flightRepo.UpdateStatusWithOutbox(id, current, nextStatus, outboxEvents...)
+	if err != nil {
+		if errors.Is(err, postgres.ErrStatusConflict) {
+			return nil, fmt.Errorf("%w: concurrent transition conflict from %s to %s", ErrStatusTransition, current, nextStatus)
 		}
+		return nil, err
+	}
+	if updatedFlight == nil {
+		return nil, nil
+	}
+
+	if s.outboxRepo != nil && s.publisher != nil {
+		// Drain outbox with publisher confirms
+		_ = s.ProcessPendingOutbox(context.Background())
+	} else if s.outboxRepo == nil && s.publisher != nil {
+		// Fallback when outbox is disabled (e.g. unit tests without DB)
+		_ = s.publisher.PublishFlightStatusChanged(context.Background(), id, current, nextStatus, nil, reason)
 		if nextStatus == "DEPARTED" {
-			if pubErr := s.publisher.PublishFlightDeparted(context.Background(), id, current); pubErr != nil {
-				log.Printf("[Flight-Service] ERROR: Failed to publish FlightDeparted event for flight %s: %v", id, pubErr)
-			}
+			_ = s.publisher.PublishFlightDeparted(context.Background(), id, current)
 		}
 	}
 
 	// Invalidate search cache
 	_ = s.flightCache.InvalidateAllSearch(context.Background())
 
-	flight.Status = nextStatus
-	return flight, nil
+	return s.flightRepo.GetByID(id)
 }
 
 // CabinAvailability describes seats availability breakdown for a cabin
@@ -470,7 +531,29 @@ func (s *Service) MoveDueFlightsToBoarding(ctx context.Context, now time.Time) e
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		transition, claimed, err := s.flightRepo.ClaimForBoarding(id, now)
+
+		payload := events.FlightStatusChangedPayload{
+			FlightID:  id,
+			OldStatus: "SCHEDULED",
+			NewStatus: "BOARDING",
+			Reason:    "Departure time reached",
+		}
+		env, _ := events.NewEnvelope("FlightStatusChanged", "", id, payload)
+		body, _ := json.Marshal(env)
+
+		var outboxEvt *model.OutboxEvent
+		if s.outboxRepo != nil {
+			outboxEvt = &model.OutboxEvent{
+				EventID:    env.EventID,
+				EventType:  env.EventType,
+				RoutingKey: publisher.RoutingKeyFlightStatusChanged,
+				Payload:    body,
+				Status:     "PENDING",
+				CreatedAt:  time.Now().UTC(),
+			}
+		}
+
+		transition, claimed, err := s.flightRepo.ClaimForBoarding(id, now, outboxEvt)
 		if err != nil {
 			return err
 		}
@@ -480,12 +563,17 @@ func (s *Service) MoveDueFlightsToBoarding(ctx context.Context, now time.Time) e
 		transitions = append(transitions, transition)
 	}
 
-	var firstErr error
-	for _, transition := range transitions {
-		if s.publisher != nil {
-			if err := publishWithRetry(ctx, s.publisher, transition.Flight.ID, transition.PreviousStatus); err != nil {
-				if firstErr == nil {
-					firstErr = fmt.Errorf("publish BOARDING transition for flight %s: %w", transition.Flight.ID, err)
+	var drainErr error
+	if s.outboxRepo != nil && s.publisher != nil {
+		// [FLT-S5-002] Drain outbox records created during ClaimForBoarding transactions.
+		// Only the saved envelope with its canonical EventID is published, then marked PUBLISHED via CAS.
+		drainErr = s.ProcessPendingOutbox(ctx)
+	} else if s.publisher != nil {
+		// Fallback for tests/environments without outbox repository
+		for _, transition := range transitions {
+			if err := s.publisher.PublishFlightStatusChanged(ctx, transition.Flight.ID, transition.PreviousStatus, "BOARDING", nil, "Departure time reached"); err != nil {
+				if drainErr == nil {
+					drainErr = fmt.Errorf("publish BOARDING transition for flight %s: %w", transition.Flight.ID, err)
 				}
 			}
 		}
@@ -494,30 +582,39 @@ func (s *Service) MoveDueFlightsToBoarding(ctx context.Context, now time.Time) e
 	if len(transitions) > 0 {
 		_ = s.flightCache.InvalidateAllSearch(ctx)
 	}
-	return firstErr
+	return drainErr
 }
 
-// publishWithRetry attempts to publish with retries and exponential backoff.
-// Returns the last error if all retries fail, or nil on success.
-func publishWithRetry(ctx context.Context, pub publisher.Publisher, flightID, previousStatus string) error {
-	const maxRetries = 3
-	var lastErr error
-	for attempt := 0; attempt < maxRetries; attempt++ {
-		err := pub.PublishFlightStatusChanged(ctx, flightID, previousStatus, "BOARDING", nil, "Departure time reached")
-		if err == nil {
-			return nil
-		}
-		lastErr = err
-		if attempt < maxRetries-1 {
-			backoff := time.Duration(attempt+1) * 200 * time.Millisecond
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(backoff):
-			}
-		}
+// ProcessPendingOutbox polls and drains un-published outbox events to RabbitMQ.
+func (s *Service) ProcessPendingOutbox(ctx context.Context) error {
+	if s.outboxRepo == nil || s.publisher == nil {
+		return nil
 	}
-	return fmt.Errorf("publish failed after %d retries: %w", maxRetries, lastErr)
+	// [FLT-S5-002] Atomically claim pending records with FOR UPDATE SKIP LOCKED
+	pending, err := s.outboxRepo.ClaimPending(50)
+	if err != nil {
+		return err
+	}
+
+	for _, item := range pending {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		var env events.Envelope
+		if err := json.Unmarshal(item.Payload, &env); err != nil {
+			_ = s.outboxRepo.MarkFailed(item.ID, fmt.Sprintf("unmarshal error: %v", err))
+			continue
+		}
+
+		if err := s.publisher.PublishEvent(ctx, item.RoutingKey, &env); err != nil {
+			_ = s.outboxRepo.MarkFailed(item.ID, err.Error())
+			return err
+		}
+
+		_, _ = s.outboxRepo.MarkPublished(item.ID)
+	}
+	return nil
 }
 
 // SeatSlot is one seat in the generated layout of a flight.

@@ -4,6 +4,7 @@ import (
 	airlineCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airline"
 	airportCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airport"
 	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
+	healthCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/health"
 	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
 	"github.com/aero-soa/flight-catalog-service/internal/middleware"
 	"github.com/gin-gonic/gin"
@@ -16,7 +17,15 @@ func Setup(
 	airlines *airlineCtrl.Controller,
 	planes *planeCtrl.Controller,
 	flights *flightCtrl.Controller,
+	health *healthCtrl.Controller,
 ) {
+	// [FLT-S5-006] Health & readiness endpoints (unauthenticated)
+	if health != nil {
+		r.GET("/healthz", health.Liveness)
+		r.GET("/readyz", health.Readiness)
+		r.GET("/health", health.Readiness)
+	}
+
 	// Global middlewares
 	r.Use(middleware.RequestID())
 	r.Use(middleware.RecoveryMiddleware())

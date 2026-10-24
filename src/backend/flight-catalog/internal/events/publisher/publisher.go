@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
+	"os"
 	"sync"
 	"time"
 
@@ -26,18 +28,22 @@ type Publisher interface {
 	PublishFlightStatusChanged(ctx context.Context, flightID, oldStatus, newStatus string, estDeparture *time.Time, reason string) error
 	PublishFlightDeparted(ctx context.Context, flightID, previousStatus string) error
 	PublishFlightCompleted(ctx context.Context, flightID string, completedAt time.Time) error
+	PublishEvent(ctx context.Context, routingKey string, env *events.Envelope) error
 	GetPublishedEvents() []*events.Envelope
 	ClearPublishedEvents()
+	IsReady() bool
 	Close() error
 }
 
-// RabbitMQPublisher implements Publisher via RabbitMQ exchange aero.events
+// RabbitMQPublisher implements Publisher via RabbitMQ exchange
 type RabbitMQPublisher struct {
 	amqpURL  string
 	exchange string
 	mu       sync.Mutex
+	pubMu    sync.Mutex // [FLT-S5-004] serializes publish & return channel consumption
 	conn     *amqp.Connection
 	ch       *amqp.Channel
+	returns  chan amqp.Return
 
 	// In-memory audit history for verification and fallback
 	publishedEvents []*events.Envelope
@@ -45,10 +51,20 @@ type RabbitMQPublisher struct {
 	memoryOnly      bool
 }
 
+func defaultExchange() string {
+	if ex := os.Getenv("RABBITMQ_EVENT_EXCHANGE"); ex != "" {
+		return ex
+	}
+	if ex := os.Getenv("RABBITMQ_EXCHANGE"); ex != "" {
+		return ex
+	}
+	return "aero.saga.events"
+}
+
 // NewMemoryPublisher returns a broker-free publisher for unit tests.
 func NewMemoryPublisher() *RabbitMQPublisher {
 	return &RabbitMQPublisher{
-		exchange:        "aero.events",
+		exchange:        defaultExchange(),
 		publishedEvents: make([]*events.Envelope, 0),
 		memoryOnly:      true,
 	}
@@ -58,11 +74,31 @@ func NewMemoryPublisher() *RabbitMQPublisher {
 func NewPublisher(amqpURL string) *RabbitMQPublisher {
 	p := &RabbitMQPublisher{
 		amqpURL:         amqpURL,
-		exchange:        "aero.events",
+		exchange:        defaultExchange(),
 		publishedEvents: make([]*events.Envelope, 0),
 	}
 	_ = p.connect()
 	return p
+}
+
+// SetExchange updates the target exchange name
+func (p *RabbitMQPublisher) SetExchange(exchange string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.exchange = exchange
+}
+
+// IsReady checks whether broker connection and channel are active
+func (p *RabbitMQPublisher) IsReady() bool {
+	if p == nil {
+		return false
+	}
+	if p.memoryOnly {
+		return true
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.conn != nil && !p.conn.IsClosed() && p.ch != nil && !p.ch.IsClosed()
 }
 
 func (p *RabbitMQPublisher) connect() error {
@@ -92,6 +128,16 @@ func (p *RabbitMQPublisher) connect() error {
 		return err
 	}
 
+	// [FLT-S5-004] Put channel in confirm mode to guarantee delivery confirmation
+	if err := ch.Confirm(false); err != nil {
+		_ = ch.Close()
+		_ = conn.Close()
+		log.Printf("[RabbitMQ-Publisher] Confirm mode error: %v", err)
+		return err
+	}
+
+	p.returns = ch.NotifyReturn(make(chan amqp.Return, 100))
+
 	err = ch.ExchangeDeclare(
 		p.exchange,
 		"topic",
@@ -110,11 +156,11 @@ func (p *RabbitMQPublisher) connect() error {
 
 	p.conn = conn
 	p.ch = ch
-	log.Printf("[RabbitMQ-Publisher] Connected successfully to %s on exchange %s", p.amqpURL, p.exchange)
+	log.Printf("[RabbitMQ-Publisher] Connected successfully to %s on exchange %s (confirm mode enabled)", p.amqpURL, p.exchange)
 	return nil
 }
 
-// PublishEvent serializes and publishes an AERO event envelope
+// PublishEvent serializes and publishes an AERO event envelope with publisher confirms & unroutable detection
 func (p *RabbitMQPublisher) PublishEvent(ctx context.Context, routingKey string, env *events.Envelope) error {
 	body, err := json.Marshal(env)
 	if err != nil {
@@ -126,6 +172,10 @@ func (p *RabbitMQPublisher) PublishEvent(ctx context.Context, routingKey string,
 		p.historyMu.Unlock()
 		return nil
 	}
+
+	// [FLT-S5-004] Mutex serializes publishing and return channel handling across concurrent goroutines
+	p.pubMu.Lock()
+	defer p.pubMu.Unlock()
 
 	p.mu.Lock()
 	ch := p.ch
@@ -144,11 +194,23 @@ func (p *RabbitMQPublisher) PublishEvent(ctx context.Context, routingKey string,
 		return ErrBrokerUnavailable
 	}
 
-	err = ch.PublishWithContext(
+	// Drain any leftover returns from previous operations
+drainLoop:
+	for {
+		select {
+		case ret := <-p.returns:
+			log.Printf("[RabbitMQ-Publisher] Dropped stale return: messageId=%s routingKey=%s", ret.MessageId, ret.RoutingKey)
+		default:
+			break drainLoop
+		}
+	}
+
+	// [FLT-S5-004] Publish with mandatory=true and wait for publisher confirm
+	deferredConfirmation, err := ch.PublishWithDeferredConfirmWithContext(
 		ctx,
 		p.exchange,
 		routingKey,
-		false, // mandatory
+		true, // mandatory: trigger return if unroutable
 		false, // immediate
 		amqp.Publishing{
 			ContentType:  "application/json",
@@ -161,6 +223,27 @@ func (p *RabbitMQPublisher) PublishEvent(ctx context.Context, routingKey string,
 	)
 	if err != nil {
 		return err
+	}
+
+	if deferredConfirmation != nil {
+		ack, waitErr := deferredConfirmation.WaitContext(ctx)
+		if waitErr != nil {
+			return fmt.Errorf("wait for publish confirmation: %w", waitErr)
+		}
+		if !ack {
+			return fmt.Errorf("broker NACK received for event %s", env.EventID)
+		}
+	}
+
+	// Drain unroutable return for this message under pubMu lock
+	select {
+	case ret := <-p.returns:
+		if ret.MessageId == env.EventID {
+			return fmt.Errorf("unroutable message %s returned: replyCode=%d replyText=%s exchange=%s routingKey=%s",
+				env.EventID, ret.ReplyCode, ret.ReplyText, ret.Exchange, ret.RoutingKey)
+		}
+		log.Printf("[RabbitMQ-Publisher] WARNING: Unroutable return for message %s (routingKey=%s)", ret.MessageId, ret.RoutingKey)
+	default:
 	}
 
 	p.historyMu.Lock()

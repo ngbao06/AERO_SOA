@@ -23,6 +23,9 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-aero_admin}:${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}@message-broker:5672/
+      RABBITMQ_EVENT_EXCHANGE: aero.saga.events
+      RABBITMQ_COMMAND_EXCHANGE: aero.saga.commands
     expose:
       - "8081"
       - "50051"
@@ -32,6 +35,8 @@ services:
       postgres-db:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      message-broker:
         condition: service_healthy
 
   booking-seat-service:
