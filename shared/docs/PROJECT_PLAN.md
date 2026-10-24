@@ -217,7 +217,7 @@ gantt
 
 > **Tiêu chí nghiệm thu chung (Definition of Done - DoD):**  
 > 1. RabbitMQ Topology được khởi tạo đầy đủ (Exchange `aero.saga.commands`, `aero.saga.events`, các queue tương ứng cho từng service).  
-> 2. Chạy kịch bản Happy Path: Đặt vé thành công → Saga State chuyển tuần tự: `STARTED` → `SEATS_LOCKED` → `VOUCHER_APPLIED` → `PAYMENT_COMPLETED` → `TICKET_ISSUED` → `CONFIRMED`.  
+> 2. Chạy kịch bản Happy Path: Đặt vé thành công → Saga history ghi đầy đủ, đúng thứ tự: `STARTED` → `SEATS_LOCKED` → `VOUCHER_APPLIED` → `PAYMENT_COMPLETED` → `TICKET_ISSUED` → `CONFIRMED`. Nhánh không dùng voucher bỏ qua `VOUCHER_APPLIED`. Không yêu cầu persist riêng từng state trung gian; state cuối là `CONFIRMED`.
 > 3. Toàn bộ message gửi nhận tuân thủ đúng Envelope Schema chuẩn (`eventId`, `sagaId`, `correlationId`, `occurredAt`, `payload`).
 
 #### Luồng Saga Forward (tham chiếu):

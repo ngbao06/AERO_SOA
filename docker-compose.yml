@@ -69,6 +69,8 @@ services:
       MONGO_BOOKING_PASSWORD: ${MONGO_BOOKING_PASSWORD:-booking_mongo_secret_123}
       TICKET_QR_SECRET: ${TICKET_QR_SECRET:-local-ticket-qr-signing-secret-change-in-production}
       BOOKING_IDENTITY_ENCRYPTION_KEY: ${BOOKING_IDENTITY_ENCRYPTION_KEY:-local-booking-identity-encryption-key-change-in-production}
+      BOOKING_SAGA_PAYMENT_METHOD: ${BOOKING_SAGA_PAYMENT_METHOD:-BANK_TRANSFER}
+      PAYMENT_SERVICE_URL: http://payment-service:8083
     expose:
       - "8082"
     networks:
@@ -230,7 +232,7 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-aero_admin}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}
-      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-aero.events}
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-aero.saga.events}
       RABBITMQ_DLX_EXCHANGE: ${RABBITMQ_DLX_EXCHANGE:-aero.dlx}
       RABBITMQ_QUEUE_NOTIFICATION: ${RABBITMQ_QUEUE_NOTIFICATION:-notification.events.queue}
       RABBITMQ_ROUTING_KEY_TICKET_ISSUED: ${RABBITMQ_ROUTING_KEY_TICKET_ISSUED:-ticket.issued}

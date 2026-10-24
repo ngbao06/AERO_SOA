@@ -1,11 +1,30 @@
 server:
   port: 8081
 
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
 booking:
+  seat-lock:
+    ttl-seconds: ${BOOKING_SEAT_LOCK_TTL_SECONDS:300}
+  payment:
+    base-url: ${PAYMENT_SERVICE_URL:http://localhost:8083}
+    connect-timeout-ms: ${PAYMENT_CONNECT_TIMEOUT_MS:2000}
+    read-timeout-ms: ${PAYMENT_READ_TIMEOUT_MS:5000}
   qr:
     secret: ${TICKET_QR_SECRET:local-ticket-qr-signing-secret-change-in-production}
   identity:
     encryption-key: ${BOOKING_IDENTITY_ENCRYPTION_KEY:local-booking-identity-encryption-key-change-in-production}
+  saga:
+    # Required: BANK_TRANSFER, VNPAY or MOMO. Snapshotted when each Saga starts.
+    payment-method: ${BOOKING_SAGA_PAYMENT_METHOD}
+    outbox-poll-ms: ${BOOKING_SAGA_OUTBOX_POLL_MS:1000}
+    expiry:
+      fixed-delay-ms: ${BOOKING_EXPIRY_INTERVAL_MS:10000}
+      batch-size: ${BOOKING_EXPIRY_BATCH_SIZE:100}
 
 spring:
   application:
@@ -33,6 +52,8 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
+    # Fresh infrastructure init includes the schema through V2; existing history is unchanged.
+    baseline-version: 2
 
   data:
     mongodb:
@@ -48,6 +69,14 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_DEFAULT_USER:aero_admin}
     password: ${RABBITMQ_DEFAULT_PASS:rabbit_dev_secret_123}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        acknowledge-mode: auto
+        default-requeue-rejected: false
 
 management:
   endpoints:

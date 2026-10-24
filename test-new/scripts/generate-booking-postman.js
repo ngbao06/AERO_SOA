@@ -49,12 +49,12 @@ function tokenTests(tokenName, role, userIdName) {
     'if (pm.response.code === 200) {',
     '  const data = pm.response.json().data;',
     `  pm.environment.set("${tokenName}", data.accessToken);`,
-    `  pm.environment.set("${userIdName}", data.user.id);`,
+    `  pm.environment.set("${userIdName}", data.userProfile.id);`,
     '  pm.environment.set("token", data.accessToken);',
     '  pm.test("Login returns the expected role and token pair", function () {',
     '    pm.expect(data.accessToken).to.be.a("string").and.not.empty;',
     '    pm.expect(data.refreshToken).to.be.a("string").and.not.empty;',
-    `    pm.expect(data.user.role).to.eql("${role}");`,
+    `    pm.expect(data.userProfile.role).to.eql("${role}");`,
     '  });',
     '}'
   ];
@@ -151,13 +151,13 @@ folder('04 - Booking creation', [
   request({ kind: 'BOUNDARY', status: 400, error: 'VALIDATION_ERROR', name: 'Reject booking without passengers', method: 'POST', url: '{{baseUrl}}/api/v1/bookings', token: 'passengerToken', requires: ['e2eFlightId', 'bookingSeatLockId'], body: { flightId: '{{e2eFlightId}}', seatLockId: '{{bookingSeatLockId}}', passengers: [], voucherCode: null } }),
   request({ kind: 'ABNORMAL', status: 400, error: 'VALIDATION_ERROR', name: 'Reject server-managed booking fields from client', method: 'POST', url: '{{baseUrl}}/api/v1/bookings', token: 'passengerToken', requires: ['e2eFlightId', 'bookingSeatLockId', 'identityDocumentC'], body: { flightId: '{{e2eFlightId}}', seatLockId: '{{bookingSeatLockId}}', passengers: [passenger('C')], voucherCode: null, userId: '{{passenger2UserId}}', status: 'CONFIRMED', price: '1.00', totalAmount: '1.00' }, tests: saveDataValue('unexpectedProtectedBookingId', 'data.id || data.bookingId', [201]) }),
   request({ kind: 'ABNORMAL', status: 401, error: 'AUTHENTICATION_REQUIRED', name: 'Reject booking create without bearer token', method: 'POST', url: '{{baseUrl}}/api/v1/bookings', requires: ['e2eFlightId', 'bookingSeatLockId', 'identityDocumentA'], body: { flightId: '{{e2eFlightId}}', seatLockId: '{{bookingSeatLockId}}', passengers: [passenger('A')], voucherCode: null } }),
-  request({ kind: 'NORMAL', runtime: true, status: 201, name: 'Initiate booking with dynamically selected seat', method: 'POST', url: '{{baseUrl}}/api/v1/bookings/initiate', token: 'passengerToken', requires: ['e2eFlightId', 'availableSeatA', 'identityDocumentB'], body: { flightId: '{{e2eFlightId}}', seatNumbers: ['{{availableSeatA}}'], passengers: [passenger('B')], voucherCode: null }, tests: [
+  request({ kind: 'NORMAL', runtime: true, status: 201, name: 'Initiate booking with dynamically selected seat', method: 'POST', url: '{{baseUrl}}/api/v1/bookings/initiate', token: 'passengerToken', requires: ['e2eFlightId', 'availableSeatA', 'identityDocumentB'], body: { flightId: '{{e2eFlightId}}', seatNumbers: ['{{availableSeatA}}'], passengers: [passenger('B')], paymentMethod: 'VNPAY', voucherCode: null }, tests: [
     ...saveDataValue('initiateBookingId', 'data.bookingId || data.id', [201]),
     ...saveDataValue('initiateLockId', 'data.lockId || data.seatLockId', [201])
   ] }),
-  request({ kind: 'ABNORMAL', runtime: true, status: 409, error: 'SEAT_ALREADY_LOCKED', name: 'Reject concurrent initiate on the same seat', method: 'POST', url: '{{baseUrl}}/api/v1/bookings/initiate', token: 'passenger2Token', requires: ['e2eFlightId', 'availableSeatA', 'identityDocumentC'], body: { flightId: '{{e2eFlightId}}', seatNumbers: ['{{availableSeatA}}'], passengers: [passenger('C')], voucherCode: null } }),
-  request({ kind: 'BOUNDARY', runtime: true, status: 400, error: 'VALIDATION_ERROR', name: 'Reject initiate when passenger and seat counts differ', method: 'POST', url: '{{baseUrl}}/api/v1/bookings/initiate', token: 'passengerToken', requires: ['e2eFlightId', 'availableSeatB', 'availableSeatC', 'identityDocumentA'], body: { flightId: '{{e2eFlightId}}', seatNumbers: ['{{availableSeatB}}', '{{availableSeatC}}'], passengers: [passenger('A')], voucherCode: null } }),
-  request({ kind: 'ABNORMAL', runtime: true, status: 422, error: 'BUSINESS_RULE_VIOLATION', name: 'Reject initiate for departed flight', method: 'POST', url: '{{baseUrl}}/api/v1/bookings/initiate', token: 'passengerToken', requires: ['departedFlightId', 'identityDocumentA'], body: { flightId: '{{departedFlightId}}', seatNumbers: ['1A'], passengers: [passenger('A')], voucherCode: null } })
+  request({ kind: 'ABNORMAL', runtime: true, status: 409, error: 'SEAT_ALREADY_LOCKED', name: 'Reject concurrent initiate on the same seat', method: 'POST', url: '{{baseUrl}}/api/v1/bookings/initiate', token: 'passenger2Token', requires: ['e2eFlightId', 'availableSeatA', 'identityDocumentC'], body: { flightId: '{{e2eFlightId}}', seatNumbers: ['{{availableSeatA}}'], passengers: [passenger('C')], paymentMethod: 'VNPAY', voucherCode: null } }),
+  request({ kind: 'BOUNDARY', runtime: true, status: 400, error: 'VALIDATION_ERROR', name: 'Reject initiate when passenger and seat counts differ', method: 'POST', url: '{{baseUrl}}/api/v1/bookings/initiate', token: 'passengerToken', requires: ['e2eFlightId', 'availableSeatB', 'availableSeatC', 'identityDocumentA'], body: { flightId: '{{e2eFlightId}}', seatNumbers: ['{{availableSeatB}}', '{{availableSeatC}}'], passengers: [passenger('A')], paymentMethod: 'VNPAY', voucherCode: null } }),
+  request({ kind: 'ABNORMAL', runtime: true, status: 422, error: 'BUSINESS_RULE_VIOLATION', name: 'Reject initiate for departed flight', method: 'POST', url: '{{baseUrl}}/api/v1/bookings/initiate', token: 'passengerToken', requires: ['departedFlightId', 'identityDocumentA'], body: { flightId: '{{departedFlightId}}', seatNumbers: ['1A'], passengers: [passenger('A')], paymentMethod: 'VNPAY', voucherCode: null } })
 ]);
 
 folder('05 - Booking query, status, payment and cancel', [

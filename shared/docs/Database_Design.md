@@ -171,7 +171,7 @@ PostgreSQL lưu trữ dữ liệu nghiệp vụ lõi, đòi hỏi tính toàn v�
 | --- | --- | --- |
 | id | UUID | PK |
 | booking_id | UUID | FK → bookings(id), NOT NULL |
-| seat_id | UUID | FK → seats(id), UNIQUE, NOT NULL — đảm bảo 1 ghế = 1 vé |
+| seat_id | UUID | FK → seats(id), NOT NULL — tối đa 1 vé chưa VOIDED và chưa soft-delete cho mỗi ghế; giữ vé VOIDED để audit |
 | pnr_code | VARCHAR(10) | UNIQUE, NOT NULL |
 | status | `ticket_status` | NOT NULL, DEFAULT 'LOCKED' |
 | cabin_class | `cabin_class` | NOT NULL |
@@ -434,7 +434,7 @@ CREATE TABLE tickets (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   deleted_at TIMESTAMPTZ
 );
-CREATE UNIQUE INDEX uq_tickets_seat_active ON tickets (seat_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_tickets_seat_active ON tickets (seat_id) WHERE deleted_at IS NULL AND status <> 'VOIDED';
 CREATE UNIQUE INDEX uq_tickets_pnr_active ON tickets (pnr_code) WHERE deleted_at IS NULL;
 CREATE INDEX idx_tickets_booking_status ON tickets (booking_id, status) WHERE deleted_at IS NULL;
 ```

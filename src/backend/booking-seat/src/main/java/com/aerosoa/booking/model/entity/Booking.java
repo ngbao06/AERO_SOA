@@ -30,7 +30,7 @@ public class Booking {
 
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "booking_status")
     private BookingStatus status = BookingStatus.PENDING_PAYMENT;
 
     @Column(name = "subtotal_amount", nullable = false, precision = 12, scale = 2)
