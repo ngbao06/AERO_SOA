@@ -35,12 +35,19 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.DriverManager;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,7 +64,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Opt in only against a disposable database named booking_saga_test.
- * Hibernate creates and drops its tables; never point this test at the application database.
+ * Recreates its public schema from infrastructure init SQL; never point this test at the application database.
  */
 @EnabledIfEnvironmentVariable(named = "BOOKING_SAGA_TEST_JDBC_URL", matches = ".+")
 class BookingSagaPaymentTransactionTest {
@@ -127,6 +134,7 @@ class BookingSagaPaymentTransactionTest {
         String url = requiredEnvironment("BOOKING_SAGA_TEST_JDBC_URL");
         assertThat(url).as("Only the dedicated disposable booking_saga_test database is allowed")
                 .matches("^jdbc:postgresql://[^/]+/booking_saga_test(?:\\?.*)?$");
+        initializeInfrastructureSchema(url);
         return new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(DataSourceAutoConfiguration.class,
                         HibernateJpaAutoConfiguration.class, JpaRepositoriesAutoConfiguration.class))
@@ -136,10 +144,67 @@ class BookingSagaPaymentTransactionTest {
                         "spring.datasource.username=" + requiredEnvironment("BOOKING_SAGA_TEST_DB_USER"),
                         "spring.datasource.password=" + requiredEnvironment("BOOKING_SAGA_TEST_DB_PASSWORD"),
                         "spring.datasource.driver-class-name=org.postgresql.Driver",
-                        "spring.jpa.hibernate.ddl-auto=create-drop",
+                        "spring.jpa.hibernate.ddl-auto=validate",
                         "spring.jpa.properties.hibernate.hbm2ddl.halt_on_error=true",
                         "spring.jpa.open-in-view=false",
                         "booking.saga.payment-method=BANK_TRANSFER");
+    }
+
+    private void initializeInfrastructureSchema(String url) {
+        try (var connection = DriverManager.getConnection(url,
+                requiredEnvironment("BOOKING_SAGA_TEST_DB_USER"),
+                requiredEnvironment("BOOKING_SAGA_TEST_DB_PASSWORD"));
+             var statement = connection.createStatement()) {
+            try (var result = statement.executeQuery("select current_database()")) {
+                assertThat(result.next()).isTrue();
+                assertThat(result.getString(1)).isEqualTo("booking_saga_test");
+            }
+            String sql = Files.readString(Path.of("../../../infrastructure/init-db/02_booking_db.sql"))
+                    .replace("\\c booking_db;", "");
+            statement.execute("DROP SCHEMA public CASCADE");
+            statement.execute("CREATE SCHEMA public");
+            ScriptUtils.executeSqlScript(connection,
+                    new ByteArrayResource(sql.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception ex) {
+            throw new IllegalStateException("Could not initialize disposable Booking database from infra", ex);
+        }
+    }
+
+    @Test
+    void expiryQueriesUseDatabaseEnumAndOnlyTransitionPendingBookingsOnce() {
+        contextRunner().run(context -> {
+            assertThat(context).hasNotFailed();
+            Fixture fixture = seed(context);
+            BookingRepository bookings = context.getBean(BookingRepository.class);
+            OffsetDateTime cutoff = OffsetDateTime.now();
+            JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            jdbc.update("update bookings set expires_at = ? where id = ?", cutoff.minusSeconds(1), fixture.booking().getId());
+            assertThat(bookings.findExpiredPendingIds(cutoff, PageRequest.of(0, 10)))
+                    .containsExactly(fixture.booking().getId());
+            TransactionTemplate transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+            assertThat(transaction.<Integer>execute(status -> bookings.expirePending(fixture.booking().getId(), cutoff)))
+                    .isEqualTo(1);
+            assertThat(transaction.<Integer>execute(status -> bookings.expirePending(fixture.booking().getId(), cutoff)))
+                    .isZero();
+            assertThat(bookings.findById(fixture.booking().getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.EXPIRED);
+            assertThat(bookings.findExpiredPendingIds(cutoff, PageRequest.of(0, 10))).isEmpty();
+        });
+    }
+
+    @Test
+    void pendingTransitionBindsDatabaseEnumWithoutChangingTerminalBooking() {
+        contextRunner().run(context -> {
+            assertThat(context).hasNotFailed();
+            Fixture fixture = seed(context);
+            BookingRepository bookings = context.getBean(BookingRepository.class);
+            TransactionTemplate transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+            assertThat(transaction.<Integer>execute(status -> bookings.transitionPending(fixture.booking().getId(),
+                    BookingStatus.PAYMENT_FAILED, OffsetDateTime.now()))).isEqualTo(1);
+            assertThat(transaction.<Integer>execute(status -> bookings.transitionPending(fixture.booking().getId(),
+                    BookingStatus.CANCELLED, OffsetDateTime.now()))).isZero();
+            assertThat(bookings.findById(fixture.booking().getId()).orElseThrow().getStatus())
+                    .isEqualTo(BookingStatus.PAYMENT_FAILED);
+        });
     }
 
     private String requiredEnvironment(String name) {

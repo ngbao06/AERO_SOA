@@ -52,6 +52,8 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
+    # Fresh infrastructure init includes the schema through V2; existing history is unchanged.
+    baseline-version: 2
 
   data:
     mongodb:

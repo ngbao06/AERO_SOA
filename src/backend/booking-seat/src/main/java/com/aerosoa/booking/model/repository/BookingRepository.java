@@ -31,21 +31,21 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     Optional<Booking> findBySagaIdAndDeletedAtIsNullForUpdate(@Param("sagaId") UUID sagaId);
 
     @Query("select b.id from Booking b where b.deletedAt is null " +
-            "and b.status = com.aerosoa.booking.model.enums.BookingStatus.PENDING_PAYMENT " +
+            "and b.status = :#{T(com.aerosoa.booking.model.enums.BookingStatus).PENDING_PAYMENT} " +
             "and b.expiresAt <= :cutoff order by b.expiresAt, b.id")
     List<UUID> findExpiredPendingIds(@Param("cutoff") OffsetDateTime cutoff, Pageable pageable);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update Booking b set b.status = :status, b.updatedAt = :updatedAt " +
             "where b.id = :id and b.deletedAt is null " +
-            "and b.status = com.aerosoa.booking.model.enums.BookingStatus.PENDING_PAYMENT")
+            "and b.status = :#{T(com.aerosoa.booking.model.enums.BookingStatus).PENDING_PAYMENT}")
     int transitionPending(@Param("id") UUID id, @Param("status") BookingStatus status,
                           @Param("updatedAt") OffsetDateTime updatedAt);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update Booking b set b.status = com.aerosoa.booking.model.enums.BookingStatus.EXPIRED, " +
+    @Query("update Booking b set b.status = :#{T(com.aerosoa.booking.model.enums.BookingStatus).EXPIRED}, " +
             "b.updatedAt = :cutoff where b.id = :id and b.deletedAt is null " +
-            "and b.status = com.aerosoa.booking.model.enums.BookingStatus.PENDING_PAYMENT " +
+            "and b.status = :#{T(com.aerosoa.booking.model.enums.BookingStatus).PENDING_PAYMENT} " +
             "and b.expiresAt <= :cutoff")
     int expirePending(@Param("id") UUID id, @Param("cutoff") OffsetDateTime cutoff);
     Page<Booking> findByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId, Pageable pageable);
