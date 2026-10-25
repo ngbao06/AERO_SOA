@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1160 680" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="dfd2-loy-title dfd2-loy-desc" id="d-04-dfd-level-2-loyalty-postflight-root">
+        <title id="dfd2-loy-title">DFD Level 2 Loyalty Voucher and Post-Flight Miles</title>
+        <desc id="dfd2-loy-desc">Level 2 Data Flow Diagram decomposing Process P5 into P5.1 Post-Flight Miles and Tier Engine, P5.2 Atomic Points Redemption, and P5.3 Saga Voucher Apply and Restore Handler.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #d-04-dfd-level-2-loyalty-postflight-root { --color-paper:       #f7f9fa;
+      --color-paper-2:     #edf2f7;
+      --color-ink:         #1c2430;
+      --color-muted:       #52606d;
+      --color-soft:        #334e68;
+      --color-rule:        rgba(28,36,48,0.14);
+      --color-accent:      #c8430e;
+      --color-accent-tint: rgba(200,67,14,0.08);
+      --color-link:        #07509e;
+      --font-sans:   'Geist', system-ui, sans-serif;
+      --font-serif:  'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:   'Geist Mono', ui-monospace, monospace; }
+      #d-04-dfd-level-2-loyalty-postflight-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #d-04-dfd-level-2-loyalty-postflight-root .container { max-width: 1280px; margin: 0 auto; }
+      #d-04-dfd-level-2-loyalty-postflight-root .header-eyebrow { font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-soft);
+      margin-bottom: 0.6rem; }
+      #d-04-dfd-level-2-loyalty-postflight-root .subtitle { font-size: 0.96rem;
+      line-height: 1.55;
+      color: var(--color-muted);
+      max-width: 76ch; }
+      #d-04-dfd-level-2-loyalty-postflight-root .diagram-container { overflow-x: auto; }
+      #d-04-dfd-level-2-loyalty-postflight-root .diagram-container { overflow-x: visible; }
+      #d-04-dfd-level-2-loyalty-postflight-root .card-header { display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 0.75rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid rgba(28,36,48,0.08); }
+      #d-04-dfd-level-2-loyalty-postflight-root .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+      #d-04-dfd-level-2-loyalty-postflight-root .card-dot.coral { background: var(--color-accent); }
+      #d-04-dfd-level-2-loyalty-postflight-root .card-dot.link { background: var(--color-link); }
+      #d-04-dfd-level-2-loyalty-postflight-root .card-dot.ink { background: var(--color-ink); }</style>
+          <marker id="d-04-dfd-level-2-loyalty-postflight-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#52606d"/>
+          </marker>
+          <marker id="d-04-dfd-level-2-loyalty-postflight-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#c8430e"/>
+          </marker>
+          <marker id="d-04-dfd-level-2-loyalty-postflight-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#07509e"/>
+          </marker>
+        </defs>
+
+        <!-- Background -->
+        <rect x="0" y="0" width="1160" height="680" fill="#f7f9fa"/>
+
+        <!-- Zones -->
+        <rect x="20" y="24" width="248" height="568" rx="8" fill="#1c2430" stroke="#1c2430" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.14"/>
+        <rect x="32" y="28" width="184" height="12" rx="2" fill="#f7f9fa"/>
+        <text x="124" y="37" fill="#334e68" font-size="7" font-weight="500" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">TRIGGERS &amp; ACTORS</text>
+
+        <rect x="292" y="24" width="460" height="568" rx="8" fill="#1c2430" stroke="#1c2430" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.14"/>
+        <rect x="304" y="28" width="268" height="12" rx="2" fill="#f7f9fa"/>
+        <text x="438" y="37" fill="#334e68" font-size="7" font-weight="500" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">P5 · LOYALTY &amp; VOUCHER SUB-PROCESSES</text>
+
+        <rect x="776" y="24" width="364" height="568" rx="8" fill="#1c2430" stroke="#1c2430" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.14"/>
+        <rect x="788" y="28" width="240" height="12" rx="2" fill="#f7f9fa"/>
+        <text x="908" y="37" fill="#334e68" font-size="7" font-weight="500" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">D5 · POSTGRESQL &amp; MONGODB STORES</text>
+
+        <!-- ===============================================================
+             ARROWS
+             =============================================================== -->
+        <!-- Flight / RabbitMQ -> P5.1 -->
+        <line x1="244" y1="120" x2="340" y2="120" stroke="#52606d" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d-04-dfd-level-2-loyalty-postflight-arrow)"/>
+        <rect x="252" y="98" width="80" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="292" y="108" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">FLIGHT DONE</text>
+
+        <!-- P5.1 <-> D5.1 (loyalty_members + tier_rules) -->
+        <line x1="696" y1="120" x2="808" y2="120" stroke="#c8430e" stroke-width="1.2" marker-end="url(#d-04-dfd-level-2-loyalty-postflight-arrow-accent)"/>
+        <rect x="708" y="98" width="88" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="752" y="108" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">TIER EVAL</text>
+
+        <!-- P5.1 -> D5.3 (loyalty_transaction_history) -->
+        <path d="M 696 144 H 740 Q 748 144 748 152 V 456 Q 748 464 756 464 H 808" fill="none" stroke="#52606d" stroke-width="1.1" marker-end="url(#d-04-dfd-level-2-loyalty-postflight-arrow)"/>
+
+        <!-- Passenger -> P5.2 (Redeem Points for Voucher) -->
+        <line x1="244" y1="296" x2="340" y2="296" stroke="#c8430e" stroke-width="1.4" marker-end="url(#d-04-dfd-level-2-loyalty-postflight-arrow-accent)"/>
+        <rect x="252" y="274" width="80" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="292" y="284" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">REDEEM REQ</text>
+
+        <!-- P5.2 -> D5.1 & D5.2 (Atomic Commit: Deduct Points + Assign Owner) -->
+        <path d="M 696 276 H 724 Q 732 276 732 268 V 144 Q 732 136 740 136 H 808" fill="none" stroke="#c8430e" stroke-width="1.2" marker-end="url(#d-04-dfd-level-2-loyalty-postflight-arrow-accent)"/>
+        <line x1="696" y1="296" x2="808" y2="296" stroke="#c8430e" stroke-width="1.3" marker-end="url(#d-04-dfd-level-2-loyalty-postflight-arrow-accent)"/>
+        <rect x="708" y="304" width="88" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="752" y="314" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">FOR UPDATE</text>
+
+        <!-- P5.2 -> D5.3 (Log REDEEM_VOUCHER) -->
+        <path d="M 696 320 H 760 Q 768 320 768 328 V 480 Q 768 488 776 488 H 808" fill="none" stroke="#52606d" stroke-width="1.1" marker-end="url(#d-04-dfd-level-2-loyalty-postflight-arrow)"/>
+
+        <!-- Saga Orchestrator -> P5.3 (ApplyVoucher / RestoreVoucher) -->
+        <line x1="244" y1="472" x2="340" y2="472" stroke="#07509e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d-04-dfd-level-2-loyalty-postflight-arrow-link)"/>
+        <rect x="248" y="450" width="88" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="292" y="460" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">SAGA CMD</text>
+
+        <!-- P5.3 -> D5.2 (Mark USED or Restore AVAILABLE/EXPIRED) -->
+        <path d="M 696 456 H 784 Q 792 456 792 448 V 320 Q 792 312 800 312 H 808" fill="none" stroke="#07509e" stroke-width="1.2" marker-end="url(#d-04-dfd-level-2-loyalty-postflight-arrow-link)"/>
+        <!-- P5.3 -> D5.3 (processed_commands + voucher_audit_trail) -->
+        <line x1="696" y1="504" x2="808" y2="504" stroke="#52606d" stroke-width="1.2" marker-end="url(#d-04-dfd-level-2-loyalty-postflight-arrow)"/>
+
+        <!-- ===============================================================
+             NODES (9 nodes total)
+             =============================================================== -->
+        <!-- Node 1: Flight Catalog / RabbitMQ -->
+        <rect x="44" y="80" width="200" height="80" rx="6" fill="#f7f9fa"/>
+        <rect x="44" y="80" width="200" height="80" rx="6" fill="#1c2430" stroke="#1c2430" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.35"/>
+        <text x="144" y="108" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Flight Events &amp; Admin</text>
+        <text x="144" y="124" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">rk: flight.completed</text>
+        <text x="144" y="140" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">AwardPointsCommand</text>
+
+        <!-- Node 2: Passenger Actor -->
+        <rect x="44" y="256" width="200" height="80" rx="6" fill="#f7f9fa"/>
+        <rect x="44" y="256" width="200" height="80" rx="6" fill="#52606d" stroke="#334e68" stroke-width="1" fill-opacity="0.10"/>
+        <text x="144" y="284" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Passenger (Member)</text>
+        <text x="144" y="300" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">POST /loyalty/redeem-voucher</text>
+        <text x="144" y="316" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">GET /loyalty/me &amp; /vouchers</text>
+
+        <!-- Node 3: Booking Saga Orchestrator -->
+        <rect x="44" y="432" width="200" height="80" rx="6" fill="#f7f9fa"/>
+        <rect x="44" y="432" width="200" height="80" rx="6" fill="#1c2430" stroke="#1c2430" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.35"/>
+        <text x="144" y="460" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Booking Orchestrator</text>
+        <text x="144" y="476" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ApplyVoucherCommand</text>
+        <text x="144" y="492" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">RestoreVoucherCommand</text>
+
+        <!-- Node 4: P5.1 Post-Flight Miles & Tier Rule Engine -->
+        <rect x="340" y="76" width="356" height="88" rx="6" fill="#f7f9fa"/>
+        <rect x="340" y="76" width="356" height="88" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="348" y="84" width="36" height="12" rx="2" fill="none" stroke="#1c2430" stroke-width="0.8" stroke-opacity="0.4"/>
+        <text x="366" y="93" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P5.1</text>
+        <text x="518" y="108" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Post-Flight Miles &amp; Tier Evaluation</text>
+        <text x="518" y="126" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">record_flight(): Economy 1x · Business 2x miles</text>
+        <text x="518" y="142" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">_evaluate_and_update_tier() against active tier_rules</text>
+
+        <!-- Node 5: P5.2 Atomic Points Redemption (FOCAL #1) -->
+        <rect x="340" y="252" width="356" height="88" rx="6" fill="#f7f9fa"/>
+        <rect x="340" y="252" width="356" height="88" rx="6" fill="#c8430e" stroke="#c8430e" stroke-width="1.4" fill-opacity="0.08"/>
+        <rect x="348" y="260" width="36" height="12" rx="2" fill="none" stroke="#c8430e" stroke-width="0.8" stroke-opacity="0.6"/>
+        <text x="366" y="269" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P5.2</text>
+        <text x="518" y="284" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Atomic Points-to-Voucher Redemption</text>
+        <text x="518" y="302" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">redeem_voucher(): SELECT FOR UPDATE (Member + Voucher)</text>
+        <text x="518" y="318" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Enforce points_balance &gt;= cost · Assign owner_user_id</text>
+
+        <!-- Node 6: P5.3 Saga Voucher Apply & Compensation (FOCAL #2) -->
+        <rect x="340" y="428" width="356" height="96" rx="6" fill="#f7f9fa"/>
+        <rect x="340" y="428" width="356" height="96" rx="6" fill="#c8430e" stroke="#c8430e" stroke-width="1.2" fill-opacity="0.08"/>
+        <rect x="348" y="436" width="36" height="12" rx="2" fill="none" stroke="#c8430e" stroke-width="0.8" stroke-opacity="0.6"/>
+        <text x="366" y="445" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P5.3</text>
+        <text x="518" y="460" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Saga Voucher Apply &amp; Restore Handler</text>
+        <text x="518" y="478" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">handle_apply_voucher(): AVAILABLE → USED (with_for_update)</text>
+        <text x="518" y="494" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">handle_restore_voucher(): USED → AVAILABLE (or EXPIRED)</text>
+        <text x="518" y="510" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Idempotent via commandId / operationKey</text>
+
+        <!-- Node 7: D5.1 PG loyalty_members & tier_rules -->
+        <rect x="808" y="84" width="308" height="72" rx="4" fill="#f7f9fa"/>
+        <rect x="808" y="84" width="308" height="72" rx="4" fill="#1c2430" stroke="#52606d" stroke-width="1" fill-opacity="0.05"/>
+        <text x="824" y="108" fill="#334e68" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">D5.1</text>
+        <text x="864" y="108" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif">PG: loyalty_members &amp; tier_rules</text>
+        <text x="864" y="126" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">points_balance (&gt;= 0) · tier (SILVER/GOLD/DIAMOND)</text>
+        <text x="864" y="140" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">minimum_points · minimum_flight_miles</text>
+
+        <!-- Node 8: D5.2 PG vouchers -->
+        <rect x="808" y="260" width="308" height="72" rx="4" fill="#f7f9fa"/>
+        <rect x="808" y="260" width="308" height="72" rx="4" fill="#1c2430" stroke="#52606d" stroke-width="1" fill-opacity="0.05"/>
+        <text x="824" y="284" fill="#334e68" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">D5.2</text>
+        <text x="864" y="284" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif">PG: vouchers (Single-Use Lock)</text>
+        <text x="864" y="302" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">code (UK) · discount_type · discount_value</text>
+        <text x="864" y="316" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">owner_user_id · used_by_booking_id · expires_at</text>
+
+        <!-- Node 9: D5.3 MongoDB Immutable Ledger & Command Inbox -->
+        <rect x="808" y="440" width="308" height="84" rx="4" fill="#f7f9fa"/>
+        <rect x="808" y="440" width="308" height="84" rx="4" fill="#1c2430" stroke="#52606d" stroke-width="1" fill-opacity="0.05"/>
+        <text x="824" y="464" fill="#334e68" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">D5.3</text>
+        <text x="864" y="464" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif">Mongo: loyalty_mongo Collections</text>
+        <text x="864" y="482" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">loyalty_transaction_history (append-only)</text>
+        <text x="864" y="496" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">processed_commands (Saga idempotency cache)</text>
+        <text x="864" y="510" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">voucher_audit_trail (APPLIED / RESTORED)</text>
+
+        <!-- ===============================================================
+             BOTTOM LEGEND STRIP (y=612..664)
+             =============================================================== -->
+        <line x1="20" y1="612" x2="1140" y2="612" stroke="#1c2430" stroke-width="0.8" stroke-opacity="0.14"/>
+        <text x="24" y="640" fill="#334e68" font-size="8" font-weight="500" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="96" y="631" width="14" height="10" rx="2" fill="#c8430e" stroke="#c8430e" stroke-width="1.2" fill-opacity="0.08"/>
+        <text x="116" y="640" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Atomic Transaction / Saga Handler (P5.2, P5.3)</text>
+
+        <rect x="380" y="631" width="14" height="10" rx="2" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <text x="400" y="640" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Post-Flight Miles Engine (P5.1)</text>
+
+        <rect x="580" y="631" width="14" height="10" rx="2" fill="#1c2430" stroke="#52606d" stroke-width="1" fill-opacity="0.05"/>
+        <text x="600" y="640" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">PostgreSQL / MongoDB Store</text>
+
+        <line x1="772" y1="636" x2="796" y2="636" stroke="#c8430e" stroke-width="1.3" marker-end="url(#d-04-dfd-level-2-loyalty-postflight-arrow-accent)"/>
+        <text x="804" y="640" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Row-Locked SQL Mutation</text>
+
+        <line x1="964" y1="636" x2="988" y2="636" stroke="#07509e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d-04-dfd-level-2-loyalty-postflight-arrow-link)"/>
+        <text x="996" y="640" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Saga Command / Event</text>
+      </svg>

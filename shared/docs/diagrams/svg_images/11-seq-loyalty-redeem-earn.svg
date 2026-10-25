@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 790" role="img" aria-labelledby="seq11-title seq11-desc" id="d-11-seq-loyalty-redeem-earn-root">
+      <title id="seq11-title">Sequence Diagram — Tích điểm Loyalty &amp; Đổi điểm lấy Voucher</title>
+      <desc id="seq11-desc">Biểu đồ tuần tự 5 lifeline mô tả quá trình cộng điểm tự động khi chuyến bay hoàn tất, tự động xét nâng hạng thẻ (OPT), và luồng hành khách đổi điểm thưởng thành mã voucher.</desc>
+      <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #d-11-seq-loyalty-redeem-earn-root { --paper: #f7f9fa;
+    --paper-2: #edf2f7;
+    --ink: #1c2430;
+    --muted: #52606d;
+    --soft: #334e68;
+    --accent: #c8430e;
+    --accent-tint: rgba(200, 67, 14, 0.08);
+    --link: #07509e;
+    --rule: rgba(28, 36, 48, 0.14); }
+      #d-11-seq-loyalty-redeem-earn-root { color: var(--ink); font-family: 'DM Sans', -apple-system, sans-serif; }
+      #d-11-seq-loyalty-redeem-earn-root .page { max-width: 1400px; margin: 0 auto; }
+      #d-11-seq-loyalty-redeem-earn-root .subtitle { font-size: 13.5px;
+    color: var(--muted);
+    max-width: 900px;
+    line-height: 1.5; }
+      #d-11-seq-loyalty-redeem-earn-root .meta { font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.6; }
+      #d-11-seq-loyalty-redeem-earn-root .diagram-container { width: 100%;
+    overflow-x: auto;
+    background: #ffffff;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 16px; }
+      #d-11-seq-loyalty-redeem-earn-root .diagram-container { overflow-x: visible; }
+      #d-11-seq-loyalty-redeem-earn-root .footer-notes { margin-top: 20px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px; }
+      #d-11-seq-loyalty-redeem-earn-root .note-card { background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 12px 14px; }
+      #d-11-seq-loyalty-redeem-earn-root .note-card h3 { font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--soft);
+    margin-bottom: 6px; }
+      #d-11-seq-loyalty-redeem-earn-root .note-card p { font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45; }</style>
+        <marker id="d-11-seq-loyalty-redeem-earn-arrow-sync" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#07509e"/>
+        </marker>
+        <marker id="d-11-seq-loyalty-redeem-earn-arrow-return" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#52606d"/>
+        </marker>
+        <marker id="d-11-seq-loyalty-redeem-earn-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#c8430e"/>
+        </marker>
+        <marker id="d-11-seq-loyalty-redeem-earn-arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polyline points="0 0, 8 3, 0 6" fill="none" stroke="#52606d" stroke-width="1.2"/>
+        </marker>
+      </defs>
+
+      <!-- ========================================================= -->
+      <!-- LIFELINES (5 Vertical Dashed Lines: x=130, 395, 660, 925, 1190) -->
+      <!-- ========================================================= -->
+      <line x1="130" y1="84" x2="130" y2="728" stroke="#1c2430" stroke-width="1.2" stroke-dasharray="4,4" stroke-opacity="0.22"/>
+      <line x1="395" y1="84" x2="395" y2="728" stroke="#1c2430" stroke-width="1.2" stroke-dasharray="4,4" stroke-opacity="0.22"/>
+      <line x1="660" y1="84" x2="660" y2="728" stroke="#1c2430" stroke-width="1.2" stroke-dasharray="4,4" stroke-opacity="0.22"/>
+      <line x1="925" y1="84" x2="925" y2="728" stroke="#1c2430" stroke-width="1.2" stroke-dasharray="4,4" stroke-opacity="0.22"/>
+      <line x1="1190" y1="84" x2="1190" y2="728" stroke="#1c2430" stroke-width="1.2" stroke-dasharray="4,4" stroke-opacity="0.22"/>
+
+      <!-- ========================================================= -->
+      <!-- COMBINED FRAGMENT: OPT [Tier Upgrade Threshold Reached] -->
+      <!-- ========================================================= -->
+      <rect x="620" y="292" width="600" height="104" rx="4" fill="#1c2430" stroke="#1c2430" stroke-width="1.2" fill-opacity="0.02" stroke-opacity="0.24"/>
+      <rect x="620" y="292" width="46" height="18" rx="2" fill="#f7f9fa" stroke="#1c2430" stroke-width="1" stroke-opacity="0.24"/>
+      <text x="643" y="304" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" letter-spacing="0.12em" fill="#52606d">OPT</text>
+      <text x="678" y="305" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#334e68">[if points_balance &gt;= TierRule.min_points (SILVER / GOLD / PLATINUM)]</text>
+
+      <!-- ========================================================= -->
+      <!-- ACTIVATION BARS -->
+      <!-- ========================================================= -->
+      <!-- Actor (Admin / Passenger) -->
+      <rect x="126" y="108" width="8" height="44" fill="#1c2430" stroke="#52606d" stroke-width="0.8" fill-opacity="0.07"/>
+      <rect x="126" y="436" width="8" height="260" fill="#1c2430" stroke="#52606d" stroke-width="0.8" fill-opacity="0.07"/>
+      <!-- Flight Catalog Service -->
+      <rect x="391" y="116" width="8" height="48" fill="#1c2430" stroke="#52606d" stroke-width="0.8" fill-opacity="0.07"/>
+      <!-- RabbitMQ Broker -->
+      <rect x="656" y="148" width="8" height="44" fill="#1c2430" stroke="#52606d" stroke-width="0.8" fill-opacity="0.07"/>
+      <rect x="656" y="344" width="8" height="36" fill="#1c2430" stroke="#52606d" stroke-width="0.8" fill-opacity="0.07"/>
+      <!-- Loyalty & Voucher Service -->
+      <rect x="921" y="180" width="8" height="208" fill="#c8430e" stroke="#c8430e" stroke-width="0.9" fill-opacity="0.12"/>
+      <rect x="921" y="444" width="8" height="244" fill="#c8430e" stroke="#c8430e" stroke-width="0.9" fill-opacity="0.12"/>
+      <!-- PostgreSQL + MongoDB Persistence -->
+      <rect x="1186" y="216" width="8" height="140" fill="#1c2430" stroke="#52606d" stroke-width="0.8" fill-opacity="0.07"/>
+      <rect x="1186" y="484" width="8" height="156" fill="#1c2430" stroke="#52606d" stroke-width="0.8" fill-opacity="0.07"/>
+
+      <!-- ========================================================= -->
+      <!-- PART A: POST-FLIGHT POINTS EARN & TIER UPGRADE -->
+      <!-- ========================================================= -->
+      <text x="44" y="102" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#334e68">FLOW A · ASYNC POST-FLIGHT POINTS ACCRUAL &amp; TIER EVALUATION</text>
+
+      <!-- Msg 1: Admin/Ops -> Flight Catalog (Mark flight COMPLETED) -->
+      <line x1="134" y1="124" x2="391" y2="124" stroke="#07509e" stroke-width="1.4" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-sync)"/>
+      <text x="262" y="117" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="500" fill="#1c2430">1. PUT /api/v1/flights/{id} (status = COMPLETED)</text>
+
+      <!-- Msg 2: Flight Catalog -> RabbitMQ (Publish flight.completed) -->
+      <line x1="399" y1="156" x2="656" y2="156" stroke="#52606d" stroke-width="1.3" stroke-dasharray="5,3" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-open)"/>
+      <text x="527" y="149" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#1c2430">2. Publish Event: flight.completed (flight_id, passengers[])</text>
+
+      <!-- Msg 3: RabbitMQ -> Loyalty Service (Consume handle_flight_completed) -->
+      <line x1="664" y1="188" x2="921" y2="188" stroke="#52606d" stroke-width="1.3" stroke-dasharray="5,3" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-open)"/>
+      <text x="792" y="181" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#1c2430">3. handle_flight_completed() / handle_award_points()</text>
+
+      <!-- Msg 4: Loyalty Service -> DB (Query TierRule multiplier + Update balance) -->
+      <line x1="929" y1="228" x2="1186" y2="228" stroke="#07509e" stroke-width="1.3" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-sync)"/>
+      <text x="1057" y="221" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#07509e">4. Check processed_commands + Calc floor(amount/1000)*multiplier</text>
+
+      <!-- Msg 5: DB -> Loyalty Service (Return updated member & ledger entry) -->
+      <line x1="1186" y1="264" x2="929" y2="264" stroke="#52606d" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-return)"/>
+      <text x="1057" y="257" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">5. PG loyalty_members updated + Mongo loyalty_transaction_history</text>
+
+      <!-- Inside OPT: Tier Upgrade -->
+      <!-- Msg 6: Loyalty Service -> DB (_evaluate_and_update_tier) -->
+      <line x1="929" y1="332" x2="1186" y2="332" stroke="#07509e" stroke-width="1.3" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-sync)"/>
+      <text x="1057" y="325" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#07509e">6. _evaluate_and_update_tier() → UPDATE tier_name, tier_updated_at</text>
+
+      <!-- Msg 7: Loyalty Service -> RabbitMQ (Publish loyalty.tier.upgraded) -->
+      <line x1="921" y1="368" x2="664" y2="368" stroke="#52606d" stroke-width="1.3" stroke-dasharray="5,3" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-open)"/>
+      <text x="792" y="361" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#1c2430">7. Publish Event: loyalty.tier.upgraded &amp; loyalty.points.earned</text>
+
+      <!-- ========================================================= -->
+      <!-- PART B: PASSENGER REDEEM POINTS FOR VOUCHER -->
+      <!-- ========================================================= -->
+      <line x1="40" y1="416" x2="1280" y2="416" stroke="#1c2430" stroke-width="1" stroke-opacity="0.16"/>
+      <text x="44" y="432" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#c8430e">FLOW B · SYNC REDEEM LOYALTY POINTS FOR PERSONAL VOUCHER</text>
+
+      <!-- Msg 8: Passenger -> Loyalty Service (POST /api/v1/loyalty/redeem-voucher) -->
+      <line x1="134" y1="456" x2="921" y2="456" stroke="#07509e" stroke-width="1.4" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-sync)"/>
+      <text x="527" y="449" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="500" fill="#1c2430">8. POST /api/v1/loyalty/redeem-voucher (points_to_spend, discount_value, valid_days)</text>
+
+      <!-- Msg 9: Loyalty Service -> DB (Verify points_balance >= points_to_spend & Deduct) -->
+      <line x1="929" y1="504" x2="1186" y2="504" stroke="#07509e" stroke-width="1.3" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-sync)"/>
+      <text x="1057" y="497" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#07509e">9. Deduct points_balance + INSERT vouchers(code=LYL-XXXX, max_uses=1)</text>
+
+      <!-- Msg 10: Loyalty Service -> DB (Append Mongo Ledger REDEEM & Audit Trail) -->
+      <line x1="929" y1="564" x2="1186" y2="564" stroke="#07509e" stroke-width="1.3" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-sync)"/>
+      <text x="1057" y="557" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#07509e">10. Append Mongo loyalty_transaction_history(type=REDEEM) + voucher_audit_trail</text>
+
+      <!-- Msg 11: DB -> Loyalty Service (Commit OK) -->
+      <line x1="1186" y1="616" x2="929" y2="616" stroke="#52606d" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-return)"/>
+      <text x="1057" y="609" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">11. Transaction committed (new_balance, voucher entity)</text>
+
+      <!-- Msg 12 (HEADLINE SUCCESS — Solid Coral): Loyalty Service -> Passenger -->
+      <line x1="921" y1="668" x2="134" y2="668" stroke="#c8430e" stroke-width="2" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-accent)"/>
+      <text x="527" y="660" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">12. 200 OK (voucher_code="LYL-8F92A1", discount_value, remaining_points)</text>
+
+      <!-- ========================================================= -->
+      <!-- ACTOR HEADER BOXES (Top Row) -->
+      <!-- ========================================================= -->
+      <rect x="40" y="24" width="180" height="60" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="130" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#334e68">CLIENT / ACTOR</text>
+      <text x="130" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1c2430">Passenger / Admin</text>
+
+      <rect x="300" y="24" width="190" height="60" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="395" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#334e68">GO SERVICE · :8081</text>
+      <text x="395" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1c2430">Flight Catalog</text>
+
+      <rect x="565" y="24" width="190" height="60" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="660" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#334e68">AMQP 0-9-1 · :5672</text>
+      <text x="660" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1c2430">RabbitMQ Broker</text>
+
+      <rect x="825" y="24" width="200" height="60" rx="6" fill="#c8430e" stroke="#c8430e" stroke-width="1.8" fill-opacity="0.08"/>
+      <text x="925" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#c8430e">FASTAPI · :8084 (FOCAL)</text>
+      <text x="925" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1c2430">LoyaltyService</text>
+
+      <rect x="1090" y="24" width="200" height="60" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="1190" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#334e68">POLYGLOT PERSISTENCE</text>
+      <text x="1190" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1c2430">Postgres + MongoDB</text>
+
+      <!-- ========================================================= -->
+      <!-- LEGEND BAR -->
+      <!-- ========================================================= -->
+      <rect x="40" y="740" width="1250" height="36" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1" stroke-opacity="0.14"/>
+      <text x="58" y="762" font-family="'JetBrains Mono', monospace" font-size="10" font-weight="600" fill="#334e68">LEGEND:</text>
+      <line x1="125" y1="758" x2="165" y2="758" stroke="#07509e" stroke-width="1.4" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-sync)"/>
+      <text x="174" y="762" font-size="11" fill="#1c2430">Sync Call (HTTP / SQL / Mongo)</text>
+      <line x1="375" y1="758" x2="415" y2="758" stroke="#52606d" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-return)"/>
+      <text x="424" y="762" font-size="11" fill="#1c2430">Sync Return</text>
+      <line x1="535" y1="758" x2="575" y2="758" stroke="#52606d" stroke-width="1.3" stroke-dasharray="5,3" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-open)"/>
+      <text x="584" y="762" font-size="11" fill="#1c2430">Async Domain Event (RabbitMQ)</text>
+      <line x1="815" y1="758" x2="855" y2="758" stroke="#c8430e" stroke-width="2" marker-end="url(#d-11-seq-loyalty-redeem-earn-arrow-accent)"/>
+      <text x="864" y="762" font-size="11" font-weight="600" fill="#c8430e">Headline Success (Voucher Issued)</text>
+    </svg>

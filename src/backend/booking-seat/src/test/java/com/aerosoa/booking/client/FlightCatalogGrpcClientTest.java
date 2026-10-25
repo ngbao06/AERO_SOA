@@ -8,10 +8,14 @@ import com.aerosoa.flight.v1.VerifyFlightStatusResponse;
 import io.grpc.ManagedChannel;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -80,24 +84,26 @@ class FlightCatalogGrpcClientTest {
         assertThat(actual.getBasePriceEconomy().getAmount()).isEqualTo("1200000.00");
     }
 
-    @Test
-    @DisplayName("verifyFlightStatus propagates StatusRuntimeException when gRPC call fails")
-    void verifyFlightStatus_grpcError_propagatesException() {
-        // given
-        StatusRuntimeException grpcError = Status.UNAVAILABLE.withDescription("connection refused").asRuntimeException();
+    @ParameterizedTest
+    @CsvSource({"UNAVAILABLE,503", "DEADLINE_EXCEEDED,503", "NOT_FOUND,404", "INTERNAL,502"})
+    void grpcFailuresMapToHttpAndPreserveTheirCause(Status.Code code, int httpStatus) {
+        StatusRuntimeException grpcError = Status.fromCode(code).asRuntimeException();
         when(stub.verifyFlightStatus(any(VerifyFlightStatusRequest.class))).thenThrow(grpcError);
-
-        // when / then
         assertThatThrownBy(() -> client.verifyFlightStatus("flight-123"))
-                .isInstanceOf(StatusRuntimeException.class)
-                .hasMessageContaining("connection refused");
+                .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                    assertThat(exception.getStatusCode().value()).isEqualTo(httpStatus);
+                    assertThat(exception.getCause()).isSameAs(grpcError);
+                    assertThat(exception.getReason()).contains("flight-123");
+                    assertThatThrownBy(() -> client.verifyFlightStatusFallback("flight-123", exception))
+                            .isSameAs(exception);
+                });
     }
 
     @Test
     @DisplayName("verifyFlightStatusFallback throws 503 SERVICE_UNAVAILABLE")
     void fallback_throws503() {
         // given
-        Throwable cause = new RuntimeException("circuit open");
+        Throwable cause = CallNotPermittedException.createCallNotPermittedException(CircuitBreaker.ofDefaults("flight"));
 
         // when / then
         assertThatThrownBy(() -> client.verifyFlightStatusFallback("flight-123", cause))
@@ -105,7 +111,17 @@ class FlightCatalogGrpcClientTest {
                 .satisfies(ex -> {
                     ResponseStatusException rse = (ResponseStatusException) ex;
                     assertThat(rse.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-                    assertThat(rse.getReason()).containsIgnoringCase("temporarily unavailable");
+                    assertThat(rse.getCause()).isSameAs(cause);
+                });
+    }
+
+    @Test
+    void unexpectedFailureMapsToBadGateway() {
+        RuntimeException cause = new RuntimeException("Unexpected upstream failure");
+        assertThatThrownBy(() -> client.verifyFlightStatusFallback("flight-123", cause))
+                .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                    assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                    assertThat(exception.getCause()).isSameAs(cause);
                 });
     }
 

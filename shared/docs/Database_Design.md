@@ -171,7 +171,7 @@ PostgreSQL lưu trữ dữ liệu nghiệp vụ lõi, đòi hỏi tính toàn v�
 | --- | --- | --- |
 | id | UUID | PK |
 | booking_id | UUID | FK → bookings(id), NOT NULL |
-| seat_id | UUID | FK → seats(id), UNIQUE, NOT NULL — đảm bảo 1 ghế = 1 vé |
+| seat_id | UUID | FK → seats(id), NOT NULL — tối đa 1 vé chưa VOIDED và chưa soft-delete cho mỗi ghế; giữ vé VOIDED để audit |
 | pnr_code | VARCHAR(10) | UNIQUE, NOT NULL |
 | status | `ticket_status` | NOT NULL, DEFAULT 'LOCKED' |
 | cabin_class | `cabin_class` | NOT NULL |
@@ -352,6 +352,27 @@ CREATE TABLE flights (
 );
 CREATE INDEX idx_flights_search ON flights (departure_airport_id, arrival_airport_id, departure_time) WHERE deleted_at IS NULL;
 CREATE INDEX idx_flights_status ON flights (status, departure_time) WHERE deleted_at IS NULL;
+
+CREATE TABLE flight_outbox_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_id UUID NOT NULL,
+  event_type VARCHAR(64) NOT NULL,
+  routing_key VARCHAR(128) NOT NULL,
+  payload JSONB NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  retry_count INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  published_at TIMESTAMPTZ
+);
+CREATE INDEX idx_flight_outbox_status_created ON flight_outbox_events (status, created_at);
+
+CREATE TABLE flight_inbox_events (
+  message_id UUID PRIMARY KEY,
+  event_type VARCHAR(64) NOT NULL,
+  producer VARCHAR(64),
+  processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 ```
 
 ### 4.3 `booking_db`
@@ -413,7 +434,7 @@ CREATE TABLE tickets (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   deleted_at TIMESTAMPTZ
 );
-CREATE UNIQUE INDEX uq_tickets_seat_active ON tickets (seat_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_tickets_seat_active ON tickets (seat_id) WHERE deleted_at IS NULL AND status <> 'VOIDED';
 CREATE UNIQUE INDEX uq_tickets_pnr_active ON tickets (pnr_code) WHERE deleted_at IS NULL;
 CREATE INDEX idx_tickets_booking_status ON tickets (booking_id, status) WHERE deleted_at IS NULL;
 ```
@@ -1330,10 +1351,11 @@ classDiagram
 
   class report_snapshots {
     +ObjectId _id
-    +String report_type
-    +Date snapshot_at
+    +String snapshot_type
+    +Date period_start
+    +Date period_end
     +Object data
-    +String schema_version
+    +Date created_at
     <<read-model>>
   }
 

@@ -12,7 +12,7 @@ import java.util.UUID;
 
 @Component
 public class RequestIdFilter extends OncePerRequestFilter {
-    public static final String ATTRIBUTE = RequestIdFilter.class.getName() + ".requestId";
+    public static final String ATTRIBUTE = "com.aerosoa.booking.middleware.RequestIdFilter.requestId";
     public static final String HEADER = "X-Request-Id";
 
     @Override

@@ -8,7 +8,7 @@ export default defineConfig({
     port: 3000,
     proxy: {
       '/api/v1': {
-        target: 'http://localhost:8080',
+        target: process.env.VITE_GATEWAY_URL || 'http://localhost',
         changeOrigin: true,
       },
     },

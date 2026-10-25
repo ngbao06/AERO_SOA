@@ -1,0 +1,114 @@
+.seat-map-legend-box {
+  margin-top: 0;
+  padding: 18px 16px;
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  width: 100%;
+}
+
+.legend-header-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--navy);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.legend-items-container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.legend-item-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.legend-seat-sample {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1.5px solid;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.legend-seat-sample.standard {
+  background: #FFFFFF;
+  border-color: #94A3B8;
+  color: var(--navy);
+}
+
+.legend-seat-sample.extra-legroom {
+  background: #E0F2FE;
+  border-color: #0284C7;
+  color: #0369A1;
+}
+
+.legend-seat-sample.forward {
+  background: #FEF3C7;
+  border-color: #D97706;
+  color: #B45309;
+}
+
+.legend-seat-sample.business {
+  background: #F5F3FF;
+  border-color: #7C3AED;
+  color: #6D28D9;
+}
+
+.legend-seat-sample.selected {
+  background: linear-gradient(135deg, var(--accent) 0%, #EA580C 100%);
+  border-color: #C2410C;
+  color: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(255, 94, 31, 0.3);
+}
+
+.legend-seat-sample.locked {
+  background: repeating-linear-gradient(
+    45deg,
+    #FEF9C3,
+    #FEF9C3 4px,
+    #FEF08A 4px,
+    #FEF08A 8px
+  );
+  border-color: #EAB308;
+  color: #854D0E;
+}
+
+.legend-seat-sample.occupied {
+  background: #E2E8F0;
+  border-color: #CBD5E1;
+  color: #94A3B8;
+}
+
+.legend-exit-sample {
+  background: #DC2626;
+  color: #FFFFFF;
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 3px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+}
+
+.legend-label-text {
+  line-height: 1.2;
+}
+

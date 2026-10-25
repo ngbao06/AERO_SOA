@@ -2,9 +2,15 @@ package flight
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
+	bookingClient "github.com/aero-soa/flight-catalog-service/internal/client/booking"
+	"github.com/aero-soa/flight-catalog-service/internal/events"
+	"github.com/aero-soa/flight-catalog-service/internal/events/publisher"
 	"github.com/aero-soa/flight-catalog-service/internal/model"
 	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
 	"github.com/aero-soa/flight-catalog-service/internal/repository/redis"
@@ -12,11 +18,24 @@ import (
 
 // Service handles business rules for flights.
 type Service struct {
-	flightRepo  *postgres.FlightRepo
-	airportRepo *postgres.AirportRepo
-	airlineRepo *postgres.AirlineRepo
-	planeRepo   *postgres.PlaneRepo
-	flightCache *redis.FlightCache
+	flightRepo   *postgres.FlightRepo
+	airportRepo  *postgres.AirportRepo
+	airlineRepo  *postgres.AirlineRepo
+	planeRepo    *postgres.PlaneRepo
+	flightCache  *redis.FlightCache
+	publisher    publisher.Publisher
+	outboxRepo   *postgres.OutboxRepo
+	seatProvider bookingClient.SeatProvider
+}
+
+// SetSeatProvider assigns the Booking & Seat Service query boundary.
+func (s *Service) SetSeatProvider(provider bookingClient.SeatProvider) {
+	s.seatProvider = provider
+}
+
+// SetOutboxRepo assigns the Outbox repository for durable event storage.
+func (s *Service) SetOutboxRepo(repo *postgres.OutboxRepo) {
+	s.outboxRepo = repo
 }
 
 // NewService initializes a new flight Service with database repositories and cache.
@@ -34,6 +53,16 @@ func NewService(
 		planeRepo:   planeRepo,
 		flightCache: flightCache,
 	}
+}
+
+// SetPublisher assigns an event publisher for Saga and domain events
+func (s *Service) SetPublisher(p publisher.Publisher) {
+	s.publisher = p
+}
+
+// GetPublisher returns the assigned event publisher
+func (s *Service) GetPublisher() publisher.Publisher {
+	return s.publisher
 }
 
 type ListResult struct {
@@ -87,10 +116,16 @@ func (s *Service) GetForVerificationByID(id string) (*model.Flight, error) {
 	return s.flightRepo.GetForVerificationByID(id)
 }
 
+// GetWithPlaneByID serves the seat map lookups that need the plane cabin layout.
+func (s *Service) GetWithPlaneByID(id string) (*model.Flight, error) {
+	return s.flightRepo.GetWithPlaneByID(id)
+}
+
 // Error definitions for status codes
 var ErrConflict = &serviceError{code: "RESOURCE_CONFLICT"}
 var ErrBusiness = &serviceError{code: "BUSINESS_RULE_VIOLATION"}
 var ErrStatusTransition = &serviceError{code: "INVALID_STATUS_TRANSITION"}
+var ErrSeatProviderUnavailable = errors.New("booking seat provider unavailable")
 
 type serviceError struct{ code string }
 
@@ -316,17 +351,270 @@ func (s *Service) UpdateStatus(id, nextStatus, reason string) (*model.Flight, er
 		return nil, fmt.Errorf("%w: invalid transition from %s to %s", ErrStatusTransition, current, nextStatus)
 	}
 
-	if err := s.flightRepo.UpdateStatus(id, nextStatus); err != nil {
-		return nil, err
+	var outboxEvents []*model.OutboxEvent
+	if s.outboxRepo != nil {
+		payload := events.FlightStatusChangedPayload{
+			FlightID:  id,
+			OldStatus: current,
+			NewStatus: nextStatus,
+			Reason:    reason,
+		}
+		env, envErr := events.NewEnvelope("FlightStatusChanged", "", id, payload)
+		if envErr != nil {
+			return nil, fmt.Errorf("create FlightStatusChanged envelope: %w", envErr)
+		}
+		body, jsonErr := json.Marshal(env)
+		if jsonErr != nil {
+			return nil, fmt.Errorf("marshal FlightStatusChanged envelope: %w", jsonErr)
+		}
+		outboxEvents = append(outboxEvents, &model.OutboxEvent{
+			EventID:    env.EventID,
+			EventType:  env.EventType,
+			RoutingKey: publisher.RoutingKeyFlightStatusChanged,
+			Payload:    body,
+			Status:     "PENDING",
+		})
+
+		if nextStatus == "DEPARTED" {
+			payloadDep := events.FlightDepartedPayload{
+				FlightID:       id,
+				PreviousStatus: current,
+				NewStatus:      "DEPARTED",
+			}
+			envDep, depErr := events.NewEnvelope("FlightDeparted", "", id, payloadDep)
+			if depErr != nil {
+				return nil, fmt.Errorf("create FlightDeparted envelope: %w", depErr)
+			}
+			bodyDep, depJsonErr := json.Marshal(envDep)
+			if depJsonErr != nil {
+				return nil, fmt.Errorf("marshal FlightDeparted envelope: %w", depJsonErr)
+			}
+			outboxEvents = append(outboxEvents, &model.OutboxEvent{
+				EventID:    envDep.EventID,
+				EventType:  envDep.EventType,
+				RoutingKey: publisher.RoutingKeyFlightDeparted,
+				Payload:    bodyDep,
+				Status:     "PENDING",
+			})
+		}
 	}
 
-	// NOTE: [Tuần 5 - Saga Orchestration & RabbitMQ] Emit FlightDeparted event when nextStatus == "DEPARTED"
+	// [FLT-S5-002] Atomic CAS status update AND outbox persistence in the same transaction
+	updatedFlight, err := s.flightRepo.UpdateStatusWithOutbox(id, current, nextStatus, outboxEvents...)
+	if err != nil {
+		if errors.Is(err, postgres.ErrStatusConflict) {
+			return nil, fmt.Errorf("%w: concurrent transition conflict from %s to %s", ErrStatusTransition, current, nextStatus)
+		}
+		return nil, err
+	}
+	if updatedFlight == nil {
+		return nil, nil
+	}
+
+	if s.outboxRepo != nil && s.publisher != nil {
+		// Drain outbox with publisher confirms
+		_ = s.ProcessPendingOutbox(context.Background())
+	} else if s.outboxRepo == nil && s.publisher != nil {
+		// Fallback when outbox is disabled (e.g. unit tests without DB)
+		_ = s.publisher.PublishFlightStatusChanged(context.Background(), id, current, nextStatus, nil, reason)
+		if nextStatus == "DEPARTED" {
+			_ = s.publisher.PublishFlightDeparted(context.Background(), id, current)
+		}
+	}
 
 	// Invalidate search cache
 	_ = s.flightCache.InvalidateAllSearch(context.Background())
 
-	flight.Status = nextStatus
-	return flight, nil
+	return s.flightRepo.GetByID(id)
+}
+
+// CabinAvailability describes seats availability breakdown for a cabin
+type CabinAvailability struct {
+	Total     int `json:"total"`
+	Available int `json:"available"`
+}
+
+// AvailabilityResult wraps real-time seat availability data
+type AvailabilityResult struct {
+	FlightID       string            `json:"flightId"`
+	FlightNumber   string            `json:"flightNumber"`
+	Status         string            `json:"status"`
+	TotalSeats     int               `json:"totalSeats"`
+	AvailableSeats int               `json:"availableSeats"`
+	Economy        CabinAvailability `json:"economy"`
+	Business       CabinAvailability `json:"business"`
+}
+
+type flightGetter interface {
+	GetByID(id string) (*model.Flight, error)
+}
+
+// AvailabilityService isolates the live Booking seat aggregation boundary for tests.
+type AvailabilityService struct {
+	flights      flightGetter
+	seatProvider bookingClient.SeatProvider
+}
+
+// NewAvailabilityService builds a live availability reader without fallback data.
+func NewAvailabilityService(flights flightGetter, provider bookingClient.SeatProvider) *AvailabilityService {
+	return &AvailabilityService{flights: flights, seatProvider: provider}
+}
+
+// GetAvailability returns live Booking-owned seat state.
+func (s *Service) GetAvailability(ctx context.Context, id string) (*AvailabilityResult, error) {
+	reader := &AvailabilityService{flights: s.flightRepo, seatProvider: s.seatProvider}
+	return reader.GetAvailability(ctx, id)
+}
+
+// GetAvailability returns live Booking-owned seat state and never substitutes catalog capacity.
+func (s *AvailabilityService) GetAvailability(ctx context.Context, id string) (*AvailabilityResult, error) {
+	flight, err := s.flights.GetByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if flight == nil {
+		return nil, nil
+	}
+
+	if s.seatProvider == nil {
+		return nil, fmt.Errorf("%w: booking seat provider is not configured", ErrSeatProviderUnavailable)
+	}
+
+	seats, err := s.seatProvider.GetSeats(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrSeatProviderUnavailable, err)
+	}
+	return aggregateAvailability(flight, seats)
+}
+
+func aggregateAvailability(flight *model.Flight, seats []bookingClient.Seat) (*AvailabilityResult, error) {
+	result := &AvailabilityResult{
+		FlightID:     flight.ID,
+		FlightNumber: flight.FlightNumber,
+		Status:       flight.Status,
+	}
+	for _, seat := range seats {
+		var cabin *CabinAvailability
+		switch strings.ToUpper(seat.CabinClass) {
+		case "ECONOMY":
+			cabin = &result.Economy
+		case "BUSINESS":
+			cabin = &result.Business
+		default:
+			return nil, fmt.Errorf("unsupported cabin class %q for seat %s", seat.CabinClass, seat.SeatNumber)
+		}
+		status := strings.ToUpper(seat.Status)
+		switch status {
+		case "AVAILABLE", "LOCKED", "SOLD", "BLOCKED":
+		default:
+			return nil, fmt.Errorf("unsupported seat status %q for seat %s", seat.Status, seat.SeatNumber)
+		}
+		cabin.Total++
+		result.TotalSeats++
+		if status == "AVAILABLE" && !seat.TemporarilyLocked {
+			cabin.Available++
+			result.AvailableSeats++
+		}
+	}
+	return result, nil
+}
+
+// MoveDueFlightsToBoarding advances flights whose departure time has passed.
+func (s *Service) MoveDueFlightsToBoarding(ctx context.Context, now time.Time) error {
+	ids, err := s.flightRepo.ListDueForBoarding(now, 100)
+	if err != nil {
+		return err
+	}
+
+	var transitions []postgres.ClaimedStatusTransition
+	for _, id := range ids {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		payload := events.FlightStatusChangedPayload{
+			FlightID:  id,
+			OldStatus: "SCHEDULED",
+			NewStatus: "BOARDING",
+			Reason:    "Departure time reached",
+		}
+		env, _ := events.NewEnvelope("FlightStatusChanged", "", id, payload)
+		body, _ := json.Marshal(env)
+
+		var outboxEvt *model.OutboxEvent
+		if s.outboxRepo != nil {
+			outboxEvt = &model.OutboxEvent{
+				EventID:    env.EventID,
+				EventType:  env.EventType,
+				RoutingKey: publisher.RoutingKeyFlightStatusChanged,
+				Payload:    body,
+				Status:     "PENDING",
+				CreatedAt:  time.Now().UTC(),
+			}
+		}
+
+		transition, claimed, err := s.flightRepo.ClaimForBoarding(id, now, outboxEvt)
+		if err != nil {
+			return err
+		}
+		if !claimed {
+			continue
+		}
+		transitions = append(transitions, transition)
+	}
+
+	var drainErr error
+	if s.outboxRepo != nil && s.publisher != nil {
+		// [FLT-S5-002] Drain outbox records created during ClaimForBoarding transactions.
+		// Only the saved envelope with its canonical EventID is published, then marked PUBLISHED via CAS.
+		drainErr = s.ProcessPendingOutbox(ctx)
+	} else if s.publisher != nil {
+		// Fallback for tests/environments without outbox repository
+		for _, transition := range transitions {
+			if err := s.publisher.PublishFlightStatusChanged(ctx, transition.Flight.ID, transition.PreviousStatus, "BOARDING", nil, "Departure time reached"); err != nil {
+				if drainErr == nil {
+					drainErr = fmt.Errorf("publish BOARDING transition for flight %s: %w", transition.Flight.ID, err)
+				}
+			}
+		}
+	}
+
+	if len(transitions) > 0 {
+		_ = s.flightCache.InvalidateAllSearch(ctx)
+	}
+	return drainErr
+}
+
+// ProcessPendingOutbox polls and drains un-published outbox events to RabbitMQ.
+func (s *Service) ProcessPendingOutbox(ctx context.Context) error {
+	if s.outboxRepo == nil || s.publisher == nil {
+		return nil
+	}
+	// [FLT-S5-002] Atomically claim pending records with FOR UPDATE SKIP LOCKED
+	pending, err := s.outboxRepo.ClaimPending(50)
+	if err != nil {
+		return err
+	}
+
+	for _, item := range pending {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		var env events.Envelope
+		if err := json.Unmarshal(item.Payload, &env); err != nil {
+			_ = s.outboxRepo.MarkFailed(item.ID, fmt.Sprintf("unmarshal error: %v", err))
+			continue
+		}
+
+		if err := s.publisher.PublishEvent(ctx, item.RoutingKey, &env); err != nil {
+			_ = s.outboxRepo.MarkFailed(item.ID, err.Error())
+			return err
+		}
+
+		_, _ = s.outboxRepo.MarkPublished(item.ID)
+	}
+	return nil
 }
 
 // SeatSlot is one seat in the generated layout of a flight.
@@ -335,30 +623,54 @@ type SeatSlot struct {
 	CabinClass string // "BUSINESS" or "ECONOMY"
 }
 
-// SeatCounts splits the plane capacity into 20% business / 80% economy (180 seats when capacity is unknown).
+// SeatCounts derives capacity only from the plane's authoritative cabin layout.
 func SeatCounts(f *model.Flight) (business, economy int) {
-	maxSeats := 180
-	if f.Plane != nil && f.Plane.MaxSeats > 0 {
-		maxSeats = f.Plane.MaxSeats
-	}
-	economy = int(float64(maxSeats) * 0.8)
-	return maxSeats - economy, economy
-}
-
-// BuildSeatMap lays out business rows of 4 (A C D G), then economy rows of 6 (A-F); the last row of a cabin may be partial.
-func BuildSeatMap(f *model.Flight) []SeatSlot {
-	business, economy := SeatCounts(f)
-	seats := make([]SeatSlot, 0, business+economy)
-	row := 1
-	add := func(count int, cols []string, cabin string) {
-		for i := 0; i < count; i++ {
-			seats = append(seats, SeatSlot{Number: fmt.Sprintf("%d%s", row, cols[i%len(cols)]), CabinClass: cabin})
-			if i%len(cols) == len(cols)-1 || i == count-1 {
-				row++
+	if f != nil && f.Plane != nil && f.Plane.CabinLayout != nil {
+		if rows, ok := f.Plane.CabinLayout["rows"].([]any); ok && len(rows) > 0 {
+			for _, seat := range BuildSeatMap(f) {
+				if seat.CabinClass == "BUSINESS" {
+					business++
+				} else if seat.CabinClass == "ECONOMY" {
+					economy++
+				}
 			}
+			return business, economy
 		}
 	}
-	add(business, []string{"A", "C", "D", "G"}, "BUSINESS")
-	add(economy, []string{"A", "B", "C", "D", "E", "F"}, "ECONOMY")
-	return seats
+
+	return 0, 0
+}
+
+// BuildSeatMap reads the authoritative rows/seats stored in planes.cabin_layout.
+func BuildSeatMap(f *model.Flight) []SeatSlot {
+	if f != nil && f.Plane != nil && f.Plane.CabinLayout != nil {
+		if rows, ok := f.Plane.CabinLayout["rows"].([]any); ok && len(rows) > 0 {
+			seats := make([]SeatSlot, 0, f.Plane.MaxSeats)
+			for _, rawRow := range rows {
+				row, ok := rawRow.(map[string]any)
+				if !ok {
+					continue
+				}
+				rawSeats, ok := row["seats"].([]any)
+				if !ok {
+					continue
+				}
+				for _, rawSeat := range rawSeats {
+					seat, ok := rawSeat.(map[string]any)
+					if !ok {
+						continue
+					}
+					number, numberOK := seat["number"].(string)
+					cabinClass, cabinOK := seat["cabinClass"].(string)
+					if !numberOK || !cabinOK || number == "" || (cabinClass != "BUSINESS" && cabinClass != "ECONOMY") {
+						continue
+					}
+					seats = append(seats, SeatSlot{Number: number, CabinClass: cabinClass})
+				}
+			}
+			return seats
+		}
+	}
+
+	return nil
 }

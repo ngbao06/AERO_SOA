@@ -1,0 +1,299 @@
+/* SEAT SELECTION PAGE STYLES */
+.seat-selection-page-wrapper {
+  min-height: 100vh;
+  background-color: var(--bg-main);
+  padding-bottom: 60px;
+}
+
+.seat-selection-main-container {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 24px 20px 40px;
+}
+
+/* TOP FLIGHT BAR */
+.seat-flight-topbar {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px 24px;
+  margin-bottom: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: var(--shadow-sm);
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.flight-brief-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.airline-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #F1F5F9;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--navy);
+  width: fit-content;
+}
+
+.airline-bullet-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #0072BC;
+}
+
+.flight-route-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--navy);
+  margin-top: 2px;
+}
+
+.route-plane-separator {
+  color: var(--primary);
+  transform: rotate(45deg);
+}
+
+.flight-meta-details {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.aircraft-type-tag {
+  background: var(--primary-light);
+  color: var(--primary-dark);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   3-COLUMN LAYOUT:
+   - Cột 1 (Trái): Chú thích loại ghế (Sticky)
+   - Cột 2 (Giữa): Ô chọn hành khách (Sticky) + Sơ đồ máy bay
+   - Cột 3 (Phải): Bộ đếm 5 phút + Tóm tắt giá (Cả 2 Sticky)
+   ========================================================================== */
+.seat-selection-layout-grid {
+  display: grid;
+  grid-template-columns: 240px 1fr 370px;
+  gap: 24px;
+  align-items: start;
+}
+
+/* ==========================================================================
+   CỘT 1: SEAT MAP LEGEND (STICKY CÓ PADDING SO VỚI STEPPER)
+   ========================================================================== */
+.seatmap-legend-column {
+  position: sticky;
+  top: 146px; /* 72px Navbar + 54px Stepper + 20px padding */
+  z-index: 20;
+}
+
+.seatmap-legend-sticky-wrapper {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 1rem;
+}
+
+/* ==========================================================================
+   CỘT 2: SEATMAP MAIN (TABS HÀNH KHÁCH STICKY + FUSELAGE CANVAS)
+   ========================================================================== */
+.seatmap-main-column {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* Ô CHỌN HÀNH KHÁCH: STICKY, CÓ PADDING SO VỚI STEPPER VÀ SEATMAP, CHE PHỦ SEATMAP KHI CUỘN QUA */
+.passenger-tabs-sticky-wrapper {
+  position: sticky;
+  top: 126px; /* Bắt đầu ngay mép dưới Booking Stepper (72px + 54px = 126px) */
+  z-index: 30;
+  padding-top: 18px; /* Padding so với booking stepper */
+  padding-bottom: 18px; /* Padding so với seatmap */
+  background: var(--bg-main); /* Che phủ hoàn toàn các seatmap đi qua */
+}
+
+.passenger-tabs-strip-card {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px 20px;
+  box-shadow: var(--shadow-sm);
+}
+
+.tabs-header-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.active-pax-notice {
+  text-transform: none;
+  font-size: 0.82rem;
+  color: var(--navy);
+  font-weight: 500;
+}
+
+.active-pax-notice strong {
+  color: var(--primary);
+}
+
+.passenger-tabs-list {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.passenger-tab-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: #F8FAFC;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.2s ease;
+  position: relative;
+  text-align: left;
+}
+
+.passenger-tab-button:hover {
+  background: #F1F5F9;
+  border-color: #CBD5E1;
+}
+
+.passenger-tab-button.is-active {
+  background: #EFF6FF;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(1, 148, 243, 0.15);
+}
+
+.pax-tab-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #E2E8F0;
+  color: var(--navy);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.passenger-tab-button.is-active .pax-tab-avatar {
+  background: var(--primary);
+  color: #FFFFFF;
+}
+
+.passenger-tab-button.has-seat .pax-tab-avatar {
+  background: var(--success);
+  color: #FFFFFF;
+}
+
+.pax-tab-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.pax-tab-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--navy);
+  white-space: nowrap;
+}
+
+.pax-tab-seat-status {
+  font-size: 0.76rem;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.seat-assigned-text {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.seat-unassigned-text {
+  color: var(--text-muted);
+}
+
+/* FUSELAGE CANVAS CARD */
+.fuselage-canvas-card {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  margin-top: 4.5rem;
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+/* ==========================================================================
+   CỘT 3: BỘ ĐẾM 5 PHÚT + TÓM TẮT ĐẶT GHẾ (CẢ 2 STICKY, PADDING SO VỚI STEPPER)
+   ========================================================================== */
+.seatmap-sidebar-column {
+  position: sticky;
+  top: 146px; /* 72px Navbar + 54px Stepper + 20px padding */
+  z-index: 20;
+}
+
+.seatmap-sidebar-sticky-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+}
+
+/* RESPONSIVE */
+@media (max-width: 1240px) {
+  .seat-selection-layout-grid {
+    grid-template-columns: 220px 1fr 340px;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .seat-selection-layout-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .seatmap-legend-column,
+  .seatmap-sidebar-column {
+    position: static;
+    top: 0;
+  }
+
+  .passenger-tabs-sticky-wrapper {
+    position: static;
+    padding-top: 0;
+    padding-bottom: 16px;
+  }
+}

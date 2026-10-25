@@ -81,8 +81,8 @@ export const env = {
         PASS: process.env.RABBITMQ_DEFAULT_PASS || process.env.RABBITMQ_PASS,
         URL: process.env.RABBITMQ_URL,
         EXCHANGES: {
-            EVENTS: process.env.RABBITMQ_EXCHANGE,
-            COMMANDS: 'aero.commands',
+            EVENTS: process.env.RABBITMQ_EXCHANGE || 'aero.saga.events',
+            COMMANDS: 'aero.saga.commands',
             DLX: process.env.RABBITMQ_DLX_EXCHANGE,
             NOTIFICATION_RETRY: process.env.RABBITMQ_NOTIFICATION_RETRY_EXCHANGE || 'aero.notification.retry'
         },

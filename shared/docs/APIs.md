@@ -381,13 +381,13 @@ Response `200` data:
 
 ### 4.2 Catalog administration
 
-Tất cả endpoint quản trị catalog yêu cầu role `ADMIN`. Các field `id`, `createdAt`, `updatedAt`, `deletedAt` do server quản lý và không được nhận từ client. `DELETE` luôn là soft delete.
+Tất cả endpoint quản trị catalog yêu cầu role `ADMIN`, ngoại trừ danh sách sân bay `GET /api/v1/airports` phục vụ luồng tìm và đặt chuyến bay. Các field `id`, `createdAt`, `updatedAt`, `deletedAt` do server quản lý và không được nhận từ client. `DELETE` luôn là soft delete.
 
 #### 4.2.1 Airports
 
-**GET `/api/v1/airports`** — `ADMIN`
+**GET `/api/v1/airports`** — Public (JWT không bắt buộc)
 
-Query: `page`, `pageSize`, `keyword`, `city`, `country`, `status`, `includeDeleted` (chỉ Admin).
+Query: `page`, `pageSize`, `keyword`, `city`, `country`, `status`, `includeDeleted`. `includeDeleted=true` chỉ có hiệu lực khi request mang JWT có role `ADMIN`; với caller public hoặc role khác, server luôn coi giá trị này là `false`.
 
 Response `200`:
 
@@ -421,7 +421,7 @@ Response `200`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` nếu query sai; `401/403` nếu thiếu role.
+Errors: `400 VALIDATION_ERROR` nếu query sai.
 
 **GET `/api/v1/airports/{airportId}`** — `ADMIN`
 
@@ -1106,6 +1106,26 @@ Event consumer nội bộ nhận `UserRegistered`, `TicketIssued`, `PaymentStart
 ## 9. Analytics và Reporting API
 
 Tất cả route reports yêu cầu `ADMIN` và đọc từ MongoDB read model, không query trực tiếp database giao dịch.
+
+Service Analytics chỉ nhận danh tính từ Bearer
+token được Identity xác minh qua `GET /api/v1/auth/verify` (chữ ký, hạn dùng,
+thu hồi token và role hiện tại). Header `X-User-Id`/`X-User-Roles` do caller tự
+gửi không cấp quyền. Token không hợp lệ trả `401`; Identity chưa sẵn sàng trả
+`503`, không chuyển sang tin header.
+
+Các khoảng ngày báo cáo và rebuild được chuẩn hóa UTC, phải có `from <= to` và
+không vượt quá 90 ngày; vi phạm trả `400`. Hai API `revenue` và `snapshots` nhận
+`page` (mặc định 1), `pageSize` (mặc định 50, tối đa 100). Giữ nguyên `data.items`
+và các field nghiệp vụ; bổ sung `data.pagination`:
+
+```json
+{"page": 1, "pageSize": 50, "total": 120, "totalPages": 3}
+```
+
+`total` là số dòng sau lọc/group, không phải số event. Trang vượt cuối trả
+`items: []` cùng metadata. Query có giới hạn thời gian; timeout/lỗi MongoDB trả
+`503`. Báo cáo hãng/tuyến theo ngày vẫn trả `503` khi read model chưa có đủ chiều
+dữ liệu, không trả `200` rỗng để giả lập đã hỗ trợ.
 
 | Method | Path | Query | Mục đích |
 | --- | --- | --- | --- |
@@ -2121,23 +2141,24 @@ Query bắt buộc `from`, `to` hoặc `preset` (`TODAY`, `YESTERDAY`, `LAST_WEE
 
 **GET `/api/v1/reports/revenue`** — Admin
 
-Query bắt buộc `from`, `to`, tùy chọn `groupBy` (`airline`, `route`, `day`). Request không có body. Response `200`:
+Query bắt buộc `from`, `to`, tùy chọn `groupBy` (`airline`, `route`, `day`), `page`, `pageSize`. Giới hạn khoảng ngày và metadata `pagination` theo mục 9. Request không có body. Schema response thành công (chiều hãng/tuyến hiện trả `503` nếu thiếu dữ liệu):
 
 ```json
 {
   "success": true,
   "message": "Revenue report retrieved successfully",
   "data": {
-    "groupBy": "airline",
+    "groupBy": "day",
     "items": [
       {
-        "key": "VN",
+        "key": "2026-10-01",
         "revenue": "125000000.00",
         "bookingCount": 120
       }
     ],
     "from": "ISO-8601",
-    "to": "ISO-8601"
+    "to": "ISO-8601",
+    "pagination": {"page": 1, "pageSize": 50, "total": 1, "totalPages": 1}
   },
   "error": null,
   "timestamp": "ISO-8601",
@@ -2169,7 +2190,7 @@ Query `from`, `to`, optional `flightId`. Request không có body. Response `200`
 
 **GET `/api/v1/reports/snapshots`** — Admin
 
-Query `snapshotType`, `from`, `to`. Request không có body. Response `200`:
+Query `snapshotType`, `from`, `to`, `page`, `pageSize`. Giới hạn khoảng ngày và metadata `pagination` theo mục 9. Request không có body. Response `200`:
 
 ```json
 {
@@ -2184,7 +2205,8 @@ Query `snapshotType`, `from`, `to`. Request không có body. Response `200`:
         "generatedAt": "ISO-8601",
         "metrics": {}
       }
-    ]
+    ],
+    "pagination": {"page": 1, "pageSize": 50, "total": 1, "totalPages": 1}
   },
   "error": null,
   "timestamp": "ISO-8601",

@@ -1,12 +1,5 @@
-# Tạm thời bỏ qua code các module chưa đến tiến trình (W4-W5)
-# nhưng theo dõi các file .gitkeep để đảm bảo cấu trúc thư mục khớp Folder_Structure.md
-
 # Cho phép Git duyệt vào tất cả thư mục
 !**/
-
-# Bỏ qua code module chưa đến tiến trình (W5 - Saga RabbitMQ)
-/internal/events/**
-!/internal/events/**/
 
 # Giữ lại toàn bộ file .gitkeep trong mọi thư mục
 !**/.gitkeep

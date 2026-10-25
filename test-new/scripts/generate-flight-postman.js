@@ -121,9 +121,9 @@ folder('02 - Public flight API', [
 ]);
 
 folder('03 - Airport lifecycle', [
-  request({ kind: 'NORMAL', status: 200, name: 'List airports', method: 'GET', url: '{{baseUrl}}/api/v1/airports?page=1&pageSize=20&status=ACTIVE', token: 'adminToken', tests: ['if (pm.response.code === 200) pm.test("Airport list is paginated", () => pm.expect(pm.response.json().data.items).to.be.an("array"));'] }),
+  request({ kind: 'NORMAL', status: 200, name: 'List airports publicly', method: 'GET', url: '{{baseUrl}}/api/v1/airports?page=1&pageSize=20&status=ACTIVE', tests: ['if (pm.response.code === 200) pm.test("Airport list is paginated", () => pm.expect(pm.response.json().data.items).to.be.an("array"));'] }),
   request({ kind: 'BOUNDARY', status: 200, name: 'Clamp airport pagination', method: 'GET', url: '{{baseUrl}}/api/v1/airports?page=0&pageSize=101', token: 'adminToken' }),
-  request({ kind: 'ABNORMAL', status: 403, error: 'ROLE_REQUIRED', name: 'Reject passenger listing airports', method: 'GET', url: '{{baseUrl}}/api/v1/airports', token: 'passengerToken' }),
+  request({ kind: 'NORMAL', status: 200, name: 'Allow passenger listing airports', method: 'GET', url: '{{baseUrl}}/api/v1/airports', token: 'passengerToken' }),
   request({ kind: 'NORMAL', status: 201, name: 'Create departure airport with random codes', method: 'POST', url: '{{baseUrl}}/api/v1/airports', token: 'adminToken', pre: [
     'const createUuid = pm.variables.replaceIn("{{$guid}}");',
     'const hex = createUuid.replace(/-/g, "").toUpperCase();',
