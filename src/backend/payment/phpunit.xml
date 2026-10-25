@@ -32,5 +32,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="BANK_TRANSFER_WEBHOOK_SECRET" value="bank_transfer_secret_key_2026"/>
+        <env name="MOCK_GATEWAY_SECRET" value="local-test-mock-secret"/>
     </php>
 </phpunit>

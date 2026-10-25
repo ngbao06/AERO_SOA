@@ -200,4 +200,156 @@ class PaymentCommandConsumerTest extends TestCase
         $this->assertContains('aero.commands', $commandExchanges);
         $this->assertContains('aero.saga.commands', $commandExchanges);
     }
+
+    public function test_transactional_outbox_does_not_publish_phantom_event_on_db_rollback(): void
+    {
+        $payment = Payment::create([
+            'booking_id' => (string) Str::uuid(),
+            'idempotency_key' => 'idem_outbox_rollback_' . Str::random(16),
+            'amount' => '1500000.00',
+            'method' => \App\Enums\PaymentMethod::VNPAY,
+            'status' => PaymentStatus::PROCESSING,
+            'expires_at' => now()->addMinutes(5),
+        ]);
+
+        $outboxService = app(\App\Services\Event\OutboxService::class);
+
+        try {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($outboxService, $payment) {
+                $outboxEvent = $outboxService->recordPaymentCompleted($payment, 'VNP_TXN_ROLLBACK_TEST');
+
+                // Inside uncommitted transaction: event is PENDING in DB and NOT published to RabbitMQ yet
+                $this->assertEquals('PENDING', $outboxEvent->status);
+                $this->assertEmpty($this->rabbitFake->getPublished('payment.completed'));
+
+                throw new \RuntimeException('Simulated database failure before commit');
+            });
+        } catch (\RuntimeException $e) {
+            // Expected rollback
+        }
+
+        // After rollback: zero phantom messages published to RabbitMQ
+        $this->assertEmpty($this->rabbitFake->getPublished('payment.completed'));
+    }
+
+    public function test_publish_outbox_command_locks_and_publishes_pending_events_without_duplicating_in_flight(): void
+    {
+        $paymentId = (string) Str::uuid();
+        $bookingId = (string) Str::uuid();
+
+        $pendingEvent = \App\Models\OutboxEvent::create([
+            'aggregate_type' => 'Payment',
+            'aggregate_id' => $paymentId,
+            'event_type' => 'PaymentCompleted',
+            'event_version' => 1,
+            'payload' => [
+                'eventId' => (string) Str::uuid(),
+                'eventType' => 'PaymentCompleted',
+                'eventVersion' => 1,
+                'occurredAt' => now()->toIso8601ZuluString(),
+                'producer' => 'payment-service',
+                'sagaId' => $bookingId,
+                'correlationId' => (string) Str::uuid(),
+                'payload' => [
+                    'paymentId' => $paymentId,
+                    'bookingId' => $bookingId,
+                    'amount' => '1200000.00',
+                    'transactionReference' => 'TXN_OUTBOX_LOCK_1',
+                ],
+            ],
+            'status' => 'PENDING',
+            'retry_count' => 0,
+            'created_at' => now(),
+        ]);
+
+        $inFlightEvent = \App\Models\OutboxEvent::create([
+            'aggregate_type' => 'Payment',
+            'aggregate_id' => $paymentId,
+            'event_type' => 'PaymentCompleted',
+            'event_version' => 1,
+            'payload' => [
+                'eventId' => (string) Str::uuid(),
+                'eventType' => 'PaymentCompleted',
+                'eventVersion' => 1,
+                'occurredAt' => now()->toIso8601ZuluString(),
+                'producer' => 'payment-service',
+                'sagaId' => $bookingId,
+                'correlationId' => (string) Str::uuid(),
+                'payload' => [
+                    'paymentId' => $paymentId,
+                    'bookingId' => $bookingId,
+                    'amount' => '1200000.00',
+                    'transactionReference' => 'TXN_OUTBOX_IN_FLIGHT_2',
+                ],
+            ],
+            'status' => 'IN_FLIGHT',
+            'retry_count' => 0,
+            'created_at' => now(),
+        ]);
+
+        $exitCode = Artisan::call('payments:publish-outbox', ['--limit' => 50]);
+        $this->assertEquals(0, $exitCode);
+
+        $this->assertEquals('PUBLISHED', $pendingEvent->fresh()->status);
+        $this->assertEquals('IN_FLIGHT', $inFlightEvent->fresh()->status);
+        $this->assertCount(1, $this->rabbitFake->getPublished('payment.completed'));
+    }
+
+    public function test_initiate_payment_command_handler_recovers_from_unique_constraint_violation_on_race(): void
+    {
+        $sagaId = (string) Str::uuid();
+        $bookingId = (string) Str::uuid();
+        $idempotencyKey = 'idem_race_cmd_' . Str::random(16);
+
+        // Pre-existing payment created by a winning concurrent thread right before DB insert
+        $winningPayment = Payment::create([
+            'booking_id' => $bookingId,
+            'idempotency_key' => $idempotencyKey,
+            'amount' => '1500000.00',
+            'method' => \App\Enums\PaymentMethod::VNPAY,
+            'status' => PaymentStatus::PROCESSING,
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        $mockPaymentRepo = \Mockery::mock(\App\Repositories\Contracts\PaymentRepositoryInterface::class);
+        // Simulate race: 1st findByIdempotencyKey returns null, then create() throws QueryException (23505 unique violation),
+        // then recovery findByIdempotencyKey returns $winningPayment
+        $mockPaymentRepo->shouldReceive('findByIdempotencyKey')
+            ->andReturn(null, $winningPayment);
+        $mockPaymentRepo->shouldReceive('create')
+            ->once()
+            ->andThrow(new \Illuminate\Database\QueryException(
+                'pgsql',
+                'INSERT INTO payments ...',
+                [],
+                new \PDOException('SQLSTATE[23505]: Unique violation: duplicate key value violates unique constraint "uq_payments_idempotency_active"', 23505)
+            ));
+
+        $handler = new \App\Services\Saga\InitiatePaymentCommandHandler(
+            $mockPaymentRepo,
+            app(\App\Repositories\Contracts\IdempotencyRepositoryInterface::class),
+            app(\App\Services\Payment\Gateways\GatewayFactory::class)
+        );
+
+        $result = $handler->handle([
+            'commandId' => (string) Str::uuid(),
+            'eventType' => 'InitiatePaymentCommand',
+            'eventVersion' => 1,
+            'occurredAt' => now()->toIso8601ZuluString(),
+            'producer' => 'booking-seat-service',
+            'sagaId' => $sagaId,
+            'correlationId' => (string) Str::uuid(),
+            'payload' => [
+                'bookingId' => $bookingId,
+                'amountSnapshot' => '1500000.00',
+                'method' => 'VNPAY',
+                'idempotencyKey' => $idempotencyKey,
+                'expiresAt' => now()->addMinutes(10)->toIso8601ZuluString(),
+            ],
+        ]);
+
+        $this->assertTrue($result['success']);
+        $this->assertTrue($result['isDuplicate']);
+        $this->assertEquals($winningPayment->id, $result['payment']->id);
+    }
 }
