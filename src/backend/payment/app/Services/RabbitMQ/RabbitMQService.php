@@ -149,7 +149,7 @@ class RabbitMQService implements RabbitMQServiceInterface
                             } else {
                                 $amqpQueue->nack($envelope->getDeliveryTag(), AMQP_REQUEUE);
                             }
-                        } catch (\App\Exceptions\BusinessRuleViolationException $e) {
+                        } catch (\App\Exceptions\BusinessRuleViolationException | \App\Exceptions\IdempotencyConflictException | \InvalidArgumentException $e) {
                             Log::warning("Command validation rejected, routing to DLQ: " . $e->getMessage());
                             $amqpQueue->nack($envelope->getDeliveryTag(), AMQP_NOPARAM); // Do not requeue -> DLQ
                         } catch (Throwable $e) {
@@ -219,7 +219,7 @@ class RabbitMQService implements RabbitMQServiceInterface
                             } else {
                                 $msg->nack(true);
                             }
-                        } catch (\App\Exceptions\BusinessRuleViolationException $e) {
+                        } catch (\App\Exceptions\BusinessRuleViolationException | \App\Exceptions\IdempotencyConflictException | \InvalidArgumentException $e) {
                             Log::warning("Command validation rejected, routing to DLQ: " . $e->getMessage());
                             $msg->nack(false); // Do not requeue -> DLQ
                         } catch (Throwable $e) {

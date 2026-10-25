@@ -37,6 +37,28 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if (!\Illuminate\Database\Query\Builder::hasMacro('skipLocked')) {
+            \Illuminate\Database\Query\Builder::macro('skipLocked', function () {
+                /** @var \Illuminate\Database\Query\Builder $this */
+                $connection = $this->getConnection();
+                if ($connection instanceof \Illuminate\Database\Connection && $connection->getDriverName() === 'pgsql') {
+                    return $this->lock('FOR UPDATE SKIP LOCKED');
+                }
+                return $this->lockForUpdate();
+            });
+        }
+
+        if (!\Illuminate\Database\Eloquent\Builder::hasMacro('skipLocked')) {
+            \Illuminate\Database\Eloquent\Builder::macro('skipLocked', function () {
+                /** @var \Illuminate\Database\Eloquent\Builder $this */
+                $connection = $this->getQuery()->getConnection();
+                if ($connection instanceof \Illuminate\Database\Connection && $connection->getDriverName() === 'pgsql') {
+                    return $this->lock('FOR UPDATE SKIP LOCKED');
+                }
+                return $this->lockForUpdate();
+            });
+        }
+
         if ($this->app->runningInConsole()) {
             $this->commands([
                 \App\Console\Commands\ConsumePaymentCommandsCommand::class,

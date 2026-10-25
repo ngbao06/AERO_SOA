@@ -5,19 +5,30 @@ namespace App\Services\Event;
 use App\Models\OutboxEvent;
 use App\Models\Payment;
 use App\Services\RabbitMQ\RabbitMQServiceInterface;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
 class OutboxService
 {
+    /**
+     * Queue of outbox events recorded during the current unit of work,
+     * flushed only after the enclosing DB transaction has committed.
+     *
+     * @var array<string, OutboxEvent>
+     */
+    protected array $pendingAfterCommitEvents = [];
+
     public function __construct(
         protected RabbitMQServiceInterface $rabbitMQService
     ) {}
 
     /**
-     * Record a domain event in outbox_events within current database transaction
-     * and attempt immediate real-time publication to RabbitMQ
+     * Record a domain event in outbox_events within current database transaction.
+     * Per Transactional Outbox Pattern, network publication to RabbitMQ is strictly
+     * deferred until AFTER the database transaction commits (via DB::afterCommit
+     * or background worker payments:publish-outbox) to prevent Ghost/Phantom events.
      */
     public function record(
         string $eventType,
@@ -54,23 +65,60 @@ class OutboxService
             'created_at' => now(),
         ]);
 
-        // Attempt immediate real-time publish
+        $this->pendingAfterCommitEvents[(string) $outboxEvent->id] = $outboxEvent;
+
+        // Defer network publish strictly until AFTER the database transaction commits
+        DB::afterCommit(function () use ($outboxEvent) {
+            $this->dispatchOutboxEvent($outboxEvent);
+        });
+
+        return $outboxEvent;
+    }
+
+    /**
+     * Dispatch a single persisted OutboxEvent to RabbitMQ after DB commit.
+     */
+    public function dispatchOutboxEvent(OutboxEvent $outboxEvent): bool
+    {
+        unset($this->pendingAfterCommitEvents[(string) $outboxEvent->id]);
+
+        $freshEvent = OutboxEvent::find($outboxEvent->id);
+        if (!$freshEvent || $freshEvent->status === 'PUBLISHED') {
+            return true;
+        }
+
+        $eventType = (string) $freshEvent->event_type;
+        $envelope = is_array($freshEvent->payload)
+            ? $freshEvent->payload
+            : (array) json_decode((string) $freshEvent->payload, true);
+
         $exchange = config('payment.rabbitmq.events_exchange', config('payment.rabbitmq.exchange', 'aero.events'));
         $routingKey = Str::snake($eventType, '.');
 
         try {
             $published = $this->rabbitMQService->publish($exchange, $routingKey, $envelope);
             if ($published) {
-                $outboxEvent->update([
+                $freshEvent->update([
                     'status' => 'PUBLISHED',
                     'published_at' => now(),
                 ]);
+                return true;
             }
         } catch (Throwable $e) {
-            Log::warning("Immediate publication of event [{$eventType}] deferred to Outbox publisher: " . $e->getMessage());
+            Log::warning("After-commit publication of event [{$eventType}] deferred to Outbox publisher: " . $e->getMessage());
         }
 
-        return $outboxEvent;
+        return false;
+    }
+
+    /**
+     * Flush any pending outbox events after an application-level DB::transaction() block completes.
+     */
+    public function flushPendingAfterCommit(): void
+    {
+        foreach ($this->pendingAfterCommitEvents as $event) {
+            $this->dispatchOutboxEvent($event);
+        }
     }
 
     /**

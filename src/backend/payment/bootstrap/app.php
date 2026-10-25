@@ -67,6 +67,22 @@ $app = Application::configure(basePath: dirname(__DIR__))
             ], 404)->header('X-Request-Id', $requestId);
         });
 
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException $e, \Illuminate\Http\Request $request) {
+            $requestId = $request->header('X-Request-Id') ?: (string) \Illuminate\Support\Str::uuid();
+
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage() ?: 'HTTP method not allowed for this endpoint',
+                'data' => null,
+                'error' => [
+                    'code' => 'METHOD_NOT_ALLOWED',
+                    'details' => [],
+                ],
+                'timestamp' => now()->toIso8601ZuluString(),
+                'requestId' => $requestId,
+            ], 405)->header('X-Request-Id', $requestId);
+        });
+
         $exceptions->render(function (\Illuminate\Auth\AuthenticationException $e, \Illuminate\Http\Request $request) {
             $requestId = $request->header('X-Request-Id') ?: (string) \Illuminate\Support\Str::uuid();
 
