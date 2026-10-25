@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Minus, Plus, Users } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import { useSearchStore } from '../../stores/useSearchStore';
 import './PassengerPopover.css';
 

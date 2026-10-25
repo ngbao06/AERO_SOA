@@ -19,6 +19,7 @@ import (
 // flightGetter is the part of the flight service this server needs.
 type flightGetter interface {
 	GetForVerificationByID(id string) (*model.Flight, error)
+	GetWithPlaneByID(id string) (*model.Flight, error)
 }
 
 type FlightServer struct {
@@ -64,7 +65,7 @@ func (s *FlightServer) VerifyFlightStatus(ctx context.Context, req *pb.VerifyFli
 
 // GetFlightSeats returns the seat layout; seat_id stays empty because seat records (UUIDs) are owned by Booking & Seat Service.
 func (s *FlightServer) GetFlightSeats(ctx context.Context, req *pb.GetFlightSeatsRequest) (*pb.GetFlightSeatsResponse, error) {
-	flight, err := s.getFlight(req.GetFlightId())
+	flight, err := s.getFlightWithPlane(req.GetFlightId())
 	if err != nil {
 		return nil, err
 	}
@@ -97,6 +98,23 @@ func (s *FlightServer) getFlight(id string) (*model.Flight, error) {
 	flight, err := s.flights.GetForVerificationByID(id)
 	if err != nil {
 		log.Printf("[gRPC] get flight %s failed: %v", id, err)
+		return nil, status.Error(codes.Internal, "internal error")
+	}
+	if flight == nil {
+		return nil, status.Errorf(codes.NotFound, "flight with id %s not found", id)
+	}
+	return flight, nil
+}
+
+// getFlightWithPlane loads the flight together with its plane cabin layout, which is
+// the only authoritative source for the seat map.
+func (s *FlightServer) getFlightWithPlane(id string) (*model.Flight, error) {
+	if id == "" {
+		return nil, status.Error(codes.InvalidArgument, "flight_id is required")
+	}
+	flight, err := s.flights.GetWithPlaneByID(id)
+	if err != nil {
+		log.Printf("[gRPC] get flight %s with plane failed: %v", id, err)
 		return nil, status.Error(codes.Internal, "internal error")
 	}
 	if flight == nil {

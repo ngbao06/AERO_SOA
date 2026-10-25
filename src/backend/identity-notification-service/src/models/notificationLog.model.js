@@ -9,6 +9,10 @@ const { Schema, model } = mongoose;
  */
 const notificationLogSchema = new Schema(
   {
+    event_id: {
+      type: String,
+      required: true
+    },
     user_id: {
       type: String,
       required: true,
@@ -44,6 +48,10 @@ const notificationLogSchema = new Schema(
 );
 
 notificationLogSchema.index({ user_id: 1, timestamp: -1 });
+notificationLogSchema.index(
+  { event_id: 1, channel: 1 },
+  { unique: true, partialFilterExpression: { event_id: { $type: 'string' } } }
+);
 
 export const NotificationLog =
   mongoose.models.NotificationLog || model('NotificationLog', notificationLogSchema);

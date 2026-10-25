@@ -40,11 +40,11 @@ return [
         'pgsql' => [
             'driver' => 'pgsql',
             'url' => env('DB_URL'),
-            'host' => env('POSTGRES_HOST', '127.0.0.1'),
-            'port' => env('POSTGRES_PORT', '5432'),
-            'database' => env('POSTGRES_PAYMENT_DB', 'payment_db'),
-            'username' => env('POSTGRES_PAYMENT_USER', 'postgres'),
-            'password' => env('POSTGRES_PAYMENT_PASSWORD', ''),
+            'host' => env('DB_HOST', env('POSTGRES_HOST', '127.0.0.1')),
+            'port' => env('DB_PORT', env('POSTGRES_PORT', '5432')),
+            'database' => env('DB_DATABASE', env('POSTGRES_PAYMENT_DB', 'payment_db')),
+            'username' => env('DB_USERNAME', env('POSTGRES_PAYMENT_USER', 'payment_user')),
+            'password' => env('DB_PASSWORD', env('POSTGRES_PAYMENT_PASSWORD', 'payment_dev_secret_123')),
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,
@@ -83,7 +83,7 @@ return [
 
     'redis' => [
 
-        'client' => env('REDIS_CLIENT', 'phpredis'),
+        'client' => env('REDIS_CLIENT', extension_loaded('redis') ? 'phpredis' : 'predis'),
 
         'options' => [
             'cluster' => env('REDIS_CLUSTER', 'redis'),

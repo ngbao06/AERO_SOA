@@ -1,0 +1,405 @@
+/* SEAT MAP FUSELAGE CONTAINER (THE AIRPLANE) */
+.seatmap-fuselage-container {
+  max-width: 580px;
+  margin: 0 auto;
+  background: #FAFCFE;
+  border: 2px solid #CBD5E1;
+  border-radius: 200px 200px 60px 60px;
+  padding: 40px 20px 60px;
+  position: relative;
+  box-shadow: inset 0 0 25px rgba(148, 163, 184, 0.1);
+}
+
+/* Exterior Wings */
+.fuselage-wing {
+  position: absolute;
+  top: 36%;
+  width: 70px;
+  height: 240px;
+  background: #E2E8F0;
+  border: 1.5px solid #CBD5E1;
+  z-index: 1;
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+.fuselage-wing.wing-left {
+  left: -65px;
+  border-radius: 60px 0 0 140px;
+  transform: skewY(-14deg);
+}
+
+.fuselage-wing.wing-right {
+  right: -65px;
+  border-radius: 0 60px 140px 0;
+  transform: skewY(14deg);
+}
+
+/* Mũi máy bay & Buồng lái */
+.fuselage-nose-cone {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.cockpit-windows-cluster {
+  display: inline-flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.cockpit-pane {
+  width: 22px;
+  height: 12px;
+  background: var(--navy);
+  border-radius: 4px 4px 1px 1px;
+  opacity: 0.85;
+}
+
+.cockpit-pane-left {
+  transform: skewY(10deg);
+}
+
+.cockpit-pane-right {
+  transform: skewY(-10deg);
+}
+
+.airplane-flight-heading {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* Service Area Facility Bar (Galley / WC / Doors) */
+.fuselage-facility-row {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  padding: 12px 18px;
+  background: #F1F5F9;
+  border-radius: var(--radius-md);
+  margin: 16px 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.fuselage-facility-row.rear-facility {
+  margin-top: 32px;
+}
+
+.facility-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Cabin Division Headers */
+.cabin-division-header {
+  margin: 20px 0 12px;
+  padding: 8px 14px;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cabin-division-header.business-header {
+  border-left: 4px solid #7C3AED;
+  background: linear-gradient(90deg, #FAF5FF 0%, #F3E8FF 100%);
+}
+
+.cabin-division-header.economy-header {
+  border-left: 4px solid var(--primary);
+  background: linear-gradient(90deg, #F8FAFC 0%, #EEF2F6 100%);
+}
+
+.cabin-division-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--navy);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.cabin-division-subtitle {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+/* Column Letter Labels */
+.fuselage-col-letters-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 0 8px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.col-letter-box {
+  width: 40px;
+  text-align: center;
+}
+
+.col-letter-box.wide {
+  width: 52px;
+}
+
+.aisle-spacer-box {
+  width: 36px;
+  text-align: center;
+}
+
+/* Row Container */
+.fuselage-seat-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  position: relative;
+}
+
+.fuselage-row-label {
+  width: 36px;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #94A3B8;
+  user-select: none;
+}
+
+.fuselage-row-label.exit-row-num {
+  color: #DC2626;
+}
+
+/* Exit Row Banner */
+.fuselage-exit-row-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 14px 0 6px;
+  padding: 0 4px;
+}
+
+.emergency-exit-sign {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #DC2626;
+  color: #FFFFFF;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+  box-shadow: 0 2px 4px rgba(220, 38, 38, 0.25);
+}
+
+.emergency-exit-guideline {
+  flex: 1;
+  height: 1px;
+  border-bottom: 1.5px dashed #EF4444;
+  margin: 0 10px;
+  position: relative;
+}
+
+.emergency-exit-guideline span {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #FAFCFE;
+  padding: 0 8px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #DC2626;
+  white-space: nowrap;
+}
+
+/* Cabin Curtain Divider */
+.cabin-curtain-divider {
+  margin: 20px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  opacity: 0.65;
+}
+
+.curtain-line {
+  flex: 1;
+  height: 1px;
+  background: #94A3B8;
+}
+
+.curtain-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #64748B;
+  text-transform: uppercase;
+}
+
+/* ==========================================================================
+   INDIVIDUAL SEAT BUTTON
+   ========================================================================== */
+.fuselage-seat-item {
+  width: 40px;
+  height: 44px;
+  border-radius: 8px 8px 12px 12px;
+  border: 1.5px solid var(--seat-standard-border, #94A3B8);
+  background: #FFFFFF;
+  position: relative;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: inherit;
+  user-select: none;
+  padding: 0;
+}
+
+/* Headrest Visual Accent */
+.fuselage-seat-item::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  width: 22px;
+  height: 4px;
+  background: currentColor;
+  opacity: 0.25;
+  border-radius: 4px 4px 0 0;
+}
+
+.fuselage-seat-item:hover:not(:disabled):not(.is-occupied):not(.is-locked) {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+  border-color: var(--primary);
+}
+
+.seat-code-text {
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.seat-price-mini-text {
+  font-size: 0.62rem;
+  font-weight: 700;
+  opacity: 0.75;
+  margin-top: 2px;
+  line-height: 1;
+}
+
+/* Business Seat (2-2 configuration) */
+.fuselage-seat-item.business-seat {
+  width: 52px;
+  height: 48px;
+  background: #F5F3FF;
+  border-color: #7C3AED;
+  color: #6D28D9;
+}
+
+.fuselage-seat-item.business-seat .seat-price-mini-text {
+  color: #7C3AED;
+}
+
+/* Extra Legroom */
+.fuselage-seat-item.extra-legroom {
+  background: #E0F2FE;
+  border-color: #0284C7;
+  color: #0369A1;
+}
+
+.fuselage-seat-item.extra-legroom .seat-price-mini-text {
+  color: #0284C7;
+}
+
+/* Forward Seats */
+.fuselage-seat-item.forward {
+  background: #FEF3C7;
+  border-color: #D97706;
+  color: #B45309;
+}
+
+.fuselage-seat-item.forward .seat-price-mini-text {
+  color: #D97706;
+}
+
+/* Standard Seats */
+.fuselage-seat-item.standard {
+  background: #FFFFFF;
+  border-color: #94A3B8;
+  color: var(--navy);
+}
+
+/* Active Selected Seat */
+.fuselage-seat-item.is-selected-active {
+  background: linear-gradient(135deg, var(--accent) 0%, #EA580C 100%) !important;
+  border-color: #C2410C !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 12px rgba(255, 94, 31, 0.35) !important;
+  transform: scale(1.05);
+  z-index: 2;
+}
+
+.seat-active-check {
+  color: #FFFFFF;
+}
+
+/* Selected by another passenger in the same booking */
+.fuselage-seat-item.is-selected-other-pax {
+  background: #E0F2FE !important;
+  border-color: var(--primary) !important;
+  color: var(--primary) !important;
+}
+
+.other-pax-num-badge {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--primary-dark);
+}
+
+/* Locked Seat (5-minute lock by other user) */
+.fuselage-seat-item.is-locked {
+  background: repeating-linear-gradient(
+    45deg,
+    #FEF9C3,
+    #FEF9C3 6px,
+    #FEF08A 6px,
+    #FEF08A 12px
+  );
+  border-color: #EAB308;
+  color: #854D0E;
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+.seat-locked-icon {
+  color: #854D0E;
+}
+
+/* Occupied Seat (Sold) */
+.fuselage-seat-item.is-occupied {
+  background: #E2E8F0;
+  border-color: #CBD5E1;
+  color: #94A3B8;
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.seat-occupied-x {
+  color: #94A3B8;
+}
+

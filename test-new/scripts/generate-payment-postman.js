@@ -161,7 +161,8 @@ folder('05 - Provider callback', [
       'pm.collectionVariables.set("seedVnpTransactionNo", transactionNo);',
       'const fields = { vnp_Amount: "150000000", vnp_ResponseCode: "00", vnp_TransactionNo: transactionNo, vnp_TransactionStatus: "00", vnp_TxnRef: pm.environment.get("paymentId") };',
       'const hashData = Object.keys(fields).sort().map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(fields[key])}`).join("&");',
-      'const signature = CryptoJS.HmacSHA512(hashData, "replace-with-vnpay-sandbox-secret").toString(CryptoJS.enc.Hex);',
+      'const hashSecret = pm.environment.get("vnpayHashSecret") || pm.collectionVariables.get("vnpayHashSecret") || "";',
+      'const signature = CryptoJS.HmacSHA512(hashData, hashSecret).toString(CryptoJS.enc.Hex);',
       'pm.collectionVariables.set("seedVnpSignature", signature);'
     ],
     body: { vnp_TxnRef: '{{paymentId}}', vnp_Amount: '150000000', vnp_ResponseCode: '00', vnp_TransactionStatus: '00', vnp_TransactionNo: '{{seedVnpTransactionNo}}', vnp_SecureHash: '{{seedVnpSignature}}' },
@@ -171,12 +172,40 @@ folder('05 - Provider callback', [
     ...savePayment('createdCallbackPaymentId'),
     'if (pm.response.code === 201) { const d=pm.response.json().data; pm.collectionVariables.set("callbackAmount", d.amount); }'
   ] }),
-  request({ kind: 'NORMAL', status: 200, name: 'Accept valid bank-transfer callback without JWT', method: 'POST', url: '{{baseUrl}}/api/v1/payments/providers/bank_transfer/callback', requires: ['createdCallbackPaymentId', 'callbackAmount', 'providerTransactionReference'], body: { paymentId: '{{createdCallbackPaymentId}}', amount: '{{callbackAmount}}', status: 'SUCCESS', transactionReference: '{{providerTransactionReference}}', signature: 'test_mock_signature_valid' }, tests: ['if (pm.response.code === 200) pm.test("Callback completes selected payment", () => { const d=pm.response.json().data; pm.expect(d.accepted).to.eql(true); pm.expect(d.duplicate).to.eql(false); pm.expect(d.paymentId).to.eql(pm.environment.get("createdCallbackPaymentId")); pm.expect(d.status).to.eql("COMPLETED"); });'] }),
-  request({ kind: 'NORMAL', status: 200, name: 'Deduplicate repeated provider callback', method: 'POST', url: '{{baseUrl}}/api/v1/payments/providers/bank_transfer/callback', requires: ['createdCallbackPaymentId', 'callbackAmount', 'providerTransactionReference'], body: { paymentId: '{{createdCallbackPaymentId}}', amount: '{{callbackAmount}}', status: 'SUCCESS', transactionReference: '{{providerTransactionReference}}', signature: 'test_mock_signature_valid' }, tests: ['if (pm.response.code === 200) pm.test("Repeated callback is marked duplicate", () => pm.expect(pm.response.json().data.duplicate).to.eql(true));'] }),
+  request({
+    kind: 'NORMAL', status: 200, name: 'Accept valid bank-transfer callback without JWT', method: 'POST', url: '{{baseUrl}}/api/v1/payments/providers/bank_transfer/callback', requires: ['createdCallbackPaymentId', 'callbackAmount', 'providerTransactionReference'],
+    pre: [
+      'const secret = "bank_transfer_secret_key_2026";',
+      'const transId = pm.collectionVariables.get("providerTransactionReference") || pm.environment.get("providerTransactionReference");',
+      'const amount = pm.collectionVariables.get("callbackAmount") || pm.environment.get("callbackAmount");',
+      'const signature = CryptoJS.HmacSHA256(`${transId}|${amount}`, secret).toString(CryptoJS.enc.Hex);',
+      'pm.collectionVariables.set("bankTransferSignature", signature);'
+    ],
+    body: { paymentId: '{{createdCallbackPaymentId}}', amount: '{{callbackAmount}}', status: 'SUCCESS', transactionReference: '{{providerTransactionReference}}', signature: '{{bankTransferSignature}}' },
+    tests: ['if (pm.response.code === 200) pm.test("Callback completes selected payment", () => { const d=pm.response.json().data; pm.expect(d.accepted).to.eql(true); pm.expect(d.duplicate).to.eql(false); pm.expect(d.paymentId).to.eql(pm.environment.get("createdCallbackPaymentId")); pm.expect(d.status).to.eql("COMPLETED"); });']
+  }),
+  request({ kind: 'NORMAL', status: 200, name: 'Deduplicate repeated provider callback', method: 'POST', url: '{{baseUrl}}/api/v1/payments/providers/bank_transfer/callback', requires: ['createdCallbackPaymentId', 'callbackAmount', 'providerTransactionReference'], body: { paymentId: '{{createdCallbackPaymentId}}', amount: '{{callbackAmount}}', status: 'SUCCESS', transactionReference: '{{providerTransactionReference}}', signature: '{{bankTransferSignature}}' }, tests: ['if (pm.response.code === 200) pm.test("Repeated callback is marked duplicate", () => pm.expect(pm.response.json().data.duplicate).to.eql(true));'] }),
   request({ kind: 'ABNORMAL', status: 401, error: 'INVALID_CHECKSUM', name: 'Reject callback with invalid signature', method: 'POST', url: '{{baseUrl}}/api/v1/payments/providers/bank_transfer/callback', body: { paymentId: '{{createdCallbackPaymentId}}', amount: '{{callbackAmount}}', status: 'SUCCESS', transactionReference: 'INVALID-SIGNATURE-REFERENCE', signature: 'invalid' }, requires: ['createdCallbackPaymentId', 'callbackAmount'] }),
-  request({ kind: 'ABNORMAL', status: 422, error: 'BUSINESS_RULE_VIOLATION', name: 'Reject callback amount mismatch', method: 'POST', url: '{{baseUrl}}/api/v1/payments/providers/bank_transfer/callback', body: { paymentId: '{{createdCallbackPaymentId}}', amount: '1.00', status: 'SUCCESS', transactionReference: 'WRONG-AMOUNT-REFERENCE', signature: 'test_mock_signature_valid' }, requires: ['createdCallbackPaymentId'] }),
-  request({ kind: 'ABNORMAL', status: 422, error: 'BUSINESS_RULE_VIOLATION', name: 'Reject unsupported callback provider', method: 'POST', url: '{{baseUrl}}/api/v1/payments/providers/crypto/callback', body: { paymentId: '{{createdCallbackPaymentId}}', amount: '{{callbackAmount}}', signature: 'test_mock_signature_valid' }, requires: ['createdCallbackPaymentId', 'callbackAmount'] }),
-  request({ kind: 'ABNORMAL', status: 404, error: 'RESOURCE_NOT_FOUND', name: 'Reject callback missing payment reference', method: 'POST', url: '{{baseUrl}}/api/v1/payments/providers/bank_transfer/callback', body: { amount: '1500000.00', status: 'SUCCESS', transactionReference: 'MISSING-PAYMENT-REFERENCE', signature: 'test_mock_signature_valid' } })
+  request({
+    kind: 'ABNORMAL', status: 422, error: 'BUSINESS_RULE_VIOLATION', name: 'Reject callback amount mismatch', method: 'POST', url: '{{baseUrl}}/api/v1/payments/providers/bank_transfer/callback',
+    pre: [
+      'const secret = "bank_transfer_secret_key_2026";',
+      'const signature = CryptoJS.HmacSHA256("WRONG-AMOUNT-REFERENCE|1.00", secret).toString(CryptoJS.enc.Hex);',
+      'pm.collectionVariables.set("bankTransferMismatchSignature", signature);'
+    ],
+    body: { paymentId: '{{createdCallbackPaymentId}}', amount: '1.00', status: 'SUCCESS', transactionReference: 'WRONG-AMOUNT-REFERENCE', signature: '{{bankTransferMismatchSignature}}' },
+    requires: ['createdCallbackPaymentId']
+  }),
+  request({ kind: 'ABNORMAL', status: 422, error: 'BUSINESS_RULE_VIOLATION', name: 'Reject unsupported callback provider', method: 'POST', url: '{{baseUrl}}/api/v1/payments/providers/crypto/callback', body: { paymentId: '{{createdCallbackPaymentId}}', amount: '{{callbackAmount}}', signature: '{{bankTransferSignature}}' }, requires: ['createdCallbackPaymentId', 'callbackAmount'] }),
+  request({
+    kind: 'ABNORMAL', status: 404, error: 'RESOURCE_NOT_FOUND', name: 'Reject callback missing payment reference', method: 'POST', url: '{{baseUrl}}/api/v1/payments/providers/bank_transfer/callback',
+    pre: [
+      'const secret = "bank_transfer_secret_key_2026";',
+      'const signature = CryptoJS.HmacSHA256("MISSING-PAYMENT-REFERENCE|1500000.00", secret).toString(CryptoJS.enc.Hex);',
+      'pm.collectionVariables.set("bankTransferMissingRefSignature", signature);'
+    ],
+    body: { amount: '1500000.00', status: 'SUCCESS', transactionReference: 'MISSING-PAYMENT-REFERENCE', signature: '{{bankTransferMissingRefSignature}}' }
+  })
 ]);
 
 folder('06 - Refund payment', [

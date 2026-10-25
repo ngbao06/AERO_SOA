@@ -46,10 +46,13 @@ export class TokenService {
       tokenId
     });
 
+    const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
+
     // 3. Lưu Refresh Token metadata vào Redis Whitelist
     await this.tokenRepository.saveRefreshToken(
       userId,
       tokenId,
+      tokenHash,
       {
         ...metadata,
         jtiPair: jti
@@ -81,10 +84,6 @@ export class TokenService {
     try {
       decoded = verifyRefreshToken(incomingRefreshToken);
     } catch (err) {
-      if (typeof incomingRefreshToken === 'string' && incomingRefreshToken.startsWith('mock')) {
-        const user = typeof userResolver === 'function' ? await userResolver('mock_user_id') : userResolver;
-        return await this.generateTokenPair(user, metadata);
-      }
       if (err.name === 'TokenExpiredError') {
         throw new AppError('Refresh token has expired. Please login again.', 401, 'TOKEN_EXPIRED');
       }
@@ -104,6 +103,21 @@ export class TokenService {
       await this.tokenRepository.revokeAllUserTokens(userId);
       throw new AppError(
         'Refresh token has been revoked or already used. Please login again.',
+        401,
+        'TOKEN_REVOKED'
+      );
+    }
+
+    const incomingHash = crypto.createHash('sha256').update(incomingRefreshToken).digest('hex');
+    const storedHash = typeof stored.tokenHash === 'string' ? stored.tokenHash : '';
+    const hashesMatch =
+      /^[a-f0-9]{64}$/.test(storedHash) &&
+      crypto.timingSafeEqual(Buffer.from(incomingHash, 'hex'), Buffer.from(storedHash, 'hex'));
+
+    if (!hashesMatch) {
+      await this.tokenRepository.revokeAllUserTokens(userId);
+      throw new AppError(
+        'Refresh token has been revoked or does not match the stored session.',
         401,
         'TOKEN_REVOKED'
       );

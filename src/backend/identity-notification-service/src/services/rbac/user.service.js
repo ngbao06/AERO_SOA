@@ -4,6 +4,7 @@ import { userRepository } from '../../repositories/user.repository.js';
 import { tokenRepository } from '../../repositories/token.repository.js';
 import { AppError } from '../../middlewares/error.middleware.js';
 import { env } from '../../config/env.js';
+import { activityLogRepository } from '../../repositories/activityLog.repository.js';
 
 const ALGORITHM = 'aes-256-gcm';
 
@@ -19,10 +20,10 @@ export function encryptIdentityDocument(text) {
 }
 
 export function decryptIdentityDocument(encryptedData) {
-  if (!encryptedData || !encryptedData.includes(':')) return encryptedData; // fallback
+  if (!encryptedData) return encryptedData;
   try {
     const parts = encryptedData.split(':');
-    if (parts.length !== 3) return encryptedData;
+    if (parts.length !== 3 || !parts.every((part) => /^[a-f0-9]+$/i.test(part))) return null;
     const iv = Buffer.from(parts[0], 'hex');
     const authTag = Buffer.from(parts[1], 'hex');
     const encryptedText = Buffer.from(parts[2], 'hex');
@@ -52,9 +53,21 @@ const VALID_TRANSITIONS = {
  * Tuân thủ Section 3.5 và 3.6 trong APIs.md
  */
 export class UserService {
-  constructor(userRepo = userRepository, tokenRepo = tokenRepository) {
+  constructor(userRepo = userRepository, tokenRepo = tokenRepository, activityRepo = activityLogRepository) {
     this.userRepository = userRepo;
     this.tokenRepository = tokenRepo;
+    this.activityLogRepository = activityRepo;
+  }
+
+  async audit(actor, action, targetId, metadata = {}) {
+    await this.activityLogRepository.create({
+      actorId: actor?.userId || targetId,
+      actorRole: actor?.role || 'PASSENGER',
+      action,
+      targetEntity: 'USER',
+      targetId,
+      metadata
+    });
   }
 
   /**
@@ -75,7 +88,7 @@ export class UserService {
    * Cập nhật hồ sơ cá nhân
    * Chỉ cho phép sửa fullName, phone, dateOfBirth, identityDocument
    */
-  async updateProfile(userId, updateData) {
+  async updateProfile(userId, updateData, actor) {
     const user = await this.userRepository.findById(userId);
     if (!user || user.deleted_at) {
       throw new AppError('User profile not found', 404, 'RESOURCE_NOT_FOUND');
@@ -90,13 +103,18 @@ export class UserService {
     }
 
     const updated = await this.userRepository.update(userId, payload);
+    await this.audit(actor, 'PROFILE_UPDATED', userId, {
+      changedFields: Object.keys(payload).map((field) =>
+        field === 'identity_document_encrypted' ? 'identityDocument' : field
+      )
+    });
     return updated;
   }
 
   /**
    * Đổi mật khẩu tài khoản
    */
-  async changePassword(userId, { currentPassword, oldPassword, newPassword }) {
+  async changePassword(userId, { currentPassword, oldPassword, newPassword }, actor) {
     const user = await this.userRepository.findById(userId);
     if (!user || user.deleted_at) {
       throw new AppError('User not found', 404, 'RESOURCE_NOT_FOUND');
@@ -124,6 +142,7 @@ export class UserService {
 
     // Thu hồi toàn bộ refresh tokens cũ trong Redis để bảo mật
     await this.tokenRepository.revokeAllUserTokens(userId);
+    await this.audit(actor, 'PASSWORD_CHANGED', userId, { sessionsRevoked: true });
 
     return true;
   }
@@ -131,7 +150,7 @@ export class UserService {
   /**
    * Yêu cầu đổi địa chỉ email (sinh OTP lưu vào Redis)
    */
-  async requestChangeEmail(userId, { newEmail, currentPassword }) {
+  async requestChangeEmail(userId, { newEmail, currentPassword }, actor) {
     const user = await this.userRepository.findById(userId);
     if (!user || user.deleted_at) {
       throw new AppError('User not found', 404, 'RESOURCE_NOT_FOUND');
@@ -162,13 +181,15 @@ export class UserService {
     const [namePart, domainPart] = newEmail.split('@');
     const maskedEmail = `${namePart[0]}***@${domainPart}`;
 
+    await this.audit(actor, 'EMAIL_CHANGE_REQUESTED', userId, { expiresInSeconds: 300 });
+
     return { maskedEmail, expiresIn: 300, otp };
   }
 
   /**
    * Xác thực OTP hoàn tất thay đổi email
    */
-  async verifyEmailChange(userId, { otp, code }) {
+  async verifyEmailChange(userId, { otp, code }, actor) {
     const targetOtp = (otp || code || '').trim();
     const stored = await this.tokenRepository.getEmailVerificationToken(`email_change:${userId}`);
 
@@ -185,6 +206,7 @@ export class UserService {
     });
 
     await this.tokenRepository.deleteEmailVerificationToken(`email_change:${userId}`);
+    await this.audit(actor, 'EMAIL_CHANGED', userId, { emailVerified: true });
 
     return {
       email: stored.newEmail,
@@ -231,13 +253,17 @@ export class UserService {
   /**
    * Admin: Phân quyền Role cho người dùng
    */
-  async updateUserRole(userId, { role }) {
+  async updateUserRole(userId, { role }, actor) {
     const user = await this.userRepository.findById(userId);
     if (!user || user.deleted_at) {
       throw new AppError('User not found', 404, 'RESOURCE_NOT_FOUND');
     }
 
     await this.userRepository.update(userId, { role });
+    await this.audit(actor, 'USER_ROLE_CHANGED', userId, {
+      previousRole: user.role,
+      newRole: role
+    });
     return {
       userId,
       role,
@@ -248,7 +274,7 @@ export class UserService {
   /**
    * Admin: Cập nhật trạng thái người dùng
    */
-  async updateUserStatus(userId, { status }) {
+  async updateUserStatus(userId, { status }, actor) {
     const user = await this.userRepository.findById(userId);
     if (!user || user.deleted_at) {
       throw new AppError('User not found', 404, 'RESOURCE_NOT_FOUND');
@@ -272,6 +298,11 @@ export class UserService {
       await this.tokenRepository.revokeAllUserTokens(userId);
     }
 
+    await this.audit(actor, 'USER_STATUS_CHANGED', userId, {
+      previousStatus: user.status,
+      newStatus: status
+    });
+
     return {
       userId,
       status,
@@ -282,7 +313,7 @@ export class UserService {
   /**
    * Admin: Soft delete người dùng và thu hồi toàn bộ phiên làm việc
    */
-  async deleteUser(userId) {
+  async deleteUser(userId, actor) {
     const user = await this.userRepository.findById(userId);
     if (!user || user.deleted_at) {
       throw new AppError('User not found', 404, 'RESOURCE_NOT_FOUND');
@@ -290,6 +321,7 @@ export class UserService {
 
     await this.userRepository.softDelete(userId);
     await this.tokenRepository.revokeAllUserTokens(userId);
+    await this.audit(actor, 'USER_DELETED', userId, { softDelete: true, sessionsRevoked: true });
 
     return true;
   }

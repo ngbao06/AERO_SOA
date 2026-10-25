@@ -6,9 +6,16 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Nạp file .env từ thư mục gốc service, nếu không có sẽ nạp từ thư mục gốc Monorepo
-// dotenv.config({ path: path.resolve(__dirname, '../../.env') });
-dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
+// Process environment has highest priority. The service-local file fills missing
+// values first, then the monorepo root file fills any remaining values.
+dotenv.config({ path: path.resolve(__dirname, '../../.env'), override: false, quiet: true });
+dotenv.config({ path: path.resolve(__dirname, '../../../../../.env'), override: false, quiet: true });
+
+export const parseCorsOrigins = (value) =>
+    String(value || '')
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean);
 
 export const env = {
     // App & Server (Hỗ trợ cả IDENTITY_PORT và PORT)
@@ -17,7 +24,7 @@ export const env = {
     SERVICE_NAME: 'identity-notification-service',
     CLIENT_URL: process.env.CLIENT_URL,
     ADMIN_URL: process.env.ADMIN_URL,
-    CORS_ORIGINS: process.env.CORS_ORIGINS,
+    CORS_ORIGINS: parseCorsOrigins(process.env.CORS_ORIGINS),
     ENCRYPTION_KEY: process.env.ENCRYPTION_KEY,
 
     // JWT (Hỗ trợ cả JWT_SECRET và JWT_ACCESS_SECRET)
@@ -63,7 +70,7 @@ export const env = {
         HOST: process.env.REDIS_HOST,
         PORT: parseInt(process.env.REDIS_PORT, 10),
         PASSWORD: process.env.REDIS_PASSWORD,
-        DB: parseInt(process.env.REDIS_DB, 10)
+        DB: parseInt(process.env.REDIS_DB || process.env.IDENTITY_REDIS_DB || '0', 10)
     },
 
     // RabbitMQ
@@ -74,20 +81,40 @@ export const env = {
         PASS: process.env.RABBITMQ_DEFAULT_PASS || process.env.RABBITMQ_PASS,
         URL: process.env.RABBITMQ_URL,
         EXCHANGES: {
-            EVENTS: process.env.RABBITMQ_EXCHANGE,
-            COMMANDS: 'aero.commands',
-            DLX: process.env.RABBITMQ_DLX_EXCHANGE
+            EVENTS: process.env.RABBITMQ_EXCHANGE || 'aero.saga.events',
+            COMMANDS: 'aero.saga.commands',
+            DLX: process.env.RABBITMQ_DLX_EXCHANGE,
+            NOTIFICATION_RETRY: process.env.RABBITMQ_NOTIFICATION_RETRY_EXCHANGE || 'aero.notification.retry'
         },
         QUEUES: {
             NOTIFICATION_EVENTS: process.env.RABBITMQ_QUEUE_NOTIFICATION,
-            DEAD_LETTER: 'dead.letter.queue'
+            NOTIFICATION_RETRY_5S: process.env.RABBITMQ_NOTIFICATION_RETRY_5S_QUEUE || 'notification.retry.5s.queue',
+            NOTIFICATION_RETRY_30S: process.env.RABBITMQ_NOTIFICATION_RETRY_30S_QUEUE || 'notification.retry.30s.queue',
+            NOTIFICATION_RETRY_120S: process.env.RABBITMQ_NOTIFICATION_RETRY_120S_QUEUE || 'notification.retry.120s.queue',
+            DEAD_LETTER: process.env.RABBITMQ_DEAD_LETTER_QUEUE || 'dead.letter.queue'
         },
         ROUTING_KEYS: {
             TICKET_ISSUED: process.env.RABBITMQ_ROUTING_KEY_TICKET_ISSUED,
-            FLIGHT_STATUS_CHANGED: 'flight.status.changed',
-            USER_REGISTERED: process.env.RABBITMQ_ROUTING_KEY_USER_REGISTERED
+            USER_REGISTERED: process.env.RABBITMQ_ROUTING_KEY_USER_REGISTERED,
+            CAMPAIGN_SEND: process.env.RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND || 'notification.campaign.send',
+            PAYMENT_STARTED: process.env.RABBITMQ_ROUTING_KEY_PAYMENT_STARTED || 'payment.started',
+            RETRY_5S: 'notification.retry.5s',
+            RETRY_30S: 'notification.retry.30s',
+            RETRY_120S: 'notification.retry.120s',
+            RETRY_RETURN: 'notification.retry.return'
         }
     },
+
+    NOTIFICATION_WORKER: {
+        ENABLED: process.env.NOTIFICATION_WORKER_ENABLED !== 'false',
+        PREFETCH: parseInt(process.env.NOTIFICATION_WORKER_PREFETCH || '10', 10),
+        MAX_RETRIES: parseInt(process.env.NOTIFICATION_MAX_RETRIES || '3', 10),
+        RETRY_DELAYS_MS: (process.env.NOTIFICATION_RETRY_DELAYS_MS || '5000,30000,120000')
+            .split(',')
+            .map((value) => parseInt(value.trim(), 10))
+    },
+
+    EMAIL_VERIFICATION_URL: process.env.EMAIL_VERIFICATION_URL,
 
     // Mailer (Nodemailer - Mailpit / SMTP)
     MAILER: {

@@ -28,12 +28,12 @@ public class Seat {
 
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class) // Ánh xạ với PostgreSQL ENUM
-    @Column(name = "cabin_class", nullable = false)
+    @Column(name = "cabin_class", nullable = false, columnDefinition = "cabin_class")
     private CabinClass cabinClass;
 
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "seat_status")
     private SeatStatus status = SeatStatus.AVAILABLE;
 
     @Column(name = "lock_token")

@@ -46,12 +46,35 @@ func Authenticate() gin.HandlerFunc {
 	}
 }
 
+// HasRole reports whether the authenticated context contains any allowed role.
+func HasRole(c *gin.Context, allowedRoles ...string) bool {
+	rolesRaw, exists := c.Get(CtxKeyRoles)
+	if !exists {
+		return false
+	}
+
+	userRoles, ok := rolesRaw.([]string)
+	if !ok {
+		return false
+	}
+
+	for _, allowed := range allowedRoles {
+		for _, role := range userRoles {
+			if strings.EqualFold(role, allowed) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
 // RequireRole checks if the caller has any of the required roles.
 func RequireRole(allowedRoles ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reqID := GetRequestID(c)
 
-		rolesRaw, exists := c.Get(CtxKeyRoles)
+		_, exists := c.Get(CtxKeyRoles)
 		if !exists {
 			userRoles := c.GetHeader(HeaderUserRoles)
 			if userRoles == "" {
@@ -68,7 +91,6 @@ func RequireRole(allowedRoles ...string) gin.HandlerFunc {
 				}
 				if len(rolesList) > 0 {
 					c.Set(CtxKeyRoles, rolesList)
-					rolesRaw = rolesList
 					exists = true
 				}
 			}
@@ -94,21 +116,7 @@ func RequireRole(allowedRoles ...string) gin.HandlerFunc {
 			return
 		}
 
-		userRoles, _ := rolesRaw.([]string)
-		hasRole := false
-		for _, allowed := range allowedRoles {
-			for _, r := range userRoles {
-				if strings.EqualFold(r, allowed) {
-					hasRole = true
-					break
-				}
-			}
-			if hasRole {
-				break
-			}
-		}
-
-		if !hasRole {
+		if !HasRole(c, allowedRoles...) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"success": false,
 				"message": "You do not have permission to perform this action",

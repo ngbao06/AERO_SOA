@@ -1,0 +1,1640 @@
+openapi: 3.0.3
+info:
+  title: AERO Loyalty, Voucher & Tier Service Contract
+  version: 1.0.0
+  description: >
+    Public, administrative, and Saga-internal contract for Loyalty & Voucher Service (Python/FastAPI).
+    Covers loyalty points balance & append-only ledger history, voucher lifecycle & redemption,
+    and membership tier rules.
+    Strictly synchronized with shared/docs/APIs.md (Section 7 and Section 12.4) and SRS.
+servers:
+  - url: https://{gateway-host}/api/v1
+    variables:
+      gateway-host:
+        default: gateway
+
+tags:
+  - name: Loyalty Member
+    description: Member tier status, points balance, append-only ledger history, and admin adjustments
+  - name: Vouchers
+    description: Voucher listing, validation, application, point redemption, bulk issuance, and Saga compensation
+  - name: Tier Rules
+    description: Membership tier threshold policies and administration
+
+paths:
+  /loyalty/me:
+    get:
+      tags: [Loyalty Member]
+      operationId: getMyLoyalty
+      summary: Retrieve current loyalty status, tier, and points balance
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Loyalty member retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltyResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /loyalty/me/history:
+    get:
+      tags: [Loyalty Member]
+      operationId: getMyLoyaltyHistory
+      summary: Retrieve append-only points ledger history (EARN/REDEEM/REFUND)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Loyalty history retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeLoyaltyHistoryList'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /loyalty/users/{userId}:
+    get:
+      tags: [Loyalty Member]
+      operationId: getUserLoyaltyById
+      summary: Retrieve loyalty member profile by user UUID (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Loyalty member retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltyResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Loyalty member not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /loyalty/users/{userId}/adjustments:
+    post:
+      tags: [Loyalty Member]
+      operationId: adjustUserLoyaltyPoints
+      summary: Record manual or audited loyalty points adjustment (ADMIN only)
+      description: Appends an immutable entry to the MongoDB ledger and updates the PostgreSQL points balance.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoyaltyAdjustmentRequest'
+      responses:
+        '201':
+          description: Loyalty adjustment recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeLoyaltyAdjustment'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Adjustment would result in a negative points balance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /vouchers:
+    get:
+      tags: [Vouchers]
+      operationId: listAvailableVouchers
+      summary: List public or owned available vouchers for the current user
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Vouchers retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeVoucherList'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    post:
+      tags: [Vouchers]
+      operationId: createVoucher
+      summary: Create a new discount voucher (ADMIN only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVoucherRequest'
+      responses:
+        '201':
+          description: Voucher created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeVoucherCreated'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Voucher code already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /vouchers/bulk:
+    post:
+      tags: [Vouchers]
+      operationId: bulkCreateVouchers
+      summary: Queue asynchronous bulk voucher issuance campaign (ADMIN only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkCreateVoucherRequest'
+      responses:
+        '202':
+          description: Bulk voucher issuance queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeVoucherBulkQueued'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /vouchers/validate:
+    post:
+      tags: [Vouchers]
+      operationId: validateVoucher
+      summary: Validate voucher applicability before booking or payment
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateVoucherRequest'
+      responses:
+        '200':
+          description: Voucher is valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeVoucherValidation'
+        '404':
+          description: Voucher not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Voucher expired, already used, or business rule violation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /vouchers/apply:
+    post:
+      tags: [Vouchers]
+      operationId: applyVoucher
+      summary: Apply voucher to a booking and transition voucher status to USED
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplyVoucherRequest'
+      responses:
+        '200':
+          description: Voucher applied successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeVoucherApplied'
+        '404':
+          description: Voucher not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Voucher already used
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Voucher expired or not owned by user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /vouchers/{voucherId}:
+    get:
+      tags: [Vouchers]
+      operationId: getVoucherById
+      summary: Get voucher details by UUID (Owner or ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: voucherId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Voucher retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeVoucherDetail'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Voucher not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    delete:
+      tags: [Vouchers]
+      operationId: deleteVoucher
+      summary: Soft delete voucher without deleting ledger history (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: voucherId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Voucher soft-deleted successfully
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Voucher not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /vouchers/{voucherId}/status:
+    patch:
+      tags: [Vouchers]
+      operationId: updateVoucherStatus
+      summary: Activate or cancel a voucher (ADMIN only)
+      description: Cannot revert a USED voucher via this endpoint.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: voucherId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVoucherStatusRequest'
+      responses:
+        '200':
+          description: Voucher status updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeVoucherStatusUpdated'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Voucher not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Invalid status transition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /vouchers/{voucherId}/redeem:
+    post:
+      tags: [Vouchers]
+      operationId: redeemVoucherWithPoints
+      summary: Redeem loyalty points for a voucher
+      description: Atomically deducts points, assigns the voucher, and records a REDEEM ledger entry.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: voucherId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedeemVoucherRequest'
+      responses:
+        '201':
+          description: Voucher redeemed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeVoucherRedeemed'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Voucher not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Insufficient loyalty points or voucher unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /vouchers/{voucherId}/restore:
+    post:
+      tags: [Vouchers]
+      operationId: restoreVoucherSaga
+      summary: Compensate and restore a USED voucher to AVAILABLE (Internal Saga only)
+      parameters:
+        - name: voucherId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Internal-Service
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreVoucherRequest'
+      responses:
+        '200':
+          description: Voucher restored successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeVoucherRestored'
+        '403':
+          description: Requires internal service authorization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Voucher not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /tier-rules:
+    get:
+      tags: [Tier Rules]
+      operationId: listActiveTierRules
+      summary: Retrieve active membership tier policy rules
+      responses:
+        '200':
+          description: Tier rules retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeTierRuleList'
+    post:
+      tags: [Tier Rules]
+      operationId: createTierRule
+      summary: Create a new membership tier rule (ADMIN only)
+      description: Only one ACTIVE rule is allowed per tier (SILVER, GOLD, DIAMOND).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTierRuleRequest'
+      responses:
+        '201':
+          description: Tier rule created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeTierRule'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Active rule already exists for this tier
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /tier-rules/{ruleId}:
+    patch:
+      tags: [Tier Rules]
+      operationId: updateTierRule
+      summary: Update tier rule point and flight mile thresholds (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTierRuleRequest'
+      responses:
+        '200':
+          description: Tier rule updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeTierRule'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Tier rule not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    delete:
+      tags: [Tier Rules]
+      operationId: deleteTierRule
+      summary: Soft delete tier rule (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Tier rule soft-deleted successfully
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Tier rule not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /tier-rules/{ruleId}/status:
+    patch:
+      tags: [Tier Rules]
+      operationId: updateTierRuleStatus
+      summary: Activate or inactivate a tier rule (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTierRuleStatusRequest'
+      responses:
+        '200':
+          description: Tier rule status updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeTierRule'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Tier rule not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Cannot inactivate the only active rule for a tier
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    LoyaltyTier:
+      type: string
+      enum: [SILVER, GOLD, DIAMOND]
+
+    DiscountType:
+      type: string
+      enum: [PERCENT, PERCENTAGE, FIXED]
+
+    VoucherStatus:
+      type: string
+      enum: [AVAILABLE, USED, EXPIRED, CANCELLED]
+
+    LoyaltyMemberData:
+      type: object
+      required:
+        - userId
+        - tier
+        - pointsBalance
+        - updatedAt
+      properties:
+        userId:
+          type: string
+          format: uuid
+        tier:
+          $ref: '#/components/schemas/LoyaltyTier'
+        pointsBalance:
+          type: integer
+          minimum: 0
+          example: 1200
+        updatedAt:
+          type: string
+          format: date-time
+
+    LoyaltyHistoryItemData:
+      type: object
+      required:
+        - type
+        - points
+        - balanceAfter
+        - timestamp
+      properties:
+        type:
+          type: string
+          enum: [EARN, REDEEM, REFUND]
+          example: EARN
+        points:
+          type: integer
+          example: 100
+        balanceAfter:
+          type: integer
+          example: 1300
+        referenceBookingId:
+          type: string
+          format: uuid
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+
+    LoyaltyAdjustmentRequest:
+      type: object
+      required:
+        - type
+        - points
+        - reason
+      properties:
+        type:
+          type: string
+          enum: [EARN, REDEEM]
+          example: EARN
+        points:
+          type: integer
+          minimum: 1
+          example: 100
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 255
+          example: MANUAL_CORRECTION
+        referenceId:
+          type: string
+          format: uuid
+          nullable: true
+
+    LoyaltyAdjustmentData:
+      type: object
+      required:
+        - userId
+        - type
+        - points
+        - balanceAfter
+        - timestamp
+      properties:
+        userId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [EARN, REDEEM]
+        points:
+          type: integer
+          example: 100
+        balanceAfter:
+          type: integer
+          example: 1300
+        referenceId:
+          type: string
+          format: uuid
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+
+    VoucherData:
+      type: object
+      required:
+        - id
+        - code
+        - discountType
+        - discountValue
+        - status
+        - expiresAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: WELCOME10
+        discountType:
+          $ref: '#/components/schemas/DiscountType'
+        discountValue:
+          type: string
+          example: '10.00'
+        status:
+          $ref: '#/components/schemas/VoucherStatus'
+        expiresAt:
+          type: string
+          format: date-time
+        ownerUserId:
+          type: string
+          format: uuid
+          nullable: true
+        usedByBookingId:
+          type: string
+          format: uuid
+          nullable: true
+        usedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateVoucherRequest:
+      type: object
+      required:
+        - code
+        - discountType
+        - discountValue
+        - expiresAt
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 30
+          example: WELCOME10
+        discountType:
+          type: string
+          enum: [PERCENT, FIXED]
+          example: PERCENT
+        discountValue:
+          type: string
+          example: '10.00'
+        ownerUserId:
+          type: string
+          format: uuid
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+          example: '2026-12-31T23:59:59Z'
+
+    BulkCreateVoucherRequest:
+      type: object
+      required:
+        - quantity
+        - prefix
+        - discountType
+        - discountValue
+        - expiresAt
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          example: 100
+        prefix:
+          type: string
+          example: SEASON
+        discountType:
+          type: string
+          enum: [PERCENT, FIXED]
+          example: FIXED
+        discountValue:
+          type: string
+          example: '100000.00'
+        ownerUserId:
+          type: string
+          format: uuid
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+          example: '2026-12-31T23:59:59Z'
+
+    BulkVoucherQueuedData:
+      type: object
+      required:
+        - campaignId
+        - quantity
+        - status
+      properties:
+        campaignId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          example: 100
+        status:
+          type: string
+          enum: [PROCESSING]
+
+    UpdateVoucherStatusRequest:
+      type: object
+      required:
+        - status
+        - reason
+      properties:
+        status:
+          type: string
+          enum: [AVAILABLE, CANCELLED]
+          example: CANCELLED
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 255
+          example: Campaign withdrawn
+
+    VoucherStatusUpdatedData:
+      type: object
+      required:
+        - voucherId
+        - status
+        - updatedAt
+      properties:
+        voucherId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/VoucherStatus'
+        updatedAt:
+          type: string
+          format: date-time
+
+    ValidateVoucherRequest:
+      type: object
+      required:
+        - code
+        - bookingId
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 30
+          example: WELCOME10
+        bookingId:
+          type: string
+          format: uuid
+        orderAmount:
+          type: string
+          nullable: true
+
+    VoucherValidationData:
+      type: object
+      required:
+        - voucherId
+        - code
+        - discountType
+      properties:
+        voucherId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: WELCOME10
+        discountType:
+          $ref: '#/components/schemas/DiscountType'
+        discountValue:
+          type: string
+          example: '10.00'
+        discountAmount:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+        finalEstimatedAmount:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+        expiresAt:
+          type: string
+          format: date-time
+
+    ApplyVoucherRequest:
+      type: object
+      required:
+        - code
+        - bookingId
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 30
+          example: WELCOME10
+        bookingId:
+          type: string
+          format: uuid
+
+    ApplyVoucherData:
+      type: object
+      required:
+        - voucherId
+        - code
+        - discountType
+        - discountValue
+        - status
+        - bookingId
+      properties:
+        voucherId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        discountType:
+          $ref: '#/components/schemas/DiscountType'
+        discountValue:
+          type: string
+        discountAmount:
+          type: string
+          nullable: true
+        finalAmount:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/VoucherStatus'
+        bookingId:
+          type: string
+          format: uuid
+
+    RedeemVoucherRequest:
+      type: object
+      required:
+        - points
+      properties:
+        points:
+          type: integer
+          minimum: 1
+          example: 500
+
+    RedeemVoucherData:
+      type: object
+      required:
+        - voucherId
+        - code
+        - pointsSpent
+        - remainingPoints
+        - status
+        - expiresAt
+        - ledgerReference
+      properties:
+        voucherId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: REWARD500
+        pointsSpent:
+          type: integer
+          example: 500
+        remainingPoints:
+          type: integer
+          example: 700
+        status:
+          $ref: '#/components/schemas/VoucherStatus'
+        expiresAt:
+          type: string
+          format: date-time
+        ledgerReference:
+          type: string
+          format: uuid
+
+    RestoreVoucherRequest:
+      type: object
+      properties:
+        bookingId:
+          type: string
+          format: uuid
+          nullable: true
+        operationKey:
+          type: string
+          nullable: true
+
+    TierRuleData:
+      type: object
+      required:
+        - id
+        - tier
+        - minimumPoints
+        - minimumFlightMiles
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        tier:
+          $ref: '#/components/schemas/LoyaltyTier'
+        minimumPoints:
+          type: integer
+          minimum: 0
+          example: 10000
+        minimumFlightMiles:
+          type: integer
+          minimum: 0
+          example: 5000
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+
+    CreateTierRuleRequest:
+      type: object
+      required:
+        - tier
+        - minimumPoints
+        - minimumFlightMiles
+      properties:
+        tier:
+          $ref: '#/components/schemas/LoyaltyTier'
+        minimumPoints:
+          type: integer
+          minimum: 0
+          example: 10000
+        minimumFlightMiles:
+          type: integer
+          minimum: 0
+          example: 5000
+
+    UpdateTierRuleRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        minimumPoints:
+          type: integer
+          minimum: 0
+          example: 12000
+        minimumFlightMiles:
+          type: integer
+          minimum: 0
+          example: 6000
+
+    UpdateTierRuleStatusRequest:
+      type: object
+      required:
+        - status
+        - reason
+      properties:
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+          example: INACTIVE
+        reason:
+          type: string
+          example: Policy revision
+
+    LoyaltyResponse:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/LoyaltyMemberData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeLoyaltyHistoryList:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          required: [items, page, pageSize, totalItems, totalPages]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/LoyaltyHistoryItemData'
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            totalItems:
+              type: integer
+            totalPages:
+              type: integer
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeLoyaltyAdjustment:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/LoyaltyAdjustmentData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeVoucherList:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          required: [items, page, pageSize, totalItems, totalPages]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/VoucherData'
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            totalItems:
+              type: integer
+            totalPages:
+              type: integer
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeVoucherDetail:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/VoucherData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeVoucherCreated:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/VoucherData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeVoucherBulkQueued:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/BulkVoucherQueuedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeVoucherStatusUpdated:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/VoucherStatusUpdatedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeVoucherValidation:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/VoucherValidationData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeVoucherApplied:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ApplyVoucherData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeVoucherRedeemed:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/RedeemVoucherData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeVoucherRestored:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          nullable: true
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeTierRuleList:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/TierRuleData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeTierRule:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/TierRuleData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeError:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        message:
+          type: string
+        data:
+          nullable: true
+        error:
+          type: object
+          required: [code, details]
+          properties:
+            code:
+              type: string
+              example: BUSINESS_RULE_VIOLATION
+            details:
+              type: array
+              items:
+                type: object
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid

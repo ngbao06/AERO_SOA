@@ -48,7 +48,7 @@ export const toLoginResponse = ({
     expiresIn,
     refreshToken,
     refreshExpiresIn,
-    user: {
+    userProfile: {
       id: user.id || user.userId,
       email: user.email,
       fullName: user.full_name || user.fullName,

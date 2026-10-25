@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>09 — Web Client UI Page Tree (http://localhost:3000/)</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f7f9fa;
+    --paper-2: #edf2f7;
+    --ink: #1c2430;
+    --muted: #52606d;
+    --soft: #334e68;
+    --accent: #c8430e;
+    --accent-tint: rgba(200, 67, 14, 0.08);
+    --link: #07509e;
+    --rule: rgba(28, 36, 48, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    padding: 36px 40px 48px;
+  }
+  .page { max-width: 1440px; margin: 0 auto; }
+  .header {
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 18px;
+    margin-bottom: 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 24px;
+  }
+  .eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  h1 {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    font-size: 13.5px;
+    color: var(--muted);
+    max-width: 920px;
+    line-height: 1.5;
+  }
+  .meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.6;
+  }
+  .diagram-container {
+    width: 100%;
+    overflow-x: auto;
+    background: #ffffff;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  svg {
+    width: 100%;
+    min-width: 1360px;
+    display: block;
+  }
+  @media print {
+    .diagram-container { overflow-x: visible; }
+    svg { min-width: 0; }
+  }
+  .footer-notes {
+    margin-top: 20px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+  }
+  .note-card {
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .note-card h3 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--soft);
+    margin-bottom: 6px;
+  }
+  .note-card p {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="header">
+    <div>
+      <div class="eyebrow">AERO_SOA · PHASE 3 · FRONTEND PAGE &amp; COMPONENT HIERARCHY TREE</div>
+      <h1>09 — Cấu trúc Cây Giao diện Web Client (<code>http://localhost:3000/</code>)</h1>
+      <p class="subtitle">Đối chiếu trực tiếp từ mã nguồn thực tế <code>src/frontend/web-client/src/</code>: bộ định tuyến History API tùy chỉnh (<code>utils/navigation.js</code>), Global Shell / Modals, các trang chính, phân mục <code>ProfileSidebar</code>, cùng tầng Zustand Store và Axios API Services.</p>
+    </div>
+    <div class="meta">
+      <div>Source: src/frontend/web-client/src/App.jsx</div>
+      <div>Depth: 4 Tiers (Root → Route Group → Page/Section → Widgets/Modals)</div>
+      <div>Profile: aero-web-client</div>
+    </div>
+  </header>
+
+  <div class="diagram-container">
+    <svg viewBox="0 0 1360 800" role="img" aria-labelledby="tree-title tree-desc">
+      <title id="tree-title">Cây Giao diện Web Client AERO_SOA (http://localhost:3000/)</title>
+      <desc id="tree-desc">Sơ đồ phân cấp 4 tầng mô tả cấu trúc trang, định tuyến, các phân mục chức năng, modal và kết nối dữ liệu của ứng dụng React Web Client chạy tại cổng 3000.</desc>
+      <defs>
+        <marker id="arrow-muted" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#52606d"/>
+        </marker>
+      </defs>
+
+      <!-- ========================================================= -->
+      <!-- ORTHOGONAL TREE CONNECTORS (Drawn before all node boxes) -->
+      <!-- ========================================================= -->
+
+      <!-- Tier 0 (Root center x=680, bottom y=86) -> Tier 1 Bus (y=114) -->
+      <line x1="680" y1="86" x2="680" y2="114" stroke="#52606d" stroke-width="1.5"/>
+      <!-- Tier 1 Horizontal Bus from x=160 to x=1120 -->
+      <line x1="160" y1="114" x2="1120" y2="114" stroke="#52606d" stroke-width="1.5"/>
+      <!-- Drops to 4 Tier-1 nodes (top y=140): x=160, x=460, x=760, x=1120 -->
+      <line x1="160" y1="114" x2="160" y2="140" stroke="#52606d" stroke-width="1.5"/>
+      <line x1="460" y1="114" x2="460" y2="140" stroke="#52606d" stroke-width="1.5"/>
+      <line x1="760" y1="114" x2="760" y2="140" stroke="#52606d" stroke-width="1.5"/>
+      <line x1="1120" y1="114" x2="1120" y2="140" stroke="#52606d" stroke-width="1.5"/>
+
+      <!-- Branch 1: Global Shell (x=160, bottom y=206) -> Tier 2 spine down to children -->
+      <line x1="56" y1="206" x2="56" y2="508" stroke="#52606d" stroke-width="1.2"/>
+      <line x1="56" y1="264" x2="76" y2="264" stroke="#52606d" stroke-width="1.2"/>
+      <line x1="56" y1="346" x2="76" y2="346" stroke="#52606d" stroke-width="1.2"/>
+      <line x1="56" y1="428" x2="76" y2="428" stroke="#52606d" stroke-width="1.2"/>
+      <line x1="56" y1="508" x2="76" y2="508" stroke="#52606d" stroke-width="1.2"/>
+
+      <!-- Branch 2: HomePage `/` (x=460, bottom y=206) -> Tier 2 spine (x=356) -->
+      <line x1="356" y1="206" x2="356" y2="590" stroke="#52606d" stroke-width="1.2"/>
+      <line x1="356" y1="264" x2="376" y2="264" stroke="#52606d" stroke-width="1.2"/>
+      <line x1="356" y1="364" x2="376" y2="364" stroke="#52606d" stroke-width="1.2"/>
+      <line x1="356" y1="446" x2="376" y2="446" stroke="#52606d" stroke-width="1.2"/>
+      <line x1="356" y1="528" x2="376" y2="528" stroke="#52606d" stroke-width="1.2"/>
+      <line x1="356" y1="590" x2="376" y2="590" stroke="#52606d" stroke-width="1.2"/>
+
+      <!-- Branch 3: FlightsPage `/flights` (x=760, bottom y=206) -> Tier 2 spine (x=656) -->
+      <line x1="656" y1="206" x2="656" y2="356" stroke="#52606d" stroke-width="1.2"/>
+      <line x1="656" y1="264" x2="676" y2="264" stroke="#52606d" stroke-width="1.2"/>
+      <line x1="656" y1="356" x2="676" y2="356" stroke="#52606d" stroke-width="1.2"/>
+
+      <!-- Branch 4: ProfilePage Protected Routes (x=1120, bottom y=206) -> Tier 2 spine (x=966) -->
+      <line x1="966" y1="206" x2="966" y2="592" stroke="#07509e" stroke-width="1.4"/>
+      <line x1="966" y1="264" x2="988" y2="264" stroke="#07509e" stroke-width="1.4"/>
+      <line x1="966" y1="348" x2="988" y2="348" stroke="#07509e" stroke-width="1.4"/>
+      <line x1="966" y1="430" x2="988" y2="430" stroke="#07509e" stroke-width="1.4"/>
+      <line x1="966" y1="512" x2="988" y2="512" stroke="#07509e" stroke-width="1.4"/>
+      <line x1="966" y1="592" x2="988" y2="592" stroke="#07509e" stroke-width="1.4"/>
+
+      <!-- ========================================================= -->
+      <!-- TIER 0: ROOT NODE (Coral Focal Node) -->
+      <!-- ========================================================= -->
+      <rect x="440" y="22" width="480" height="64" rx="8" fill="rgba(200, 67, 14, 0.08)" stroke="#c8430e" stroke-width="2"/>
+      <text x="680" y="44" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="10" font-weight="600" letter-spacing="0.1em" fill="#c8430e">ROOT SPA · HTTP://LOCALHOST:3000/</text>
+      <text x="680" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="15" font-weight="800" fill="#1c2430">App.jsx + Custom Router (utils/navigation.js)</text>
+      <text x="680" y="79" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">useCurrentRoute() · navigate(path) · session init useAuthStore.fetchMe()</text>
+
+      <!-- ========================================================= -->
+      <!-- TIER 1: 4 PRIMARY UI GROUPS / ROUTES -->
+      <!-- ========================================================= -->
+
+      <!-- Node 1.1: Global Layout & Modals -->
+      <rect x="36" y="140" width="248" height="66" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="50" y="160" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#334e68">GLOBAL SHELL &amp; MODALS</text>
+      <text x="50" y="179" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">Persistent Layout Layer</text>
+      <text x="50" y="196" font-size="10.5" fill="#52606d">Hiển thị xuyên suốt mọi route</text>
+
+      <!-- Node 1.2: Route `/` HomePage -->
+      <rect x="336" y="140" width="248" height="66" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="350" y="160" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#334e68">PUBLIC ROUTE · PATH: /</text>
+      <text x="350" y="179" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">HomePage.jsx</text>
+      <text x="350" y="196" font-size="10.5" fill="#52606d">Trang chủ tìm kiếm &amp; khám phá</text>
+
+      <!-- Node 1.3: Route `/flights` FlightsPage -->
+      <rect x="636" y="140" width="248" height="66" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="650" y="160" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#334e68">PUBLIC ROUTE · PATH: /flights</text>
+      <text x="650" y="179" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">FlightsPage.jsx</text>
+      <text x="650" y="196" font-size="10.5" fill="#52606d">Kết quả tra cứu chuyến bay</text>
+
+      <!-- Node 1.4: Protected Profile Routes -->
+      <rect x="946" y="140" width="378" height="66" rx="6" fill="#edf2f7" stroke="#07509e" stroke-width="1.6"/>
+      <text x="960" y="160" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#07509e">AUTH-GUARDED ROUTES · PROFILE SHELL</text>
+      <text x="960" y="179" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">ProfilePage.jsx + ProfileSidebar.jsx</text>
+      <text x="960" y="196" font-size="10.5" fill="#52606d">Đồng bộ URL path &harr; activeSection (5 phân mục)</text>
+
+      <!-- ========================================================= -->
+      <!-- TIER 2 & 3: CHILDREN OF BRANCH 1 (GLOBAL SHELL) -->
+      <!-- ========================================================= -->
+      <rect x="76" y="232" width="208" height="64" rx="6" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="88" y="251" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">Navbar.jsx</text>
+      <text x="88" y="267" font-size="10" fill="#52606d">• Điều hướng Khám phá / Đặt chỗ</text>
+      <text x="88" y="282" font-size="10" fill="#52606d">• Menu User &amp; chọn ngôn ngữ VI</text>
+
+      <rect x="76" y="314" width="208" height="64" rx="6" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="88" y="333" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">AuthModal.jsx</text>
+      <text x="88" y="349" font-size="10" fill="#52606d">• Tab Đăng nhập &amp; Đăng ký</text>
+      <text x="88" y="364" font-size="10" fill="#52606d">• Nút Google OAuth2 (GIS Token)</text>
+
+      <rect x="76" y="396" width="208" height="64" rx="6" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="88" y="415" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">PNR Lookup Modal</text>
+      <text x="88" y="431" font-size="10" fill="#52606d">• Nhập mã đặt chỗ PNR 6 ký tự</text>
+      <text x="88" y="446" font-size="10" fill="#52606d">• Kiểm tra trạng thái chuyến bay</text>
+
+      <rect x="76" y="478" width="208" height="60" rx="6" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="88" y="497" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">ToastNotification &amp; Footer</text>
+      <text x="88" y="513" font-size="10" fill="#52606d">• Toast queue tự động ẩn (4s)</text>
+      <text x="88" y="528" font-size="10" fill="#52606d">• Footer liên kết &amp; bản quyền</text>
+
+      <!-- ========================================================= -->
+      <!-- TIER 2 & 3: CHILDREN OF BRANCH 2 (HOMEPAGE `/`) -->
+      <!-- ========================================================= -->
+      <rect x="376" y="232" width="208" height="82" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.2"/>
+      <text x="388" y="251" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">HeroBanner &amp; SearchWidget</text>
+      <text x="388" y="267" font-size="10" fill="#52606d">• AirportSelectModal (10 sân bay)</text>
+      <text x="388" y="282" font-size="10" fill="#52606d">• DatePickerPopover (Khứ hồi/1 chiều)</text>
+      <text x="388" y="297" font-size="10" fill="#52606d">• Passenger &amp; CabinClass Popover</text>
+
+      <rect x="376" y="330" width="208" height="64" rx="6" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="388" y="349" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">WelcomeVoucher.jsx</text>
+      <text x="388" y="365" font-size="10" fill="#52606d">• Copy mã ưu đãi khách hàng mới</text>
+      <text x="388" y="380" font-size="10" fill="#52606d">• Hiển thị hạn dùng &amp; mức giảm</text>
+
+      <rect x="376" y="412" width="208" height="64" rx="6" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="388" y="431" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">FlightsGridView.jsx</text>
+      <text x="388" y="447" font-size="10" fill="#52606d">• Lọc nhanh tab HAN / SGN / DAD</text>
+      <text x="388" y="462" font-size="10" fill="#52606d">• Danh sách thẻ giá vé tốt nhất</text>
+
+      <rect x="376" y="494" width="208" height="58" rx="6" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="388" y="513" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">BestSellers.jsx</text>
+      <text x="388" y="529" font-size="10" fill="#52606d">• Điểm đến thịnh hành (NRT, ICN...)</text>
+
+      <rect x="376" y="564" width="208" height="58" rx="6" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="388" y="583" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">LoyaltyOffers.jsx</text>
+      <text x="388" y="599" font-size="10" fill="#52606d">• Banner giới thiệu hạng thẻ &amp; dặm</text>
+
+      <!-- ========================================================= -->
+      <!-- TIER 2 & 3: CHILDREN OF BRANCH 3 (FLIGHTSPAGE `/flights`) -->
+      <!-- ========================================================= -->
+      <rect x="676" y="232" width="208" height="72" rx="6" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="688" y="251" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">Search Summary Header</text>
+      <text x="688" y="267" font-size="10" fill="#52606d">• Đọc state từ useSearchStore</text>
+      <text x="688" y="282" font-size="10" fill="#52606d">• Hiển thị Sân bay đi/đến, Ngày,</text>
+      <text x="688" y="295" font-size="10" fill="#52606d">  Số hành khách &amp; Hạng ghế</text>
+
+      <rect x="676" y="320" width="208" height="72" rx="6" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="688" y="339" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">Flight Results Container</text>
+      <text x="688" y="355" font-size="10" fill="#52606d">• Giao diện kết quả tìm kiếm</text>
+      <text x="688" y="370" font-size="10" fill="#52606d">• Nút quay lại Trang chủ (/)</text>
+
+      <!-- Note Box under FlightsPage explaining Web Admin status -->
+      <rect x="636" y="424" width="248" height="106" rx="6" fill="#f7f9fa" stroke="rgba(28, 36, 48, 0.22)" stroke-width="1" stroke-dasharray="4,3"/>
+      <text x="650" y="444" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#334e68">SOURCE SCAN NOTE · WEB-ADMIN</text>
+      <text x="650" y="462" font-size="10.5" font-weight="600" fill="#1c2430">src/frontend/web-admin/</text>
+      <text x="650" y="479" font-size="10" fill="#52606d">Hiện chỉ chứa <code>.gitkeep</code> (chưa có</text>
+      <text x="650" y="494" font-size="10" fill="#52606d">mã nguồn UI). Các API Admin đã</text>
+      <text x="650" y="509" font-size="10" fill="#52606d">sẵn sàng ở tầng Backend Services.</text>
+
+      <!-- ========================================================= -->
+      <!-- TIER 2 & 3: CHILDREN OF BRANCH 4 (PROFILE SECTIONS) -->
+      <!-- ========================================================= -->
+
+      <!-- Section 4.1: /me, /account -->
+      <rect x="988" y="232" width="336" height="70" rx="6" fill="#ffffff" stroke="#07509e" stroke-width="1.2"/>
+      <text x="1002" y="250" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#07509e">PATHS: /me · /account</text>
+      <text x="1002" y="267" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">AccountSecuritySection.jsx</text>
+      <text x="1002" y="283" font-size="10" fill="#52606d">• Tab 1: Thông tin cá nhân (Họ tên, SĐT, CCCD)</text>
+      <text x="1002" y="296" font-size="10" fill="#52606d">• Tab 2: Đổi mật khẩu &amp; Xoá tài khoản (Danger Zone)</text>
+
+      <!-- Section 4.2: /purchased -->
+      <rect x="988" y="314" width="336" height="68" rx="6" fill="#ffffff" stroke="#07509e" stroke-width="1.2"/>
+      <text x="1002" y="332" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#07509e">PATH: /purchased</text>
+      <text x="1002" y="349" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">PurchasedTransactionsSection.jsx</text>
+      <text x="1002" y="365" font-size="10" fill="#52606d">• Bộ lọc: Tất cả / Thành công / Hoàn tiền + Tìm PNR</text>
+      <text x="1002" y="378" font-size="10" fill="#52606d">• Modal Biên lai điện tử (Tải PDF / In hóa đơn)</text>
+
+      <!-- Section 4.3: /mybooking -->
+      <rect x="988" y="396" width="336" height="68" rx="6" fill="#ffffff" stroke="#07509e" stroke-width="1.2"/>
+      <text x="1002" y="414" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#07509e">PATH: /mybooking</text>
+      <text x="1002" y="431" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">MyBookingSection.jsx</text>
+      <text x="1002" y="447" font-size="10" fill="#52606d">• Thẻ Boarding Pass: Chuyến sắp tới / Đã hoàn thành</text>
+      <text x="1002" y="460" font-size="10" fill="#52606d">• Copy PNR, Tải E-Ticket PDF, Modal Chi tiết vé</text>
+
+      <!-- Section 4.4: /loyalty, /loyalty/points, /loyalty/vouchers -->
+      <rect x="988" y="478" width="336" height="70" rx="6" fill="#ffffff" stroke="#07509e" stroke-width="1.2"/>
+      <text x="1002" y="496" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#07509e">PATHS: /loyalty · /loyalty/points · /loyalty/vouchers</text>
+      <text x="1002" y="513" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">LoyaltySection.jsx</text>
+      <text x="1002" y="529" font-size="10" fill="#52606d">• Tab Điểm thưởng &amp; Hạng thẻ (Progress bar + Lịch sử)</text>
+      <text x="1002" y="542" font-size="10" fill="#52606d">• Tab Kho Vouchers (Hiện có / Đổi điểm / Đã dùng)</text>
+
+      <!-- Section 4.5: /payment/refund, /refund -->
+      <rect x="988" y="562" width="336" height="66" rx="6" fill="#ffffff" stroke="#07509e" stroke-width="1.2"/>
+      <text x="1002" y="580" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#07509e">PATHS: /payment/refund · /refund</text>
+      <text x="1002" y="597" font-family="'Plus Jakarta Sans', sans-serif" font-size="12" font-weight="700" fill="#1c2430">PaymentRefundSection.jsx</text>
+      <text x="1002" y="613" font-size="10" fill="#52606d">• Theo dõi trạng thái hoàn tiền &amp; Tạo yêu cầu Refund</text>
+
+      <!-- ========================================================= -->
+      <!-- BOTTOM STATE & API INTEGRATION BAR -->
+      <!-- ========================================================= -->
+      <rect x="36" y="654" width="1288" height="122" rx="8" fill="#edf2f7" stroke="rgba(28, 36, 48, 0.2)" stroke-width="1.2"/>
+      <text x="56" y="678" font-family="'JetBrains Mono', monospace" font-size="10" font-weight="600" letter-spacing="0.1em" fill="#334e68">CLIENT STATE MANAGEMENT (ZUSTAND) &amp; API CLIENT LAYER (SRC/FRONTEND/WEB-CLIENT/SRC/)</text>
+
+      <rect x="56" y="690" width="390" height="70" rx="6" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="72" y="710" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="600" fill="#1c2430">store/useAuthStore.js</text>
+      <text x="72" y="727" font-size="10.5" fill="#52606d">• State: user, isAuthenticated, isAuthModalOpen, authModalMode</text>
+      <text x="72" y="744" font-size="10.5" fill="#52606d">• Actions: login, register, googleLogin, fetchMe, updateProfile</text>
+
+      <rect x="466" y="690" width="390" height="70" rx="6" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="482" y="710" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="600" fill="#1c2430">store/useSearchStore.js &amp; useToastStore.js</text>
+      <text x="482" y="727" font-size="10.5" fill="#52606d">• Search: tripType, origin, destination, dates, passengers, cabin</text>
+      <text x="482" y="744" font-size="10.5" fill="#52606d">• Toast: toasts[], addToast(msg, type, duration=4000)</text>
+
+      <rect x="876" y="690" width="428" height="70" rx="6" fill="#ffffff" stroke="#07509e" stroke-width="1.2"/>
+      <text x="892" y="710" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="600" fill="#07509e">services/apiClient.js + authService.js + userService.js</text>
+      <text x="892" y="727" font-size="10.5" fill="#52606d">• Axios baseURL: VITE_API_BASE_URL (/api/v1) + Bearer JWT</text>
+      <text x="892" y="744" font-size="10.5" fill="#52606d">• Auto-refresh token queue khi gặp 401 (POST /auth/refresh-token)</text>
+    </svg>
+  </div>
+
+  <div class="footer-notes">
+    <div class="note-card">
+      <h3>1. Custom History Router</h3>
+      <p>Ứng dụng không dùng React Router DOM mà sử dụng <code>utils/navigation.js</code> với History API (<code>pushState</code> + sự kiện <code>popstate</code>) và điều phối tại <code>App.jsx</code>.</p>
+    </div>
+    <div class="note-card">
+      <h3>2. Auth Guard &amp; Redirect</h3>
+      <p>Khi truy cập các đường dẫn thuộc nhóm Profile mà chưa đăng nhập, <code>App.jsx</code> tự động chuyển hướng về <code>/</code> và bật <code>AuthModal</code> ở chế độ <code>login</code>.</p>
+    </div>
+    <div class="note-card">
+      <h3>3. Đa đường dẫn Profile</h3>
+      <p><code>ProfilePage.jsx</code> ánh xạ linh hoạt nhiều đường dẫn con (ví dụ <code>/loyalty/points</code>, <code>/loyalty/vouchers</code>, <code>/payment/refund</code>) vào đúng Tab chức năng tương ứng.</p>
+    </div>
+    <div class="note-card">
+      <h3>4. Tự động Refresh JWT</h3>
+      <p><code>services/apiClient.js</code> cài đặt Interceptor hàng đợi <code>failedQueue</code>: khi Access Token hết hạn (401), tự động gọi <code>/auth/refresh-token</code> và phát lại các request đang chờ.</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>

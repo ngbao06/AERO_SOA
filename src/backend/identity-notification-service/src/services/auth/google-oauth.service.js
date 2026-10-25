@@ -61,12 +61,13 @@ export class GoogleOAuthService {
    * @param {string} code - Authorization Code từ Google OAuth consent
    * @returns {Promise<{googleId: string, email: string, fullName: string, emailVerified: boolean}>}
    */
-  async exchangeCode(code, { codeVerifier, nonce } = {}) {
+  async exchangeCode(code, { codeVerifier, nonce, redirectUri } = {}) {
     this._ensureCodeFlowConfigured();
+    const targetRedirectUri = redirectUri || this.redirectUri;
     try {
       const { tokens } = await this.client.getToken(codeVerifier
-        ? { code, codeVerifier, redirect_uri: this.redirectUri }
-        : code);
+        ? { code, codeVerifier, redirect_uri: targetRedirectUri }
+        : { code, redirect_uri: targetRedirectUri });
       if (!tokens.id_token) {
         throw new Error('No id_token returned from Google');
       }
@@ -81,18 +82,20 @@ export class GoogleOAuthService {
     }
   }
 
-  async createAuthorizationRequest() {
+  async createAuthorizationRequest(customRedirectUri) {
     this._ensureCodeFlowConfigured();
     const state = crypto.randomBytes(32).toString('base64url');
     const nonce = crypto.randomBytes(32).toString('base64url');
     const { codeVerifier, codeChallenge } = await this.client.generateCodeVerifierAsync();
+    const redirect_uri = customRedirectUri || this.redirectUri;
     const url = this.client.generateAuthUrl({
       scope: ['openid', 'email', 'profile'],
       state, nonce,
+      redirect_uri,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256'
     });
-    return { url, state, nonce, codeVerifier };
+    return { url, state, nonce, codeVerifier, redirectUri: redirect_uri };
   }
 
   _ensureCodeFlowConfigured() {

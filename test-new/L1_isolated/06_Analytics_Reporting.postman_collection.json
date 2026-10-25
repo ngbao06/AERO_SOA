@@ -170,9 +170,9 @@
                   "if (pm.response.code === 200) {",
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"adminToken\", data.accessToken);",
-                  "  pm.environment.set(\"adminUserId\", data.user.id);",
+                  "  pm.environment.set(\"adminUserId\", data.userProfile.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
-                  "  pm.test(\"Login returns ADMIN\", () => { pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(data.user.role).to.eql(\"ADMIN\"); });",
+                  "  pm.test(\"Login returns ADMIN\", () => { pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(data.userProfile.role).to.eql(\"ADMIN\"); });",
                   "}"
                 ]
               }
@@ -215,9 +215,9 @@
                   "if (pm.response.code === 200) {",
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"passengerToken\", data.accessToken);",
-                  "  pm.environment.set(\"passengerUserId\", data.user.id);",
+                  "  pm.environment.set(\"passengerUserId\", data.userProfile.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
-                  "  pm.test(\"Login returns PASSENGER\", () => { pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(data.user.role).to.eql(\"PASSENGER\"); });",
+                  "  pm.test(\"Login returns PASSENGER\", () => { pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(data.userProfile.role).to.eql(\"PASSENGER\"); });",
                   "}"
                 ]
               }

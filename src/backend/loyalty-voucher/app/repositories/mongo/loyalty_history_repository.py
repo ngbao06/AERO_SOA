@@ -14,6 +14,17 @@ class LoyaltyHistoryRepository:
             raise RuntimeError("MongoDB connection is not initialized.")
         return db["loyalty_transaction_history"]
 
+    async def has_redeemed_voucher(self, user_id: UUID, voucher_id: UUID) -> bool:
+        record = await self.collection.find_one(
+            {
+                "user_id": str(user_id),
+                "voucher_id": str(voucher_id),
+                "transaction_type": "REDEEM_VOUCHER",
+            },
+            {"_id": 1},
+        )
+        return record is not None
+
     async def log_transaction(
         self,
         user_id: UUID,

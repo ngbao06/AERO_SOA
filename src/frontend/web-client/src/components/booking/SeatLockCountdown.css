@@ -1,0 +1,81 @@
+.seat-lock-countdown-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center; /* Đổi từ space-between thành center */
+  gap: 12px;               /* Tạo khoảng cách đồng đều giữa icon và khối chữ */
+  width: 100%;
+  background: #FFF7ED;
+  border: 1.5px solid #FFEDD5;
+  padding: 12px 18px;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  transition: all 0.3s ease;
+  box-sizing: border-box;
+}
+
+.countdown-icon-wrapper {
+  color: #EA580C;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;          /* Giữ icon không bị méo */
+}
+
+.countdown-text-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;     /* Căn giữa tiêu đề và số phút/giây */
+  text-align: center;      /* Căn giữa dòng chữ */
+}
+
+.countdown-tag-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #9A3412;
+  line-height: 1.2;
+}
+
+.countdown-timer-value {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #C2410C;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  margin-top: 2px;
+}
+
+/* Cảnh báo gấp (< 60s) */
+.seat-lock-countdown-badge.is-urgent {
+  background: #FEF2F2;
+  border-color: #FCA5A5;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.25);
+}
+
+.seat-lock-countdown-badge.is-urgent .countdown-icon-wrapper,
+.seat-lock-countdown-badge.is-urgent .countdown-tag-title,
+.seat-lock-countdown-badge.is-urgent .countdown-timer-value {
+  color: #DC2626;
+}
+
+.urgent-pulse-icon {
+  animation: urgentBeat 1s infinite alternate ease-in-out;
+}
+
+@keyframes urgentBeat {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.25); }
+}
+
+/* Hết thời gian */
+.seat-lock-countdown-badge.is-expired {
+  background: #F1F5F9;
+  border-color: #CBD5E1;
+}
+
+.seat-lock-countdown-badge.is-expired .countdown-icon-wrapper,
+.seat-lock-countdown-badge.is-expired .countdown-tag-title,
+.seat-lock-countdown-badge.is-expired .countdown-timer-value {
+  color: #64748B;
+}

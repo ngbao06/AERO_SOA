@@ -49,7 +49,9 @@ class BookingServiceClientTest extends TestCase
         Http::assertSent(function ($request) use ($bookingId) {
             return $request->url() === "http://mock-booking-service:8081/api/v1/bookings/{$bookingId}"
                 && $request->header('X-Internal-Service')[0] === 'payment-service'
-                && $request->header('X-Internal-Secret')[0] === 'test-secret-123';
+                && $request->header('X-Internal-Secret')[0] === 'test-secret-123'
+                && !empty($request->header('X-User-Id')[0])
+                && $request->header('X-User-Roles')[0] === 'ADMIN,SERVICE';
         });
     }
 

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -112,6 +113,21 @@ func (r *FlightRepo) GetByID(id string) (*model.Flight, error) {
 	return &f, err
 }
 
+// GetWithPlaneByID fetches a flight together with its plane cabin layout, which is
+// the authoritative seat map source. The seat map must never be fabricated when the
+// layout is missing.
+func (r *FlightRepo) GetWithPlaneByID(id string) (*model.Flight, error) {
+	var f model.Flight
+	err := r.db.
+		Preload("Plane").
+		Where("id = ? AND deleted_at IS NULL", id).
+		First(&f).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &f, err
+}
+
 // GetForVerificationByID fetches only the fields required by the booking gRPC
 // contract. Avoiding the REST endpoint's association preloads keeps this hot
 // path to a single database query.
@@ -212,19 +228,138 @@ func (r *FlightRepo) Search(departureAirport, arrivalAirport, departureDate, sor
 	return flights, total, err
 }
 
-// UpdateStatus changes only the status field.
-func (r *FlightRepo) UpdateStatus(id, status string) error {
-	res := r.db.Model(&model.Flight{}).
-		Where("id = ? AND deleted_at IS NULL", id).
-		Updates(map[string]any{
-			"status":     status,
-			"updated_at": time.Now(),
-		})
-	if res.Error != nil {
-		return res.Error
+// ErrStatusConflict indicates a race condition or concurrent status transition
+var ErrStatusConflict = errors.New("concurrent status conflict")
+
+// UpdateStatus changes status with CAS optimistic check on oldStatus and returns the updated flight.
+func (r *FlightRepo) UpdateStatus(id, oldStatus, nextStatus string) (*model.Flight, error) {
+	return r.UpdateStatusWithOutbox(id, oldStatus, nextStatus)
+}
+
+// UpdateStatusWithOutbox changes status with CAS optimistic check and persists outbox events atomically in the same SQL transaction.
+func (r *FlightRepo) UpdateStatusWithOutbox(id, oldStatus, nextStatus string, outboxEvents ...*model.OutboxEvent) (*model.Flight, error) {
+	now := time.Now().UTC()
+	var updated model.Flight
+
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		var rows []model.Flight
+		res := tx.Raw(`
+			UPDATE flights
+			SET status = ?, updated_at = ?
+			WHERE id = ? AND status = ? AND deleted_at IS NULL
+			RETURNING *
+		`, nextStatus, now, id, oldStatus).Scan(&rows)
+		if res.Error != nil {
+			return res.Error
+		}
+		if len(rows) == 0 {
+			var exists bool
+			_ = tx.Raw("SELECT EXISTS(SELECT 1 FROM flights WHERE id = ? AND deleted_at IS NULL)", id).Scan(&exists)
+			if !exists {
+				return errors.New("flight not found")
+			}
+			return ErrStatusConflict
+		}
+		updated = rows[0]
+
+		for _, evt := range outboxEvents {
+			if evt != nil {
+				if evt.CreatedAt.IsZero() {
+					evt.CreatedAt = now
+				}
+				if evt.Status == "" {
+					evt.Status = "PENDING"
+				}
+				if err := tx.Create(evt).Error; err != nil {
+					return fmt.Errorf("create outbox event: %w", err)
+				}
+			}
+		}
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
 	}
-	if res.RowsAffected == 0 {
-		return errors.New("flight not found")
+	return &updated, nil
+}
+
+// ClaimedStatusTransition is one atomic flight status transition claimed by a worker.
+type ClaimedStatusTransition struct {
+	Flight         model.Flight `gorm:"embedded"`
+	PreviousStatus string       `gorm:"column:previous_status"`
+}
+
+// ListDueForBoarding returns the identifiers of flights eligible for the BOARDING
+// transition: not soft deleted, still SCHEDULED or DELAYED, departure time reached.
+func (r *FlightRepo) ListDueForBoarding(now time.Time, limit int) ([]string, error) {
+	if limit < 1 || limit > 1000 {
+		limit = 100
 	}
-	return nil
+
+	var ids []string
+	err := r.db.Raw(`
+		SELECT id
+		FROM flights
+		WHERE deleted_at IS NULL
+		  AND status IN ('SCHEDULED', 'DELAYED')
+		  AND departure_time <= ?
+		ORDER BY departure_time ASC
+		LIMIT ?
+	`, now.UTC(), limit).Scan(&ids).Error
+	return ids, err
+}
+
+// ClaimForBoarding atomically moves one eligible flight to BOARDING and optionally persists an outbox event in the same transaction.
+func (r *FlightRepo) ClaimForBoarding(id string, now time.Time, outboxEvent ...*model.OutboxEvent) (ClaimedStatusTransition, bool, error) {
+	var transition ClaimedStatusTransition
+	var claimed bool
+
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		var rows []ClaimedStatusTransition
+		err := tx.Raw(`
+			WITH due AS (
+				SELECT id, status::text AS previous_status
+				FROM flights
+				WHERE id = ?
+				  AND deleted_at IS NULL
+				  AND status IN ('SCHEDULED', 'DELAYED')
+				  AND departure_time <= ?
+				FOR UPDATE
+			), updated AS (
+				UPDATE flights AS flight
+				SET status = 'BOARDING', updated_at = ?
+				FROM due
+				WHERE flight.id = due.id
+				RETURNING flight.*, due.previous_status
+			)
+			SELECT * FROM updated
+		`, id, now.UTC(), time.Now().UTC()).Scan(&rows).Error
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			claimed = false
+			return nil
+		}
+
+		transition = rows[0]
+		claimed = true
+
+		if len(outboxEvent) > 0 && outboxEvent[0] != nil {
+			evt := outboxEvent[0]
+			if evt.CreatedAt.IsZero() {
+				evt.CreatedAt = time.Now().UTC()
+			}
+			if evt.Status == "" {
+				evt.Status = "PENDING"
+			}
+			if err := tx.Create(evt).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+
+	return transition, claimed, err
 }

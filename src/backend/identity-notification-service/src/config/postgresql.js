@@ -40,6 +40,11 @@ export const connectPostgres = async () => {
     }
 };
 
+export const checkPostgres = async () => {
+    await sequelize.authenticate();
+    return true;
+};
+
 /**
  * Đóng kết nối PostgreSQL khi shutdown server
  */

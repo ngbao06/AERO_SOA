@@ -6,7 +6,10 @@ import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js
 import apiRouter from './routes/index.js';
 import { ApiResponse } from './dto/response/api.response.js';
 import { env } from './config/env.js';
+import { createCorsOriginValidator } from './config/cors.js';
+import { checkDependencies } from './config/dependency-health.js';
 
+export const createApp = ({ readinessCheck = checkDependencies } = {}) => {
 const app = express();
 
 // 1. Bảo mật HTTP Headers với Helmet
@@ -15,7 +18,7 @@ app.use(helmet());
 // 2. Cấu hình CORS
 app.use(
   cors({
-    origin: env.CORS_ORIGINS,
+    origin: createCorsOriginValidator(env.CORS_ORIGINS),
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
       'Content-Type',
@@ -46,11 +49,25 @@ app.get('/health', (req, res) => {
   });
 });
 
-app.get('/ready', (req, res) => {
+app.get('/ready', async (req, res) => {
+  const result = await readinessCheck();
+  if (!result.ready) {
+    return ApiResponse.error(res, {
+      statusCode: 503,
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'Identity & Notification Service is not ready',
+      details: result.dependencies,
+      requestId: req.id
+    });
+  }
   return ApiResponse.success(res, {
     statusCode: 200,
     message: 'Identity & Notification Service is ready',
-    data: { status: 'READY', service: 'identity-notification-service' },
+    data: {
+      status: 'READY',
+      service: 'identity-notification-service',
+      dependencies: result.dependencies
+    },
     requestId: req.id
   });
 });
@@ -64,4 +81,8 @@ app.use(notFoundHandler);
 // 8. Middleware xử lý lỗi tập trung toàn cục
 app.use(errorHandler);
 
+return app;
+};
+
+const app = createApp();
 export default app;

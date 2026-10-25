@@ -19,7 +19,7 @@ class TierRuleUpdate(BaseModel):
     minimum_points: Optional[int] = Field(default=None, ge=0, serialization_alias="minimumPoints", validation_alias="minimumPoints")
     minimum_flight_miles: Optional[int] = Field(default=None, ge=0, serialization_alias="minimumFlightMiles", validation_alias="minimumFlightMiles")
 
-    model_config = ConfigDict(populate_by_name=True, from_attributes=True)
+    model_config = ConfigDict(populate_by_name=True, from_attributes=True, extra="forbid")
 
 class TierRuleStatusUpdate(BaseModel):
     status: TierRuleStatusEnum

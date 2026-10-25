@@ -8,6 +8,7 @@ use App\Enums\RefundStatus;
 use App\Enums\TransactionStatus;
 use App\Enums\TransactionType;
 use App\Exceptions\BusinessRuleViolationException;
+use App\Exceptions\ForbiddenException;
 use App\Exceptions\IdempotencyConflictException;
 use App\Exceptions\InvalidStatusTransitionException;
 use App\Exceptions\ResourceNotFoundException;
@@ -17,7 +18,9 @@ use App\Models\PaymentTransaction;
 use App\Repositories\Contracts\IdempotencyRepositoryInterface;
 use App\Repositories\Contracts\PaymentRepositoryInterface;
 use App\Services\Booking\BookingServiceClient;
+use App\Services\Event\OutboxService;
 use App\Services\Payment\Gateways\GatewayFactory;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -27,11 +30,12 @@ class PaymentService
         protected PaymentRepositoryInterface $paymentRepository,
         protected IdempotencyRepositoryInterface $idempotencyRepository,
         protected GatewayFactory $gatewayFactory,
-        protected BookingServiceClient $bookingServiceClient
+        protected BookingServiceClient $bookingServiceClient,
+        protected OutboxService $outboxService
     ) {}
 
     /**
-     * Create payment session with idempotency check, booking verification, and fixed price rule
+     * Create payment session with atomic idempotency check, booking verification, and fixed price rule
      */
     public function createPayment(array $data, string $idempotencyKey, ?string $userId = null, array $roles = []): array
     {
@@ -45,13 +49,27 @@ class PaymentService
 
         $currentFingerprint = hash('sha256', "{$bookingId}|{$method}");
 
-        // 1. Check Idempotency from Redis/Cache
-        $cached = $this->idempotencyRepository->get($idempotencyKey);
-        if ($cached) {
-            if (($cached['fingerprint'] ?? '') !== $currentFingerprint) {
-                throw new IdempotencyConflictException('Idempotency conflict: key already used with different parameters');
+        // 1. Atomic Redis Idempotency reservation (SET NX EX 86400)
+        $idempotencyTtl = (int) config('payment.idempotency_ttl_seconds', 86400);
+        $acquired = $this->idempotencyRepository->setNx($idempotencyKey, [
+            'status' => 'IN_PROGRESS',
+            'fingerprint' => $currentFingerprint,
+            'createdAt' => now()->toIso8601ZuluString(),
+        ], $idempotencyTtl);
+
+        if (!$acquired) {
+            $cached = $this->idempotencyRepository->get($idempotencyKey);
+            if ($cached) {
+                if (($cached['fingerprint'] ?? '') !== $currentFingerprint) {
+                    throw new IdempotencyConflictException('Idempotency conflict: key already used with different parameters');
+                }
+                if (($cached['status'] ?? '') === 'IN_PROGRESS') {
+                    throw new IdempotencyConflictException('A payment request with this idempotency key is currently being processed');
+                }
+                if (!empty($cached['data'])) {
+                    return $cached['data'];
+                }
             }
-            return $cached['data'];
         }
 
         // 2. Check existing payment in Database with same idempotency key
@@ -79,24 +97,25 @@ class PaymentService
 
             // Store original response in Idempotency cache for replay
             $this->idempotencyRepository->set($idempotencyKey, [
+                'status' => 'COMPLETED',
                 'fingerprint' => $currentFingerprint,
                 'paymentId' => $existingPayment->id,
                 'data' => $responseData,
-            ], (int) config('payment.idempotency_ttl_seconds', 86400));
+            ], $idempotencyTtl);
 
             return $responseData;
         }
 
         // 3. Verify Booking from Booking & Seat Service
-        $booking = $this->bookingServiceClient->getBooking($bookingId);
+        $booking = $this->bookingServiceClient->getBooking($bookingId, $userId);
         if (!$booking) {
             throw new ResourceNotFoundException("Booking with ID {$bookingId} not found");
         }
 
-        // 4. Verify Booking ownership
-        if ($userId && !in_array('ADMIN', $roles, true) && !empty($booking['userId'])) {
-            if ($booking['userId'] !== $userId) {
-                throw new ResourceNotFoundException("Booking with ID {$bookingId} not found or does not belong to user");
+        // 4. Verify Booking ownership (Fail-closed)
+        if ($userId && !in_array('ADMIN', $roles, true)) {
+            if (empty($booking['userId']) || $booking['userId'] !== $userId) {
+                throw new ForbiddenException("Access denied: booking {$bookingId} does not belong to authenticated user");
             }
         }
 
@@ -113,10 +132,21 @@ class PaymentService
         }
         $fixedAmount = number_format((float) $booking['totalAmount'], 2, '.', '');
 
+        // 7. Synchronize payment TTL with remaining seat lock duration
         $ttlSeconds = (int) config('payment.ttl_seconds', 300);
-        $expiresAt = now()->addSeconds($ttlSeconds);
+        $defaultExpiresAt = now()->addSeconds($ttlSeconds);
 
-        return DB::transaction(function () use ($bookingId, $idempotencyKey, $fixedAmount, $method, $expiresAt, $currentFingerprint) {
+        if (!empty($booking['expiresAt']) || !empty($booking['expires_at'])) {
+            $seatLockExpiresAt = Carbon::parse($booking['expiresAt'] ?? $booking['expires_at']);
+            if ($seatLockExpiresAt->isPast()) {
+                throw new BusinessRuleViolationException('Booking seat lock has already expired');
+            }
+            $expiresAt = $seatLockExpiresAt->lessThan($defaultExpiresAt) ? $seatLockExpiresAt : $defaultExpiresAt;
+        } else {
+            $expiresAt = $defaultExpiresAt;
+        }
+
+        return DB::transaction(function () use ($bookingId, $idempotencyKey, $fixedAmount, $method, $expiresAt, $currentFingerprint, $idempotencyTtl) {
             /** @var Payment $payment */
             $payment = $this->paymentRepository->create([
                 'booking_id' => $bookingId,
@@ -141,22 +171,23 @@ class PaymentService
                 'raw_response' => ['checkoutUrl' => $checkoutUrl, 'action' => 'PAYMENT_SESSION_CREATED'],
             ]);
 
-            // Separate create-payment response from Payment model/database resource
+            // Format create-payment response
             $responseData = $this->formatCreatePaymentResponse($payment, $checkoutUrl);
 
-            // Store original response in Idempotency cache (24 hours TTL) for replay
+            // Store completed response in Idempotency cache for atomic replay
             $this->idempotencyRepository->set($idempotencyKey, [
+                'status' => 'COMPLETED',
                 'fingerprint' => $currentFingerprint,
                 'paymentId' => $payment->id,
                 'data' => $responseData,
-            ], (int) config('payment.idempotency_ttl_seconds', 86400));
+            ], $idempotencyTtl);
 
             return $responseData;
         });
     }
 
     /**
-     * Get payment by ID with ownership check
+     * Get payment by ID with fail-closed ownership check
      */
     public function getPaymentById(string $paymentId, ?string $userId = null, array $roles = []): Payment
     {
@@ -165,30 +196,43 @@ class PaymentService
             throw new ResourceNotFoundException("Payment with ID {$paymentId} not found");
         }
 
-        // Ownership verification
+        // Ownership verification (Fail-closed)
         $this->verifyPaymentOwnership($payment, $userId, $roles);
 
-        // Auto-check expiration if still processing
+        // Auto-check expiration if still processing (transition to CANCELLED per SRS)
         if ($payment->isProcessing() && $payment->isExpired()) {
-            $payment = $this->paymentRepository->update($payment, [
-                'status' => PaymentStatus::FAILED,
-                'updated_at' => now(),
-            ]);
+            DB::transaction(function () use (&$payment) {
+                $payment = $this->paymentRepository->update($payment, [
+                    'status' => PaymentStatus::CANCELLED,
+                    'updated_at' => now(),
+                ]);
+
+                $this->paymentRepository->logTransaction([
+                    'payment_id' => $payment->id,
+                    'type' => TransactionType::PAYMENT->value,
+                    'amount' => $payment->amount,
+                    'status' => TransactionStatus::FAILED->value,
+                    'provider_transaction_id' => $payment->provider_transaction_id,
+                    'raw_response' => ['action' => 'PAYMENT_EXPIRED', 'reason' => 'Payment TTL expired upon query'],
+                ]);
+
+                $this->outboxService->recordPaymentExpired($payment);
+            });
         }
 
         return $payment;
     }
 
     /**
-     * Get payment by Booking ID with ownership check
+     * Get payment by Booking ID with fail-closed ownership check
      */
     public function getPaymentByBookingId(string $bookingId, ?string $userId = null, array $roles = []): Payment
     {
-        // Ownership verification on booking
+        // Ownership verification on booking (Fail-closed)
         if ($userId && !in_array('ADMIN', $roles, true)) {
-            $booking = $this->bookingServiceClient->getBooking($bookingId);
-            if ($booking && !empty($booking['userId']) && $booking['userId'] !== $userId) {
-                throw new ResourceNotFoundException("Payment for booking {$bookingId} not found or does not belong to user");
+            $booking = $this->bookingServiceClient->getBooking($bookingId, $userId);
+            if (!$booking || empty($booking['userId']) || $booking['userId'] !== $userId) {
+                throw new ForbiddenException("Access denied: booking {$bookingId} does not belong to authenticated user");
             }
         }
 
@@ -198,10 +242,23 @@ class PaymentService
         }
 
         if ($payment->isProcessing() && $payment->isExpired()) {
-            $payment = $this->paymentRepository->update($payment, [
-                'status' => PaymentStatus::FAILED,
-                'updated_at' => now(),
-            ]);
+            DB::transaction(function () use (&$payment) {
+                $payment = $this->paymentRepository->update($payment, [
+                    'status' => PaymentStatus::CANCELLED,
+                    'updated_at' => now(),
+                ]);
+
+                $this->paymentRepository->logTransaction([
+                    'payment_id' => $payment->id,
+                    'type' => TransactionType::PAYMENT->value,
+                    'amount' => $payment->amount,
+                    'status' => TransactionStatus::FAILED->value,
+                    'provider_transaction_id' => $payment->provider_transaction_id,
+                    'raw_response' => ['action' => 'PAYMENT_EXPIRED', 'reason' => 'Payment TTL expired upon query'],
+                ]);
+
+                $this->outboxService->recordPaymentExpired($payment);
+            });
         }
 
         return $payment;
@@ -217,7 +274,7 @@ class PaymentService
             throw new ResourceNotFoundException("Payment with ID {$paymentId} not found");
         }
 
-        // Ownership check
+        // Ownership check (Fail-closed)
         $this->verifyPaymentOwnership($payment, $userId, $roles);
 
         if ($payment->status !== PaymentStatus::PROCESSING) {
@@ -303,7 +360,6 @@ class PaymentService
                 throw new BusinessRuleViolationException("Duplicate provider refund reference detected: {$providerRefundId}");
             }
 
-            // Check if there was a previous failed refund attempt for this payment to update
             $existingFailedRefund = Refund::where('payment_id', $payment->id)
                 ->where('status', RefundStatus::FAILED)
                 ->first();
@@ -325,7 +381,6 @@ class PaymentService
                     ]);
                 }
 
-                // Log Transaction Audit as FAILED
                 $this->paymentRepository->logTransaction([
                     'payment_id' => $payment->id,
                     'type' => TransactionType::REFUND->value,
@@ -341,7 +396,6 @@ class PaymentService
                     ],
                 ]);
 
-                // Payment is NOT updated to REFUNDED (remains COMPLETED)
                 return [
                     'isSuccess' => false,
                     'payment' => $payment,
@@ -350,7 +404,7 @@ class PaymentService
                 ];
             }
 
-            // 6. When provider succeeds: create (or update previous failed) Refund record with status COMPLETED
+            // 6. When provider succeeds: create Refund record with status COMPLETED
             if ($existingFailedRefund) {
                 $existingFailedRefund->update([
                     'reason' => $reason,
@@ -404,12 +458,16 @@ class PaymentService
     }
 
     /**
-     * Process Webhook / IPN from payment gateway with deduplication, expiration and amount verification
+     * Process Webhook / IPN from payment gateway with deduplication, expiration, domain event publishing
      */
     public function processWebhook(string $provider, array $payload): array
     {
         $normalizedProvider = strtolower($provider);
-        if (!in_array($normalizedProvider, ['vnpay', 'momo', 'bank_transfer'], true)) {
+        $allowedProviders = app()->environment('local', 'testing')
+            ? ['vnpay', 'momo', 'bank_transfer', 'mock']
+            : ['vnpay', 'momo', 'bank_transfer'];
+
+        if (!in_array($normalizedProvider, $allowedProviders, true)) {
             throw new BusinessRuleViolationException("Unsupported payment provider: {$provider}");
         }
 
@@ -433,9 +491,9 @@ class PaymentService
                 throw new ResourceNotFoundException("Payment {$paymentId} not found");
             }
 
-            // 1. Verify provider matches payment method
+            // 1. Verify provider matches payment method (mock allows any method in local/testing)
             $expectedMethod = strtoupper($normalizedProvider);
-            if ($payment->method->value !== $expectedMethod) {
+            if ($normalizedProvider !== 'mock' && $payment->method->value !== $expectedMethod) {
                 throw new BusinessRuleViolationException(
                     "Provider mismatch: payment {$paymentId} belongs to {$payment->method->value}, received callback for {$expectedMethod}"
                 );
@@ -451,8 +509,17 @@ class PaymentService
             }
 
             $providerTxnId = $parsed['transactionReference'] ?? null;
+            if ($parsed['isSuccess']) {
+                if (empty($providerTxnId) || $providerTxnId === '0') {
+                    throw new BusinessRuleViolationException('Callback missing required provider transaction ID');
+                }
+            } else {
+                if (empty($providerTxnId) || $providerTxnId === '0') {
+                    $providerTxnId = 'FAILED_' . $payment->id . '_' . time();
+                }
+            }
 
-            // 3. Deduplication: check if already finalized (COMPLETED, REFUNDED, FAILED, CANCELLED) or if this callback was already processed
+            // 3. Deduplication: check if already finalized
             if (in_array($payment->status, [
                 PaymentStatus::COMPLETED,
                 PaymentStatus::REFUNDED,
@@ -469,7 +536,7 @@ class PaymentService
                 ];
             }
 
-            if ($providerTxnId) {
+            if ($parsed['isSuccess'] && $providerTxnId) {
                 $existingTx = PaymentTransaction::where('provider_transaction_id', $providerTxnId)->first();
 
                 if ($existingTx) {
@@ -500,10 +567,10 @@ class PaymentService
                 }
             }
 
-            // 4. Expiration check
+            // 4. Expiration check (SRS requires transition to CANCELLED and emitting PaymentExpired)
             if ($payment->isExpired() && $payment->isProcessing()) {
                 $payment = $this->paymentRepository->update($payment, [
-                    'status' => PaymentStatus::FAILED,
+                    'status' => PaymentStatus::CANCELLED,
                     'updated_at' => now(),
                 ]);
 
@@ -516,10 +583,12 @@ class PaymentService
                     'raw_response' => ['error' => 'Payment session expired prior to IPN callback', 'payload' => $payload],
                 ]);
 
+                $this->outboxService->recordPaymentExpired($payment);
+
                 throw new BusinessRuleViolationException("Payment session {$paymentId} has expired");
             }
 
-            // 5. Update payment status
+            // 5. Update payment status & record domain event in transactional outbox
             $newStatus = $parsed['isSuccess'] ? PaymentStatus::COMPLETED : PaymentStatus::FAILED;
 
             $payment = $this->paymentRepository->update($payment, [
@@ -537,6 +606,13 @@ class PaymentService
                 'raw_response' => $payload,
             ]);
 
+            // Publish domain events per shared/contracts/events/
+            if ($parsed['isSuccess']) {
+                $this->outboxService->recordPaymentCompleted($payment, (string) $providerTxnId);
+            } else {
+                $this->outboxService->recordPaymentFailed($payment, $parsed['message'] ?? 'Payment callback reported failure', 'PAYMENT_DECLINED');
+            }
+
             return [
                 'isSuccess' => $parsed['isSuccess'],
                 'payment' => $payment,
@@ -548,14 +624,14 @@ class PaymentService
     }
 
     /**
-     * Check if payment belongs to the authenticated user
+     * Fail-closed check if payment belongs to authenticated user
      */
     protected function verifyPaymentOwnership(Payment $payment, ?string $userId, array $roles): void
     {
         if ($userId && !in_array('ADMIN', $roles, true)) {
-            $booking = $this->bookingServiceClient->getBooking((string) $payment->booking_id);
-            if ($booking && !empty($booking['userId']) && $booking['userId'] !== $userId) {
-                throw new ResourceNotFoundException("Payment with ID {$payment->id} not found or does not belong to user");
+            $booking = $this->bookingServiceClient->getBooking((string) $payment->booking_id, $userId);
+            if (!$booking || empty($booking['userId']) || $booking['userId'] !== $userId) {
+                throw new ForbiddenException("Access denied: payment {$payment->id} does not belong to authenticated user");
             }
         }
     }
@@ -569,20 +645,10 @@ class PaymentService
             'paymentId' => (string) $payment->id,
             'bookingId' => (string) $payment->booking_id,
             'amount' => number_format((float) $payment->amount, 2, '.', ''),
-            'method' => $payment->method instanceof PaymentMethod ? $payment->method->value : (string) $payment->method,
-            'status' => $payment->status instanceof PaymentStatus ? $payment->status->value : (string) $payment->status,
+            'method' => $payment->method->value,
+            'status' => $payment->status->value,
             'checkoutUrl' => $checkoutUrl,
-            'expiresAt' => $payment->expires_at ? $payment->expires_at->toIso8601ZuluString() : '',
+            'expiresAt' => $payment->expires_at ? $payment->expires_at->toIso8601ZuluString() : null,
         ];
-    }
-
-    /**
-     * Format payment response data
-     *
-     * @deprecated Use formatCreatePaymentResponse instead
-     */
-    public function formatPaymentResponseData(Payment $payment, string $checkoutUrl = ''): array
-    {
-        return $this->formatCreatePaymentResponse($payment, $checkoutUrl);
     }
 }

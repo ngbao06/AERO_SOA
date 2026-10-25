@@ -381,13 +381,13 @@ Response `200` data:
 
 ### 4.2 Catalog administration
 
-Tất cả endpoint quản trị catalog yêu cầu role `ADMIN`. Các field `id`, `createdAt`, `updatedAt`, `deletedAt` do server quản lý và không được nhận từ client. `DELETE` luôn là soft delete.
+Tất cả endpoint quản trị catalog yêu cầu role `ADMIN`, ngoại trừ danh sách sân bay `GET /api/v1/airports` phục vụ luồng tìm và đặt chuyến bay. Các field `id`, `createdAt`, `updatedAt`, `deletedAt` do server quản lý và không được nhận từ client. `DELETE` luôn là soft delete.
 
 #### 4.2.1 Airports
 
-**GET `/api/v1/airports`** — `ADMIN`
+**GET `/api/v1/airports`** — Public (JWT không bắt buộc)
 
-Query: `page`, `pageSize`, `keyword`, `city`, `country`, `status`, `includeDeleted` (chỉ Admin).
+Query: `page`, `pageSize`, `keyword`, `city`, `country`, `status`, `includeDeleted`. `includeDeleted=true` chỉ có hiệu lực khi request mang JWT có role `ADMIN`; với caller public hoặc role khác, server luôn coi giá trị này là `false`.
 
 Response `200`:
 
@@ -421,7 +421,7 @@ Response `200`:
 }
 ```
 
-Errors: `400 VALIDATION_ERROR` nếu query sai; `401/403` nếu thiếu role.
+Errors: `400 VALIDATION_ERROR` nếu query sai.
 
 **GET `/api/v1/airports/{airportId}`** — `ADMIN`
 
@@ -1166,7 +1166,7 @@ Internal response vẫn dùng response envelope hoặc protobuf equivalent, có 
 
 | Event | Publisher | Consumers | Required identifiers |
 | --- | --- | --- | --- |
-| `UserRegistered` | Identity | Loyalty, Notification | `eventId`, `userId`, `occurredAt` |
+| `UserRegistered` | Identity | Loyalty, Notification | Envelope v1: `eventId`, `eventType`, `eventVersion`, `occurredAt`, `producer`, `correlationId`, `causationId`; payload: `userId`; routing key: `identity.user.registered` |
 | `FlightStatusChanged` | Flight | Booking, Analytics | `eventId`, `flightId`, `previousStatus`, `newStatus` |
 | `FlightDeparted` | Flight | Booking, Loyalty, Analytics | `eventId`, `flightId`, `occurredAt` |
 | `BookingCreated` | Booking | Payment, Analytics | `eventId`, `bookingId`, `sagaId` |

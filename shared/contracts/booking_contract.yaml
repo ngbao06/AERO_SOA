@@ -1,21 +1,72 @@
 openapi: 3.0.3
 info:
-  title: AERO Booking and Seat Contract
+  title: AERO Booking, Seat & Ticket Service Contract
   version: 1.0.0
   description: >
-    Public booking contract and internal seat-lock payload shapes.
-    Note: API Gateway authenticates passenger Bearer JWT and automatically injects
-    the verified user identity downstream via the 'X-User-Id' (UUID) HTTP header.
+    Public and administrative contract for Booking & Seat Service (Java/Spring Boot).
+    Covers seat maps, distributed Redis seat locking, Saga booking orchestration, e-tickets,
+    and gate agent check-in/upgrade operations.
+    Strictly synchronized with shared/docs/APIs.md (Section 5 and Section 12.2) and SRS.
 servers:
   - url: https://{gateway-host}/api/v1
     variables:
       gateway-host:
         default: gateway
+
+tags:
+  - name: Seats & Locks
+    description: Flight seat map queries and atomic 5-minute Redis seat locks
+  - name: Bookings & Saga
+    description: Booking creation, Saga orchestration status, listing, and cancellation/compensation
+  - name: Tickets & Gate Operations
+    description: Passenger e-tickets, PNR lookup, QR verification, boarding use, and gate cabin upgrades
+
 paths:
+  /flights/{flightId}/seats:
+    get:
+      tags: [Seats & Locks]
+      operationId: getFlightSeats
+      summary: Retrieve seat map and availability for a flight
+      parameters:
+        - name: flightId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: cabinClass
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/CabinClass'
+        - name: includeTemporaryLocks
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Seats retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeSeatMap'
+        '404':
+          description: Flight not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
   /seats/locks:
     post:
+      tags: [Seats & Locks]
       operationId: lockSeats
-      summary: Temporarily hold seats for 5 minutes
+      summary: Temporarily hold seats for 5 minutes (300s TTL)
+      description: >
+        Acquires atomic Redis locks lock:seat:{flight_id}:{seat_number} with 300s TTL and
+        updates PostgreSQL seat rows using optimistic locking.
       security:
         - bearerAuth: []
       parameters:
@@ -39,12 +90,82 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnvelopeSeatLock'
+        '400':
+          description: Invalid request parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Passenger role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
         '409':
-          description: Seat lock conflict or already locked
+          description: Seat lock conflict or already locked (SEAT_ALREADY_LOCKED / SEAT_LOCK_CONFLICT)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /seats/locks/{lockId}:
+    delete:
+      tags: [Seats & Locks]
+      operationId: releaseSeatLock
+      summary: Release a temporary seat lock owned by the current passenger
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: lockId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-User-Id
+          in: header
+          description: Injected by API Gateway from decoded JWT claims
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Seat lock released successfully
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Passenger role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Seat lock not found or not owned by user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
   /bookings:
     post:
+      tags: [Bookings & Saga]
       operationId: createBooking
       summary: Create booking pending payment and trigger Saga orchestration
+      description: >
+        Uses an existing seatLockId, retrieves authoritative prices from Flight Catalog,
+        optionally applies a voucher, and creates a PENDING_PAYMENT booking.
       security:
         - bearerAuth: []
       parameters:
@@ -70,17 +191,610 @@ paths:
                 $ref: '#/components/schemas/EnvelopeBooking'
         '400':
           description: Invalid request parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
         '404':
           description: Seat lock or flight not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
         '409':
           description: Flight departed or seat lock expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Business rule violation (e.g. invalid voucher or passenger count mismatch)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    get:
+      tags: [Bookings & Saga]
+      operationId: listBookings
+      summary: List bookings for current passenger (or filtered across users for ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+        - name: userId
+          in: query
+          description: Optional user filter (effective only for ADMIN / GATE_AGENT)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Bookings retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeBookingList'
+        '400':
+          description: Invalid pagination parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /bookings/initiate:
+    post:
+      tags: [Bookings & Saga]
+      operationId: initiateBooking
+      summary: Acquire seat locks and create a PENDING_PAYMENT booking in a single step
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: X-User-Id
+          in: header
+          description: Injected by API Gateway from decoded JWT claims
+          required: false
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingInitiateRequest'
+      responses:
+        '201':
+          description: Booking initiated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeBookingInitiated'
+        '400':
+          description: Invalid request parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Flight or seats not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Seat lock conflict or flight departed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Business rule violation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /bookings/{bookingId}:
+    get:
+      tags: [Bookings & Saga]
+      operationId: getBookingById
+      summary: Get booking details by ID (Owner or ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Booking retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeBooking'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Booking not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /bookings/{bookingId}/cancel:
+    post:
+      tags: [Bookings & Saga]
+      operationId: cancelBooking
+      summary: Cancel a booking before flight departure and trigger Saga compensation
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingCancelRequest'
+      responses:
+        '202':
+          description: Booking cancellation started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeBookingCancelled'
+        '400':
+          description: Missing cancellation reason
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Booking not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Flight already departed or booking cannot be cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /bookings/{bookingId}/status:
+    get:
+      tags: [Bookings & Saga]
+      operationId: getBookingStatus
+      summary: Retrieve normalized booking and Saga orchestration state (Owner or ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Booking status retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeBookingStatus'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Booking not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /tickets:
+    get:
+      tags: [Tickets & Gate Operations]
+      operationId: listMyTickets
+      summary: List e-tickets belonging to the authenticated passenger
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/TicketStatus'
+        - name: flightId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Tickets retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeTicketList'
+        '400':
+          description: Invalid pagination parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /tickets/{ticketId}:
+    get:
+      tags: [Tickets & Gate Operations]
+      operationId: getTicketById
+      summary: Get e-ticket details (Owner, GATE_AGENT, or ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ticket retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeTicket'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Ticket not found or not accessible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /tickets/pnr/{pnrCode}:
+    get:
+      tags: [Tickets & Gate Operations]
+      operationId: getTicketByPnr
+      summary: Lookup e-ticket by PNR code for gate check-in (GATE_AGENT or ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pnrCode
+          in: path
+          required: true
+          schema:
+            type: string
+            example: ABC123XYZ
+      responses:
+        '200':
+          description: Ticket retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopePnrTicket'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires GATE_AGENT or ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Ticket not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /tickets/verify:
+    post:
+      tags: [Tickets & Gate Operations]
+      operationId: verifyTicketAtGate
+      summary: Verify PNR code, signed QR payload, flight match, and boarding cutoff (GATE_AGENT or ADMIN)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketVerifyRequest'
+      responses:
+        '200':
+          description: Ticket verification completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeTicketVerified'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires GATE_AGENT or ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Ticket not ISSUED, wrong flight, invalid QR signature, or past boarding cutoff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /tickets/{ticketId}/upgrade:
+    post:
+      tags: [Tickets & Gate Operations]
+      operationId: upgradeTicketAtGate
+      summary: Upgrade ticket from Economy to Business at gate (GATE_AGENT or ADMIN)
+      description: Atomically locks an available BUSINESS seat and upgrades the ticket before flight departure.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketUpgradeRequest'
+      responses:
+        '200':
+          description: Ticket upgraded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeTicketUpgraded'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires GATE_AGENT or ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Ticket not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: No business seat available or seat lock conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Flight already departed or ticket not eligible for upgrade
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /tickets/{ticketId}/use:
+    post:
+      tags: [Tickets & Gate Operations]
+      operationId: markTicketUsed
+      summary: Mark e-ticket as USED after passenger boards (GATE_AGENT or ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ticket marked as used
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeTicketUsed'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires GATE_AGENT or ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Ticket not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Ticket already used or voided
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+
   schemas:
+    CabinClass:
+      type: string
+      enum: [ECONOMY, BUSINESS]
+
+    SeatStatus:
+      type: string
+      enum: [AVAILABLE, LOCKED, SOLD, BLOCKED]
+
+    BookingStatus:
+      type: string
+      enum: [PENDING_PAYMENT, CONFIRMED, PAYMENT_FAILED, EXPIRED, CANCELLED]
+
+    TicketStatus:
+      type: string
+      enum: [LOCKED, ISSUED, VOIDED, USED]
+
+    SeatItem:
+      type: object
+      required:
+        - id
+        - seatNumber
+        - cabinClass
+        - status
+        - temporarilyLocked
+      properties:
+        id:
+          type: string
+          format: uuid
+        seatNumber:
+          type: string
+          example: 12A
+        cabinClass:
+          $ref: '#/components/schemas/CabinClass'
+        status:
+          $ref: '#/components/schemas/SeatStatus'
+        temporarilyLocked:
+          type: boolean
+          example: false
+
+    SeatMapData:
+      type: object
+      required:
+        - flightId
+        - items
+      properties:
+        flightId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeatItem'
+
     LockSeatsRequest:
       type: object
       required:
@@ -100,9 +814,11 @@ components:
             type: string
             minLength: 1
             maxLength: 5
+          example: ['12A', '12B']
         sessionId:
           type: string
           format: uuid
+
     CreateBookingRequest:
       type: object
       required:
@@ -125,6 +841,44 @@ components:
         voucherCode:
           type: string
           maxLength: 30
+          example: WELCOME10
+
+    BookingInitiateRequest:
+      type: object
+      required:
+        - flightId
+        - seatNumbers
+        - passengers
+      additionalProperties: false
+      properties:
+        flightId:
+          type: string
+          format: uuid
+        seatNumbers:
+          type: array
+          minItems: 1
+          items:
+            type: string
+          example: ['12A']
+        passengers:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Passenger'
+        voucherCode:
+          type: string
+          maxLength: 30
+          example: WELCOME10
+
+    BookingCancelRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          example: Passenger requested cancellation
+
     Passenger:
       type: object
       required:
@@ -136,9 +890,12 @@ components:
           type: string
           minLength: 1
           maxLength: 255
+          example: Nguyen Van A
         identityDocument:
           type: string
           minLength: 1
+          example: '079200001234'
+
     SeatLockData:
       type: object
       required:
@@ -160,15 +917,17 @@ components:
         expiresAt:
           type: string
           format: date-time
+
     BookingTicketItem:
       type: object
-      required:
-        - ticketId
-        - seatNumber
-        - passengerName
-        - cabinClass
       properties:
+        id:
+          type: string
+          format: uuid
         ticketId:
+          type: string
+          format: uuid
+        bookingId:
           type: string
           format: uuid
         seatNumber:
@@ -180,8 +939,24 @@ components:
           minLength: 1
           maxLength: 255
         cabinClass:
+          $ref: '#/components/schemas/CabinClass'
+        pnrCode:
           type: string
-          enum: [ECONOMY, BUSINESS]
+          nullable: true
+        qrCode:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/TicketStatus'
+        issuedAt:
+          type: string
+          format: date-time
+          nullable: true
+        usedAt:
+          type: string
+          format: date-time
+          nullable: true
+
     BookingData:
       type: object
       required:
@@ -193,8 +968,6 @@ components:
         - subtotalAmount
         - discountAmount
         - totalAmount
-        - paymentDeadline
-        - expiresAt
         - tickets
       properties:
         id:
@@ -207,30 +980,288 @@ components:
           type: string
           format: uuid
         status:
-          type: string
-          enum: [PENDING_PAYMENT]
+          $ref: '#/components/schemas/BookingStatus'
         sagaId:
           type: string
           format: uuid
         subtotalAmount:
           type: string
-          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+          example: '1200000.00'
         discountAmount:
           type: string
-          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+          example: '100000.00'
         totalAmount:
           type: string
-          pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+          example: '1100000.00'
         paymentDeadline:
           type: string
           format: date-time
+          nullable: true
         expiresAt:
           type: string
           format: date-time
+          nullable: true
         tickets:
           type: array
           items:
             $ref: '#/components/schemas/BookingTicketItem'
+
+    BookingInitiatedData:
+      allOf:
+        - $ref: '#/components/schemas/BookingData'
+        - type: object
+          properties:
+            lockId:
+              type: string
+              format: uuid
+            lockedSeats:
+              type: array
+              items:
+                type: string
+
+    BookingStatusData:
+      type: object
+      required:
+        - bookingId
+        - bookingStatus
+        - sagaId
+        - sagaStatus
+        - currentStep
+      properties:
+        bookingId:
+          type: string
+          format: uuid
+        bookingStatus:
+          $ref: '#/components/schemas/BookingStatus'
+        sagaId:
+          type: string
+          format: uuid
+        sagaStatus:
+          type: string
+          example: IN_PROGRESS
+        currentStep:
+          type: string
+          example: PAYMENT_PROCESSING
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    BookingCancelledData:
+      type: object
+      required:
+        - bookingId
+        - bookingStatus
+        - operationStatus
+        - compensationStarted
+      properties:
+        bookingId:
+          type: string
+          format: uuid
+        bookingStatus:
+          $ref: '#/components/schemas/BookingStatus'
+        operationStatus:
+          type: string
+          example: COMPENSATING
+        compensationStarted:
+          type: boolean
+          example: true
+
+    TicketData:
+      type: object
+      required:
+        - id
+        - bookingId
+        - seatNumber
+        - cabinClass
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        bookingId:
+          type: string
+          format: uuid
+        seatNumber:
+          type: string
+          example: 12A
+        cabinClass:
+          $ref: '#/components/schemas/CabinClass'
+        pnrCode:
+          type: string
+          nullable: true
+          example: ABC123XYZ
+        qrCode:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/TicketStatus'
+        issuedAt:
+          type: string
+          format: date-time
+          nullable: true
+        usedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    PnrTicketData:
+      type: object
+      required:
+        - ticketId
+        - pnrCode
+        - flightId
+        - passenger
+        - cabinClass
+        - seatNumber
+        - status
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        pnrCode:
+          type: string
+          example: ABC123XYZ
+        flightId:
+          type: string
+          format: uuid
+        passenger:
+          type: object
+          properties:
+            fullName:
+              type: string
+              example: Nguyen Van A
+        cabinClass:
+          $ref: '#/components/schemas/CabinClass'
+        seatNumber:
+          type: string
+          example: 12A
+        status:
+          $ref: '#/components/schemas/TicketStatus'
+
+    TicketVerifyRequest:
+      type: object
+      required:
+        - pnrCode
+        - qrCode
+        - flightId
+      properties:
+        pnrCode:
+          type: string
+          example: ABC123XYZ
+        qrCode:
+          type: string
+          example: signed-qr-payload
+        flightId:
+          type: string
+          format: uuid
+
+    TicketVerifiedData:
+      type: object
+      required:
+        - valid
+        - ticketId
+        - pnrCode
+        - ticketStatus
+        - passengerName
+        - cabinClass
+      properties:
+        valid:
+          type: boolean
+          example: true
+        ticketId:
+          type: string
+          format: uuid
+        pnrCode:
+          type: string
+          example: ABC123XYZ
+        ticketStatus:
+          $ref: '#/components/schemas/TicketStatus'
+        passengerName:
+          type: string
+          example: Nguyen Van A
+        cabinClass:
+          $ref: '#/components/schemas/CabinClass'
+        loyaltyTier:
+          type: string
+          example: GOLD
+
+    TicketUpgradeRequest:
+      type: object
+      required:
+        - targetCabinClass
+        - reason
+      properties:
+        targetCabinClass:
+          $ref: '#/components/schemas/CabinClass'
+        reason:
+          type: string
+          example: LOYALTY_BENEFIT
+        paymentReference:
+          type: string
+          nullable: true
+          example: provider-reference-or-null
+
+    TicketUpgradedData:
+      type: object
+      required:
+        - ticketId
+        - oldSeatNumber
+        - seatNumber
+        - cabinClass
+        - status
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        oldSeatNumber:
+          type: string
+          example: 12A
+        seatNumber:
+          type: string
+          example: 2A
+        cabinClass:
+          $ref: '#/components/schemas/CabinClass'
+        status:
+          $ref: '#/components/schemas/TicketStatus'
+
+    TicketUsedData:
+      type: object
+      required:
+        - ticketId
+        - status
+        - usedAt
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [USED]
+        usedAt:
+          type: string
+          format: date-time
+
+    EnvelopeSeatMap:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/SeatMapData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
     EnvelopeSeatLock:
       type: object
       required:
@@ -256,6 +1287,7 @@ components:
         requestId:
           type: string
           format: uuid
+
     EnvelopeBooking:
       type: object
       required:
@@ -275,6 +1307,263 @@ components:
           $ref: '#/components/schemas/BookingData'
         error:
           nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeBookingInitiated:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/BookingInitiatedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeBookingList:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          required: [items, page, pageSize, totalItems, totalPages]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/BookingData'
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            totalItems:
+              type: integer
+            totalPages:
+              type: integer
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeBookingCancelled:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/BookingCancelledData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeBookingStatus:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/BookingStatusData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeTicketList:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          required: [items, page, pageSize, totalItems, totalPages]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/TicketData'
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            totalItems:
+              type: integer
+            totalPages:
+              type: integer
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeTicket:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/TicketData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopePnrTicket:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/PnrTicketData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeTicketVerified:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/TicketVerifiedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeTicketUpgraded:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/TicketUpgradedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeTicketUsed:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/TicketUsedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeError:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        message:
+          type: string
+        data:
+          nullable: true
+        error:
+          type: object
+          required: [code, details]
+          properties:
+            code:
+              type: string
+              example: SEAT_ALREADY_LOCKED
+            details:
+              type: array
+              items:
+                type: object
         timestamp:
           type: string
           format: date-time

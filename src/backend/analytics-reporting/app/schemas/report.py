@@ -89,6 +89,8 @@ class SnapshotListResponse(BaseModel):
     pagination: PaginationMeta
 
 
+from pydantic import field_validator, model_validator
+
 class RebuildSnapshotRequest(BaseModel):
     snapshotType: str
     from_: datetime = Field(..., alias="from")

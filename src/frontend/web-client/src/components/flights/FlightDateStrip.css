@@ -1,0 +1,166 @@
+/* ==========================================================================
+   FLIGHT DATE STRIP STYLES (RIGHT SIDEBAR WEEK STRIP)
+   Monday to Sunday, Weekly navigation, Pinned on the right side
+   ========================================================================== */
+
+.date-strip-sidebar-card {
+  position: sticky;
+  top: 154px; /* 16px gap below FlightSearchCompactBar */
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 12px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 175px;
+  flex-shrink: 0;
+  z-index: 20;
+}
+
+.date-strip-week-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1.5px solid var(--border);
+}
+
+.date-strip-week-label {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--navy);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.btn-week-nav {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-main);
+  color: var(--navy);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-week-nav:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.btn-week-nav:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* 7 Days List (Monday to Sunday) */
+.date-strip-days-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.date-strip-day-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-main);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  user-select: none;
+}
+
+.date-strip-day-card:hover:not(.disabled) {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  transform: translateX(-2px);
+}
+
+.date-strip-day-card.active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(1, 148, 243, 0.3);
+}
+
+.date-strip-day-card.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  background: #f1f5f9;
+}
+
+.date-strip-day-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.date-strip-day-weekday {
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.date-strip-day-card.active .date-strip-day-weekday {
+  color: #ffffff;
+}
+
+.date-strip-day-subdate {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.date-strip-day-card.active .date-strip-day-subdate {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.date-strip-day-price {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.date-strip-day-card.active .date-strip-day-price {
+  color: #ffffff;
+}
+
+.date-strip-day-card.disabled .date-strip-day-price {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+}
+
+/* Tablet & Mobile responsive */
+@media (max-width: 1080px) {
+  .date-strip-sidebar-card {
+    position: static;
+    width: 100%;
+    margin-bottom: 16px;
+  }
+  .date-strip-days-list {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+  }
+  .date-strip-day-card {
+    flex-direction: column;
+    text-align: center;
+    padding: 6px 4px;
+    gap: 2px;
+  }
+}
+
+@media (max-width: 640px) {
+  .date-strip-days-list {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}

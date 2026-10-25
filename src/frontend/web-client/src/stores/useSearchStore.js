@@ -9,7 +9,7 @@ const getDefaultDate = (daysAhead = 1) => {
 };
 
 export const useSearchStore = create((set) => ({
-  tripType: 'round-trip', // 'round-trip' | 'one-way'
+  tripType: 'one-way', // Home search currently supports one-way journeys only
   fromAirport: MOCK_AIRPORTS[0], // HAN - Hà Nội
   toAirport: MOCK_AIRPORTS[1],   // SGN - TP.HCM
   departureDate: getDefaultDate(2),
@@ -20,8 +20,10 @@ export const useSearchStore = create((set) => ({
     infants: 0,
   },
   cabinClass: 'ECONOMY', // 'ECONOMY' | 'BUSINESS' (chuẩn Bounded Context)
+  selectedFlight: null, // Chuyến bay đã chọn để chuyển sang bước chọn ghế
 
   setTripType: (type) => set({ tripType: type }),
+  setSelectedFlight: (flight) => set({ selectedFlight: flight }),
   setFromAirport: (airport) => set({ fromAirport: airport }),
   setToAirport: (airport) => set({ toAirport: airport }),
   swapAirports: () => set((state) => ({

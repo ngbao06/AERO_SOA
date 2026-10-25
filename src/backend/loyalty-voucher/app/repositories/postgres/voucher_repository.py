@@ -37,6 +37,16 @@ class VoucherRepository:
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
+    async def get_by_code_for_update(self, code: str) -> Optional[Voucher]:
+        stmt = (
+            select(Voucher)
+            .where(Voucher.code == code)
+            .where(Voucher.deleted_at.is_(None))
+            .with_for_update()
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().first()
+
     async def get_available_vouchers_for_user(
         self, user_id: Optional[UUID], page: int = 1, limit: int = 20
     ) -> Tuple[List[Voucher], int]:

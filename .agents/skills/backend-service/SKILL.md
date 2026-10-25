@@ -15,6 +15,10 @@ Use this skill when modifying backend microservices.
 4. Identify API/event contracts involved.
 5. Check database ownership.
 
+## When coding
+
+Use skill `coding`
+
 ## Architecture
 
 Follow:

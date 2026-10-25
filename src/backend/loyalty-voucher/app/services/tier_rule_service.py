@@ -60,10 +60,7 @@ class TierRuleService:
             )
             
         if rule.status == dto.status:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="INVALID_STATUS_TRANSITION: Rule is already in the requested status."
-            )
+            return rule
             
         if dto.status == TierRuleStatusEnum.INACTIVE:
             # Check if there's another active rule for this tier
