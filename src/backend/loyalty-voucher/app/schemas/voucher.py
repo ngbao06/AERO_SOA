@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from typing import Optional, List
 from uuid import UUID
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from app.models.postgres_models import DiscountTypeEnum, VoucherStatusEnum
 
@@ -23,7 +23,9 @@ class VoucherBase(BaseModel):
 class VoucherCreate(VoucherBase):
     @model_validator(mode="after")
     def validate_expiry(self):
-        if self.expires_at.replace(tzinfo=None) <= datetime.utcnow():
+        if self.expires_at.tzinfo is None:
+            self.expires_at = self.expires_at.replace(tzinfo=timezone.utc)
+        if self.expires_at <= datetime.now(timezone.utc):
             raise ValueError("Expires at must be in the future")
         return self
 
@@ -45,7 +47,9 @@ class VoucherBulkCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_expiry(self):
-        if self.expires_at.replace(tzinfo=None) <= datetime.utcnow():
+        if self.expires_at.tzinfo is None:
+            self.expires_at = self.expires_at.replace(tzinfo=timezone.utc)
+        if self.expires_at <= datetime.now(timezone.utc):
             raise ValueError("Expires at must be in the future")
         return self
 

@@ -10,11 +10,13 @@ from fastapi import HTTPException
 from sqlalchemy.pool import NullPool
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from app.core.config import settings
-from app.models import Base
-from app.models.postgres_models import Voucher, VoucherStatusEnum, DiscountTypeEnum
+from app.models.postgres_models import Voucher, VoucherStatusEnum, DiscountTypeEnum, LoyaltyMember, LoyaltyCommandReceipt
+from app.repositories.postgres.loyalty_member_repository import LoyaltyMemberRepository
+from sqlalchemy import select, delete
+from sqlalchemy.exc import DBAPIError
 from app.repositories.postgres.voucher_repository import VoucherRepository
 from app.services.voucher_service import VoucherService
-from app.schemas.voucher import ApplyVoucherRequest, RestoreVoucherRequest
+from app.schemas.voucher import ApplyVoucherRequest
 from app.core import database
 from app.messaging import saga_handlers
 from app.messaging.connection import RabbitMQManager, rabbitmq_manager
@@ -105,6 +107,106 @@ async def test_real_loyalty_connects_to_canonical_saga_exchanges():
         await manager.close()
     assert not manager._is_connected
     assert manager.connection is manager.channel is None
+
+
+@pytest.mark.asyncio
+async def test_first_member_creation_preserves_existing_voucher_lock(saga_mongo):
+    voucher_id, user_id = uuid.uuid4(), uuid.uuid4()
+    async with TestSessionLocal() as session:
+        await VoucherRepository(session).create(Voucher(
+            id=voucher_id, code=f"LOCK_{uuid.uuid4().hex[:12]}",
+            discount_type=DiscountTypeEnum.FIXED, discount_value=Decimal("10.00"),
+            status=VoucherStatusEnum.AVAILABLE, expires_at=datetime.now(timezone.utc)+timedelta(days=1),
+        ))
+    try:
+        async with TestSessionLocal() as first:
+            await VoucherRepository(first).get_by_id_for_update(voucher_id)
+            await LoyaltyMemberRepository(first).create(user_id)
+            async with TestSessionLocal() as second:
+                with pytest.raises(DBAPIError):
+                    await second.execute(select(Voucher).where(Voucher.id==voucher_id).with_for_update(nowait=True))
+                await second.rollback()
+            await first.rollback()
+        async with TestSessionLocal() as session:
+            assert await LoyaltyMemberRepository(session).get_by_user_id(user_id) is None
+    finally:
+        async with TestSessionLocal() as session:
+            await session.execute(delete(Voucher).where(Voucher.id==voucher_id))
+            await session.commit()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("points", [0, 25])
+async def test_award_receipt_survives_post_commit_mongo_failure_and_concurrent_replay(saga_mongo, points):
+    import json
+    user_id, ticket_id, flight_id, command_id, saga_id = [uuid.uuid4() for _ in range(5)]
+    command = {
+        "eventId": str(command_id), "commandId": str(command_id), "eventType": "AwardPointsCommand",
+        "eventVersion": 1, "occurredAt": datetime.now(timezone.utc).isoformat(),
+        "producer": "booking-seat-service", "sagaId": str(saga_id), "correlationId": str(uuid.uuid4()),
+        "payload": {"flightId": str(flight_id), "ticketId": str(ticket_id), "userId": str(user_id),
+                    "points": points, "referenceEventId": str(uuid.uuid4())},
+    }
+    exchange = None
+    try:
+        database.mongo_db_client.db = None
+        try:
+            async with TestSessionLocal() as session:
+                with pytest.raises(RuntimeError, match="MongoDB connection"):
+                    await saga_handlers.handle_award_points(command, session)
+        finally:
+            database.mongo_db_client.db = saga_mongo
+        async with TestSessionLocal() as session:
+            assert (await LoyaltyMemberRepository(session).get_by_user_id(user_id)).points_balance == points
+            assert (await session.get(LoyaltyCommandReceipt, command_id)).result_event["eventType"] == "PointsAwarded"
+        await rabbitmq_manager.connect()
+        exchange = await rabbitmq_manager.channel.declare_exchange(
+            f"loyalty.integration.{uuid.uuid4().hex}", type="topic", auto_delete=True)
+        queue = await rabbitmq_manager.channel.declare_queue(exclusive=True, auto_delete=True)
+        await queue.bind(exchange, routing_key="loyalty.points_awarded")
+        rabbitmq_manager.events_exchange = exchange
+
+        async def replay():
+            async with TestSessionLocal() as session:
+                await saga_handlers.handle_award_points(command, session)
+        await asyncio.gather(*[replay() for _ in range(5)])
+        results=[]
+        for _ in range(5):
+            message=await queue.get(timeout=5)
+            results.append(json.loads(message.body))
+            await message.ack()
+        assert all(result==results[0] for result in results)
+        assert results[0]["payload"]["balanceAfter"]==points
+        assert await saga_mongo.loyalty_transaction_history.count_documents({"user_id":str(user_id)})==1
+        assert await saga_mongo.processed_commands.count_documents({"commandId":str(command_id)})==1
+        async with TestSessionLocal() as session:
+            assert (await LoyaltyMemberRepository(session).get_by_user_id(user_id)).points_balance==points
+        changed={**command,"payload":{**command["payload"],"points":100}}
+        async with TestSessionLocal() as session:
+            with pytest.raises(ValueError,match="different data"):
+                await saga_handlers.handle_award_points(changed,session)
+    finally:
+        database.mongo_db_client.db=saga_mongo
+        if exchange is not None:
+            await exchange.delete(if_unused=False)
+        await rabbitmq_manager.close()
+        async with TestSessionLocal() as session:
+            await session.execute(delete(LoyaltyCommandReceipt).where(LoyaltyCommandReceipt.command_id==command_id))
+            await session.execute(delete(LoyaltyMember).where(LoyaltyMember.user_id==user_id))
+            await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_flight_completed_is_stored_once_waiting_for_ticket_data(saga_mongo):
+    event_id=uuid.uuid4()
+    event={"eventId":str(event_id),"eventType":"FlightCompleted","eventVersion":1,
+           "occurredAt":datetime.now(timezone.utc).isoformat(),"producer":"flight-catalog-service",
+           "sagaId":str(uuid.uuid4()),"correlationId":str(uuid.uuid4()),
+           "payload":{"flightId":str(uuid.uuid4()),"completedAt":datetime.now(timezone.utc).isoformat()}}
+    await saga_handlers.handle_flight_completed(event,None)
+    await saga_handlers.handle_flight_completed(event,None)
+    assert await saga_mongo.loyalty_flight_events.count_documents({})==1
+    assert (await saga_mongo.loyalty_flight_events.find_one({"_id":str(event_id)}))["state"]=="AWAITING_TICKET_DATA"
 
 
 @pytest.mark.asyncio
@@ -367,12 +469,12 @@ async def test_real_restore_expired_voucher_transitions_to_expired():
         await session.delete(restored)
         await session.commit()
 
-def test_restore_auth_protection():
+def test_restore_auth_protection(internal_secret):
     """
     BLOCKER-01: Verify internal authentication requirement on restore endpoint.
     - External caller is rejected with 403 Forbidden.
     - Caller with ONLY X-Internal-Service: true (without credentials) is rejected with 403.
-    - Internal caller with valid credentials (X-Internal-Key: aero-internal-secret) is allowed through.
+    - Internal caller with the configured test secret is allowed through.
     """
     from fastapi.testclient import TestClient
     from app.main import app
@@ -403,7 +505,7 @@ def test_restore_auth_protection():
     # 3. Internal request with valid shared key -> allowed through, returns 404 for non-existent voucher
     res_internal = client.post(
         f"/api/v1/vouchers/{fake_id}/restore",
-        headers={"X-Internal-Key": "aero-internal-secret"}
+        headers={"X-Internal-Key": internal_secret}
     )
     assert res_internal.status_code == 404
     data_int = res_internal.json()

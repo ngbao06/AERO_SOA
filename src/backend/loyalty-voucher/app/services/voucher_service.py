@@ -234,9 +234,6 @@ class VoucherService:
     async def validate_voucher(
         self, dto, current_user_id: Optional[UUID]
     ):
-        from decimal import Decimal
-        from datetime import datetime
-        from app.models.postgres_models import DiscountTypeEnum
         from app.schemas.voucher import VoucherValidationData
 
         voucher = await self.repository.get_by_code(dto.code)
@@ -252,16 +249,16 @@ class VoucherService:
                 detail=f"Voucher is not available. Status: {voucher.status.value}"
             )
 
-        now = datetime.utcnow()
-        # So sánh ngày hết hạn (bỏ tzinfo nếu cần)
-        expires_at_naive = voucher.expires_at.replace(tzinfo=None) if voucher.expires_at.tzinfo else voucher.expires_at
-        if expires_at_naive <= now:
+        expires_at = voucher.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at <= datetime.now(timezone.utc):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Voucher has expired."
             )
 
-        if voucher.owner_user_id and current_user_id and voucher.owner_user_id != current_user_id:
+        if voucher.owner_user_id and voucher.owner_user_id != current_user_id:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Voucher does not belong to the current user."

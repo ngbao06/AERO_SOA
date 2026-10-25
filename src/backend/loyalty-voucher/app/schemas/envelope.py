@@ -1,6 +1,6 @@
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 from typing import Generic, TypeVar, Optional, Any, List, Literal
-from datetime import datetime
+from datetime import datetime, timezone
 import uuid
 
 T = TypeVar("T")
@@ -57,7 +57,7 @@ class APIResponse(BaseModel, Generic[T]):
     message: str
     data: Optional[T] = None
     error: Optional[APIError] = None
-    timestamp: str = Field(default_factory=lambda: datetime.utcnow().isoformat() + "Z")
+    timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     requestId: str = Field(default_factory=lambda: str(uuid.uuid4()))
 
     @classmethod

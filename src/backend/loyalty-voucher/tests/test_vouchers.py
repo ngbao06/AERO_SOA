@@ -3,11 +3,13 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from fastapi import HTTPException
 
 import pytest
 from pymongo.errors import DuplicateKeyError, AutoReconnect
 from app.messaging import saga_handlers, consumer
 from app.messaging.connection import RabbitMQManager
+from app.core.config import settings
 from app.models.postgres_models import Voucher, VoucherStatusEnum, DiscountTypeEnum
 from app.repositories.postgres.voucher_repository import VoucherRepository
 from app.schemas.envelope import EventEnvelope
@@ -116,7 +118,7 @@ def test_restore_voucher_without_internal_credentials_rejected(client: TestClien
     # 2. X-Internal-Service: true without admin role or secret -> 403
     res_marker_only = client.post(
         f"/api/v1/vouchers/{fake_id}/restore",
-        headers={"X-Internal-Service": "true", "X-User-Roles": "PASSENGER"}
+        headers={"X-Internal-Service": "true", "Authorization": "Bearer test-passenger"}
     )
     assert res_marker_only.status_code == 403
     assert res_marker_only.json()["error"]["code"] == "FORBIDDEN"
@@ -133,7 +135,7 @@ def test_restore_voucher_with_internal_secret_success(client: TestClient):
 
         res = client.post(
             f"/api/v1/vouchers/{fake_id}/restore",
-            headers={"X-Internal-Key": "aero-internal-secret"}
+            headers={"X-Internal-Key": settings.INTERNAL_SERVICE_SECRET.get_secret_value()}
         )
         assert res.status_code == 200
         data = res.json()
@@ -412,12 +414,12 @@ async def test_invalid_command_never_opens_database_session():
 async def test_consumer_registers_existing_queues_and_can_be_cancelled():
     channel = AsyncMock()
     queue = AsyncMock()
-    channel.get_queue.return_value = queue
+    channel.declare_queue.return_value = queue
     with (patch.object(consumer.rabbitmq_manager, "_is_connected", True),
           patch.object(consumer.rabbitmq_manager, "channel", channel)):
         task = asyncio.create_task(consumer.start_consumers())
         await asyncio.sleep(0)
-        assert [call.args[0] for call in channel.get_queue.await_args_list] == ["loyalty.commands.queue", "loyalty.events.queue"]
+        assert [call.args[0] for call in channel.declare_queue.await_args_list] == ["loyalty.commands.queue", "loyalty.events.queue"]
         assert queue.consume.await_count == 2
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -574,3 +576,35 @@ async def test_loyalty_startup_failure_closes_mongo_without_starting_consumer():
     start.assert_not_called()
     close_broker.assert_awaited_once()
     close_mongo.assert_awaited_once()
+
+
+def test_anonymous_redeem_and_forged_admin_headers_are_rejected():
+    from app.main import app
+    api=TestClient(app)
+    response=api.post(f"/api/v1/vouchers/{uuid.uuid4()}/redeem",json={"points":1},
+                      headers={"X-User-Id":str(uuid.uuid4()),"X-User-Roles":"ADMIN"})
+    assert response.status_code==401
+    assert response.json()["error"]["code"]=="AUTHENTICATION_REQUIRED"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("caller",[None,uuid.uuid4()])
+async def test_personalized_voucher_validation_requires_matching_owner(caller):
+    voucher=SimpleNamespace(id=uuid.uuid4(),code="PRIVATE",status=VoucherStatusEnum.AVAILABLE,
+                            owner_user_id=uuid.uuid4(),expires_at=datetime.now(timezone.utc)+timedelta(days=1))
+    repository=AsyncMock(spec=VoucherRepository)
+    repository.get_by_code.return_value=voucher
+    with pytest.raises(HTTPException) as error:
+        await VoucherService(repository).validate_voucher(SimpleNamespace(code="PRIVATE"),caller)
+    assert error.value.status_code==422
+
+
+@pytest.mark.asyncio
+async def test_expired_voucher_with_positive_timezone_offset_is_rejected():
+    voucher=SimpleNamespace(status=VoucherStatusEnum.AVAILABLE,owner_user_id=None,
+                            expires_at=(datetime.now(timezone.utc)-timedelta(hours=1)).astimezone(timezone(timedelta(hours=7))))
+    repository=AsyncMock(spec=VoucherRepository)
+    repository.get_by_code.return_value=voucher
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException,match="expired"):
+        await VoucherService(repository).validate_voucher(SimpleNamespace(code="OLD"),None)

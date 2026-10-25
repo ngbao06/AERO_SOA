@@ -274,8 +274,10 @@ async def handle_restore_voucher(envelope: Dict[str, Any], session: AsyncSession
         await rabbitmq_manager.publish_event("loyalty.voucher_restore_failed", failed_event)
         return
 
-    now = datetime.utcnow()
-    expires_at = voucher.expires_at.replace(tzinfo=None) if voucher.expires_at.tzinfo else voucher.expires_at
+    now = datetime.now(timezone.utc)
+    expires_at = voucher.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
 
     # Compensation Transition: ONLY AVAILABLE if still valid; if expired -> EXPIRED
     if expires_at > now:
@@ -316,91 +318,70 @@ async def handle_restore_voucher(envelope: Dict[str, Any], session: AsyncSession
     await rabbitmq_manager.publish_event("loyalty.voucher_restored", restored_event)
 
 async def handle_award_points(envelope: Dict[str, Any], session: AsyncSession) -> None:
-    """
-    Saga Step / Admin Command: AwardPointsCommand
-    Adheres strictly to shared/contracts/events/saga-messages.json schema.
-    """
-    command_id = envelope.get("commandId") or envelope.get("eventId")
-    saga_id = envelope.get("sagaId")
-    correlation_id = envelope.get("correlationId")
+    from hashlib import sha256
+    import json
+    from app.schemas.loyalty import AwardPointsCommandPayload
 
-    payload = envelope.get("payload") if isinstance(envelope.get("payload"), dict) else envelope
-    user_id_raw = payload.get("userId")
-    points = int(payload.get("points", 0))
-    flight_id = payload.get("flightId")
-    ticket_id = payload.get("ticketId")
-
-    if not user_id_raw or points <= 0:
-        logger.warning(f"AwardPointsCommand missing valid userId or positive points: {payload}")
-        return
-
-    user_id = UUID(user_id_raw)
-    loyalty_service = LoyaltyService(
-        member_repo=LoyaltyMemberRepository(session),
-        tier_rule_repo=TierRuleRepository(session),
-        voucher_repo=VoucherRepository(session),
-        history_repo=LoyaltyHistoryRepository()
-    )
-
-    req = LoyaltyAdjustmentRequest(
-        type=AdjustmentTypeEnum.EARN,
-        points=points,
-        reason=f"Points awarded for flight {flight_id or ''}".strip(),
-        referenceId=UUID(flight_id) if flight_id and len(flight_id) == 36 else None
-    )
-    member = await loyalty_service.adjust_points(user_id, req)
-
-    awarded_event = build_event_envelope(
-        event_type="PointsAwarded",
-        payload={
-            "flightId": str(flight_id) if flight_id else str(uuid.uuid4()),
-            "ticketId": str(ticket_id) if ticket_id else str(uuid.uuid4()),
-            "userId": str(user_id),
-            "points": points,
-            "balanceAfter": member.points_balance
-        },
-        saga_id=saga_id,
-        correlation_id=correlation_id,
-        causation_id=command_id
-    )
-    await rabbitmq_manager.publish_event("loyalty.points_awarded", awarded_event)
-    logger.info(f"Awarded {points} points to user {user_id}")
+    message = EventEnvelope.model_validate(envelope)
+    payload = AwardPointsCommandPayload.model_validate(message.payload)
+    command_id = message.commandId or message.eventId
+    operation_key = f"AWARD:{payload.ticketId}"
+    fingerprint = sha256(json.dumps({"sagaId": str(message.sagaId),
+                                    "payload": payload.model_dump(mode="json")},
+                                   sort_keys=True).encode()).hexdigest()
+    member_repo = LoyaltyMemberRepository(session)
+    receipt, created = await member_repo.reserve_command_receipt(command_id, operation_key, fingerprint)
+    if created:
+        service = LoyaltyService(member_repo, TierRuleRepository(session), VoucherRepository(session),
+                                 LoyaltyHistoryRepository())
+        if payload.points:
+            request = LoyaltyAdjustmentRequest(type=AdjustmentTypeEnum.EARN, points=payload.points,
+                                               reason=f"Points awarded for ticket {payload.ticketId}",
+                                               referenceId=payload.flightId)
+            member = await service.adjust_points(payload.userId, request, auto_commit=False)
+        else:
+            member = await service.get_or_create_member_for_update(payload.userId)
+        receipt.result_event = build_event_envelope(
+            "PointsAwarded", {"flightId": str(payload.flightId), "ticketId": str(payload.ticketId),
+                              "userId": str(payload.userId), "points": payload.points,
+                              "balanceAfter": member.points_balance},
+            message.sagaId, message.correlationId, command_id,
+        )
+        receipt.audit_payload = {
+            "user_id": str(payload.userId), "transaction_type": "EARN",
+            "points_change": payload.points, "balance_after": member.points_balance,
+            "description": f"Points awarded for ticket {payload.ticketId}",
+            "metadata": {"flight_id": str(payload.flightId), "ticket_id": str(payload.ticketId),
+                         "reference_event_id": str(payload.referenceEventId)},
+            "identity": f"award:{receipt.command_id}",
+        }
+        await session.commit()  # Receipt and balance commit in the same transaction.
+    else:
+        await session.commit()  # Release the replay lock before external I/O.
+    await LoyaltyHistoryRepository().log_transaction(**receipt.audit_payload)
+    event = await save_processed_command(receipt.command_id, operation_key, "PointsAwarded", receipt.result_event)
+    await rabbitmq_manager.publish_event("loyalty.points_awarded", event)
 
 async def handle_flight_completed(envelope: Dict[str, Any], session: AsyncSession) -> None:
-    """
-    Domain Event: flight.completed
-    Adheres strictly to event schema without inventing fallback miles or seat class.
-    """
-    payload = envelope.get("payload") if isinstance(envelope.get("payload"), dict) else envelope
-    flight_id = payload.get("flightId")
-    passengers = payload.get("passengers", [])
-    logger.info(f"Processing flight.completed event for flight {flight_id}, {len(passengers)} passengers")
+    from app.schemas.loyalty import FlightCompletedPayload
 
-    loyalty_service = LoyaltyService(
-        member_repo=LoyaltyMemberRepository(session),
-        tier_rule_repo=TierRuleRepository(session),
-        voucher_repo=VoucherRepository(session),
-        history_repo=LoyaltyHistoryRepository()
-    )
-
-    for p in passengers:
-        user_id_str = p.get("userId")
-        miles_raw = p.get("miles")
-        seat_class = p.get("seatClass")
-
-        # Do not fallback to 100 miles or Economy if missing!
-        if not user_id_str or miles_raw is None or not seat_class:
-            logger.error(f"Missing required fields (userId, miles, seatClass) in passenger record: {p}. Skipping.")
-            continue
-
-        try:
-            user_id = UUID(user_id_str)
-            miles = int(miles_raw)
-            await loyalty_service.record_flight(
-                user_id=user_id,
-                miles=miles,
-                seat_class=seat_class,
-                flight_id=flight_id
-            )
-        except Exception as e:
-            logger.error(f"Error awarding miles to passenger {user_id_str}: {e}")
+    message = EventEnvelope.model_validate(envelope)
+    payload = FlightCompletedPayload.model_validate(message.payload)
+    if message.eventType != "FlightCompleted" or message.eventId is None:
+        raise ValueError("Expected a FlightCompleted event with eventId")
+    db = get_mongo_db()
+    if db is None:
+        raise ConnectionError("MongoDB is unavailable for pending flight events")
+    doc = {
+        "_id": str(message.eventId), "flight_id": str(payload.flightId),
+        "completed_at": payload.completedAt, "state": "AWAITING_TICKET_DATA",
+        "envelope": message.model_dump(mode="json", exclude_none=True),
+        "received_at": datetime.now(timezone.utc),
+    }
+    try:
+        await db["loyalty_flight_events"].insert_one(doc)
+    except DuplicateKeyError:
+        previous = await db["loyalty_flight_events"].find_one({"_id": doc["_id"]})
+        if previous["envelope"] != doc["envelope"]:
+            raise ValueError("Flight event identity was reused with different data")
+    logger.info("FlightCompleted %s persisted pending ticket/mileage contract", message.eventId)

@@ -1023,6 +1023,14 @@ Refund request:
 
 ## 7. Loyalty, Voucher và Tier API
 
+Service Loyalty chỉ nhận danh tính từ Bearer
+token được Identity xác minh qua `GET /api/v1/auth/verify` (chữ ký, hạn dùng,
+thu hồi token và role hiện tại). Header `X-User-Id`/`X-User-Roles` do caller tự
+gửi không cấp quyền. Token không hợp lệ trả `401`; Identity chưa sẵn sàng trả
+`503`, không chuyển sang tin header. REST nội bộ Loyalty dùng secret môi trường
+`INTERNAL_SERVICE_SECRET` hoặc ADMIN/SYSTEM đã xác minh kèm marker nội bộ; không
+còn secret mặc định trong code.
+
 ### 7.1 Loyalty member
 
 | Method | Path | Auth | Mục đích |

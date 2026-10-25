@@ -1,5 +1,5 @@
-from pydantic import BaseModel, Field, ConfigDict
-from typing import Optional, Any, List
+from pydantic import BaseModel, Field, ConfigDict, AwareDatetime
+from typing import Optional, Any
 from uuid import UUID
 from datetime import datetime
 from enum import Enum
@@ -17,6 +17,12 @@ class AwardPointsCommandPayload(BaseModel):
     points: int = Field(ge=0, strict=True)
     referenceEventId: UUID
 
+    model_config = ConfigDict(extra="forbid")
+
+
+class FlightCompletedPayload(BaseModel):
+    flightId: UUID
+    completedAt: AwareDatetime
     model_config = ConfigDict(extra="forbid")
 
 class LoyaltyMemberResponse(BaseModel):

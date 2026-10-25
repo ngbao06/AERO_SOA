@@ -2,7 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update
 from typing import List, Optional
 from uuid import UUID
-from datetime import datetime
+from datetime import datetime, timezone
 from app.models.postgres_models import TierRule, TierRuleStatusEnum, LoyaltyTierEnum
 
 class TierRuleRepository:
@@ -53,11 +53,11 @@ class TierRuleRepository:
         return rule
 
     async def update(self, rule: TierRule) -> TierRule:
-        rule.updated_at = datetime.utcnow()
+        rule.updated_at = datetime.now(timezone.utc)
         await self.session.commit()
         await self.session.refresh(rule)
         return rule
 
     async def soft_delete(self, rule: TierRule) -> None:
-        rule.deleted_at = datetime.utcnow()
+        rule.deleted_at = datetime.now(timezone.utc)
         await self.session.commit()

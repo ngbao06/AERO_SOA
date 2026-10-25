@@ -35,6 +35,8 @@ async def connect_to_mongo():
     db = mongo_db_client.db
     await db["processed_commands"].create_index("commandId", name="idx_processed_command_id")
     await db["processed_commands"].create_index("operationKey", name="idx_processed_operation_key")
+    await db["loyalty_flight_events"].create_index(
+        [("flight_id", 1), ("completed_at", 1)], name="idx_pending_flight_completion")
     await db["voucher_audit_trail"].create_index(
         [("voucherId", 1), ("timestamp", -1)], name="idx_voucher_audit_history"
     )

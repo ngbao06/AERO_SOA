@@ -11,9 +11,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.messaging.connection import rabbitmq_manager
-from app.messaging.saga_handlers import handle_apply_voucher, handle_restore_voucher, handle_award_points
+from app.messaging.saga_handlers import handle_apply_voucher, handle_restore_voucher, handle_award_points, handle_flight_completed
 from app.schemas.envelope import EventEnvelope
-from app.schemas.loyalty import AwardPointsCommandPayload
+from app.schemas.loyalty import AwardPointsCommandPayload, FlightCompletedPayload
 from app.schemas.voucher import ApplyVoucherCommandPayload, RestoreVoucherCommandPayload
 
 logger = logging.getLogger("loyalty.consumer")
@@ -42,7 +42,7 @@ async def process_command_message(message: AbstractIncomingMessage):
         "RestoreVoucherCommand": handle_restore_voucher,
         "AwardPointsCommand": handle_award_points,
     }
-    # Only apply has a replay guard suitable for these bounded retries.
+    # AwardPoints also has a durable replay guard; its failures are retained in the DLQ.
     attempts = settings.RABBITMQ_COMMAND_ATTEMPTS if envelope.eventType == "ApplyVoucherCommand" else 1
     for attempt in range(attempts):
         try:
@@ -66,10 +66,17 @@ async def process_command_message(message: AbstractIncomingMessage):
 
 
 async def process_event_message(message: AbstractIncomingMessage):
-    # FlightCompleted needs a ticket/passenger lookup contract in a later sprint.
-    # Keep the original message in the configured DLQ rather than ACKing no work.
-    logger.warning("Loyalty event %s awaits the post-flight integration; deferring to DLQ", message.routing_key)
-    await message.reject(requeue=False)
+    try:
+        envelope = EventEnvelope.model_validate_json(message.body)
+        if envelope.eventType != "FlightCompleted" or message.routing_key != "flight.completed":
+            raise ValueError("Unexpected Loyalty flight event")
+        FlightCompletedPayload.model_validate(envelope.payload)
+        await handle_flight_completed(envelope.model_dump(mode="json", exclude_none=True), None)
+    except Exception:
+        logger.exception("Cannot persist Loyalty flight event; retaining original message in DLQ")
+        await message.reject(requeue=False)
+        return
+    await message.ack()
 
 
 async def start_consumers():
@@ -78,8 +85,13 @@ async def start_consumers():
             if not rabbitmq_manager._is_connected:
                 await rabbitmq_manager.connect()
             channel = rabbitmq_manager.channel
-            commands_queue = await channel.get_queue("loyalty.commands.queue")
-            events_queue = await channel.get_queue("loyalty.events.queue")
+            arguments = {"x-dead-letter-exchange": "aero.dlx", "x-dead-letter-routing-key": "dead-letter.loyalty"}
+            commands_queue = await channel.declare_queue("loyalty.commands.queue", durable=True, arguments=arguments)
+            events_queue = await channel.declare_queue("loyalty.events.queue", durable=True, arguments=arguments)
+            await commands_queue.bind(rabbitmq_manager.commands_exchange, routing_key="loyalty.command.*")
+            await events_queue.bind(rabbitmq_manager.events_exchange, routing_key="flight.completed")
+            domain_events = await channel.declare_exchange("aero.events", type="topic", durable=True)
+            await events_queue.bind(domain_events, routing_key="flight.completed")
             await commands_queue.consume(process_command_message)
             await events_queue.consume(process_event_message)
             logger.info("Loyalty command/event consumers registered")
