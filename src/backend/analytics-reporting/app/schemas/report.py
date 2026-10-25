@@ -1,8 +1,18 @@
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 from typing import Optional, Any, Annotated, Literal
 from uuid import UUID
-from datetime import datetime
-import uuid
+from datetime import datetime, timedelta, timezone
+from app.schemas.envelope import PaginationMeta
+
+
+def validate_report_range(start: datetime, end: datetime) -> tuple[datetime, datetime]:
+    start = start.replace(tzinfo=timezone.utc) if start.tzinfo is None else start.astimezone(timezone.utc)
+    end = end.replace(tzinfo=timezone.utc) if end.tzinfo is None else end.astimezone(timezone.utc)
+    if start > end:
+        raise ValueError("Invalid date range: 'from' must be before or equal to 'to'")
+    if end - start > timedelta(days=90):
+        raise ValueError("Date range exceeds maximum limit of 90 days.")
+    return start, end
 
 # Models for the Read-Models stored in MongoDB
 
@@ -60,6 +70,7 @@ class RevenueResponse(BaseModel):
     items: list[RevenueItem]
     from_: datetime = Field(..., alias="from")
     to: datetime
+    pagination: PaginationMeta
     
     model_config = ConfigDict(populate_by_name=True)
 
@@ -75,6 +86,7 @@ class LoadFactorResponse(BaseModel):
 
 class SnapshotListResponse(BaseModel):
     items: list[ReportSnapshot]
+    pagination: PaginationMeta
 
 
 class RebuildSnapshotRequest(BaseModel):
@@ -94,8 +106,7 @@ class RebuildSnapshotRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_dates(self):
-        if self.from_ > self.to:
-            raise ValueError("Invalid date range: 'from' must be before or equal to 'to'")
+        self.from_, self.to = validate_report_range(self.from_, self.to)
         return self
 
 class RebuildSnapshotResponse(BaseModel):

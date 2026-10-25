@@ -1,5 +1,4 @@
 from fastapi import Request, HTTPException, status
-from typing import Optional
 import uuid
 from app.middlewares.auth_middleware import AuthUser
 
@@ -14,7 +13,7 @@ def require_auth(request: Request) -> AuthUser:
     if not user or not user.user_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required. Missing X-User-Id header."
+            detail="Authentication required. A valid Bearer token is required."
         )
     return user
 

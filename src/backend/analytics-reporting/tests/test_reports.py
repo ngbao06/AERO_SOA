@@ -22,8 +22,11 @@ from app.messaging.connection import rabbitmq
 from app.messaging.consumer import process_snapshot_rebuild_message
 from app.schemas.report import RebuildSnapshotRequest
 from app.services.report_service import ReportService
+from app.messaging.consumer import process_event_message, reconcile_pending_events
+from app.schemas.envelope import EventEnvelope
+from app.repositories.mongo.report_repository import ReportRepository
 
-ADMIN_HEADERS = {"x-user-id": str(uuid4()), "x-user-roles": "ADMIN"}
+ADMIN_HEADERS = {"Authorization": "Bearer " + os.getenv("ANALYTICS_TEST_ADMIN_TOKEN", "")}
 RANGE = {"from": "2026-10-01T00:00:00Z", "to": "2026-10-02T23:59:59Z"}
 
 
@@ -57,6 +60,8 @@ async def mongo():
 
 @pytest_asyncio.fixture
 async def client(mongo):
+    if not os.getenv("ANALYTICS_TEST_ADMIN_TOKEN"):
+        pytest.skip("Set ANALYTICS_TEST_ADMIN_TOKEN to a real Identity-issued admin token")
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                                 base_url="http://analytics.test", headers=ADMIN_HEADERS) as api:
         yield api
@@ -289,8 +294,179 @@ async def test_invalid_rebuild_cannot_enqueue(client, extra):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("headers,status", [({}, 401), ({"x-user-id": str(uuid4()), "x-user-roles": "PASSENGER"}, 403)])
+@pytest.mark.parametrize("headers,status", [({}, 401), ({"x-user-id": str(uuid4()), "x-user-roles": "ADMIN"}, 401)])
 async def test_report_access_control_with_real_dependencies(client, headers, status):
     client.headers.clear()
     response = await client.get("/api/v1/reports/dashboard", params=RANGE, headers=headers)
     assert response.status_code == status, response.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path,extra", [("dashboard", {}), ("revenue", {"groupBy": "day"}),
+                                      ("load-factor", {}), ("snapshots", {"snapshotType": "DAILY"})])
+async def test_ranges_over_90_days_are_rejected(client, path, extra):
+    response = await client.get(f"/api/v1/reports/{path}", params={
+        "from": "2025-01-01T00:00:00Z", "to": "2026-01-01T00:00:00Z", **extra})
+    assert response.status_code == 400
+    assert "90 days" in response.json()["message"]
+    response = await client.post("/api/v1/reports/snapshots/rebuild", json={
+        "snapshotType": "MONTHLY", "from": "2025-01-01T00:00:00Z", "to": "2026-01-01T00:00:00Z"})
+    assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_revenue_and_snapshots_pagination_returns_every_row(client, mongo):
+    await seed_business_data(mongo)
+    seen=[]
+    for page in (1, 2, 3):
+        response=await client.get("/api/v1/reports/revenue",params={**RANGE,"groupBy":"day","page":page,"pageSize":1})
+        assert response.status_code==200,response.text
+        data=response.json()["data"]
+        assert data["pagination"]=={"page":page,"pageSize":1,"total":2,"totalPages":2}
+        seen.extend(item["key"] for item in data["items"])
+    assert seen==["2026-10-01","2026-10-02"]
+    await ReportService().rebuild_snapshot_periods(RebuildSnapshotRequest.model_validate({**RANGE,"snapshotType":"DAILY"}))
+    seen=[]
+    for page in (1,2):
+        response=await client.get("/api/v1/reports/snapshots",params={**RANGE,"snapshotType":"DAILY","page":page,"pageSize":1})
+        assert response.status_code==200,response.text
+        assert response.json()["data"]["pagination"]["total"]==2
+        seen.extend(item["periodStart"] for item in response.json()["data"]["items"])
+    assert len(set(seen))==2
+
+
+def event(event_type,payload):
+    return {"eventId":str(uuid4()),"eventType":event_type,"eventVersion":1,
+            "occurredAt":"2026-10-01T12:00:00Z","producer":"integration-test",
+            "sagaId":str(uuid4()),"correlationId":str(uuid4()),"payload":payload}
+
+
+@pytest_asyncio.fixture
+async def ingestion(broker,mongo):
+    queue=await broker.channel.declare_queue(exclusive=True,auto_delete=True)
+    completed=asyncio.Queue()
+    async def observed(message):
+        await process_event_message(message)
+        await completed.put(message.message_id)
+    await queue.consume(observed)
+    exchange=await broker.channel.declare_exchange(f"analytics.integration.{uuid4().hex}",type="topic",auto_delete=True)
+    for key in ("payment.completed","booking.created","ticket.issued","flight.departed","flight.status.changed"):
+        await queue.bind(exchange,routing_key=key)
+    routes={"PaymentCompleted":"payment.completed","BookingCreated":"booking.created","TicketIssued":"ticket.issued",
+            "FlightDeparted":"flight.departed","FlightStatusChanged":"flight.status.changed"}
+    async def deliver(body):
+        await exchange.publish(aio_pika.Message(body=json.dumps(body).encode(),message_id=body["eventId"]),
+                               routing_key=routes[body["eventType"]])
+        assert await asyncio.wait_for(completed.get(),timeout=10)==body["eventId"]
+    yield deliver
+    await exchange.delete(if_unused=False)
+
+
+@pytest.mark.asyncio
+async def test_real_payment_ingestion_deduplicates_events_and_business_identity(client,mongo,ingestion):
+    body=event("PaymentCompleted",{"paymentId":str(uuid4()),"bookingId":str(uuid4()),
+                                   "amount":"123.45","transactionReference":"integration-transaction"})
+    await ingestion(body)
+    await ingestion(body)
+    await ingestion({**body,"eventId":str(uuid4())})
+    response=await client.get("/api/v1/reports/dashboard",params=RANGE)
+    assert response.status_code==200,response.text
+    assert response.json()["data"]["metrics"]["totalRevenue"]=="123.45"
+    assert response.json()["data"]["metrics"]["successfulBookings"]==1
+    assert await mongo.processed_events.count_documents({"event_type":"PaymentCompleted"})==1
+
+
+@pytest.mark.asyncio
+async def test_ticket_before_booking_is_reconciled_without_double_sold_seats(mongo,ingestion):
+    booking_id,flight_id=str(uuid4()),str(uuid4())
+    await mongo.flight_occupancy.insert_one({"flight_id":flight_id,"departure_time":utc(RANGE["from"]),
+                                             "total_seats":100,"sold_seats":0,"status":"SCHEDULED"})
+    ticket=event("TicketIssued",{"bookingId":booking_id,"userId":str(uuid4()),"paymentId":str(uuid4()),
+                                 "tickets":[{"ticketId":str(uuid4()),"seatId":str(uuid4()),"pnrCode":"ABC123","qrCode":"qr"}]})
+    await ingestion(ticket)
+    assert (await mongo.processed_events.find_one({"event_id":ticket["eventId"]}))["state"]=="pending"
+    booking=event("BookingCreated",{"bookingId":booking_id,"userId":ticket["payload"]["userId"],
+                                     "flightId":flight_id,"sagaId":str(uuid4()),"status":"PENDING_PAYMENT",
+                                     "amountSnapshot":"100.00","expiresAt":"2026-10-02T00:00:00Z"})
+    await ingestion(booking)
+    worker=asyncio.create_task(reconcile_pending_events())
+    try:
+        for _ in range(100):
+            saved=await mongo.processed_events.find_one({"event_id":ticket["eventId"]})
+            if saved["state"]=="done":
+                break
+            await asyncio.sleep(0.05)
+        assert saved["state"]=="done"
+    finally:
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker
+    await ingestion(ticket)
+    assert (await mongo.flight_occupancy.find_one({"flight_id":flight_id}))["sold_seats"]==1
+
+
+@pytest.mark.asyncio
+async def test_journal_recovery_and_stale_projection_cannot_overwrite_newer_totals(mongo):
+    repository=ReportRepository()
+    first=EventEnvelope.model_validate(event("PaymentCompleted",{"paymentId":str(uuid4()),"bookingId":str(uuid4()),
+        "amount":"0.10","transactionReference":"first"}))
+    second=EventEnvelope.model_validate(event("PaymentCompleted",{"paymentId":str(uuid4()),"bookingId":str(uuid4()),
+        "amount":"0.20","transactionReference":"second"}))
+    await repository.store_event(first)
+    older=await repository.next_projection_version()
+    await repository.store_event(second)
+    newer=await repository.next_projection_version()
+    await repository.project_revenue("2026-10-01",newer)
+    await repository.project_revenue("2026-10-01",older)
+    await ReportService().ingest_event(first)
+    await ReportService().ingest_event(second)
+    row=await mongo.daily_revenue.find_one({"date":"2026-10-01"})
+    assert str(row["total_revenue"])=="0.30"
+    assert row["successful_bookings"]==2
+
+
+@pytest.mark.asyncio
+async def test_passenger_token_cannot_be_escalated_by_admin_headers(client):
+    token=os.getenv("ANALYTICS_TEST_PASSENGER_TOKEN")
+    assert token,"Set ANALYTICS_TEST_PASSENGER_TOKEN from real Identity for this security regression"
+    response=await client.get("/api/v1/reports/dashboard",params=RANGE,headers={
+        "Authorization":"Bearer "+token,"X-User-Id":str(uuid4()),"X-User-Roles":"ADMIN"})
+    assert response.status_code==403,response.text
+
+
+@pytest.mark.asyncio
+async def test_tampered_token_is_rejected_by_real_identity(client):
+    token=os.environ["ANALYTICS_TEST_ADMIN_TOKEN"]
+    parts=token.split(".")
+    parts[2]=("A" if parts[2][0]!="A" else "B")+parts[2][1:]
+    response=await client.get("/api/v1/reports/dashboard",params=RANGE,headers={"Authorization":"Bearer "+".".join(parts)})
+    assert response.status_code==401,response.text
+
+
+@pytest.mark.asyncio
+async def test_identity_unavailability_never_falls_back_to_admin_headers(client):
+    previous=settings.IDENTITY_VERIFY_URL
+    settings.IDENTITY_VERIFY_URL="http://127.0.0.1:1/api/v1/auth/verify"
+    try:
+        response=await client.get("/api/v1/reports/dashboard",params=RANGE,headers={
+            "X-User-Id":str(uuid4()),"X-User-Roles":"ADMIN"})
+        assert response.status_code==503,response.text
+    finally:
+        settings.IDENTITY_VERIFY_URL=previous
+
+
+@pytest.mark.asyncio
+async def test_snapshot_pagination_can_read_beyond_the_old_100_row_cutoff(client,mongo):
+    from datetime import timedelta
+    start=utc(RANGE["from"])
+    await mongo.report_snapshots.insert_many([
+        {"snapshot_type":"DAILY","period_start":start+timedelta(seconds=i),
+         "period_end":start+timedelta(seconds=i+1),"created_at":start,"data":{}}
+        for i in range(101)])
+    lengths=[]
+    for page in (1,2):
+        response=await client.get("/api/v1/reports/snapshots",params={**RANGE,"snapshotType":"DAILY","page":page,"pageSize":100})
+        assert response.status_code==200,response.text
+        assert response.json()["data"]["pagination"]["total"]==101
+        lengths.append(len(response.json()["data"]["items"]))
+    assert lengths==[100,1]

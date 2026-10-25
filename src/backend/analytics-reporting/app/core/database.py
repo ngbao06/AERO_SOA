@@ -25,6 +25,26 @@ async def connect_to_mongo():
         await db_instance.client.admin.command("ping")
         await db_instance.db["daily_revenue"].create_index("date", name="idx_revenue_business_date")
         await db_instance.db["flight_occupancy"].create_index("departure_time", name="idx_occupancy_departure")
+        await db_instance.db["flight_occupancy"].create_index(
+            [("flight_id", 1), ("departure_time", 1)], name="idx_occupancy_flight_departure")
+        await db_instance.db["route_popularity"].create_index(
+            "route_key", unique=True, name="idx_route_key_unique",
+            partialFilterExpression={"route_key": {"$type": "string"}})
+        await db_instance.db["daily_revenue"].create_index(
+            "date", unique=True, name="uq_revenue_date",
+            partialFilterExpression={"date": {"$type": "string"}})
+        await db_instance.db["flight_occupancy"].create_index(
+            "flight_id", unique=True, name="uq_occupancy_flight",
+            partialFilterExpression={"flight_id": {"$type": "string"}})
+        events = db_instance.db["processed_events"]
+        await events.create_index("event_id", unique=True, name="uq_reporting_event",
+                                  partialFilterExpression={"event_id": {"$type": "string"}})
+        await events.create_index("business_key", unique=True, name="uq_reporting_business_event",
+                                  partialFilterExpression={"business_key": {"$type": "string"}})
+        await events.create_index([("event_type", 1), ("date", 1)], name="idx_event_revenue_date")
+        await events.create_index([("event_type", 1), ("booking_id", 1)], name="idx_event_booking")
+        await events.create_index([("event_type", 1), ("flight_id", 1)], name="idx_event_flight")
+        await events.create_index([("state", 1), ("next_attempt_at", 1), ("received_at", 1)], name="idx_event_pending")
         await db_instance.db["report_snapshots"].create_index(
             [("snapshot_type", 1), ("period_start", 1), ("period_end", 1)],
             unique=True, name="uq_snapshot_business_period",

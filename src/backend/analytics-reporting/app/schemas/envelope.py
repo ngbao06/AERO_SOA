@@ -30,7 +30,7 @@ class EventEnvelope(BaseModel):
             for name in ("eventId", "commandId", "causationId"):
                 if name in value and value[name] is None:
                     raise ValueError(f"{name} must be a UUID when supplied")
-            if type(value.get("eventVersion")) is not int:
+            if type(value.get("eventVersion")) is not int:  # noqa: E721 - bool must be rejected too.
                 raise ValueError("eventVersion must be an integer")
             if not isinstance(value.get("occurredAt"), str):
                 raise ValueError("occurredAt must be an ISO-8601 string")

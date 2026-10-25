@@ -1,7 +1,5 @@
 from pydantic_settings import BaseSettings
 from pydantic import Field
-import os
-from typing import Optional
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Analytics & Reporting Service"
@@ -12,6 +10,9 @@ class Settings(BaseSettings):
     RABBITMQ_URL: str
     RABBITMQ_PREFETCH: int = Field(default=10, ge=1)
     RABBITMQ_SNAPSHOT_QUEUE: str = "analytics.snapshots.rebuild.queue"
+    IDENTITY_VERIFY_URL: str = "http://identity-notification-service:8085/api/v1/auth/verify"
+    FLIGHT_CATALOG_URL: str = "http://flight-catalog-service:8081"
+    QUERY_TIMEOUT_MS: int = Field(default=5000, ge=100, le=30000)
     
     JWT_SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"

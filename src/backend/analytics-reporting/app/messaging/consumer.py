@@ -11,7 +11,8 @@ from app.schemas.report import (
     FlightStatusChangedPayload, PaymentCompletedPayload, TicketIssuedPayload,
     RebuildSnapshotRequest,
 )
-from app.services.report_service import ReportService
+from app.services.report_service import ReportService, ProjectionPending
+from app.repositories.mongo.report_repository import ReportRepository
 
 logger = logging.getLogger(__name__)
 
@@ -26,10 +27,7 @@ EVENTS = {
 
 
 async def process_event(envelope: EventEnvelope):
-    # ponytail: Sprint 5 prepares transport only. The former projectors assumed missing
-    # payload fields and had no persistent deduplication. Preserve the original
-    # events in the broker's existing DLQ for replay after Sprint 7 integration.
-    raise NotImplementedError(f"{envelope.eventType} projection awaits CQRS integration")
+    return await ReportService().ingest_event(envelope)
 
 
 async def process_event_message(message):
@@ -50,10 +48,9 @@ async def process_event_message(message):
             raise ValueError("Routing key does not match eventType")
         payload_schema.model_validate(envelope.payload)
         await process_event(envelope)
-    except NotImplementedError:
-        logger.warning("Reporting projection pending; preserving %s in DLQ", message.routing_key)
-        await message.reject(requeue=False)
-        return
+    except ProjectionPending:
+        # The immutable event is durably journaled; the reconciler retries it.
+        logger.info("Reporting event %s awaits metadata in processed_events", message.routing_key)
     except (ValueError, KeyError, TypeError):
         logger.warning("Invalid reporting event on %s; rejecting to DLQ", message.routing_key)
         await message.reject(requeue=False)
@@ -63,6 +60,22 @@ async def process_event_message(message):
         await message.reject(requeue=False)
         return
     await message.ack()
+
+
+async def reconcile_pending_events():
+    concurrency = asyncio.Semaphore(5)
+    async def project(event):
+        async with concurrency:
+            try:
+                await process_event(EventEnvelope.model_validate(event["envelope"]))
+            except ProjectionPending:
+                pass
+    while True:
+        try:
+            await asyncio.gather(*(project(event) for event in await ReportRepository().pending_events()))
+        except Exception:
+            logger.exception("Reporting reconciliation failed; pending events remain durable")
+        await asyncio.sleep(5)
 
 
 async def process_snapshot_rebuild_message(message):
@@ -99,7 +112,7 @@ async def start_consumer():
             await queue.consume(process_event_message)
             await rabbitmq.snapshot_queue.consume(process_snapshot_rebuild_message)
             logger.info("Analytics consumer registered on analytics.events.queue")
-            await asyncio.Future()  # Robust queues restore consumers after reconnect.
+            await reconcile_pending_events()  # Robust queues restore consumers after reconnect.
         except asyncio.CancelledError:
             raise
         except Exception:

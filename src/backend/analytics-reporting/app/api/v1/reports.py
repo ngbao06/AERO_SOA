@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Query, status, HTTPException
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional
+from typing import Optional
 import uuid
 
 from app.core.dependencies import require_admin
@@ -8,8 +8,16 @@ from app.services.report_service import ReportService
 from app.controllers.report_controller import ReportController
 from app.schemas.envelope import APIResponse
 from app.schemas.report import DashboardMetricsResponse, RevenueResponse, LoadFactorResponse, SnapshotListResponse, RebuildSnapshotRequest, RebuildSnapshotResponse
+from app.schemas.report import validate_report_range
 
 router = APIRouter(prefix="/reports", tags=["Analytics & Reporting"])
+
+
+def report_range(start, end):
+    try:
+        return validate_report_range(start, end)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
 
 def get_report_controller() -> ReportController:
     service = ReportService()
@@ -38,10 +46,7 @@ async def get_dashboard(
             raise HTTPException(status_code=400, detail="Invalid preset. Allowed values: TODAY, YESTERDAY, LAST_WEEK")
     elif not from_date or not to_date:
         raise HTTPException(status_code=400, detail="Either 'from' and 'to' or 'preset' must be provided")
-    else:
-        if from_date > to_date:
-            raise HTTPException(status_code=400, detail="Invalid date range: 'from' must be before or equal to 'to'")
-        
+    from_date, to_date = report_range(from_date, to_date)
     return await controller.get_dashboard(from_date, to_date)
 
 @router.get("/revenue", response_model=APIResponse[RevenueResponse])
@@ -49,14 +54,15 @@ async def get_revenue(
     from_date: datetime = Query(..., alias="from"),
     to_date: datetime = Query(..., alias="to"),
     group_by: Optional[str] = Query("day", alias="groupBy"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, alias="pageSize", ge=1, le=100),
     admin=Depends(require_admin),
     controller: ReportController = Depends(get_report_controller)
 ):
     if group_by not in ["airline", "route", "day"]:
         raise HTTPException(status_code=400, detail="Invalid groupBy. Allowed values: airline, route, day")
-    if from_date > to_date:
-        raise HTTPException(status_code=400, detail="Invalid date range: 'from' must be before or equal to 'to'")
-    return await controller.get_revenue(from_date, to_date, group_by)
+    from_date, to_date = report_range(from_date, to_date)
+    return await controller.get_revenue(from_date, to_date, group_by, page, page_size)
 
 @router.get("/load-factor", response_model=APIResponse[LoadFactorResponse])
 async def get_load_factor(
@@ -66,8 +72,7 @@ async def get_load_factor(
     admin=Depends(require_admin),
     controller: ReportController = Depends(get_report_controller)
 ):
-    if from_date > to_date:
-        raise HTTPException(status_code=400, detail="Invalid date range: 'from' must be before or equal to 'to'")
+    from_date, to_date = report_range(from_date, to_date)
     if flight_id:
         try:
             uuid.UUID(flight_id)
@@ -80,14 +85,15 @@ async def get_snapshots(
     snapshot_type: str = Query(..., alias="snapshotType"),
     from_date: datetime = Query(..., alias="from"),
     to_date: datetime = Query(..., alias="to"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, alias="pageSize", ge=1, le=100),
     admin=Depends(require_admin),
     controller: ReportController = Depends(get_report_controller)
 ):
     if snapshot_type not in ["DAILY", "WEEKLY", "MONTHLY"]:
         raise HTTPException(status_code=400, detail="Invalid snapshotType. Allowed values: DAILY, WEEKLY, MONTHLY")
-    if from_date > to_date:
-        raise HTTPException(status_code=400, detail="Invalid date range: 'from' must be before or equal to 'to'")
-    return await controller.get_snapshots(snapshot_type, from_date, to_date)
+    from_date, to_date = report_range(from_date, to_date)
+    return await controller.get_snapshots(snapshot_type, from_date, to_date, page, page_size)
 
 @router.post("/snapshots/rebuild", response_model=APIResponse[RebuildSnapshotResponse], status_code=status.HTTP_202_ACCEPTED)
 async def rebuild_snapshots(
