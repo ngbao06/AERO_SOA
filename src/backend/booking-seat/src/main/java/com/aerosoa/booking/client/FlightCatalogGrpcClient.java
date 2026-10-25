@@ -5,6 +5,7 @@ import com.aerosoa.flight.v1.FlightStatus;
 import com.aerosoa.flight.v1.VerifyFlightStatusRequest;
 import com.aerosoa.flight.v1.VerifyFlightStatusResponse;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.grpc.ManagedChannel;
 import io.grpc.StatusRuntimeException;
 import org.slf4j.Logger;
@@ -23,8 +24,7 @@ import java.util.concurrent.TimeUnit;
  *   <li>Resilience4j Circuit Breaker ("flightCatalogGrpc") — trips after 50% failures
  *       over a 10-call sliding window; waits 30s before allowing half-open probes.</li>
  *   <li>Response-time logging for SLA monitoring.</li>
- *   <li>Strict fallback: when the circuit is OPEN or the call fails definitively,
- *       a 503 SERVICE_UNAVAILABLE is thrown so the booking is rejected cleanly.</li>
+ *   <li>HTTP error mapping preserving upstream failures and their causes.</li>
  * </ul>
  */
 @Component
@@ -61,24 +61,38 @@ public class FlightCatalogGrpcClient {
                     flightId, response.getStatus(), System.currentTimeMillis() - start);
             return response;
         } catch (StatusRuntimeException e) {
-            log.error("[gRPC] VerifyFlightStatus failed flightId={} grpcCode={} message={}",
-                    flightId, e.getStatus().getCode(), e.getMessage());
-            throw e;
+            log.warn("[gRPC] VerifyFlightStatus failed flightId={} grpcCode={}",
+                    flightId, e.getStatus().getCode());
+            throw mapGrpcFailure(flightId, e);
         }
     }
 
     /**
      * Fallback invoked when the circuit is OPEN or the primary call threw an exception.
-     * Strict policy: reject the booking with 503 so the user retries later.
+     * Preserve mapped errors; only an open circuit is necessarily unavailable.
      *
      * @param flightId the original flight ID argument (required by Resilience4j signature)
      * @param t        the exception that triggered the fallback
      */
     public VerifyFlightStatusResponse verifyFlightStatusFallback(String flightId, Throwable t) {
-        log.warn("[gRPC] Circuit breaker fallback for flightId={}: {}", flightId, t.getMessage());
+        if (t instanceof ResponseStatusException mapped) throw mapped;
+        if (t instanceof StatusRuntimeException grpcFailure) throw mapGrpcFailure(flightId, grpcFailure);
+        HttpStatus status = t instanceof CallNotPermittedException
+                ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_GATEWAY;
+        log.warn("[gRPC] Flight catalog failure flightId={} failureType={} httpStatus={}",
+                flightId, t.getClass().getSimpleName(), status.value());
         throw new ResponseStatusException(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "Flight catalog service is temporarily unavailable. Please try again later.");
+                status, "Flight catalog request failed for flight " + flightId, t);
+    }
+
+    private ResponseStatusException mapGrpcFailure(String flightId, StatusRuntimeException cause) {
+        HttpStatus status = switch (cause.getStatus().getCode()) {
+            case UNAVAILABLE, DEADLINE_EXCEEDED -> HttpStatus.SERVICE_UNAVAILABLE;
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            default -> HttpStatus.BAD_GATEWAY;
+        };
+        return new ResponseStatusException(status,
+                "Flight catalog request failed for flight " + flightId + " (" + cause.getStatus().getCode() + ")", cause);
     }
 
     // -----------------------------------------------------------------------

@@ -1,10 +1,14 @@
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
+from contextlib import suppress
 import asyncio
 import logging
 import uuid
+from pymongo.errors import PyMongoError
 
 from app.core.config import settings
 from app.core.database import connect_to_mongo, close_mongo_connection
@@ -22,18 +26,19 @@ async def lifespan(app: FastAPI):
     logger.info("Starting up Analytics & Reporting Service...")
     await connect_to_mongo()
     
-    # Connect to RabbitMQ
-    await rabbitmq.connect()
-    
-    # Start the consumer in the background
-    asyncio.create_task(start_consumer())
-    
-    yield
-    
-    # Shutdown
-    logger.info("Shutting down Analytics & Reporting Service...")
-    await close_mongo_connection()
-    await rabbitmq.close()
+    consumer_task = asyncio.create_task(start_consumer())
+    try:
+        yield
+    finally:
+        consumer_task.cancel()
+        try:
+            with suppress(asyncio.CancelledError):
+                await consumer_task
+        finally:
+            try:
+                await rabbitmq.close()
+            finally:
+                await close_mongo_connection()
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -51,9 +56,6 @@ app.add_middleware(
 )
 
 app.add_middleware(AuthMiddleware)
-
-from fastapi.exceptions import RequestValidationError
-from datetime import datetime, timezone
 
 def get_error_code(status_code: int) -> str:
     mapping = {
@@ -88,6 +90,12 @@ async def http_exception_handler(request: Request, exc: HTTPException):
             "requestId": request_id
         }
     )
+
+@app.exception_handler(PyMongoError)
+async def mongo_exception_handler(request: Request, exc: PyMongoError):
+    return await http_exception_handler(request, HTTPException(
+        status_code=503, detail="Reporting database is unavailable or the query timed out."))
+
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):

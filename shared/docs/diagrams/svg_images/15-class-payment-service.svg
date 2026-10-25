@@ -174,7 +174,7 @@
       <text x="210" y="378" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«messaging outbox service»</text>
       <text x="210" y="396" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">OutboxService</text>
       <line x1="40" y1="406" x2="380" y2="406" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
-      <text x="52" y="424" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- exchange: string = "aero.events"</text>
+      <text x="52" y="424" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- exchange: string = "aero.saga.events"</text>
       <line x1="40" y1="436" x2="380" y2="436" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
       <text x="52" y="456" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ enqueue(eventType, routingKey, payload): OutboxEvent</text>
       <text x="52" y="476" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ publishPendingEvents(batchSize=50): int</text>

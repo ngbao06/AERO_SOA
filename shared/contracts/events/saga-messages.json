@@ -11,6 +11,8 @@
     { "$ref": "#/$defs/ApplyVoucherCommand" },
     { "$ref": "#/$defs/VoucherApplied" },
     { "$ref": "#/$defs/VoucherApplyFailed" },
+    { "$ref": "#/$defs/VoucherRestored" },
+    { "$ref": "#/$defs/VoucherRestoreFailed" },
     { "$ref": "#/$defs/InitiatePaymentCommand" },
     { "$ref": "#/$defs/PaymentCompleted" },
     { "$ref": "#/$defs/PaymentFailed" },
@@ -31,7 +33,7 @@
   "$defs": {
     "Envelope": {
       "type": "object",
-      "required": ["eventType", "eventVersion", "occurredAt", "producer", "sagaId", "correlationId", "payload"],
+      "required": ["eventType", "eventVersion", "occurredAt", "producer", "sagaId", "correlationId", "causationId", "payload"],
       "properties": {
         "eventId": { "type": "string", "format": "uuid" },
         "commandId": { "type": "string", "format": "uuid" },
@@ -225,8 +227,51 @@
               "required": ["bookingId", "code", "reason"],
               "properties": {
                 "bookingId": { "$ref": "#/$defs/UUID" },
-                "voucherId": { "$ref": "#/$defs/UUID" },
+                "voucherId": { "anyOf": [{ "$ref": "#/$defs/UUID" }, { "type": "null" }] },
                 "code": { "type": "string", "enum": ["VOUCHER_NOT_FOUND", "VOUCHER_EXPIRED", "VOUCHER_ALREADY_USED", "VOUCHER_NOT_ELIGIBLE"] },
+                "reason": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "VoucherRestored": {
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "VoucherRestored" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "voucherId", "status"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "voucherId": { "$ref": "#/$defs/UUID" },
+                "status": { "type": "string", "enum": ["AVAILABLE", "EXPIRED"] }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "VoucherRestoreFailed": {
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "VoucherRestoreFailed" },
+            "payload": {
+              "type": "object",
+              "required": ["bookingId", "voucherId", "code", "reason"],
+              "properties": {
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "voucherId": { "$ref": "#/$defs/UUID" },
+                "code": { "type": "string", "enum": ["VOUCHER_NOT_FOUND", "VOUCHER_NOT_ELIGIBLE"] },
                 "reason": { "type": "string" }
               },
               "additionalProperties": false

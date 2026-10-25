@@ -30,12 +30,12 @@ public class Ticket {
 
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "ticket_status")
     private TicketStatus status = TicketStatus.LOCKED;
 
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
-    @Column(name = "cabin_class", nullable = false)
+    @Column(name = "cabin_class", nullable = false, columnDefinition = "cabin_class")
     private CabinClass cabinClass;
 
     @Column(name = "passenger_full_name", nullable = false, length = 255)

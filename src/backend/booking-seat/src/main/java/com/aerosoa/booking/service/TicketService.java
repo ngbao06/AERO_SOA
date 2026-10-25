@@ -150,8 +150,9 @@ public class TicketService {
                 continue;
             }
             try {
-                OffsetDateTime lockExpiresAt = OffsetDateTime.now().plus(SeatLockManager.LOCK_TTL);
-                if (seatRepository.lockIfAvailable(newSeat.getId(), SeatStatus.LOCKED.name(), lock.ownerToken(), lockExpiresAt, OffsetDateTime.now()) != 1) {
+                OffsetDateTime lockExpiresAt = OffsetDateTime.now().plus(seatLockManager.getLockTtl());
+                if (seatRepository.lockIfAvailable(newSeat.getId(), SeatStatus.LOCKED.name(), lock.ownerToken(),
+                        lockExpiresAt, OffsetDateTime.now(), newSeat.getVersion()) != 1) {
                     seatLockManager.release(lock);
                     continue;
                 }
@@ -160,10 +161,10 @@ public class TicketService {
                 currentSeat.setStatus(SeatStatus.AVAILABLE);
                 seatRepository.save(currentSeat);
 
-                newSeat.setStatus(SeatStatus.SOLD);
-                newSeat.setLockToken(null);
-                newSeat.setLockedUntil(null);
-                seatRepository.save(newSeat);
+                if (seatRepository.transitionLockedSeat(newSeat.getId(), lock.ownerToken(), newSeat.getVersion() + 1,
+                        SeatStatus.SOLD.name()) != 1) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Seat lock changed before upgrade");
+                }
 
                 ticket.setSeatId(newSeat.getId());
                 ticket.setCabinClass(CabinClass.BUSINESS);

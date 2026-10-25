@@ -8,6 +8,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -27,9 +28,13 @@ public class SagaInstanceState {
     private UUID seatLockOwner;
     private UUID paymentId;
     private UUID voucherId;
+    private String voucherCode;
     private BigDecimal amountSnapshot;
+    private String paymentMethod;
     private UUID lastCommandId;
     private UUID lastEventId;
+    @Builder.Default
+    private List<SagaStepHistory> stepHistory = new ArrayList<>();
     private int attempts;
     private Instant nextRetryAt;
     @Version

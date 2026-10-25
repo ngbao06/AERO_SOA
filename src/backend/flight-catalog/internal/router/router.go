@@ -4,6 +4,7 @@ import (
 	airlineCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airline"
 	airportCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airport"
 	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
+	healthCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/health"
 	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
 	"github.com/aero-soa/flight-catalog-service/internal/middleware"
 	"github.com/gin-gonic/gin"
@@ -16,7 +17,15 @@ func Setup(
 	airlines *airlineCtrl.Controller,
 	planes *planeCtrl.Controller,
 	flights *flightCtrl.Controller,
+	health *healthCtrl.Controller,
 ) {
+	// [FLT-S5-006] Health & readiness endpoints (unauthenticated)
+	if health != nil {
+		r.GET("/healthz", health.Liveness)
+		r.GET("/readyz", health.Readiness)
+		r.GET("/health", health.Readiness)
+	}
+
 	// Global middlewares
 	r.Use(middleware.RequestID())
 	r.Use(middleware.RecoveryMiddleware())
@@ -25,16 +34,17 @@ func Setup(
 	api := r.Group("/api/v1")
 
 	// ==========================================
-	// AIRPORTS (CRUD & Status - Admin Only)
+	// AIRPORTS (public list; detail, mutations, and status are Admin only)
 	// ==========================================
-	ap := api.Group("/airports", middleware.RequireRole("ADMIN"))
+	api.GET("/airports", airports.List)
+
+	apAdmin := api.Group("/airports", middleware.RequireRole("ADMIN"))
 	{
-		ap.GET("", airports.List)
-		ap.POST("", airports.Create)
-		ap.GET("/:id", airports.GetByID)
-		ap.PATCH("/:id", airports.Update)
-		ap.PATCH("/:id/status", airports.UpdateStatus)
-		ap.DELETE("/:id", airports.Delete)
+		apAdmin.POST("", airports.Create)
+		apAdmin.GET("/:id", airports.GetByID)
+		apAdmin.PATCH("/:id", airports.Update)
+		apAdmin.PATCH("/:id/status", airports.UpdateStatus)
+		apAdmin.DELETE("/:id", airports.Delete)
 	}
 
 	// ==========================================
@@ -85,4 +95,5 @@ func Setup(
 		flAdmin.PATCH("/:id/status", flights.UpdateStatus)
 		flAdmin.DELETE("/:id", flights.Delete)
 	}
+
 }
