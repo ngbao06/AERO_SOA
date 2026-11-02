@@ -1,11 +1,14 @@
 package router
 
 import (
+	"net/http"
+
 	airlineCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airline"
 	airportCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/airport"
 	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
 	healthCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/health"
 	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
+	"github.com/aero-soa/flight-catalog-service/internal/dto/response"
 	"github.com/aero-soa/flight-catalog-service/internal/middleware"
 	"github.com/gin-gonic/gin"
 )
@@ -30,6 +33,14 @@ func Setup(
 	r.Use(middleware.RequestID())
 	r.Use(middleware.RecoveryMiddleware())
 	r.Use(middleware.Authenticate())
+
+	// Standardized JSON error envelopes for unmatched routes/methods (APIs.md Section 2)
+	r.NoRoute(func(c *gin.Context) {
+		response.Fail(c, http.StatusNotFound, "Requested endpoint not found", "RESOURCE_NOT_FOUND", nil)
+	})
+	r.NoMethod(func(c *gin.Context) {
+		response.Fail(c, http.StatusMethodNotAllowed, "HTTP method not allowed for this endpoint", "VALIDATION_ERROR", nil)
+	})
 
 	api := r.Group("/api/v1")
 
