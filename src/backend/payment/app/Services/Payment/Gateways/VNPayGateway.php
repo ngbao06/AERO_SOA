@@ -84,6 +84,33 @@ class VNPayGateway implements PaymentGatewayInterface
             return false;
         }
 
+        // Timestamp Tolerance / Replay Attack Protection (max 300s drift)
+        $rawDate = $payload['vnp_PayDate'] ?? $payload['vnp_CreateDate'] ?? null;
+        if ($rawDate === null || $rawDate === '') {
+            Log::warning('VNPay Webhook rejected: missing vnp_PayDate timestamp');
+            return false;
+        }
+
+        $rawDateStr = (string) $rawDate;
+        if (!preg_match('/^\d{14}$/', $rawDateStr)) {
+            Log::warning("VNPay Webhook rejected: invalid vnp_PayDate format ({$rawDateStr})");
+            return false;
+        }
+
+        try {
+            $payDate = \Carbon\Carbon::createFromFormat('YmdHis', $rawDateStr);
+        } catch (\Throwable $e) {
+            Log::warning("VNPay Webhook rejected: unparseable vnp_PayDate ({$rawDateStr})");
+            return false;
+        }
+
+        $maxToleranceSeconds = (int) config('payment.webhook_tolerance_seconds', 300);
+        $driftSeconds = abs(now()->getTimestamp() - $payDate->getTimestamp());
+        if ($driftSeconds > $maxToleranceSeconds) {
+            Log::warning("VNPay Webhook rejected: timestamp drift exceeds {$maxToleranceSeconds}s ({$driftSeconds}s)");
+            return false;
+        }
+
         $inputData = [];
         foreach ($payload as $key => $value) {
             if (str_starts_with($key, 'vnp_') && $key !== 'vnp_SecureHash' && $key !== 'vnp_SecureHashType') {

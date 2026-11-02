@@ -4,6 +4,9 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use App\Http\Middleware\EnsureRequestIdHeader;
+use App\Console\Commands\ConsumePaymentCommandsCommand;
+use App\Console\Commands\ExpirePaymentsCommand;
+use App\Console\Commands\PublishOutboxCommand;
 
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -12,6 +15,12 @@ $app = Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    ->withCommands([
+        __DIR__.'/../app/Console/Commands',
+        ConsumePaymentCommandsCommand::class,
+        ExpirePaymentsCommand::class,
+        PublishOutboxCommand::class,
+    ])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(EnsureRequestIdHeader::class);
     })
@@ -56,6 +65,22 @@ $app = Application::configure(basePath: dirname(__DIR__))
                 'timestamp' => now()->toIso8601ZuluString(),
                 'requestId' => $requestId,
             ], 404)->header('X-Request-Id', $requestId);
+        });
+
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException $e, \Illuminate\Http\Request $request) {
+            $requestId = $request->header('X-Request-Id') ?: (string) \Illuminate\Support\Str::uuid();
+
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage() ?: 'HTTP method not allowed for this endpoint',
+                'data' => null,
+                'error' => [
+                    'code' => 'METHOD_NOT_ALLOWED',
+                    'details' => [],
+                ],
+                'timestamp' => now()->toIso8601ZuluString(),
+                'requestId' => $requestId,
+            ], 405)->header('X-Request-Id', $requestId);
         });
 
         $exceptions->render(function (\Illuminate\Auth\AuthenticationException $e, \Illuminate\Http\Request $request) {

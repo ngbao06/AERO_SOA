@@ -130,6 +130,15 @@ services:
       MOMO_REDIRECT_URL: ${MOMO_REDIRECT_URL:-http://localhost:8082/api/v1/payments/providers/momo/callback}
       MOMO_IPN_URL: ${MOMO_IPN_URL:-http://localhost:8082/api/v1/payments/providers/momo/callback}
       BANK_TRANSFER_WEBHOOK_SECRET: ${BANK_TRANSFER_WEBHOOK_SECRET:-bank_transfer_secret_key_2026}
+      RABBITMQ_HOST: message-broker
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:-aero_admin}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}
+      RABBITMQ_VHOST: /
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-aero.events}
+      RABBITMQ_COMMANDS_EXCHANGE: aero.commands
+      RABBITMQ_COMMANDS_QUEUE: payment.commands.queue
+      RABBITMQ_DLX_EXCHANGE: ${RABBITMQ_DLX_EXCHANGE:-aero.dlx}
     expose:
       - "9000"
     networks:
@@ -138,6 +147,8 @@ services:
       postgres-db:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      message-broker:
         condition: service_healthy
 
   payment-service:
@@ -154,6 +165,69 @@ services:
       - aero-network
     depends_on:
       payment-fpm:
+        condition: service_healthy
+
+  payment-worker:
+    build:
+      context: ./src/backend/payment
+      target: payment-fpm
+    image: aero/payment-service:fpm-local
+    command: ["php", "artisan", "payments:consume-commands"]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    profiles: ["payment", "backend", "full"]
+    environment:
+      APP_NAME: AERO Payment Service
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_KEY: ${PAYMENT_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      APP_URL: ${GATEWAY_URL:-http://localhost}
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: pgsql
+      POSTGRES_HOST: postgres-db
+      POSTGRES_PORT: 5432
+      POSTGRES_PAYMENT_USER: ${POSTGRES_PAYMENT_USER:-payment_user}
+      POSTGRES_PAYMENT_PASSWORD: ${POSTGRES_PAYMENT_PASSWORD:-payment_dev_secret_123}
+      POSTGRES_PAYMENT_DB: ${POSTGRES_PAYMENT_DB:-payment_db}
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-null}
+      SESSION_DRIVER: file
+      CACHE_STORE: redis
+      QUEUE_CONNECTION: sync
+      BOOKING_SERVICE_URL: http://booking-seat-service:8082
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
+      JWT_SECRET: ${JWT_ACCESS_SECRET:-local-aero-access-secret-change-in-production}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-aero-clients}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET}
+      VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:8082/api/v1/payments/providers/vnpay/callback}
+      MOMO_PARTNER_CODE: ${MOMO_PARTNER_CODE}
+      MOMO_ACCESS_KEY: ${MOMO_ACCESS_KEY}
+      MOMO_SECRET_KEY: ${MOMO_SECRET_KEY}
+      MOMO_ENDPOINT: ${MOMO_ENDPOINT:-https://test-payment.momo.vn/v2/gateway/api/create}
+      MOMO_REDIRECT_URL: ${MOMO_REDIRECT_URL:-http://localhost:8082/api/v1/payments/providers/momo/callback}
+      MOMO_IPN_URL: ${MOMO_IPN_URL:-http://localhost:8082/api/v1/payments/providers/momo/callback}
+      BANK_TRANSFER_WEBHOOK_SECRET: ${BANK_TRANSFER_WEBHOOK_SECRET:-bank_transfer_secret_key_2026}
+      RABBITMQ_HOST: message-broker
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:-aero_admin}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}
+      RABBITMQ_VHOST: /
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-aero.events}
+      RABBITMQ_COMMANDS_EXCHANGE: aero.commands
+      RABBITMQ_COMMANDS_QUEUE: payment.commands.queue
+      RABBITMQ_DLX_EXCHANGE: ${RABBITMQ_DLX_EXCHANGE:-aero.dlx}
+    networks:
+      - aero-network
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      message-broker:
         condition: service_healthy
 
   loyalty-voucher-service:

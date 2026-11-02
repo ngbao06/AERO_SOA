@@ -109,6 +109,24 @@ class MoMoGateway implements PaymentGatewayInterface
             return false;
         }
 
+        // Timestamp Tolerance / Replay Attack Protection (max 300s drift)
+        if (!isset($payload['responseTime']) || $payload['responseTime'] === '' || !is_numeric($payload['responseTime'])) {
+            Log::warning('MoMo Webhook rejected: missing or non-numeric responseTime');
+            return false;
+        }
+
+        $rawResponseTime = (float) $payload['responseTime'];
+        $timestampSeconds = $rawResponseTime > 9999999999
+            ? (int) ($rawResponseTime / 1000)
+            : (int) $rawResponseTime;
+
+        $maxToleranceSeconds = (int) config('payment.webhook_tolerance_seconds', 300);
+        $driftSeconds = abs(now()->getTimestamp() - $timestampSeconds);
+        if ($driftSeconds > $maxToleranceSeconds) {
+            Log::warning("MoMo Webhook rejected: timestamp drift exceeds {$maxToleranceSeconds}s ({$driftSeconds}s)");
+            return false;
+        }
+
         $accessKey = $payload['accessKey'] ?? $this->accessKey;
         $amount = $payload['amount'] ?? '';
         $extraData = $payload['extraData'] ?? '';

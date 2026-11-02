@@ -57,4 +57,16 @@ class Payment extends Model
     {
         return $this->status === PaymentStatus::COMPLETED;
     }
+
+    /**
+     * Resolve associated saga_id from transactions audit
+     */
+    public function getSagaIdAttribute(): ?string
+    {
+        $creationTx = $this->transactions()
+            ->whereNotNull('raw_response')
+            ->first();
+
+        return $creationTx?->saga_id;
+    }
 }

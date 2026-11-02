@@ -6,7 +6,19 @@ use App\Models\Payment;
 
 class MockGateway implements PaymentGatewayInterface
 {
-    protected string $secretKey = 'mock_secret_key_12345';
+    protected string $secretKey;
+
+    public function __construct()
+    {
+        if (app()->environment('production')) {
+            throw new \RuntimeException('MockGateway cannot be initialized in production environment');
+        }
+
+        $this->secretKey = (string) config('payment.mock.secret_key', '');
+        if (empty($this->secretKey)) {
+            $this->secretKey = (string) env('MOCK_PROVIDER_SIGNATURE', 'local-test-provider-signature');
+        }
+    }
 
     public function generatePaymentUrl(Payment $payment, array $options = []): string
     {

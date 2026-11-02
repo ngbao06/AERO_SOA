@@ -44,7 +44,7 @@ class MoMoGatewayTest extends TestCase
             'resultCode' => '0',
             'message' => 'Successful.',
             'payType' => 'qr',
-            'responseTime' => '1690000000000',
+            'responseTime' => (string) (now()->getTimestamp() * 1000),
             'extraData' => '',
             'accessKey' => (string) config('payment.momo.access_key'),
         ];
@@ -58,5 +58,32 @@ class MoMoGatewayTest extends TestCase
         $this->assertTrue($parsed['isSuccess']);
         $this->assertEquals(1200000.0, $parsed['amount']);
         $this->assertEquals('230000999', $parsed['transactionReference']);
+    }
+
+    public function test_momo_signature_verification_rejects_expired_timestamp_drift(): void
+    {
+        $gateway = new MoMoGateway();
+        $secret = (string) config('payment.momo.secret_key');
+
+        $payload = [
+            'partnerCode' => (string) config('payment.momo.partner_code'),
+            'orderId' => (string) Str::uuid(),
+            'requestId' => (string) Str::uuid(),
+            'amount' => '1200000',
+            'orderInfo' => 'Payment for booking',
+            'orderType' => 'momo_wallet',
+            'transId' => '230000999',
+            'resultCode' => '0',
+            'message' => 'Successful.',
+            'payType' => 'qr',
+            'responseTime' => (string) ((now()->getTimestamp() - 600) * 1000), // 600s > 300s tolerance
+            'extraData' => '',
+            'accessKey' => (string) config('payment.momo.access_key'),
+        ];
+
+        $rawHash = "accessKey={$payload['accessKey']}&amount={$payload['amount']}&extraData={$payload['extraData']}&message={$payload['message']}&orderId={$payload['orderId']}&orderInfo={$payload['orderInfo']}&orderType={$payload['orderType']}&partnerCode={$payload['partnerCode']}&payType={$payload['payType']}&requestId={$payload['requestId']}&responseTime={$payload['responseTime']}&resultCode={$payload['resultCode']}&transId={$payload['transId']}";
+        $payload['signature'] = hash_hmac('sha256', $rawHash, $secret);
+
+        $this->assertFalse($gateway->verifyWebhookSignature($payload));
     }
 }
