@@ -21,7 +21,7 @@
 | `flight_db` | `airports`, `airlines`, `planes`, `flights` | `flight_status_updates` | flight search cache |
 | `booking_db` | `seats`, `bookings`, `tickets` | `saga_instance_states`, `activity_logs` | seat locks |
 | `payment_db` | `payments`, `payment_transactions`, `refunds` | - | payment idempotency |
-| `loyalty_db` | `loyalty_members`, `vouchers`, `tier_rules` | `loyalty_transaction_history` | - |
+| `loyalty_db` | `loyalty_members`, `vouchers`, `tier_rules`, `loyalty_command_receipts` | `loyalty_transaction_history`, `processed_commands`, `voucher_audit_trail`, `loyalty_flight_events` | - |
 | `reporting_db` | - | `report_snapshots` | - |
 
 ## 3. PostgreSQL enum catalog
@@ -916,6 +916,91 @@ module.exports = {
 };
 ```
 
+### 5.6 Loyalty Saga: `processed_commands` và `voucher_audit_trail`
+
+Hai collection thuộc MongoDB của Loyalty (`MONGO_DB`), không nằm trong database
+của Booking. Service khởi tạo các index khi kết nối MongoDB.
+
+`processed_commands` lưu kết quả bất biến để gửi lại khi command được giao lặp:
+
+```json
+{
+  "_id": "commandId UUID string; fallback operationKey khi không có commandId",
+  "commandId": "UUID string (optional)",
+  "operationKey": "sagaId:voucherId:APPLY hoặc operationKey của RestoreVoucherCommand (optional)",
+  "eventType": "VoucherApplied | VoucherApplyFailed | VoucherRestored | VoucherRestoreFailed",
+  "cachedEvent": "event envelope đầy đủ theo shared/contracts/events/envelope.json",
+  "processedAt": "ISODate UTC"
+}
+```
+
+- `_id` dùng unique index mặc định của MongoDB. Không insert lại một command có
+  cùng identity; khi trùng phải đọc kết quả đã ghi và kiểm tra tính nhất quán.
+- Index `{commandId: 1}` và `{operationKey: 1}` phục vụ lookup; hai index này không
+  thay thế unique `_id` hoặc transaction PostgreSQL.
+- Lookup ưu tiên `commandId`, sau đó mới dùng `operationKey`. Replay phải gửi lại
+  đúng envelope đã lưu, gồm `eventId`, `sagaId`, `correlationId` và payload.
+- Không cập nhật/xóa kết quả qua API. Không đặt TTL vì xóa guard có thể cho phép
+  xử lý lại Saga đã hoàn thành.
+
+`voucher_audit_trail` ghi append-only biến động áp dụng/hoàn voucher:
+
+```json
+{
+  "_id": "UUIDv5(NAMESPACE_URL, sagaId:voucherId:bookingId:action)",
+  "voucherId": "UUID string | null",
+  "bookingId": "UUID string | null",
+  "action": "APPLIED | RESTORED",
+  "status": "USED | AVAILABLE | EXPIRED",
+  "sagaId": "UUID string | null",
+  "operationKey": "string | null",
+  "details": {},
+  "timestamp": "ISODate UTC"
+}
+```
+
+- `_id` xác định một audit cho mỗi thao tác Saga; insert lặp không tạo thêm audit.
+- Index `{voucherId: 1, timestamp: -1}` và `{sagaId: 1, timestamp: -1}` phục vụ
+  truy vết. Audit không có TTL và không expose update/delete trong repository.
+- `details` có thể chứa `discountAmount`, `finalAmount` dạng decimal string.
+- PostgreSQL voucher, MongoDB audit/cache và RabbitMQ hiện là các bước commit
+  riêng. Hai collection này chưa phải transactional Inbox/Outbox; không được
+  dùng chúng để tuyên bố bảo đảm atomic delivery giữa ba hệ thống.
+
+### 5.9 Loyalty: transaction cộng điểm và event chờ dữ liệu
+
+Áp dụng migration trong service:
+`src/backend/loyalty-voucher/scripts/migrations/001_command_receipts.sql` trước
+khi chạy phiên bản mới. Bảng `loyalty_command_receipts` gồm:
+
+| Field | Kiểu / ràng buộc |
+| --- | --- |
+| `command_id` | UUID primary key |
+| `operation_key` | VARCHAR(100) unique, `AWARD:ticketId` |
+| `request_hash` | VARCHAR(64), hash của sagaId và payload đã validate |
+| `result_event` | JSONB, envelope PointsAwarded |
+| `audit_payload` | JSONB, audit cần đồng bộ MongoDB sau commit |
+| `created_at` | TIMESTAMPTZ UTC |
+
+Reservation, thay đổi points_balance và kết quả command commit trong cùng
+transaction PostgreSQL. Cùng ticket/command khác dữ liệu bị từ chối. Retry
+sau lỗi MongoDB hoặc broker đọc lại receipt, ghi audit `_id: award:commandId`
+bất biến rồi phát lại cùng event; không cộng điểm lần nữa. MongoDB
+`processed_commands` cũng cache PointsAwarded. Đây là bảo đảm cho AwardPoints;
+khoảng commit của các thao tác voucher khác chưa được thay bằng full Outbox.
+
+Tạo member trong luồng giữ khóa dùng savepoint và flush, không commit/rollback
+transaction ngoài. Get-or-create độc lập chỉ commit ở service sau khi tạo xong.
+Mọi timestamp Python dùng UTC có timezone; datetime cũ không timezone được hiểu
+là UTC, không strip timezone của giá trị đã có offset.
+
+`FlightCompleted` giữ nguyên payload flightId/completedAt. Collection
+`loyalty_flight_events` lưu `_id: eventId`, `flight_id`, `completed_at`,
+`envelope`, `received_at`, `state: AWAITING_TICKET_DATA`; index theo
+`(flight_id,completed_at)`, không TTL. Event hợp lệ được lưu rồi ACK, replay
+không tạo thêm record. Chưa tự cộng điểm khi thiếu ticketId/dặm/hạng ghế;
+AwardPointsCommand đầy đủ vẫn xử lý độc lập, không sinh UUID hoặc điểm giả.
+
 ## 6. Redis contract
 
 Redis key/value conventions are part of the service contract. UUIDs, token IDs and hashes must be URL-safe; values containing JSON use UTF-8 JSON and should include a `schema_version`.
@@ -1266,10 +1351,11 @@ classDiagram
 
   class report_snapshots {
     +ObjectId _id
-    +String report_type
-    +Date snapshot_at
+    +String snapshot_type
+    +Date period_start
+    +Date period_end
     +Object data
-    +String schema_version
+    +Date created_at
     <<read-model>>
   }
 

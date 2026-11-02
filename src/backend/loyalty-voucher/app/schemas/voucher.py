@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from typing import Optional, List
 from uuid import UUID
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from app.models.postgres_models import DiscountTypeEnum, VoucherStatusEnum
 
@@ -23,7 +23,9 @@ class VoucherBase(BaseModel):
 class VoucherCreate(VoucherBase):
     @model_validator(mode="after")
     def validate_expiry(self):
-        if self.expires_at.replace(tzinfo=None) <= datetime.utcnow():
+        if self.expires_at.tzinfo is None:
+            self.expires_at = self.expires_at.replace(tzinfo=timezone.utc)
+        if self.expires_at <= datetime.now(timezone.utc):
             raise ValueError("Expires at must be in the future")
         return self
 
@@ -45,7 +47,9 @@ class VoucherBulkCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_expiry(self):
-        if self.expires_at.replace(tzinfo=None) <= datetime.utcnow():
+        if self.expires_at.tzinfo is None:
+            self.expires_at = self.expires_at.replace(tzinfo=timezone.utc)
+        if self.expires_at <= datetime.now(timezone.utc):
             raise ValueError("Expires at must be in the future")
         return self
 
@@ -144,4 +148,33 @@ class RestoreVoucherRequest(BaseModel):
     operation_key: Optional[str] = Field(default=None, validation_alias="operationKey")
 
     model_config = ConfigDict(populate_by_name=True)
+
+
+class ApplyVoucherCommandPayload(BaseModel):
+    bookingId: UUID
+    userId: UUID
+    amountSnapshot: str = Field(pattern=r"^[0-9]+(\.[0-9]{1,2})?$")
+    voucherId: Optional[UUID] = None
+    voucherCode: Optional[str] = Field(default=None, min_length=1, max_length=30)
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def validate_voucher_reference(cls, value):
+        if isinstance(value, dict):
+            if not value.get("voucherId") and not value.get("voucherCode"):
+                raise ValueError("voucherId or voucherCode is required")
+            for name in ("voucherId", "voucherCode"):
+                if name in value and value[name] is None:
+                    raise ValueError(f"{name} cannot be null")
+        return value
+
+
+class RestoreVoucherCommandPayload(BaseModel):
+    bookingId: UUID
+    voucherId: UUID
+    operationKey: str = Field(min_length=1)
+
+    model_config = ConfigDict(extra="forbid")
 

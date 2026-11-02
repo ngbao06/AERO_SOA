@@ -2,7 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_, and_, func
 from typing import List, Optional, Tuple
 from uuid import UUID
-from datetime import datetime
+from datetime import datetime, timezone
 from app.models.postgres_models import Voucher, VoucherStatusEnum
 
 class VoucherRepository:
@@ -50,7 +50,7 @@ class VoucherRepository:
     async def get_available_vouchers_for_user(
         self, user_id: Optional[UUID], page: int = 1, limit: int = 20
     ) -> Tuple[List[Voucher], int]:
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         # Vouchers either public (owner_user_id IS NULL) or owned by the user
         conditions = [
             Voucher.deleted_at.is_(None),
@@ -92,7 +92,7 @@ class VoucherRepository:
         return vouchers
 
     async def update(self, voucher: Voucher, auto_commit: bool = True) -> Voucher:
-        voucher.updated_at = datetime.utcnow()
+        voucher.updated_at = datetime.now(timezone.utc)
         if auto_commit:
             await self.session.commit()
             await self.session.refresh(voucher)
@@ -101,5 +101,5 @@ class VoucherRepository:
         return voucher
 
     async def soft_delete(self, voucher: Voucher) -> None:
-        voucher.deleted_at = datetime.utcnow()
+        voucher.deleted_at = datetime.now(timezone.utc)
         await self.session.commit()

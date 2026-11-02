@@ -35,4 +35,24 @@ class PaymentTransaction extends Model
     {
         return $this->belongsTo(Payment::class);
     }
+
+    /**
+     * Link transaction to booking_id via raw_response or associated payment
+     */
+    public function getBookingIdAttribute(): ?string
+    {
+        return $this->raw_response['bookingId']
+            ?? $this->raw_response['booking_id']
+            ?? (string) ($this->payment?->booking_id ?? null);
+    }
+
+    /**
+     * Link transaction to saga_id via raw_response
+     */
+    public function getSagaIdAttribute(): ?string
+    {
+        return $this->raw_response['sagaId']
+            ?? $this->raw_response['saga_id']
+            ?? null;
+    }
 }

@@ -59,6 +59,8 @@ class ExpirePaymentsCommand extends Command
 
                 Log::info("Payment {$payment->id} for booking {$payment->booking_id} expired and marked as CANCELLED with PaymentExpired event.");
             });
+
+            $outboxService->flushPendingAfterCommit();
         }
 
         $this->info("Successfully processed {$count} expired payments.");

@@ -377,6 +377,7 @@ class SandboxIntegrationTest extends TestCase
         $hashSecret = (string) config('payment.vnpay.hash_secret');
         $fields = [
             'vnp_Amount' => '150000000',
+            'vnp_PayDate' => now()->format('YmdHis'),
             'vnp_ResponseCode' => '24', // Customer cancelled payment
             'vnp_TransactionNo' => '0',
             'vnp_TransactionStatus' => '02',

@@ -16,9 +16,15 @@ class BankTransferGateway implements PaymentGatewayInterface
     public function __construct()
     {
         $this->bankCode = (string) config('payment.bank_transfer.bank_code', 'MB');
-        $this->accountNo = (string) config('payment.bank_transfer.account_no', '0987654321');
+        $this->accountNo = (string) config('payment.bank_transfer.account_number', config('payment.bank_transfer.account_no', '0987654321'));
         $this->accountName = (string) config('payment.bank_transfer.account_name', 'AERO SOA AIRLINE');
-        $this->webhookSecret = config('payment.bank_transfer.webhook_secret');
+        $this->webhookSecret = (string) config('payment.bank_transfer.webhook_secret', '');
+
+        if (empty($this->webhookSecret)) {
+            if (app()->environment('production')) {
+                throw new \RuntimeException('Bank Transfer credentials (BANK_TRANSFER_WEBHOOK_SECRET) are not configured');
+            }
+        }
     }
 
     public function generatePaymentUrl(Payment $payment, array $options = []): string

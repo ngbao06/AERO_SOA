@@ -26,6 +26,24 @@
             "arguments": {}
         },
         {
+            "name": "aero.events",
+            "vhost": "/",
+            "type": "topic",
+            "durable": true,
+            "auto_delete": false,
+            "internal": false,
+            "arguments": {}
+        },
+        {
+            "name": "aero.saga.commands",
+            "vhost": "/",
+            "type": "topic",
+            "durable": true,
+            "auto_delete": false,
+            "internal": false,
+            "arguments": {}
+        },
+        {
             "name": "aero.dlx",
             "vhost": "/",
             "type": "topic",
@@ -168,6 +186,22 @@
         {
             "source": "aero.saga.events",
             "vhost": "/",
+            "destination": "aero.saga.events",
+            "destination_type": "exchange",
+            "routing_key": "#",
+            "arguments": {}
+        },
+        {
+            "source": "aero.commands",
+            "vhost": "/",
+            "destination": "aero.saga.commands",
+            "destination_type": "exchange",
+            "routing_key": "#",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
+            "vhost": "/",
             "destination": "booking.saga.events.queue",
             "destination_type": "queue",
             "routing_key": "payment.*",
@@ -235,6 +269,14 @@
             "destination": "notification.events.queue",
             "destination_type": "queue",
             "routing_key": "notification.campaign.send",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
+            "vhost": "/",
+            "destination": "notification.events.queue",
+            "destination_type": "queue",
+            "routing_key": "payment.started",
             "arguments": {}
         },
         {

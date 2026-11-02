@@ -1,7 +1,7 @@
 import enum
 from sqlalchemy import Column, String, Integer, DateTime, Numeric, Enum, ForeignKey, Index, JSON
-from sqlalchemy.dialects.postgresql import UUID
-from datetime import datetime
+from sqlalchemy.dialects.postgresql import UUID, JSONB
+from datetime import datetime, timezone
 import uuid
 from app.models import Base
 
@@ -31,9 +31,24 @@ class LoyaltyMember(Base):
     user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
     tier = Column(Enum(LoyaltyTierEnum, name="loyalty_tier"), default=LoyaltyTierEnum.SILVER, nullable=False)
     points_balance = Column(Integer, default=0, nullable=False)
-    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (
+        Index("uq_loyalty_members_user_active", "user_id", unique=True,
+              postgresql_where="deleted_at IS NULL"),
+    )
+
+
+class LoyaltyCommandReceipt(Base):
+    __tablename__ = "loyalty_command_receipts"
+
+    command_id = Column(UUID(as_uuid=True), primary_key=True)
+    operation_key = Column(String(100), nullable=False, unique=True)
+    request_hash = Column(String(64), nullable=False)
+    result_event = Column(JSONB, nullable=False)
+    audit_payload = Column(JSONB, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
 class TierRule(Base):
     __tablename__ = 'tier_rules'
@@ -43,8 +58,8 @@ class TierRule(Base):
     minimum_points = Column(Integer, nullable=False)
     minimum_flight_miles = Column(Integer, default=0, nullable=False)
     status = Column(Enum(TierRuleStatusEnum, name="tier_rule_status"), default=TierRuleStatusEnum.ACTIVE, nullable=False)
-    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
@@ -63,7 +78,7 @@ class Voucher(Base):
     owner_user_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     used_by_booking_id = Column(UUID(as_uuid=True), nullable=True)
     used_at = Column(DateTime(timezone=True), nullable=True)
-    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
 

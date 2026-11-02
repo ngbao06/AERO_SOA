@@ -5,6 +5,7 @@ $publicUrl = rtrim((string) env('PAYMENT_PUBLIC_URL', env('APP_PUBLIC_URL', env(
 return [
     'ttl_seconds' => (int) env('PAYMENT_TTL_SECONDS', 300), // 5 minutes TTL for payment
     'idempotency_ttl_seconds' => (int) env('IDEMPOTENCY_TTL_SECONDS', 86400), // 24 hours
+    'webhook_tolerance_seconds' => (int) env('PAYMENT_WEBHOOK_TOLERANCE_SECONDS', 300), // 5 minutes replay protection window
 
     'vnpay' => [
         'tmn_code' => env('VNPAY_TMN_CODE', ''),
@@ -28,15 +29,27 @@ return [
         'bank_code' => env('BANK_TRANSFER_CODE', 'MB'),
         'account_number' => env('BANK_TRANSFER_ACCOUNT_NO', ''),
         'account_name' => env('BANK_TRANSFER_ACCOUNT_NAME', 'AERO SOA AIRLINE'),
-        'webhook_secret' => env('BANK_TRANSFER_WEBHOOK_SECRET', 'bank_transfer_secret_key_2026'),
+        'webhook_secret' => env('BANK_TRANSFER_WEBHOOK_SECRET', ''),
+    ],
+
+    'mock' => [
+        'secret_key' => env('MOCK_GATEWAY_SECRET', ''),
     ],
 
     'rabbitmq' => [
         'host' => env('RABBITMQ_HOST', '127.0.0.1'),
         'port' => (int) env('RABBITMQ_PORT', 5672),
-        'user' => env('RABBITMQ_USER', 'aero_user'),
-        'password' => env('RABBITMQ_PASSWORD', 'aero_dev_secret_123'),
+        'user' => env('RABBITMQ_USER', env('RABBITMQ_DEFAULT_USER', 'aero_admin')),
+        'password' => env('RABBITMQ_PASSWORD', env('RABBITMQ_DEFAULT_PASS', '')),
         'vhost' => env('RABBITMQ_VHOST', '/'),
-        'exchange' => env('RABBITMQ_EXCHANGE', 'aero.saga.events'),
+        'exchange' => env('RABBITMQ_EXCHANGE', 'aero.events'),
+        'events_exchange' => env('RABBITMQ_EVENTS_EXCHANGE', env('RABBITMQ_EXCHANGE', 'aero.events')),
+        'saga_events_exchange' => env('RABBITMQ_SAGA_EVENTS_EXCHANGE', 'aero.saga.events'),
+        'commands_exchange' => env('RABBITMQ_COMMANDS_EXCHANGE', 'aero.commands'),
+        'saga_commands_exchange' => env('RABBITMQ_SAGA_COMMANDS_EXCHANGE', 'aero.saga.commands'),
+        'commands_queue' => env('RABBITMQ_COMMANDS_QUEUE', 'payment.commands.queue'),
+        'commands_routing_key' => env('RABBITMQ_COMMANDS_ROUTING_KEY', 'payment.command.*'),
+        'dlx_exchange' => env('RABBITMQ_DLX_EXCHANGE', 'aero.dlx'),
+        'dlq_routing_key' => env('RABBITMQ_DLQ_ROUTING_KEY', 'dead-letter.payment'),
     ],
 ];
