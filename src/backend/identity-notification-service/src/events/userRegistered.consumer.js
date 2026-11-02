@@ -94,9 +94,23 @@ export class UserRegisteredHandler {
 
   async markFailed(event, error) {
     if (!event?.eventId) return;
-    await this.notifications.updateStatus(event.eventId, 'EMAIL', 'FAILED', {
-      error: error?.name || 'DeliveryError'
-    });
+    if (typeof this.notifications.recordFailure === 'function') {
+      await this.notifications.recordFailure({
+        eventId: event.eventId,
+        channel: 'EMAIL',
+        userId: event.payload?.userId,
+        template: 'ACCOUNT_ACTIVATION',
+        error
+      });
+    } else {
+      await this.notifications.updateStatus(
+        event.eventId,
+        'EMAIL',
+        'FAILED',
+        { error: error?.name || 'DeliveryError', message: error?.message || 'Delivery failed' },
+        { userId: event.payload?.userId, template: 'ACCOUNT_ACTIVATION' }
+      );
+    }
   }
 }
 
@@ -154,16 +168,85 @@ export const startNotificationConsumer = async ({
         return;
       }
       const retryCount = Number(message.properties?.headers?.['x-notification-retry-count'] || 0);
+      if (isTicketIssued) {
+        let emailError = null;
+        let pushError = null;
+        const isRetry = retryCount > 0 || message.fields?.redelivered === true;
+
+        try {
+          await ticketHandler.handle(event, { isRetry });
+        } catch (err) {
+          emailError = err;
+        }
+
+        try {
+          await pushHandler.handle(event, { isRetry });
+        } catch (err) {
+          pushError = err;
+        }
+
+        if (emailError || pushError) {
+          const hasNonRetryable =
+            emailError instanceof NonRetryableNotificationError ||
+            pushError instanceof NonRetryableNotificationError;
+          const retryable = !hasNonRetryable;
+
+          if (retryable && retryCount < env.NOTIFICATION_WORKER.MAX_RETRIES) {
+            const stage = NOTIFICATION_RETRY_STAGES[retryCount];
+            try {
+              await retryPublisher(
+                env.RABBITMQ.EXCHANGES.NOTIFICATION_RETRY,
+                env.RABBITMQ.ROUTING_KEYS[stage.routingKey],
+                event || parseMessage(message),
+                { headers: { 'x-notification-retry-count': retryCount + 1 } }
+              );
+              channel.ack(message);
+              return;
+            } catch (publishError) {
+              console.error('[NotificationWorker] Retry publish failed:', publishError.message);
+              channel.nack(message, false, true);
+              return;
+            }
+          }
+
+          // Unretryable or max retries exhausted: mark failed channels
+          try {
+            if (emailError) {
+              await ticketHandler.markFailed(event, emailError);
+            }
+            if (pushError) {
+              await pushHandler.markFailed(event, pushError);
+            }
+            if (emailError instanceof NonRetryableNotificationError && !pushError) {
+              const pushLog = await pushHandler.notifications?.findByEventAndChannel?.(event?.eventId, 'PUSH');
+              if (pushLog?.status !== 'SENT') {
+                await pushHandler.markFailed(event, emailError);
+              }
+            }
+            if (pushError instanceof NonRetryableNotificationError && !emailError) {
+              const emailLog = await ticketHandler.notifications?.findByEventAndChannel?.(event?.eventId, 'EMAIL');
+              if (emailLog?.status !== 'SENT') {
+                await ticketHandler.markFailed(event, pushError);
+              }
+            }
+          } catch (statusError) {
+            console.error('[NotificationWorker] Failed to persist final delivery status:', statusError.message);
+            channel.nack(message, false, true);
+            return;
+          }
+
+          channel.nack(message, false, false);
+          return;
+        }
+
+        channel.ack(message);
+        return;
+      }
+
       failureHandler = selectedHandler;
       await selectedHandler.handle(event, {
         isRetry: retryCount > 0 || message.fields?.redelivered === true
       });
-      if (isTicketIssued) {
-        failureHandler = pushHandler;
-        await pushHandler.handle(event, {
-          isRetry: retryCount > 0 || message.fields?.redelivered === true
-        });
-      }
       channel.ack(message);
     } catch (error) {
       const retryCount = Number(message.properties?.headers?.['x-notification-retry-count'] || 0);

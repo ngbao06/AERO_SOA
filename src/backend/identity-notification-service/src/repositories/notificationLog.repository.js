@@ -42,11 +42,45 @@ export class NotificationLogRepository {
     }
   }
 
-  async updateStatus(eventId, channel, status, providerResponse = null) {
+  async updateStatus(eventId, channel, status, providerResponse = null, extra = {}) {
+    if (!eventId || !channel) return null;
+    const update = { $set: { status, provider_response: providerResponse } };
+    const options = { returnDocument: 'after', lean: true };
+    if (status === 'FAILED') {
+      options.upsert = true;
+      update.$setOnInsert = {
+        user_id: extra.userId || extra.user_id || 'UNKNOWN',
+        template: extra.template || 'UNKNOWN',
+        timestamp: new Date()
+      };
+    }
     return this.model.findOneAndUpdate(
       { event_id: eventId, channel },
-      { $set: { status, provider_response: providerResponse } },
-      { returnDocument: 'after', lean: true }
+      update,
+      options
+    );
+  }
+
+  async recordFailure({ eventId, channel, userId, template, error, providerResponse = null }) {
+    if (!eventId || !channel) return null;
+    const errorPayload = providerResponse || {
+      error: error?.name || 'DeliveryError',
+      message: error?.message || 'Notification delivery failed'
+    };
+    return this.model.findOneAndUpdate(
+      { event_id: eventId, channel },
+      {
+        $set: {
+          status: 'FAILED',
+          provider_response: errorPayload
+        },
+        $setOnInsert: {
+          user_id: userId || 'UNKNOWN',
+          template: template || 'UNKNOWN',
+          timestamp: new Date()
+        }
+      },
+      { upsert: true, returnDocument: 'after', lean: true }
     );
   }
 
