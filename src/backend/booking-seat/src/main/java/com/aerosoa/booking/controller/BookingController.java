@@ -10,6 +10,8 @@ import com.aerosoa.booking.dto.response.BookingStatusResponse;
 import com.aerosoa.booking.dto.response.BookingPaymentResponse;
 import com.aerosoa.booking.dto.response.PageResponse;
 import com.aerosoa.booking.model.enums.BookingStatus;
+import com.aerosoa.booking.middleware.RequestIdFilter;
+import com.aerosoa.booking.service.BookingPaymentService;
 import com.aerosoa.booking.service.BookingService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -22,14 +24,20 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/bookings")
+@SecurityRequirement(name = "bearerAuth")
+@Tag(name = "Bookings")
 public class BookingController {
     private final BookingService bookingService;
+    private final BookingPaymentService bookingPaymentService;
 
-    public BookingController(BookingService bookingService) {
+    public BookingController(BookingService bookingService, BookingPaymentService bookingPaymentService) {
         this.bookingService = bookingService;
+        this.bookingPaymentService = bookingPaymentService;
     }
 
     /**
@@ -67,7 +75,9 @@ public class BookingController {
         if (page < 1 || pageSize < 1 || pageSize > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be >= 1 and pageSize must be between 1 and 100");
         }
-        UUID effectiveUserId = isPrivileged(roles) && userIdFilter != null ? userIdFilter : userId;
+        UUID effectiveUserId = isPrivileged(roles)
+                ? userIdFilter          // null → all bookings; non-null → filter by that user
+                : userId;               // passenger always sees only their own bookings
         Page<BookingResponse> result = bookingService.list(effectiveUserId, status, page, pageSize);
         PageResponse<BookingResponse> data = PageResponse.<BookingResponse>builder()
                 .items(result.getContent())
@@ -130,15 +140,26 @@ public class BookingController {
 
     /**
      * GET /api/v1/bookings/{bookingId}/payment
-     * Mock response per APIs.md section 12.3
+     * Retrieves the authoritative payment summary per APIs.md section 12.3.
      */
     @GetMapping("/{bookingId}/payment")
     public ResponseEntity<ApiResponse<BookingPaymentResponse>> getPayment(
             @PathVariable UUID bookingId,
             @RequestHeader("X-User-Id") UUID userId,
-            @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles) {
-        bookingService.get(bookingId, userId, isPrivileged(roles));
-        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found for booking");
+            @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestAttribute(value = RequestIdFilter.ATTRIBUTE, required = false) String requestId) {
+        if (authorization == null || !authorization.startsWith("Bearer ")
+                || authorization.substring(7).isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A Bearer token is required");
+        }
+        boolean admin = List.of(roles.split(",")).stream()
+                .map(String::trim)
+                .anyMatch("ADMIN"::equalsIgnoreCase);
+        String effectiveRequestId = requestId == null ? UUID.randomUUID().toString() : requestId;
+        BookingPaymentResponse payment = bookingPaymentService.getPayment(
+                bookingId, userId, admin, authorization, effectiveRequestId);
+        return ResponseEntity.ok(response("Booking payment retrieved successfully", payment, effectiveRequestId));
     }
 
     private boolean isPrivileged(String roles) {

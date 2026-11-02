@@ -1,0 +1,65 @@
+import axios from 'axios';
+
+// Khởi tạo axios client trỏ qua API Gateway /api/v1 theo chuẩn APIs.md
+const axiosClient = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '/api/v1',
+  headers: {
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+  },
+  timeout: 15000,
+});
+
+// Request Interceptor: đính kèm Bearer token và X-Request-Id
+axiosClient.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('aero_admin_token');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    if (!config.headers['X-Request-Id']) {
+      config.headers['X-Request-Id'] = 'adm-' + Math.random().toString(36).substring(2, 11) + '-' + Date.now();
+    }
+
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+// Response Interceptor: unwrap chuẩn response envelope của AERO_SOA
+axiosClient.interceptors.response.use(
+  (response) => {
+    // 204 No Content
+    if (response.status === 204) {
+      return true;
+    }
+    if (response.data && response.data.success !== undefined) {
+      return response.data.data !== undefined ? response.data.data : response.data;
+    }
+    return response.data;
+  },
+  (error) => {
+    // Nếu token hết hạn hoặc không có quyền Admin (ngoại trừ request đăng nhập)
+    const isAuthLogin = error.config?.url?.includes('/auth/login');
+    if (error.response?.status === 401 && !isAuthLogin) {
+      localStorage.removeItem('aero_admin_token');
+      localStorage.removeItem('aero_admin_refresh_token');
+      localStorage.removeItem('aero_admin_user');
+      if (window.location.pathname !== '/login' && window.location.pathname !== '/') {
+        window.location.href = '/login';
+      }
+    }
+
+    const message =
+      error.response?.data?.message ||
+      error.response?.data?.error?.code ||
+      error.message ||
+      'Đã xảy ra lỗi khi kết nối tới máy chủ.';
+
+    return Promise.reject(new Error(message));
+  }
+);
+
+export default axiosClient;
+

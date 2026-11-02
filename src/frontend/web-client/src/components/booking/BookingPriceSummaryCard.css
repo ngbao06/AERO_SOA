@@ -1,0 +1,361 @@
+/* ==========================================================================
+   BOOKING PRICE SUMMARY CARD STYLES
+   - Sticky summary sidebar
+   - Only shows: Tickets count + price, voucher discount, final total (NO TAX)
+   - Large orange CTA button to Proceed to Seats
+   ========================================================================== */
+
+.booking-summary-sidebar {
+  position: sticky;
+  top: 154px; /* ~26px padding below BookingStepperHeader (navbar 72px + stepper 56px = 128px) */
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  z-index: 20;
+}
+
+.summary-box {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
+  transition: all var(--transition-fast);
+}
+
+.summary-box:hover {
+  box-shadow: var(--shadow-md);
+}
+
+.summary-box-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--navy);
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+
+.cabin-badge-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--primary-light);
+  color: var(--primary-dark);
+  text-transform: uppercase;
+}
+
+/* Airline Row */
+.summary-airline-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+
+.partner-logos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+/* Đồng bộ height và container cho tất cả logo */
+.partner-logo-card {
+  width: 108px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-sizing: border-box;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.partner-logo-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+}
+
+/* Đảm bảo hình ảnh logo nằm gọn gàng bên trong container, không tràn viền */
+.partner-logo-card img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.summary-airline-fallback {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--navy);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.78rem;
+}
+
+.summary-flight-code {
+  font-family: monospace;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  margin-left: 4px;
+}
+
+/* Route Timeline */
+.summary-route-timeline {
+  display: grid;
+  /* max-content giúp 2 bên ôm sát nội dung, 1fr ép route-mid ở giữa dãn tối đa */
+  grid-template-columns: max-content 1fr max-content;
+  align-items: center;
+  gap: 8px; /* Giảm gap nhẹ nếu đã có padding ở node */
+  margin-bottom: 12px;
+  width: 100%;
+}
+
+.route-node {
+  display: flex;
+  flex-direction: column;
+  width: max-content; /* Ôm trọn nội dung */
+  padding: 0 8px;     /* Padding trái phải (tùy chỉnh 8px - 12px theo ý bạn) */
+  box-sizing: border-box;
+}
+
+.route-node.text-right {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.route-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;        /* Chiếm toàn bộ diện tích cột giữa */
+  min-width: 0;       /* Ngăn tràn grid khi màn hình thu nhỏ */
+}
+
+/* Các thuộc tính còn lại giữ nguyên */
+.node-time {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--navy);
+  line-height: 1.1;
+}
+
+.node-code {
+  font-size: 0.88rem;
+  font-weight: 750;
+  color: var(--text-main);
+  margin-top: 2px;
+}
+
+.node-city {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.route-duration {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.route-line-icon {
+  width: 100%;
+  height: 2px;
+  background: var(--border);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 12px 0;
+}
+
+.route-line-icon svg {
+  background: var(--bg-surface);
+  color: var(--primary);
+  padding: 0 4px;
+}
+
+.route-direct-tag {
+  font-size: 0.68rem;
+  font-weight: 750;
+  color: var(--success);
+}
+
+/* Price Lines List */
+.price-lines-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1.5px solid var(--border);
+  margin-bottom: 14px;
+}
+
+.price-line-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.88rem;
+  color: var(--text-main);
+}
+
+.price-line-val {
+  font-weight: 750;
+  color: var(--navy);
+}
+
+.price-line-row.discount-row {
+  color: var(--success);
+}
+
+.discount-code-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.voucher-code-pill {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--success);
+  background: var(--success-light);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.discount-val {
+  font-weight: 800;
+  color: var(--success);
+  font-size: 0.95rem;
+}
+
+/* Final Total */
+.final-total-container {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.final-total-label {
+  display: flex;
+  flex-direction: column;
+}
+
+.final-total-label span {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.no-tax-note {
+  font-size: 0.7rem !important;
+  color: var(--text-muted) !important;
+  font-weight: 500 !important;
+}
+
+.final-total-amount {
+  font-size: 1.6rem;
+  font-weight: 850;
+  color: var(--accent);
+  line-height: 1;
+}
+
+.loyalty-points-perk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--primary-light);
+  color: var(--primary-dark);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  font-size: 0.76rem;
+  font-weight: 650;
+  margin-bottom: 16px;
+}
+
+/* Action Buttons Row */
+.summary-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.btn-back-step {
+  padding: 13px 18px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: #FFFFFF;
+  border: 1.5px solid var(--border);
+  color: var(--navy);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.btn-back-step:hover {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+  color: var(--primary);
+}
+
+/* Large Orange CTA Button */
+.btn-proceed-seats {
+  flex: 1;
+  height: 48px;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 800;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(255, 94, 31, 0.35);
+  transition: all var(--transition-fast);
+}
+
+.btn-proceed-seats:hover {
+  background: var(--accent-hover);
+  box-shadow: 0 6px 18px rgba(255, 94, 31, 0.45);
+  transform: translateY(-2px);
+}
+
+@media (max-width: 992px) {
+  .booking-summary-sidebar {
+    position: static;
+  }
+}
+

@@ -11,21 +11,24 @@ class RequireAdminRole
 {
     public function handle(Request $request, Closure $next): Response
     {
-        // 1. Internal Saga call check (MUST be authenticated by internal secret)
-        $internalService = $request->header('X-Internal-Service');
+        // 1. Internal Saga call check (already verified by VerifyJwtToken or internal secret header)
+        if ($request->attributes->get('isInternal') === true) {
+            return $next($request);
+        }
+
         $internalSecret = $request->header('X-Internal-Secret');
         $expectedSecret = (string) (config('services.booking.internal_secret') ?? env('INTERNAL_SERVICE_SECRET'));
 
-        if (!empty($expectedSecret) && $internalService && $internalSecret && hash_equals($expectedSecret, $internalSecret)) {
-            if (in_array($internalService, ['booking-service', 'saga-orchestrator', 'payment-service'], true)) {
-                return $next($request);
-            }
+        if (!empty($expectedSecret) && !empty($internalSecret) && hash_equals($expectedSecret, (string) $internalSecret)) {
+            $request->attributes->set('isInternal', true);
+            return $next($request);
         }
 
         // 2. Verified JWT roles check
         $roles = (array) $request->attributes->get('roles', []);
+        $allowedRoles = ['ADMIN', 'SYSTEM', 'SERVICE', 'SAGA'];
 
-        if (!in_array('ADMIN', $roles, true)) {
+        if (empty(array_intersect($allowedRoles, $roles))) {
             return response()->json([
                 'success' => false,
                 'message' => 'Admin role required to perform this action',

@@ -65,6 +65,7 @@ services:
     volumes:
       - ./init-db/06_init_mongo.js:/docker-entrypoint-initdb.d/06_init_mongo.js:ro
       - ./seed-data/seed_06_mongo.js:/docker-entrypoint-initdb.d/07_seed_mongo.js:ro
+      - ./seed-data/seed_07_analytics_charts.js:/docker-entrypoint-initdb.d/08_seed_analytics.js:ro
       - mongo_data:/data/db
     networks:
       - aero-network

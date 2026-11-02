@@ -21,20 +21,37 @@ class BookingServiceClient
     /**
      * Fetch booking details from Booking & Seat Service
      */
-    public function getBooking(string $bookingId): ?array
+    public function getBooking(string $bookingId, ?string $userId = null): ?array
     {
-        if (!Str::isUuid($bookingId) || empty($this->baseUrl)) {
+        if (!Str::isUuid($bookingId)) {
+            return null;
+        }
+
+        if (empty($this->baseUrl)) {
             return null;
         }
 
         try {
-            $headers = ['Accept' => 'application/json'];
+            $effectiveUserId = $userId;
+            if (empty($effectiveUserId) && function_exists('request') && request()) {
+                $effectiveUserId = request()->attributes->get('userId') ?? request()->header('X-User-Id');
+            }
+            if (empty($effectiveUserId) || !Str::isUuid((string) $effectiveUserId)) {
+                $effectiveUserId = '00000000-0000-0000-0000-000000000000';
+            }
+
+            $headers = [
+                'Accept' => 'application/json',
+                'X-User-Id' => (string) $effectiveUserId,
+                'X-User-Roles' => 'ADMIN,SERVICE',
+            ];
             if (!empty($this->internalSecret)) {
                 $headers['X-Internal-Service'] = 'payment-service';
                 $headers['X-Internal-Secret'] = (string) $this->internalSecret;
             }
 
-            $response = Http::timeout(3)
+            $response = Http::connectTimeout(2.0)
+                ->timeout(5.0)
                 ->withHeaders($headers)
                 ->get("{$this->baseUrl}/api/v1/bookings/{$bookingId}");
 
@@ -52,6 +69,8 @@ class BookingServiceClient
                         'expiresAt' => $data['expiresAt'] ?? null,
                     ];
                 }
+            } else {
+                Log::warning("BookingServiceClient: HTTP {$response->status()} from Booking Service for booking {$bookingId}: " . $response->body());
             }
         } catch (\Throwable $e) {
             Log::warning("BookingServiceClient: unable to reach Booking Service at {$this->baseUrl}: " . $e->getMessage());

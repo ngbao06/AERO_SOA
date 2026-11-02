@@ -3,7 +3,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
-from datetime import datetime
+from contextlib import suppress
+from datetime import datetime, timezone
 import uuid
 
 from app.core.database import connect_to_mongo, close_mongo_connection
@@ -18,15 +19,23 @@ import asyncio
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup actions
-    await connect_to_mongo()
-    await rabbitmq_manager.connect()
-    consumer_task = asyncio.create_task(start_consumers())
-    yield
-    # Shutdown actions
-    consumer_task.cancel()
-    await rabbitmq_manager.close()
-    await close_mongo_connection()
+    consumer_task = None
+    try:
+        await connect_to_mongo()
+        await rabbitmq_manager.connect()
+        consumer_task = asyncio.create_task(start_consumers())
+        yield
+    finally:
+        try:
+            if consumer_task is not None:
+                consumer_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await consumer_task
+        finally:
+            try:
+                await rabbitmq_manager.close()
+            finally:
+                await close_mongo_connection()
 
 app = FastAPI(
     title="AERO Loyalty and Voucher Service",
@@ -60,17 +69,21 @@ async def http_exception_handler(request: Request, exc: HTTPException):
         500: "INTERNAL_SERVER_ERROR"
     }
     error_code = code_map.get(exc.status_code, "ERROR")
+    message = exc.detail
+    if isinstance(exc.detail, dict):
+        error_code = exc.detail.get("code", error_code)
+        message = exc.detail.get("message", "Request failed")
     return JSONResponse(
         status_code=exc.status_code,
         content={
             "success": False,
-            "message": str(exc.detail),
+            "message": str(message),
             "data": None,
             "error": {
                 "code": error_code,
                 "details": []
             },
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "requestId": request_id
         }
     )
@@ -92,7 +105,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
                 "code": "VALIDATION_ERROR",
                 "details": details
             },
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "requestId": request_id
         }
     )

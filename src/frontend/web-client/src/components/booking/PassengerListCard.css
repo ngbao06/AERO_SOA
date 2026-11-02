@@ -1,0 +1,172 @@
+/* ==========================================================================
+   PASSENGER LIST CARD STYLES (EXACT TRAVELOKA SPECIFICATION)
+   ========================================================================== */
+
+.passenger-list-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Light blue info banner */
+.traveloka-info-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #F0F9FF;
+  border: 1px solid #BAE6FD;
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  color: #0369A1;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.info-banner-icon {
+  color: #0284C7;
+  flex-shrink: 0;
+}
+
+/* List of passenger rows */
+.traveloka-pax-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.traveloka-pax-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  user-select: none;
+}
+
+.traveloka-pax-row:hover {
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(1, 148, 243, 0.08);
+}
+
+.traveloka-pax-row.filled {
+  border-color: #CBD5E1;
+  background: #FFFFFF;
+}
+
+.pax-row-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* Green checkbox for filled passenger */
+.pax-checked-box {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #10b981; /* Xanh lá emerald thành công (hoặc dùng #16a34a) */
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Gray UserPlus icon for unfilled passenger */
+.pax-unfilled-icon {
+  width: 24px;
+  height: 24px;
+  color: #94A3B8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pax-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pax-name-text {
+  font-size: 0.92rem;
+  color: var(--navy);
+  font-weight: 600;
+}
+
+.pax-name-text strong {
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.pax-unfilled-label {
+  font-size: 0.92rem;
+  color: #64748B;
+  font-weight: 700;
+}
+
+.pax-type-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* Right Action Buttons */
+.btn-pax-edit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-size: 0.88rem;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-pax-edit:hover {
+  color: var(--primary-dark);
+  text-decoration: underline;
+}
+
+.btn-pax-add {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-size: 0.88rem;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-pax-add:hover {
+  color: var(--primary-dark);
+  text-decoration: underline;
+}
+
+/* Bottom dropdown link */
+.traveloka-bottom-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--primary);
+  font-size: 0.84rem;
+  font-weight: 750;
+  padding: 8px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.traveloka-bottom-link:hover {
+  color: var(--primary-dark);
+  text-decoration: underline;
+}

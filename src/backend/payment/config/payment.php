@@ -1,22 +1,55 @@
 <?php
 
+$publicUrl = rtrim((string) env('PAYMENT_PUBLIC_URL', env('APP_PUBLIC_URL', env('GATEWAY_URL', 'http://localhost:8082'))), '/');
+
 return [
-    'ttl_seconds' => env('PAYMENT_TTL_SECONDS', 300), // 5 minutes TTL for payment
-    'idempotency_ttl_seconds' => env('IDEMPOTENCY_TTL_SECONDS', 86400), // 24 hours
+    'ttl_seconds' => (int) env('PAYMENT_TTL_SECONDS', 300), // 5 minutes TTL for payment
+    'idempotency_ttl_seconds' => (int) env('IDEMPOTENCY_TTL_SECONDS', 86400), // 24 hours
+    'webhook_tolerance_seconds' => (int) env('PAYMENT_WEBHOOK_TOLERANCE_SECONDS', 300), // 5 minutes replay protection window
 
     'vnpay' => [
-        'tmn_code' => env('VNPAY_TMN_CODE', 'TESTTMN1'),
-        'hash_secret' => env('VNPAY_HASH_SECRET', 'SECRETKEYFORVNPAYHMACSHA512SECRET'),
+        'tmn_code' => env('VNPAY_TMN_CODE', ''),
+        'hash_secret' => env('VNPAY_HASH_SECRET', ''),
         'url' => env('VNPAY_URL', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'),
-        'return_url' => env('VNPAY_RETURN_URL', 'http://localhost/payment/vnpay-return'),
+        'refund_url' => env('VNPAY_REFUND_URL', 'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction'),
+        'return_url' => env('VNPAY_RETURN_URL', "{$publicUrl}/api/v1/payments/providers/vnpay/callback"),
     ],
 
     'momo' => [
-        'partner_code' => env('MOMO_PARTNER_CODE', 'MOMO_TEST_PARTNER'),
-        'access_key' => env('MOMO_ACCESS_KEY', 'MOMO_ACCESS_KEY_TEST'),
-        'secret_key' => env('MOMO_SECRET_KEY', 'MOMO_SECRET_KEY_TEST'),
+        'partner_code' => env('MOMO_PARTNER_CODE', ''),
+        'access_key' => env('MOMO_ACCESS_KEY', ''),
+        'secret_key' => env('MOMO_SECRET_KEY', ''),
         'endpoint' => env('MOMO_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/create'),
-        'redirect_url' => env('MOMO_REDIRECT_URL', 'http://localhost/payment/momo-return'),
-        'ipn_url' => env('MOMO_IPN_URL', 'http://localhost:8000/api/v1/payments/providers/momo/callback'),
+        'refund_endpoint' => env('MOMO_REFUND_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/refund'),
+        'redirect_url' => env('MOMO_REDIRECT_URL', "{$publicUrl}/api/v1/payments/providers/momo/callback"),
+        'ipn_url' => env('MOMO_IPN_URL', "{$publicUrl}/api/v1/payments/providers/momo/callback"),
+    ],
+
+    'bank_transfer' => [
+        'bank_code' => env('BANK_TRANSFER_CODE', 'MB'),
+        'account_number' => env('BANK_TRANSFER_ACCOUNT_NO', ''),
+        'account_name' => env('BANK_TRANSFER_ACCOUNT_NAME', 'AERO SOA AIRLINE'),
+        'webhook_secret' => env('BANK_TRANSFER_WEBHOOK_SECRET', ''),
+    ],
+
+    'mock' => [
+        'secret_key' => env('MOCK_GATEWAY_SECRET', ''),
+    ],
+
+    'rabbitmq' => [
+        'host' => env('RABBITMQ_HOST', '127.0.0.1'),
+        'port' => (int) env('RABBITMQ_PORT', 5672),
+        'user' => env('RABBITMQ_USER', env('RABBITMQ_DEFAULT_USER', 'aero_admin')),
+        'password' => env('RABBITMQ_PASSWORD', env('RABBITMQ_DEFAULT_PASS', '')),
+        'vhost' => env('RABBITMQ_VHOST', '/'),
+        'exchange' => env('RABBITMQ_EXCHANGE', 'aero.events'),
+        'events_exchange' => env('RABBITMQ_EVENTS_EXCHANGE', env('RABBITMQ_EXCHANGE', 'aero.events')),
+        'saga_events_exchange' => env('RABBITMQ_SAGA_EVENTS_EXCHANGE', 'aero.saga.events'),
+        'commands_exchange' => env('RABBITMQ_COMMANDS_EXCHANGE', 'aero.commands'),
+        'saga_commands_exchange' => env('RABBITMQ_SAGA_COMMANDS_EXCHANGE', 'aero.saga.commands'),
+        'commands_queue' => env('RABBITMQ_COMMANDS_QUEUE', 'payment.commands.queue'),
+        'commands_routing_key' => env('RABBITMQ_COMMANDS_ROUTING_KEY', 'payment.command.*'),
+        'dlx_exchange' => env('RABBITMQ_DLX_EXCHANGE', 'aero.dlx'),
+        'dlq_routing_key' => env('RABBITMQ_DLQ_ROUTING_KEY', 'dead-letter.payment'),
     ],
 ];

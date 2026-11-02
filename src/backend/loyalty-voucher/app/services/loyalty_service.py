@@ -25,6 +25,7 @@ class LoyaltyService:
         member = await self.member_repo.get_by_user_id(user_id)
         if not member:
             member = await self.member_repo.create(user_id)
+            await self.member_repo.session.commit()
         return member
 
     async def get_or_create_member_for_update(self, user_id: UUID) -> LoyaltyMember:
@@ -63,7 +64,7 @@ class LoyaltyService:
                 break
 
     async def adjust_points(
-        self, user_id: UUID, dto: LoyaltyAdjustmentRequest
+        self, user_id: UUID, dto: LoyaltyAdjustmentRequest, auto_commit: bool = True
     ) -> LoyaltyMember:
         member = await self.get_or_create_member_for_update(user_id)
 
@@ -86,9 +87,11 @@ class LoyaltyService:
 
         # Tính toán lại tier
         await self._evaluate_and_update_tier(member)
-        updated_member = await self.member_repo.update(member)
+        updated_member = await self.member_repo.update(member, auto_commit=auto_commit)
 
         # Ghi log append-only vào MongoDB
+        if not auto_commit:
+            return updated_member  # The command receipt owns the post-commit audit.
         await self.history_repo.log_transaction(
             user_id=user_id,
             transaction_type=dto.type.value,
@@ -128,6 +131,8 @@ class LoyaltyService:
         return updated_member
 
     async def redeem_voucher(self, user_id: UUID, voucher_id: UUID, points_cost: int = 100) -> Tuple[Voucher, LoyaltyMember]:
+        if user_id is None:
+            raise HTTPException(status_code=401, detail="Authentication required.")
         voucher = await self.voucher_repo.get_by_id_for_update(voucher_id)
         if not voucher:
             raise HTTPException(
@@ -155,10 +160,21 @@ class LoyaltyService:
             )
 
         from datetime import datetime, timezone
-        if voucher.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
+        expires_at = voucher.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at <= datetime.now(timezone.utc):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Voucher has expired and cannot be redeemed."
+            )
+
+        # ponytail: rejects completed replays; closing the PostgreSQL/MongoDB
+        # commit gap requires a redemption record in the PostgreSQL transaction.
+        if await self.history_repo.has_redeemed_voucher(user_id, voucher_id):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Voucher has already been redeemed by this user.",
             )
 
         # Trừ điểm loyalty

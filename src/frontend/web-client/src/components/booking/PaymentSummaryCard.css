@@ -1,0 +1,205 @@
+.payment-summary-card-sidebar {
+  position: sticky;
+  top: 146px; /* 72px Navbar + 54px Stepper + 20px padding */
+  width: 100%;
+}
+
+.payment-summary-card {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  box-shadow: var(--shadow-sm);
+}
+
+.payment-summary-header {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+}
+
+.summary-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.summary-title-row h2 {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--navy);
+  margin: 0;
+}
+
+.method-pill-badge {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--primary-dark);
+  background: var(--primary-light);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+}
+
+.summary-sub-note {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* BẢNG GIÁ CHI TIẾT */
+.payment-price-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 0.88rem;
+}
+
+.price-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.price-item-val {
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.price-item-row.seat-fee-row {
+  color: var(--primary-dark);
+  font-weight: 600;
+}
+
+.price-item-row.seat-fee-row .price-item-val {
+  color: var(--primary-dark);
+}
+
+.price-item-row.discount-row {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.price-item-row.discount-row .price-item-val {
+  color: var(--success);
+}
+
+.price-item-total-row {
+  border-top: 1.5px solid var(--border);
+  padding-top: 16px;
+  margin-top: 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.final-total-label {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--navy);
+  display: block;
+}
+
+.zero-tax-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  display: block;
+  margin-top: 2px;
+}
+
+.final-total-price {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--accent);
+  letter-spacing: -0.5px;
+}
+
+/* ACTIONS */
+.payment-actions-wrapper {
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.btn-back-step {
+  padding: 13px 18px;
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: #FFFFFF;
+  border: 1.5px solid var(--border);
+  color: var(--navy);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.btn-back-step:hover {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+  color: var(--primary);
+}
+
+.btn-confirm-payment {
+  flex: 1;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+  border: none;
+  background: linear-gradient(135deg, var(--accent) 0%, #EA580C 100%);
+  color: #FFFFFF;
+  box-shadow: 0 4px 14px rgba(255, 94, 31, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-confirm-payment:hover {
+  background: linear-gradient(135deg, #e04b10 0%, #C2410C 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(255, 94, 31, 0.45);
+}
+
+.btn-hint-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* TTL NOTICE */
+.payment-ttl-notice {
+  margin-top: 16px;
+  padding: 10px 14px;
+  background: #FFF7ED;
+  border: 1px solid #FFEDD5;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: #C2410C;
+  line-height: 1.4;
+}
+
+.clock-ttl-icon {
+  flex-shrink: 0;
+  color: #EA580C;
+}
+

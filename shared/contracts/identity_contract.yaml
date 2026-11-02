@@ -1,18 +1,37 @@
 openapi: 3.0.3
 info:
-  title: AERO Identity and Authentication Contract
+  title: AERO Identity & Notification Service Contract
   version: 1.0.0
-  description: Public authentication and user identity contract for Identity & Notification Service (Node.js/Express).
+  description: >
+    Public and administrative contract for Identity & Notification Service (Node.js/Express).
+    Strictly synchronized with shared/docs/APIs.md (Sections 3, 8, 12.1, 12.4) and SRS.
 servers:
   - url: https://{gateway-host}/api/v1
     variables:
       gateway-host:
         default: gateway
+
+tags:
+  - name: Authentication
+    description: Registration, email verification, local & Google OAuth2 login, token refresh, and logout
+  - name: User Profile
+    description: Self-service passenger profile, password, and email change operations
+  - name: Admin User Management
+    description: Administrative user search, RBAC role assignment, status transition, and soft delete
+  - name: Notifications
+    description: User notification history and administrative marketing/operational campaigns
+  - name: Health
+    description: Service health and token verification probes
+
 paths:
   /auth/register:
     post:
+      tags: [Authentication]
       operationId: registerUser
       summary: Register a new passenger account
+      description: >
+        Creates a new user account with PASSENGER role and PENDING_VERIFICATION status.
+        Client cannot supply userId, role, or status.
       requestBody:
         required: true
         content:
@@ -28,10 +47,51 @@ paths:
                 $ref: '#/components/schemas/EnvelopeRegisterResponse'
         '400':
           description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
         '409':
           description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /auth/verify-email:
+    post:
+      tags: [Authentication]
+      operationId: verifyEmail
+      summary: Verify newly registered account email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+      responses:
+        '200':
+          description: Email verified successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeVerifyEmailResponse'
+        '400':
+          description: Missing or invalid verification token format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Expired or invalid verification token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
   /auth/login:
     post:
+      tags: [Authentication]
       operationId: loginUser
       summary: Authenticate with email/password and obtain JWT tokens
       requestBody:
@@ -49,12 +109,135 @@ paths:
                 $ref: '#/components/schemas/EnvelopeLoginResponse'
         '401':
           description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
         '403':
           description: Account suspended or inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /auth/google:
+    get:
+      tags: [Authentication]
+      operationId: startGoogleOAuthRedirect
+      summary: Initiate Google OAuth2 browser redirect flow
+      responses:
+        '302':
+          description: Redirect to Google OAuth2 authorization consent screen
+    post:
+      tags: [Authentication]
+      operationId: loginWithGoogle
+      summary: Authenticate via Google OAuth2 authorizationCode or idToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleLoginRequest'
+      responses:
+        '200':
+          description: Google authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeLoginResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Invalid Google credential
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /auth/google/callback:
+    get:
+      tags: [Authentication]
+      operationId: handleGoogleCallbackGet
+      summary: Handle Google OAuth2 redirect callback (GET)
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect back to client application with token parameters
+        '400':
+          description: Invalid callback query parameters
+    post:
+      tags: [Authentication]
+      operationId: handleGoogleCallbackPost
+      summary: Handle Google OAuth2 callback (POST)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleCallbackRequest'
+      responses:
+        '200':
+          description: Google authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeLoginResponse'
+        '401':
+          description: Google OAuth verification failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      operationId: refreshAccessToken
+      summary: Obtain a new token pair using a valid refresh token (APIs.md Section 3.5 & 12.1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Tokens refreshed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeRefreshTokenResponse'
+        '401':
+          description: Invalid, expired, or revoked refresh token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
   /auth/refresh-token:
     post:
+      tags: [Authentication]
       operationId: refreshToken
-      summary: Obtain a new access token using a valid refresh token
+      summary: Obtain a new access token using a valid refresh token (Compatibility alias)
       requestBody:
         required: true
         content:
@@ -70,7 +253,671 @@ paths:
                 $ref: '#/components/schemas/EnvelopeRefreshTokenResponse'
         '401':
           description: Invalid or expired refresh token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logoutUser
+      summary: Blacklist current access token and revoke refresh token
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '204':
+          description: Logged out successfully (no content)
+        '401':
+          description: Unauthorized or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /auth/verify:
+    get:
+      tags: [Health]
+      operationId: verifyJwtToken
+      summary: Internal Gateway JWT verification sub-request endpoint
+      description: Used by API Gateway auth_request to verify JWT and extract X-User-Id and X-User-Roles headers.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Token is valid
+          headers:
+            X-User-Id:
+              schema:
+                type: string
+                format: uuid
+            X-User-Roles:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeVerifyTokenResponse'
+        '401':
+          description: Token missing, expired, or blacklisted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /users/me:
+    get:
+      tags: [User Profile]
+      operationId: getMyProfile
+      summary: Retrieve profile of the authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profile retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeUserProfileResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    patch:
+      tags: [User Profile]
+      operationId: updateMyProfile
+      summary: Update personal profile fields
+      description: >
+        Accepts only fullName, phone, dateOfBirth, and identityDocument.
+        Rejects id, role, status, email, or deletedAt.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Profile updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeUserProfileResponse'
+        '400':
+          description: Validation error or forbidden field in body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Phone conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /users/me/change-password:
+    post:
+      tags: [User Profile]
+      operationId: changeMyPassword
+      summary: Change account password
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Password changed successfully
+        '400':
+          description: New password does not meet policy requirements
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Current password is incorrect
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /users/me/change-email:
+    post:
+      tags: [User Profile]
+      operationId: requestEmailChange
+      summary: Request email change and send OTP verification code
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeEmailRequest'
+      responses:
+        '202':
+          description: Email verification code sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeChangeEmailResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: New email is already in use
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Current password is incorrect
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /users/me/verify-email-change:
+    post:
+      tags: [User Profile]
+      operationId: verifyEmailChange
+      summary: Verify OTP to finalize email change
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailChangeRequest'
+      responses:
+        '200':
+          description: Email changed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeVerifyEmailChangeResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '422':
+          description: Invalid or expired OTP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /users:
+    get:
+      tags: [Admin User Management]
+      operationId: listUsers
+      summary: List and filter users with pagination (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: email
+          in: query
+          schema:
+            type: string
+        - name: role
+          in: query
+          schema:
+            type: string
+            enum: [PASSENGER, GATE_AGENT, ADMIN]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING_VERIFICATION, ACTIVE, SUSPENDED, INACTIVE]
+        - name: includeDeleted
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Users retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeUserListResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /users/{userId}:
+    get:
+      tags: [Admin User Management]
+      operationId: getUserById
+      summary: Get user details by UUID (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: User retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeUserProfileResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+    delete:
+      tags: [Admin User Management]
+      operationId: deleteUser
+      summary: Soft delete user and revoke all active sessions (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: User soft-deleted successfully
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /users/{userId}/role:
+    patch:
+      tags: [Admin User Management]
+      operationId: updateUserRole
+      summary: Assign PASSENGER or GATE_AGENT role to user (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUpdateRoleRequest'
+      responses:
+        '200':
+          description: User role updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeUpdateRoleResponse'
+        '400':
+          description: Validation error (cannot self-assign ADMIN via this endpoint)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /users/{userId}/status:
+    patch:
+      tags: [Admin User Management]
+      operationId: updateUserStatus
+      summary: Update user account status (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUpdateStatusRequest'
+      responses:
+        '200':
+          description: User status updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeUpdateStatusResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '409':
+          description: Invalid status transition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      operationId: listMyNotifications
+      summary: Retrieve notification history for the current user
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: channel
+          in: query
+          schema:
+            type: string
+            enum: [EMAIL, SMS, PUSH]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [SENT, FAILED, RETRYING]
+      responses:
+        '200':
+          description: Notifications retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeNotificationListResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /notifications/{notificationId}:
+    get:
+      tags: [Notifications]
+      operationId: getNotificationById
+      summary: Retrieve delivery log details for a notification (Owner or ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Notification retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeNotificationDetailResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Notification not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /notifications/campaigns:
+    post:
+      tags: [Notifications]
+      operationId: createNotificationCampaign
+      summary: Create a personalized notification campaign (ADMIN only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCampaignRequest'
+      responses:
+        '201':
+          description: Notification campaign created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeCreateCampaignResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /notifications/campaigns/{campaignId}/send:
+    post:
+      tags: [Notifications]
+      operationId: sendNotificationCampaign
+      summary: Queue a notification campaign for delivery via RabbitMQ (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '202':
+          description: Notification campaign queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeSendCampaignResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '404':
+          description: Campaign not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+
+  /health:
+    get:
+      tags: [Health]
+      operationId: getIdentityHealth
+      summary: Health check for Identity & Notification Service
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeHealthResponse'
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   schemas:
     RegisterRequest:
       type: object
@@ -85,17 +932,56 @@ components:
           type: string
           format: email
           maxLength: 255
+          example: passenger@example.com
         password:
           type: string
           minLength: 8
           maxLength: 128
+          example: StrongPassword!123
         fullName:
           type: string
           minLength: 2
           maxLength: 255
+          example: Nguyen Van A
         phone:
           type: string
           pattern: '^\+?[0-9]{9,15}$'
+          example: '+84901234567'
+        dateOfBirth:
+          type: string
+          format: date
+          example: '2000-01-01'
+        identityDocument:
+          type: string
+          minLength: 6
+          maxLength: 50
+
+    VerifyEmailRequest:
+      type: object
+      required:
+        - token
+      properties:
+        token:
+          type: string
+          example: verification-token
+
+    VerifyEmailData:
+      type: object
+      required:
+        - userId
+        - status
+        - emailVerifiedAt
+      properties:
+        userId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [ACTIVE]
+        emailVerifiedAt:
+          type: string
+          format: date-time
+
     LoginRequest:
       type: object
       required:
@@ -106,8 +992,33 @@ components:
         email:
           type: string
           format: email
+          example: passenger@example.com
         password:
           type: string
+          example: StrongPassword!123
+
+    GoogleLoginRequest:
+      type: object
+      properties:
+        authorizationCode:
+          type: string
+          example: google-authorization-code
+        idToken:
+          type: string
+          example: google-id-token
+
+    GoogleCallbackRequest:
+      type: object
+      required:
+        - state
+      properties:
+        code:
+          type: string
+        state:
+          type: string
+        error:
+          type: string
+
     RefreshTokenRequest:
       type: object
       required:
@@ -116,6 +1027,161 @@ components:
       properties:
         refreshToken:
           type: string
+
+    LogoutRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+
+    UpdateProfileRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 255
+          example: Nguyen Van A
+        phone:
+          type: string
+          pattern: '^\+?[0-9]{9,15}$'
+          example: '+84901234567'
+        dateOfBirth:
+          type: string
+          format: date
+          example: '2000-01-01'
+        identityDocument:
+          type: string
+          minLength: 6
+          maxLength: 50
+
+    ChangePasswordRequest:
+      type: object
+      required:
+        - currentPassword
+        - newPassword
+      properties:
+        currentPassword:
+          type: string
+          example: OldPassword!123
+        newPassword:
+          type: string
+          minLength: 8
+          example: NewPassword!123
+
+    ChangeEmailRequest:
+      type: object
+      required:
+        - newEmail
+        - currentPassword
+      properties:
+        newEmail:
+          type: string
+          format: email
+          example: new@example.com
+        currentPassword:
+          type: string
+          example: StrongPassword!123
+
+    ChangeEmailData:
+      type: object
+      required:
+        - maskedEmail
+        - expiresIn
+      properties:
+        maskedEmail:
+          type: string
+          example: n***@example.com
+        expiresIn:
+          type: integer
+          example: 300
+
+    VerifyEmailChangeRequest:
+      type: object
+      required:
+        - otp
+      properties:
+        otp:
+          type: string
+          minLength: 4
+          maxLength: 10
+          example: '123456'
+
+    VerifyEmailChangeData:
+      type: object
+      required:
+        - email
+        - emailVerifiedAt
+      properties:
+        email:
+          type: string
+          format: email
+          example: new@example.com
+        emailVerifiedAt:
+          type: string
+          format: date-time
+
+    AdminUpdateRoleRequest:
+      type: object
+      required:
+        - role
+      properties:
+        role:
+          type: string
+          enum: [PASSENGER, GATE_AGENT]
+          example: GATE_AGENT
+        reason:
+          type: string
+          example: Assign gate duty
+
+    AdminUpdateRoleData:
+      type: object
+      required:
+        - userId
+        - role
+        - updatedAt
+      properties:
+        userId:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [PASSENGER, GATE_AGENT]
+        updatedAt:
+          type: string
+          format: date-time
+
+    AdminUpdateStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [PENDING_VERIFICATION, ACTIVE, SUSPENDED, INACTIVE]
+          example: SUSPENDED
+        reason:
+          type: string
+          example: Security review
+
+    AdminUpdateStatusData:
+      type: object
+      required:
+        - userId
+        - status
+        - updatedAt
+      properties:
+        userId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING_VERIFICATION, ACTIVE, SUSPENDED, INACTIVE]
+        updatedAt:
+          type: string
+          format: date-time
+
     UserProfile:
       type: object
       required:
@@ -136,12 +1202,49 @@ components:
         phone:
           type: string
           nullable: true
+        dateOfBirth:
+          type: string
+          format: date
+          nullable: true
         role:
           type: string
           enum: [PASSENGER, GATE_AGENT, ADMIN]
         status:
           type: string
-          enum: [ACTIVE, INACTIVE, SUSPENDED]
+          enum: [PENDING_VERIFICATION, ACTIVE, INACTIVE, SUSPENDED]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    UserListData:
+      type: object
+      required:
+        - items
+        - page
+        - pageSize
+        - totalItems
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserProfile'
+        page:
+          type: integer
+          example: 1
+        pageSize:
+          type: integer
+          example: 20
+        totalItems:
+          type: integer
+          example: 1
+        totalPages:
+          type: integer
+          example: 1
+
     JwtClaims:
       type: object
       description: Structure of claims encoded within the signed JWT Access Token
@@ -164,33 +1267,42 @@ components:
           enum: [PASSENGER, GATE_AGENT, ADMIN]
         iss:
           type: string
-          example: 'aero-identity-service'
+          example: aero-identity-service
         exp:
           type: integer
           description: Expiration epoch timestamp
         iat:
           type: integer
           description: Issued at epoch timestamp
+
     AuthData:
       type: object
       required:
         - accessToken
         - refreshToken
         - expiresIn
-        - userProfile
       properties:
         accessToken:
           type: string
           description: Signed JWT access token
-        refreshToken:
+        tokenType:
           type: string
-          description: Cryptographic refresh token
+          example: Bearer
         expiresIn:
           type: integer
           description: Access token time-to-live in seconds (900s / 15m)
           example: 900
+        refreshToken:
+          type: string
+          description: Cryptographic refresh token
+        refreshExpiresIn:
+          type: integer
+          example: 604800
+        user:
+          $ref: '#/components/schemas/UserProfile'
         userProfile:
           $ref: '#/components/schemas/UserProfile'
+
     RefreshTokenData:
       type: object
       required:
@@ -200,27 +1312,163 @@ components:
       properties:
         accessToken:
           type: string
-        refreshToken:
+        tokenType:
           type: string
+          example: Bearer
         expiresIn:
           type: integer
           example: 900
+        refreshToken:
+          type: string
+        refreshExpiresIn:
+          type: integer
+          example: 604800
+
     RegisterData:
       type: object
-      required:
-        - user
       properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        status:
+          type: string
+          enum: [PENDING_VERIFICATION, ACTIVE]
         user:
           $ref: '#/components/schemas/UserProfile'
-    EnvelopeRegisterResponse:
+
+    NotificationItem:
       type: object
       required:
-        - success
-        - message
-        - data
-        - error
+        - id
+        - channel
+        - template
+        - status
         - timestamp
-        - requestId
+      properties:
+        id:
+          type: string
+        channel:
+          type: string
+          enum: [EMAIL, SMS, PUSH]
+        template:
+          type: string
+          example: TICKET_ISSUED
+        status:
+          type: string
+          enum: [SENT, FAILED, RETRYING]
+        timestamp:
+          type: string
+          format: date-time
+        providerResponse:
+          type: object
+          nullable: true
+          description: Redacted provider response (returned only for ADMIN)
+
+    NotificationListData:
+      type: object
+      required:
+        - items
+        - page
+        - pageSize
+        - totalItems
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationItem'
+        page:
+          type: integer
+          example: 1
+        pageSize:
+          type: integer
+          example: 20
+        totalItems:
+          type: integer
+          example: 1
+        totalPages:
+          type: integer
+          example: 1
+
+    CreateCampaignRequest:
+      type: object
+      required:
+        - template
+      properties:
+        template:
+          type: string
+          example: SUMMER_PROMOTION
+        channels:
+          type: array
+          items:
+            type: string
+            enum: [EMAIL, SMS, PUSH]
+          example: [EMAIL]
+        audience:
+          type: object
+          properties:
+            tiers:
+              type: array
+              items:
+                type: string
+                enum: [SILVER, GOLD, DIAMOND]
+              example: [GOLD, DIAMOND]
+            roles:
+              type: array
+              items:
+                type: string
+                enum: [PASSENGER, GATE_AGENT, ADMIN]
+            userIds:
+              type: array
+              items:
+                type: string
+                format: uuid
+        scheduledAt:
+          type: string
+          format: date-time
+          example: '2026-09-15T08:00:00Z'
+        title:
+          type: string
+        data:
+          type: object
+          additionalProperties: true
+
+    CampaignCreatedData:
+      type: object
+      required:
+        - campaignId
+        - status
+      properties:
+        campaignId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [SCHEDULED, CREATED]
+        scheduledAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    CampaignQueuedData:
+      type: object
+      required:
+        - campaignId
+        - status
+      properties:
+        campaignId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [QUEUED]
+
+    EnvelopeRegisterResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
       properties:
         success:
           type: boolean
@@ -237,15 +1485,30 @@ components:
         requestId:
           type: string
           format: uuid
+
+    EnvelopeVerifyEmailResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/VerifyEmailData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
     EnvelopeLoginResponse:
       type: object
-      required:
-        - success
-        - message
-        - data
-        - error
-        - timestamp
-        - requestId
+      required: [success, message, data, error, timestamp, requestId]
       properties:
         success:
           type: boolean
@@ -262,15 +1525,10 @@ components:
         requestId:
           type: string
           format: uuid
+
     EnvelopeRefreshTokenResponse:
       type: object
-      required:
-        - success
-        - message
-        - data
-        - error
-        - timestamp
-        - requestId
+      required: [success, message, data, error, timestamp, requestId]
       properties:
         success:
           type: boolean
@@ -281,6 +1539,292 @@ components:
           $ref: '#/components/schemas/RefreshTokenData'
         error:
           nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeVerifyTokenResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            userId:
+              type: string
+              format: uuid
+            email:
+              type: string
+              format: email
+            role:
+              type: string
+              enum: [PASSENGER, GATE_AGENT, ADMIN]
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeUserProfileResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/UserProfile'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeUserListResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/UserListData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeChangeEmailResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ChangeEmailData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeVerifyEmailChangeResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/VerifyEmailChangeData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeUpdateRoleResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AdminUpdateRoleData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeUpdateStatusResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AdminUpdateStatusData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeNotificationListResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/NotificationListData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeNotificationDetailResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/NotificationItem'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeCreateCampaignResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/CampaignCreatedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeSendCampaignResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/CampaignQueuedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeHealthResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            status:
+              type: string
+              example: UP
+            service:
+              type: string
+              example: identity-notification-service
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeError:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        message:
+          type: string
+        data:
+          nullable: true
+        error:
+          type: object
+          required: [code, details]
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            details:
+              type: array
+              items:
+                type: object
         timestamp:
           type: string
           format: date-time

@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Any
 from enum import Enum
 from uuid import UUID
@@ -17,7 +17,7 @@ class LoyaltyTransactionSchema(BaseModel):
     booking_id: Optional[UUID] = None
     description: str
     metadata: Optional[dict[str, Any]] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     class Config:
         populate_by_name = True

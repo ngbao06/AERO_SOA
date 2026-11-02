@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>14 — UML Class Diagram: Booking &amp; Seat Service (Java Spring Boot)</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f7f9fa;
+    --paper-2: #edf2f7;
+    --ink: #1c2430;
+    --muted: #52606d;
+    --soft: #334e68;
+    --accent: #c8430e;
+    --accent-tint: rgba(200, 67, 14, 0.08);
+    --link: #07509e;
+    --rule: rgba(28, 36, 48, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    padding: 36px 40px 48px;
+  }
+  .page { max-width: 1400px; margin: 0 auto; }
+  .header {
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 18px;
+    margin-bottom: 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 24px;
+  }
+  .eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  h1 {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    font-size: 13.5px;
+    color: var(--muted);
+    max-width: 900px;
+    line-height: 1.5;
+  }
+  .meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.6;
+  }
+  .diagram-container {
+    width: 100%;
+    overflow-x: auto;
+    background: #ffffff;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  svg {
+    width: 100%;
+    min-width: 1320px;
+    display: block;
+  }
+  @media print {
+    .diagram-container { overflow-x: visible; }
+    svg { min-width: 0; }
+  }
+  .footer-notes {
+    margin-top: 20px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+  }
+  .note-card {
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .note-card h3 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--soft);
+    margin-bottom: 6px;
+  }
+  .note-card p {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="header">
+    <div>
+      <div class="eyebrow">AERO_SOA · PHASE 5 · UML CLASS DIAGRAM (BOOKING &amp; SEAT SERVICE)</div>
+      <h1>14 — Class Diagram: Booking &amp; Seat Service (Java / Spring Boot)</h1>
+      <p class="subtitle">Đối chiếu từ gói <code>com.aero.booking.*</code> tại <code>src/backend/booking-seat/</code>: mô hình hóa 7 lớp cốt lõi gồm <code>BookingController</code>, lớp điều phối trung tâm <code>BookingService</code>, <code>SeatLockManager</code> (Redis), <code>TicketService</code> và các Entity/Document <code>Booking</code>, <code>Seat</code>, <code>SagaInstanceState</code>.</p>
+    </div>
+    <div class="meta">
+      <div>Classes: 7 · Relationships: 7</div>
+      <div>Package: com.aero.booking</div>
+      <div>Profile: aero-web-client</div>
+    </div>
+  </header>
+
+  <div class="diagram-container">
+    <svg viewBox="0 0 1320 820" role="img" aria-labelledby="cls14-title cls14-desc">
+      <title id="cls14-title">UML Class Diagram — Booking &amp; Seat Service (Java Spring Boot)</title>
+      <desc id="cls14-desc">Sơ đồ lớp UML cho Booking &amp; Seat Service gồm 7 lớp: BookingController, BookingService, SeatLockManager, TicketService, Booking, Seat, và SagaInstanceState.</desc>
+      <defs>
+        <!-- UML Hollow Triangle (Inheritance / Realization) -->
+        <marker id="uml-inherit" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto">
+          <polygon points="0 0, 11 5, 0 10" fill="#f7f9fa" stroke="#1c2430" stroke-width="1.3"/>
+        </marker>
+        <!-- UML Filled Diamond (Composition - at Owner end) -->
+        <marker id="uml-comp-start" markerWidth="12" markerHeight="8" refX="1" refY="4" orient="auto">
+          <polygon points="1 4, 6 1, 11 4, 6 7" fill="#1c2430" stroke="#1c2430" stroke-width="1"/>
+        </marker>
+        <!-- UML Hollow Diamond (Aggregation - at Owner end) -->
+        <marker id="uml-agg-start" markerWidth="12" markerHeight="8" refX="1" refY="4" orient="auto">
+          <polygon points="1 4, 6 1, 11 4, 6 7" fill="#f7f9fa" stroke="#1c2430" stroke-width="1.2"/>
+        </marker>
+        <!-- UML Open Arrowhead (Association / Dependency) -->
+        <marker id="uml-arrow" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+          <polyline points="0 0, 8 3.5, 0 7" fill="none" stroke="#52606d" stroke-width="1.3"/>
+        </marker>
+        <marker id="uml-arrow-accent" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+          <polyline points="0 0, 8 3.5, 0 7" fill="none" stroke="#c8430e" stroke-width="1.5"/>
+        </marker>
+      </defs>
+
+      <!-- ========================================================= -->
+      <!-- ORTHOGONAL CONNECTORS (Drawn before all 7 class boxes) -->
+      <!-- ========================================================= -->
+
+      <!-- 1. BookingController (right x=380, y=130) -> BookingService (left x=480, y=130) [Dependency] -->
+      <line x1="380" y1="130" x2="480" y2="130" stroke="#c8430e" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#uml-arrow-accent)"/>
+      <rect x="404" y="110" width="52" height="15" rx="2" fill="#ffffff"/>
+      <text x="430" y="121" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#c8430e">«uses»</text>
+
+      <!-- 2. BookingService (right x=840, y=110) -> SeatLockManager (left x=940, y=110) [Dependency] -->
+      <line x1="840" y1="110" x2="940" y2="110" stroke="#52606d" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#uml-arrow)"/>
+      <rect x="864" y="90" width="52" height="15" rx="2" fill="#ffffff"/>
+      <text x="890" y="101" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">«uses»</text>
+
+      <!-- 3. BookingService (right x=840, y=220) -> TicketService (top x=1110, y=320) [Dependency] -->
+      <path d="M 840 220 H 902 Q 910 220 910 228 V 292 Q 910 300 918 300 H 1102 Q 1110 300 1110 308 V 320" fill="none" stroke="#52606d" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#uml-arrow)"/>
+
+      <!-- 4. BookingService (bottom x=580, y=286) -> Booking (top x=210, y=430) [Association 1..*] -->
+      <path d="M 580 286 V 362 Q 580 370 572 370 H 218 Q 210 370 210 378 V 430" fill="none" stroke="#52606d" stroke-width="1.3" marker-end="url(#uml-arrow)"/>
+      <text x="226" y="420" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">0..*</text>
+
+      <!-- 5. BookingService (bottom x=660, y=286) -> SagaInstanceState (top x=660, y=430) [Composition 1..1] -->
+      <line x1="660" y1="286" x2="660" y2="430" stroke="#1c2430" stroke-width="1.4" marker-start="url(#uml-comp-start)" marker-end="url(#uml-arrow)"/>
+      <rect x="615" y="346" width="90" height="16" rx="2" fill="#ffffff"/>
+      <text x="660" y="357" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#1c2430">orchestrates 1</text>
+
+      <!-- 6. Booking (right x=380, y=560) -> Seat (left x=480, y=670) [Aggregation 1..*] -->
+      <path d="M 380 560 H 422 Q 430 560 430 568 V 672 Q 430 680 438 680 H 480" fill="none" stroke="#1c2430" stroke-width="1.3" marker-start="url(#uml-agg-start)" marker-end="url(#uml-arrow)"/>
+      <text x="394" y="552" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#1c2430">1</text>
+      <text x="454" y="672" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#1c2430">1..*</text>
+
+      <!-- 7. TicketService (bottom x=1110, y=546) -> Seat (right x=840, y=680) [Dependency upgrade] -->
+      <path d="M 1110 546 V 672 Q 1110 680 1102 680 H 840" fill="none" stroke="#52606d" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#uml-arrow)"/>
+      <rect x="935" y="671" width="90" height="16" rx="2" fill="#ffffff"/>
+      <text x="980" y="682" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">«swaps seat»</text>
+
+      <!-- ========================================================= -->
+      <!-- 7 UML CLASS BOXES (3 Compartments: Name, Attributes, Operations) -->
+      <!-- ========================================================= -->
+
+      <!-- CLASS 1: BookingController (Top Left: x=40, y=36, w=340, h=204) -->
+      <rect x="40" y="36" width="340" height="204" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="210" y="54" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">&laquo;controller&raquo;</text>
+      <text x="210" y="72" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">BookingController</text>
+      <line x1="40" y1="82" x2="380" y2="82" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
+      <text x="52" y="100" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- bookingService: BookingService</text>
+      <line x1="40" y1="112" x2="380" y2="112" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
+      <text x="52" y="130" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ initiate(userId, req): ResponseEntity</text>
+      <text x="52" y="148" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ create(userId, req): ResponseEntity</text>
+      <text x="52" y="166" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ getById(id, userId): ResponseEntity</text>
+      <text x="52" y="184" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ listMyBookings(userId): ResponseEntity</text>
+      <text x="52" y="202" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ cancel(id, userId, reason): ResponseEntity</text>
+
+      <!-- CLASS 2: BookingService (Top Center — FOCAL CORAL: x=480, y=28, w=360, h=258) -->
+      <rect x="480" y="28" width="360" height="258" rx="6" fill="rgba(200, 67, 14, 0.08)" stroke="#c8430e" stroke-width="2"/>
+      <text x="660" y="46" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#c8430e">&laquo;service · saga orchestrator&raquo;</text>
+      <text x="660" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13.5" font-weight="800" fill="#1c2430">BookingService</text>
+      <line x1="480" y1="74" x2="840" y2="74" stroke="rgba(200, 67, 14, 0.3)" stroke-width="1"/>
+      <text x="494" y="92" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- bookingRepo: BookingRepository</text>
+      <text x="494" y="109" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- sagaRepo: SagaInstanceStateRepository</text>
+      <text x="494" y="126" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- seatLockManager: SeatLockManager</text>
+      <text x="494" y="143" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- flightGrpcClient: FlightCatalogGrpcClient</text>
+      <text x="494" y="160" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- encryptionService: SensitiveDataEncryptionService</text>
+      <line x1="480" y1="172" x2="840" y2="172" stroke="rgba(200, 67, 14, 0.3)" stroke-width="1"/>
+      <text x="494" y="190" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">+ initiate(userId, req): InitiateBookingResponse</text>
+      <text x="494" y="208" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">+ create(userId, req): BookingResponse</text>
+      <text x="494" y="226" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ getStatus(bookingId, userId): BookingStatusResponse</text>
+      <text x="494" y="244" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ cancel(bookingId, userId, reason): BookingResponse</text>
+      <text x="494" y="262" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- generatePnr(): String</text>
+
+      <!-- CLASS 3: SeatLockManager (Top Right: x=940, y=36, w=340, h=196) -->
+      <rect x="940" y="36" width="340" height="196" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="1110" y="54" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">&laquo;infrastructure service&raquo;</text>
+      <text x="1110" y="72" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">SeatLockManager</text>
+      <line x1="940" y1="82" x2="1280" y2="82" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
+      <text x="954" y="100" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- redisTemplate: StringRedisTemplate</text>
+      <text x="954" y="117" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- defaultTtl: Duration = 600s</text>
+      <text x="954" y="134" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- inMemoryLocks: ConcurrentHashMap</text>
+      <line x1="940" y1="146" x2="1280" y2="146" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
+      <text x="954" y="164" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ tryAcquire(flightId, seatId, owner): boolean</text>
+      <text x="954" y="182" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ release(flightId, seatId, owner): void</text>
+      <text x="954" y="200" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ isOwnedBy(flightId, seatId, owner): boolean</text>
+      <text x="954" y="218" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- key(flightId, seatId): String</text>
+
+      <!-- CLASS 4: TicketService (Middle Right: x=940, y=320, w=340, h=226) -->
+      <rect x="940" y="320" width="340" height="226" rx="6" fill="#ffffff" stroke="#07509e" stroke-width="1.5"/>
+      <text x="1110" y="338" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#07509e">&laquo;application service&raquo;</text>
+      <text x="1110" y="356" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">TicketService</text>
+      <line x1="940" y1="366" x2="1280" y2="366" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
+      <text x="954" y="384" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- ticketRepository: TicketRepository</text>
+      <text x="954" y="401" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- seatRepository: SeatRepository</text>
+      <text x="954" y="418" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- seatLockManager: SeatLockManager</text>
+      <text x="954" y="435" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- qrCodeService: TicketQrCodeService</text>
+      <text x="954" y="452" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- encryptionService: SensitiveDataEncryptionService</text>
+      <line x1="940" y1="464" x2="1280" y2="464" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
+      <text x="954" y="482" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ getByPnr(pnrCode): TicketResponse</text>
+      <text x="954" y="500" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ verify(ticketId, req): VerifyTicketResponse</text>
+      <text x="954" y="518" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#07509e">+ upgrade(ticketId, req): TicketResponse</text>
+      <text x="954" y="536" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- toResponse(ticket): TicketResponse</text>
+
+      <!-- CLASS 5: Booking (Bottom Left: x=40, y=430, w=340, h=198) -->
+      <rect x="40" y="430" width="340" height="198" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="210" y="448" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">&laquo;jpa entity · table: bookings&raquo;</text>
+      <text x="210" y="466" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">Booking</text>
+      <line x1="40" y1="476" x2="380" y2="476" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
+      <text x="52" y="494" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- id: UUID {PK}</text>
+      <text x="52" y="511" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- userId: UUID</text>
+      <text x="52" y="528" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- flightId: UUID</text>
+      <text x="52" y="545" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- status: BookingStatus</text>
+      <text x="52" y="562" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- finalAmount: BigDecimal</text>
+      <line x1="40" y1="574" x2="380" y2="574" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
+      <text x="52" y="592" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">+ prePersist(): void</text>
+      <text x="52" y="610" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">+ preUpdate(): void</text>
+
+      <!-- CLASS 6: SagaInstanceState (Middle Center: x=480, y=430, w=360, h=178) -->
+      <rect x="480" y="430" width="360" height="178" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="660" y="448" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">&laquo;mongo document · saga_instance_states&raquo;</text>
+      <text x="660" y="466" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">SagaInstanceState</text>
+      <line x1="480" y1="476" x2="840" y2="476" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
+      <text x="494" y="494" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- sagaId: String {PK}</text>
+      <text x="494" y="511" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- bookingId: UUID {unique}</text>
+      <text x="494" y="528" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- state: SagaState</text>
+      <text x="494" y="545" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- completedSteps: List&lt;String&gt;</text>
+      <text x="494" y="562" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- compensationState: CompensationState</text>
+      <text x="494" y="579" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#c8430e">- version: Long {@Version}</text>
+
+      <!-- CLASS 7: Seat (Bottom Center: x=480, y=624, w=360, h=124) -->
+      <rect x="480" y="624" width="360" height="124" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="660" y="642" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">&laquo;jpa entity · table: seats&raquo;</text>
+      <text x="660" y="660" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">Seat</text>
+      <line x1="480" y1="670" x2="840" y2="670" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
+      <text x="494" y="688" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- id: UUID {PK} · flightId: UUID · seatNumber: String</text>
+      <text x="494" y="705" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- seatClass: SeatClass · status: SeatStatus</text>
+      <text x="494" y="722" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- lockToken: String · lockedUntil: Instant</text>
+      <text x="494" y="739" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#c8430e">- version: Long {@Version Optimistic Lock}</text>
+
+      <!-- ========================================================= -->
+      <!-- COMPLETE 6-RELATIONSHIP UML LEGEND BAR -->
+      <!-- ========================================================= -->
+      <rect x="40" y="764" width="1240" height="40" rx="6" fill="#edf2f7" stroke="rgba(28, 36, 48, 0.14)" stroke-width="1"/>
+      <text x="56" y="788" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#334e68">UML LEGEND:</text>
+      <line x1="145" y1="784" x2="180" y2="784" stroke="#1c2430" stroke-width="1.3" marker-end="url(#uml-inherit)"/>
+      <text x="188" y="788" font-size="10.5" fill="#1c2430">Inheritance</text>
+      <line x1="275" y1="784" x2="310" y2="784" stroke="#1c2430" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#uml-inherit)"/>
+      <text x="318" y="788" font-size="10.5" fill="#1c2430">Realization</text>
+      <line x1="405" y1="784" x2="445" y2="784" stroke="#1c2430" stroke-width="1.3" marker-start="url(#uml-comp-start)"/>
+      <text x="453" y="788" font-size="10.5" fill="#1c2430">Composition</text>
+      <line x1="550" y1="784" x2="590" y2="784" stroke="#1c2430" stroke-width="1.3" marker-start="url(#uml-agg-start)"/>
+      <text x="598" y="788" font-size="10.5" fill="#1c2430">Aggregation</text>
+      <line x1="695" y1="784" x2="730" y2="784" stroke="#52606d" stroke-width="1.3" marker-end="url(#uml-arrow)"/>
+      <text x="738" y="788" font-size="10.5" fill="#1c2430">Association</text>
+      <line x1="830" y1="784" x2="865" y2="784" stroke="#52606d" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#uml-arrow)"/>
+      <text x="873" y="788" font-size="10.5" fill="#1c2430">Dependency</text>
+      <rect x="970" y="775" width="14" height="14" rx="3" fill="rgba(200, 67, 14, 0.08)" stroke="#c8430e" stroke-width="1.6"/>
+      <text x="990" y="788" font-size="10.5" font-weight="600" fill="#c8430e">Focal Orchestrator Class</text>
+    </svg>
+  </div>
+
+  <div class="footer-notes">
+    <div class="note-card">
+      <h3>1. Kiến trúc Phân lớp Chuẩn</h3>
+      <p>Gói <code>com.aero.booking</code> tách bạch hoàn toàn <code>controller</code> (REST validation &amp; header auth), <code>service</code> (luật nghiệp vụ &amp; Saga), và <code>repository</code> (JPA + Spring Data Mongo).</p>
+    </div>
+    <div class="note-card">
+      <h3>2. Composition: Booking &amp; Saga</h3>
+      <p>Mỗi đối tượng <code>Booking</code> sở hữu chặt (Composition <code>1..1</code>) một <code>SagaInstanceState</code> trong MongoDB để lưu vết tiến trình giao dịch phân tán.</p>
+    </div>
+    <div class="note-card">
+      <h3>3. SeatLockManager Fallback</h3>
+      <p><code>SeatLockManager</code> ưu tiên dùng <code>StringRedisTemplate.opsForValue().setIfAbsent()</code> và có cơ chế fallback an toàn cho môi trường kiểm thử nội bộ.</p>
+    </div>
+    <div class="note-card">
+      <h3>4. Bảo mật &amp; Khoá Lạc quan</h3>
+      <p>Cả <code>Seat</code> (PostgreSQL) và <code>SagaInstanceState</code> (MongoDB) đều trang bị <code>@Version Long version</code> để ngăn chặn Lost Update khi nhiều luồng cập nhật đồng thời.</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>
+

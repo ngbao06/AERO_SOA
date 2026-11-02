@@ -189,12 +189,12 @@
                   "if (pm.response.code === 200) {",
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"adminToken\", data.accessToken);",
-                  "  pm.environment.set(\"adminUserId\", data.user.id);",
+                  "  pm.environment.set(\"adminUserId\", data.userProfile.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Login returns the expected role and token pair\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
-                  "    pm.expect(data.user.role).to.eql(\"ADMIN\");",
+                  "    pm.expect(data.userProfile.role).to.eql(\"ADMIN\");",
                   "  });",
                   "}"
                 ]
@@ -239,12 +239,12 @@
                   "if (pm.response.code === 200) {",
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"passengerToken\", data.accessToken);",
-                  "  pm.environment.set(\"passengerUserId\", data.user.id);",
+                  "  pm.environment.set(\"passengerUserId\", data.userProfile.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Login returns the expected role and token pair\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
-                  "    pm.expect(data.user.role).to.eql(\"PASSENGER\");",
+                  "    pm.expect(data.userProfile.role).to.eql(\"PASSENGER\");",
                   "  });",
                   "}"
                 ]
@@ -481,7 +481,7 @@
       "name": "03 - Airport lifecycle",
       "item": [
         {
-          "name": "[NORMAL][200] List airports",
+          "name": "[NORMAL][200] List airports publicly",
           "event": [
             {
               "listen": "test",
@@ -499,11 +499,6 @@
               {
                 "key": "Accept",
                 "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}",
                 "type": "text"
               }
             ],
@@ -532,7 +527,7 @@
           }
         },
         {
-          "name": "[ABNORMAL][403][ERR:ROLE_REQUIRED] Reject passenger listing airports",
+          "name": "[NORMAL][200] Allow passenger listing airports",
           "request": {
             "method": "GET",
             "header": [

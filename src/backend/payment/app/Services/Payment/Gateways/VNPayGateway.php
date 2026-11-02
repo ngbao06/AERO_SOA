@@ -2,28 +2,40 @@
 
 namespace App\Services\Payment\Gateways;
 
+use App\Exceptions\BusinessRuleViolationException;
 use App\Models\Payment;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use RuntimeException;
 
 class VNPayGateway implements PaymentGatewayInterface
 {
     protected string $tmnCode;
     protected string $hashSecret;
     protected string $vnpUrl;
+    protected string $refundUrl;
     protected string $returnUrl;
 
     public function __construct()
     {
-        $this->tmnCode = (string) config('payment.vnpay.tmn_code', 'TESTTMN1');
-        $this->hashSecret = (string) config('payment.vnpay.hash_secret', 'SECRETKEYFORVNPAYHMACSHA512SECRET');
+        $this->tmnCode = (string) config('payment.vnpay.tmn_code');
+        $this->hashSecret = (string) config('payment.vnpay.hash_secret');
         $this->vnpUrl = (string) config('payment.vnpay.url', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html');
-        $this->returnUrl = (string) config('payment.vnpay.return_url', 'http://localhost/payment/vnpay-return');
+        $this->refundUrl = (string) config('payment.vnpay.refund_url', 'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction');
+        $this->returnUrl = (string) config('payment.vnpay.return_url', 'http://localhost:8082/api/v1/payments/providers/vnpay/callback');
+
+        if (empty($this->tmnCode) || empty($this->hashSecret)) {
+            if (app()->environment('production')) {
+                throw new RuntimeException('VNPay credentials (VNPAY_TMN_CODE, VNPAY_HASH_SECRET) are not configured');
+            }
+        }
     }
 
     public function generatePaymentUrl(Payment $payment, array $options = []): string
     {
         $vnp_Amount = (int) (round((float) $payment->amount) * 100);
-        $vnp_TxnRef = $payment->id;
+        $vnp_TxnRef = (string) $payment->id;
         $vnp_OrderInfo = 'Payment for booking ' . $payment->booking_id;
         $vnp_IpAddr = $options['ip'] ?? request()->ip() ?? '127.0.0.1';
         $vnp_CreateDate = now()->format('YmdHis');
@@ -72,6 +84,33 @@ class VNPayGateway implements PaymentGatewayInterface
             return false;
         }
 
+        // Timestamp Tolerance / Replay Attack Protection (max 300s drift)
+        $rawDate = $payload['vnp_PayDate'] ?? $payload['vnp_CreateDate'] ?? null;
+        if ($rawDate === null || $rawDate === '') {
+            Log::warning('VNPay Webhook rejected: missing vnp_PayDate timestamp');
+            return false;
+        }
+
+        $rawDateStr = (string) $rawDate;
+        if (!preg_match('/^\d{14}$/', $rawDateStr)) {
+            Log::warning("VNPay Webhook rejected: invalid vnp_PayDate format ({$rawDateStr})");
+            return false;
+        }
+
+        try {
+            $payDate = \Carbon\Carbon::createFromFormat('YmdHis', $rawDateStr);
+        } catch (\Throwable $e) {
+            Log::warning("VNPay Webhook rejected: unparseable vnp_PayDate ({$rawDateStr})");
+            return false;
+        }
+
+        $maxToleranceSeconds = (int) config('payment.webhook_tolerance_seconds', 300);
+        $driftSeconds = abs(now()->getTimestamp() - $payDate->getTimestamp());
+        if ($driftSeconds > $maxToleranceSeconds) {
+            Log::warning("VNPay Webhook rejected: timestamp drift exceeds {$maxToleranceSeconds}s ({$driftSeconds}s)");
+            return false;
+        }
+
         $inputData = [];
         foreach ($payload as $key => $value) {
             if (str_starts_with($key, 'vnp_') && $key !== 'vnp_SecureHash' && $key !== 'vnp_SecureHashType') {
@@ -92,34 +131,112 @@ class VNPayGateway implements PaymentGatewayInterface
         }
 
         $secureHash = hash_hmac('sha512', $hashData, $this->hashSecret);
-        return hash_equals(strtolower($secureHash), strtolower($vnp_SecureHash));
+        return hash_equals(strtolower($secureHash), strtolower((string) $vnp_SecureHash));
     }
 
+    /**
+     * Parse webhook response with strict provider transaction ID validation
+     */
     public function parseWebhookResponse(array $payload): array
     {
-        $responseCode = $payload['vnp_ResponseCode'] ?? '';
+        $responseCode = $payload['vnp_ResponseCode'] ?? $payload['responseCode'] ?? '';
         $transactionStatus = $payload['vnp_TransactionStatus'] ?? $responseCode;
-        $isSuccess = ($responseCode === '00' && $transactionStatus === '00');
-        $rawAmount = isset($payload['vnp_Amount']) ? ((float) $payload['vnp_Amount']) / 100 : null;
+        $statusStr = strtoupper($payload['status'] ?? '');
+        $isSuccess = ($responseCode === '00' && ($transactionStatus === '00' || empty($transactionStatus)))
+            || $statusStr === 'SUCCESS';
+
+        $txnRef = $payload['vnp_TransactionNo'] ?? $payload['providerTransactionId'] ?? null;
+
+        // Strict validation ONLY when payment is successful
+        if ($isSuccess) {
+            if (empty($txnRef) || $txnRef === '0' || $txnRef === 0) {
+                throw new BusinessRuleViolationException('Callback missing required provider transaction ID (vnp_TransactionNo)');
+            }
+        } else {
+            // In failure / cancellation scenarios (e.g. user cancelled on VNPay: vnp_ResponseCode = '24', vnp_TransactionNo = '0'),
+            // provide or fallback the reference so the transaction audit log and FAILED state can be properly recorded.
+            if (empty($txnRef) || $txnRef === '0' || $txnRef === 0) {
+                $orderRef = $payload['vnp_TxnRef'] ?? $payload['paymentId'] ?? 'UNKNOWN';
+                $txnRef = 'VNP_FAILED_' . $orderRef;
+            }
+        }
+
+        $rawAmount = null;
+        if (isset($payload['vnp_Amount'])) {
+            $rawAmount = ((float) $payload['vnp_Amount']) / 100;
+        } elseif (isset($payload['amount'])) {
+            $rawAmount = (float) $payload['amount'];
+        }
+
+        $paymentId = $payload['vnp_TxnRef'] ?? $payload['paymentId'] ?? null;
 
         return [
             'isSuccess' => $isSuccess,
-            'paymentId' => $payload['vnp_TxnRef'] ?? null,
-            'transactionReference' => $payload['vnp_TransactionNo'] ?? ($payload['vnp_TxnRef'] ?? 'TXN_' . time()),
+            'paymentId' => $paymentId,
+            'transactionReference' => (string) $txnRef,
             'amount' => $rawAmount,
             'message' => $isSuccess ? 'Payment successful' : ('VNPay error code: ' . $responseCode),
-            'rawStatus' => $responseCode,
+            'rawStatus' => $responseCode ?: $statusStr,
         ];
     }
 
+    /**
+     * Real VNPay refund API call
+     */
     public function refund(Payment $payment, float $amount, string $reason): array
     {
-        // VNPay Sandbox refund mock implementation
-        $refundTxnId = 'VNP_REF_' . now()->format('YmdHis') . '_' . rand(1000, 9999);
-        return [
-            'isSuccess' => true,
-            'providerRefundId' => $refundTxnId,
-            'message' => 'VNPay refund accepted',
+        $requestId = (string) Str::uuid();
+        $amountInt = (int) (round($amount) * 100);
+        $txnRef = (string) $payment->id;
+        $txnNo = (string) ($payment->provider_transaction_id ?? '0');
+        $txnDate = $payment->created_at ? $payment->created_at->format('YmdHis') : now()->format('YmdHis');
+        $createDate = now()->format('YmdHis');
+        $ipAddr = request()->ip() ?? '127.0.0.1';
+
+        $hashData = "{$requestId}|2.1.0|refund|{$this->tmnCode}|02|{$txnRef}|{$amountInt}|{$txnNo}|{$txnDate}|AERO_SOA|{$createDate}|{$ipAddr}|{$reason}";
+        $secureHash = hash_hmac('sha512', $hashData, $this->hashSecret);
+
+        $body = [
+            'vnp_RequestId' => $requestId,
+            'vnp_Version' => '2.1.0',
+            'vnp_Command' => 'refund',
+            'vnp_TmnCode' => $this->tmnCode,
+            'vnp_TransactionType' => '02',
+            'vnp_TxnRef' => $txnRef,
+            'vnp_Amount' => (string) $amountInt,
+            'vnp_OrderInfo' => $reason,
+            'vnp_TransactionNo' => $txnNo,
+            'vnp_TransactionDate' => $txnDate,
+            'vnp_CreateBy' => 'AERO_SOA',
+            'vnp_CreateDate' => $createDate,
+            'vnp_IpAddr' => $ipAddr,
+            'vnp_SecureHash' => $secureHash,
         ];
+
+        try {
+            $response = Http::timeout(10)->withoutVerifying()->post($this->refundUrl, $body);
+            $data = $response->json();
+            $responseCode = $data['vnp_ResponseCode'] ?? '-1';
+
+            if ($response->successful() && $responseCode === '00') {
+                return [
+                    'isSuccess' => true,
+                    'providerRefundId' => (string) ($data['vnp_ResponseId'] ?? $requestId),
+                    'message' => $data['vnp_Message'] ?? 'VNPay refund accepted',
+                ];
+            }
+
+            return [
+                'isSuccess' => false,
+                'providerRefundId' => $requestId,
+                'message' => 'VNPay refund rejected [' . $responseCode . ']: ' . ($data['vnp_Message'] ?? 'Unknown provider error'),
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'isSuccess' => false,
+                'providerRefundId' => $requestId,
+                'message' => 'VNPay refund connection failed: ' . $e->getMessage(),
+            ];
+        }
     }
 }
