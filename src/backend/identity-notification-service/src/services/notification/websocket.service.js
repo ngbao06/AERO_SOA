@@ -181,9 +181,23 @@ export class TicketPushHandler {
 
   async markFailed(event, error) {
     if (!event?.eventId) return;
-    await this.notifications.updateStatus(event.eventId, 'PUSH', 'FAILED', {
-      error: error?.name || 'DeliveryError'
-    });
+    if (typeof this.notifications.recordFailure === 'function') {
+      await this.notifications.recordFailure({
+        eventId: event.eventId,
+        channel: 'PUSH',
+        userId: event.payload?.userId,
+        template: 'E_TICKET',
+        error
+      });
+    } else {
+      await this.notifications.updateStatus(
+        event.eventId,
+        'PUSH',
+        'FAILED',
+        { error: error?.name || 'DeliveryError', message: error?.message || 'Delivery failed' },
+        { userId: event.payload?.userId, template: 'E_TICKET' }
+      );
+    }
   }
 }
 

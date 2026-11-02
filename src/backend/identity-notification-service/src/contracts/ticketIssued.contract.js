@@ -9,7 +9,7 @@ const ticketSchema = z.object({
   seatId: z.string().uuid(),
   pnrCode: z.string().min(1).max(10),
   qrCode: z.string().min(1),
-  cabinClass: z.enum(['ECONOMY', 'BUSINESS']).optional()
+  cabinClass: z.enum(['ECONOMY', 'BUSINESS']).nullish()
 }).strict();
 
 export const ticketIssuedEventSchema = z.object({
@@ -20,7 +20,7 @@ export const ticketIssuedEventSchema = z.object({
   producer: z.string().min(1),
   sagaId: z.string().uuid(),
   correlationId: z.string().uuid(),
-  causationId: z.string().uuid().optional(),
+  causationId: z.string().uuid().nullish(),
   payload: z.object({
     bookingId: z.string().uuid(),
     userId: z.string().uuid(),

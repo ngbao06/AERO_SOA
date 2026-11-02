@@ -8,6 +8,24 @@
     ],
     "exchanges": [
         {
+            "name": "aero.saga.events",
+            "vhost": "/",
+            "type": "topic",
+            "durable": true,
+            "auto_delete": false,
+            "internal": false,
+            "arguments": {}
+        },
+        {
+            "name": "aero.saga.commands",
+            "vhost": "/",
+            "type": "topic",
+            "durable": true,
+            "auto_delete": false,
+            "internal": false,
+            "arguments": {}
+        },
+        {
             "name": "aero.events",
             "vhost": "/",
             "type": "topic",
@@ -119,7 +137,7 @@
             "auto_delete": false,
             "arguments": {
                 "x-message-ttl": 5000,
-                "x-dead-letter-exchange": "aero.events",
+                "x-dead-letter-exchange": "aero.saga.events",
                 "x-dead-letter-routing-key": "notification.retry.return"
             }
         },
@@ -130,7 +148,7 @@
             "auto_delete": false,
             "arguments": {
                 "x-message-ttl": 30000,
-                "x-dead-letter-exchange": "aero.events",
+                "x-dead-letter-exchange": "aero.saga.events",
                 "x-dead-letter-routing-key": "notification.retry.return"
             }
         },
@@ -141,7 +159,7 @@
             "auto_delete": false,
             "arguments": {
                 "x-message-ttl": 120000,
-                "x-dead-letter-exchange": "aero.events",
+                "x-dead-letter-exchange": "aero.saga.events",
                 "x-dead-letter-routing-key": "notification.retry.return"
             }
         }
@@ -150,13 +168,29 @@
         {
             "source": "aero.events",
             "vhost": "/",
+            "destination": "aero.saga.events",
+            "destination_type": "exchange",
+            "routing_key": "#",
+            "arguments": {}
+        },
+        {
+            "source": "aero.commands",
+            "vhost": "/",
+            "destination": "aero.saga.commands",
+            "destination_type": "exchange",
+            "routing_key": "#",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
+            "vhost": "/",
             "destination": "booking.saga.events.queue",
             "destination_type": "queue",
             "routing_key": "payment.*",
             "arguments": {}
         },
         {
-            "source": "aero.events",
+            "source": "aero.saga.events",
             "vhost": "/",
             "destination": "booking.saga.events.queue",
             "destination_type": "queue",
@@ -164,7 +198,7 @@
             "arguments": {}
         },
         {
-            "source": "aero.events",
+            "source": "aero.saga.events",
             "vhost": "/",
             "destination": "booking.saga.events.queue",
             "destination_type": "queue",
@@ -172,7 +206,7 @@
             "arguments": {}
         },
         {
-            "source": "aero.commands",
+            "source": "aero.saga.commands",
             "vhost": "/",
             "destination": "payment.commands.queue",
             "destination_type": "queue",
@@ -180,7 +214,7 @@
             "arguments": {}
         },
         {
-            "source": "aero.commands",
+            "source": "aero.saga.commands",
             "vhost": "/",
             "destination": "loyalty.commands.queue",
             "destination_type": "queue",
@@ -188,7 +222,7 @@
             "arguments": {}
         },
         {
-            "source": "aero.events",
+            "source": "aero.saga.events",
             "vhost": "/",
             "destination": "loyalty.events.queue",
             "destination_type": "queue",
@@ -196,7 +230,7 @@
             "arguments": {}
         },
         {
-            "source": "aero.events",
+            "source": "aero.saga.events",
             "vhost": "/",
             "destination": "notification.events.queue",
             "destination_type": "queue",
@@ -204,7 +238,7 @@
             "arguments": {}
         },
         {
-            "source": "aero.events",
+            "source": "aero.saga.events",
             "vhost": "/",
             "destination": "notification.events.queue",
             "destination_type": "queue",
@@ -212,7 +246,7 @@
             "arguments": {}
         },
         {
-            "source": "aero.events",
+            "source": "aero.saga.events",
             "vhost": "/",
             "destination": "notification.events.queue",
             "destination_type": "queue",
@@ -220,7 +254,15 @@
             "arguments": {}
         },
         {
-            "source": "aero.events",
+            "source": "aero.saga.events",
+            "vhost": "/",
+            "destination": "notification.events.queue",
+            "destination_type": "queue",
+            "routing_key": "payment.started",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
             "vhost": "/",
             "destination": "notification.events.queue",
             "destination_type": "queue",
@@ -252,7 +294,7 @@
             "arguments": {}
         },
         {
-            "source": "aero.events",
+            "source": "aero.saga.events",
             "vhost": "/",
             "destination": "analytics.events.queue",
             "destination_type": "queue",
