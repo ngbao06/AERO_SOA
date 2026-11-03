@@ -1,0 +1,150 @@
+services:
+  postgres-db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      POSTGRES_USER: ${POSTGRES_ROOT_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ROOT_PASSWORD:-postgres_dev_root_secret}
+      POSTGRES_DB: postgres
+      POSTGRES_IDENTITY_USER: ${POSTGRES_IDENTITY_USER:-identity_user}
+      POSTGRES_IDENTITY_PASSWORD: ${POSTGRES_IDENTITY_PASSWORD:-identity_dev_secret_123}
+      POSTGRES_IDENTITY_DB: ${POSTGRES_IDENTITY_DB:-identity_db}
+      POSTGRES_BOOKING_USER: ${POSTGRES_BOOKING_USER:-booking_user}
+      POSTGRES_BOOKING_PASSWORD: ${POSTGRES_BOOKING_PASSWORD:-booking_dev_secret_123}
+      POSTGRES_BOOKING_DB: ${POSTGRES_BOOKING_DB:-booking_db}
+      POSTGRES_FLIGHT_USER: ${POSTGRES_FLIGHT_USER:-flight_user}
+      POSTGRES_FLIGHT_PASSWORD: ${POSTGRES_FLIGHT_PASSWORD:-flight_dev_secret_123}
+      POSTGRES_FLIGHT_DB: ${POSTGRES_FLIGHT_DB:-flight_db}
+      POSTGRES_PAYMENT_USER: ${POSTGRES_PAYMENT_USER:-payment_user}
+      POSTGRES_PAYMENT_PASSWORD: ${POSTGRES_PAYMENT_PASSWORD:-payment_dev_secret_123}
+      POSTGRES_PAYMENT_DB: ${POSTGRES_PAYMENT_DB:-payment_db}
+      POSTGRES_LOYALTY_USER: ${POSTGRES_LOYALTY_USER:-loyalty_user}
+      POSTGRES_LOYALTY_PASSWORD: ${POSTGRES_LOYALTY_PASSWORD:-loyalty_dev_secret_123}
+      POSTGRES_LOYALTY_DB: ${POSTGRES_LOYALTY_DB:-loyalty_db}
+    ports:
+      - "127.0.0.1:${POSTGRES_PUBLISHED_PORT:-5432}:5432"
+    volumes:
+      - ./init-db:/docker-entrypoint-initdb.d:ro
+      - ./seed-data:/seed-data:ro
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - aero-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d postgres"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 10
+
+  mongo-db:
+    image: mongo:6-jammy
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-mongo_dev_root_secret}
+      MONGO_INITDB_DATABASE: admin
+      MONGO_IDENTITY_USER: ${MONGO_IDENTITY_USER:-identity_service_user}
+      MONGO_IDENTITY_PASSWORD: ${MONGO_IDENTITY_PASSWORD:-identity_mongo_secret_123}
+      MONGO_IDENTITY_DB: ${MONGO_IDENTITY_DB:-identity_mongo}
+      MONGO_BOOKING_USER: ${MONGO_BOOKING_USER:-booking_service_user}
+      MONGO_BOOKING_PASSWORD: ${MONGO_BOOKING_PASSWORD:-booking_mongo_secret_123}
+      MONGO_BOOKING_DB: ${MONGO_BOOKING_DB:-booking_mongo}
+      MONGO_FLIGHT_USER: ${MONGO_FLIGHT_USER:-flight_service_user}
+      MONGO_FLIGHT_PASSWORD: ${MONGO_FLIGHT_PASSWORD:-flight_mongo_secret_123}
+      MONGO_FLIGHT_DB: ${MONGO_FLIGHT_DB:-reporting_mongo}
+      MONGO_LOYALTY_USER: ${MONGO_LOYALTY_USER:-loyalty_service_user}
+      MONGO_LOYALTY_PASSWORD: ${MONGO_LOYALTY_PASSWORD:-loyalty_mongo_secret_123}
+      MONGO_LOYALTY_DB: ${MONGO_LOYALTY_DB:-loyalty_mongo}
+      MONGO_ANALYTICS_USER: ${MONGO_ANALYTICS_USER:-analytics_service_user}
+      MONGO_ANALYTICS_PASSWORD: ${MONGO_ANALYTICS_PASSWORD:-analytics_mongo_secret_123}
+      MONGO_ANALYTICS_DB: ${MONGO_ANALYTICS_DB:-reporting_mongo}
+    ports:
+      - "127.0.0.1:${MONGO_PUBLISHED_PORT:-27017}:27017"
+    volumes:
+      - ./init-db/06_init_mongo.js:/docker-entrypoint-initdb.d/06_init_mongo.js:ro
+      - ./seed-data/seed_06_mongo.js:/docker-entrypoint-initdb.d/07_seed_mongo.js:ro
+      - ./seed-data/seed_07_analytics_charts.js:/docker-entrypoint-initdb.d/08_seed_analytics.js:ro
+      - mongo_data:/data/db
+    networks:
+      - aero-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    stop_grace_period: 20s
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PUBLISHED_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - aero-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      start_period: 5s
+      retries: 10
+
+  message-broker:
+    image: rabbitmq:3.12-management-alpine
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-aero_admin}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PUBLISHED_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PUBLISHED_PORT:-15672}:15672"
+    volumes:
+      - ./message-broker/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./message-broker/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./message-broker/healthcheck.sh:/etc/rabbitmq/healthcheck.sh:ro
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - aero-network
+    healthcheck:
+      test: ["CMD", "sh", "/etc/rabbitmq/healthcheck.sh"]
+      interval: 15s
+      timeout: 10s
+      start_period: 20s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.31.6
+    restart: unless-stopped
+    stop_grace_period: 10s
+    profiles: ["identity", "backend", "full"]
+    environment:
+      MP_SMTP_BIND_ADDR: 0.0.0.0:1025
+      MP_UI_BIND_ADDR: 0.0.0.0:8025
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PUBLISHED_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PUBLISHED_PORT:-8025}:8025"
+    networks:
+      - aero-network
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      start_period: 5s
+      retries: 10
+
+networks:
+  aero-network:
+    name: aero-network
+    driver: bridge
+
+volumes:
+  postgres_data:
+  mongo_data:
+  redis_data:
+  rabbitmq_data:

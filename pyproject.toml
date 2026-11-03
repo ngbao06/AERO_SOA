@@ -1,0 +1,48 @@
+[project]
+name = "aero-soa"
+version = "1.0.0"
+description = "AERO_SOA - Airline Microservices Architecture in Python & FastAPI"
+authors = [{ name = "AERO_SOA Team" }]
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "email-validator>=2.2.0",
+    "httpx>=0.27.0",
+    "sqlalchemy[asyncio]>=2.0.35",
+    "asyncpg>=0.29.0",
+    "motor>=3.6.0",
+    "pymongo>=4.9.0",
+    "redis[hiredis]>=5.1.0",
+    "aio-pika>=9.4.3",
+    "argon2-cffi>=23.1.0",
+    "pyjwt[crypto]>=2.9.0",
+    "cryptography>=43.0.0",
+    "python-multipart>=0.0.12",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.7.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "B", "A", "C4"]
+ignore = ["B008", "A003", "E501", "N818"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+filterwarnings = [
+    "ignore::pydantic.warnings.PydanticDeprecatedSince20",
+]
+pythonpath = [".", "src/backend", "src/gateway"]

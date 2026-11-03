@@ -1,0 +1,39 @@
+# AERO_SOA Python Microservices Requirements
+# Python 3.14 Compatible
+
+# FastAPI & ASGI
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.12
+
+# Validation & Settings
+pydantic[email]>=2.9.0
+pydantic-settings>=2.6.0
+email-validator>=2.2.0
+
+# HTTP Client (Internal REST communication)
+httpx>=0.27.0
+
+# Relational Database (PostgreSQL)
+sqlalchemy[asyncio]>=2.0.35
+asyncpg>=0.29.0
+
+# Document Database (MongoDB)
+motor>=3.6.0
+pymongo>=4.9.0
+
+# In-Memory Cache & Distributed Lock (Redis)
+redis[hiredis]>=5.1.0
+
+# Message Broker (RabbitMQ)
+aio-pika>=9.4.3
+
+# Security & Cryptography
+argon2-cffi>=23.1.0
+pyjwt[crypto]>=2.9.0
+cryptography>=43.0.0
+
+# Testing & Quality
+pytest>=8.3.0
+pytest-asyncio>=0.24.0
+ruff>=0.7.0
