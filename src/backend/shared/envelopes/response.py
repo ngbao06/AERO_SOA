@@ -9,10 +9,10 @@ T = TypeVar("T")
 class PaginationMeta(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    page: int = Field(..., ge=1, description="Current page number")
-    limit: int = Field(..., ge=1, description="Items per page")
-    total: int = Field(..., ge=0, description="Total items count")
-    total_pages: int = Field(..., ge=0, alias="totalPages", description="Total pages")
+    page: int = Field(default=1, ge=1, description="Current page number")
+    limit: int = Field(default=20, ge=1, alias="pageSize", description="Items per page")
+    total: int = Field(default=0, ge=0, alias="totalItems", description="Total items count")
+    total_pages: int = Field(default=1, ge=0, alias="totalPages", description="Total pages")
 
 
 class ResponseMeta(BaseModel):
@@ -54,6 +54,15 @@ class ResponseEnvelope(BaseModel, Generic[T]):
     ) -> "ResponseEnvelope":
         meta = ResponseMeta(requestId=request_id, pagination=pagination)
         return cls(success=True, data=data, meta=meta)
+
+    @classmethod
+    def success_response(
+        cls,
+        data: Any = None,
+        request_id: Optional[str] = None,
+        pagination: Optional[PaginationMeta] = None,
+    ) -> "ResponseEnvelope":
+        return cls.ok(data=data, request_id=request_id, pagination=pagination)
 
     @classmethod
     def fail(

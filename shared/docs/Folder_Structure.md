@@ -204,16 +204,16 @@ Sprint 3 chỉ đọc MongoDB seed/read-model. CQRS consumers được triển k
 
 ## 4. Ánh xạ từ bản backend 5 ngôn ngữ
 
-| Bản cũ | FastAPI | Trách nhiệm giữ nguyên |
-| --- | --- | --- |
-| Spring `controller/`, Go controller, Node routes/controllers, Laravel controller | `app/api/v1/` | Validate transport, auth dependency, gọi service, map response |
-| Java DTO, Go request/response DTO, Node DTO, Laravel Request/Resource | `app/schemas/` | Request/response contract |
-| Java/Go/Node/Laravel service | `app/services/` | Business rules và transaction orchestration |
-| JPA/Laravel/Node/Go repository | `app/repositories/` | Database/Redis access |
-| Entity/Eloquent/Mongoose/Go model | `app/models/` | Persistence model |
-| REST/gRPC clients | `app/clients/` | Cross-service synchronous calls |
-| Laravel payment gateways | `payment/app/gateways/` | Provider-specific signing và URL creation |
-| Middleware/filter | FastAPI dependency hoặc `app/core/security.py` | JWT/RBAC và request context |
+| Bản cũ                                                                           | FastAPI                                           | Trách nhiệm giữ nguyên                                      |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------- |
+| Spring `controller/`, Go controller, Node routes/controllers, Laravel controller | `app/api/v1/`                                   | Validate transport, auth dependency, gọi service, map response |
+| Java DTO, Go request/response DTO, Node DTO, Laravel Request/Resource              | `app/schemas/`                                  | Request/response contract                                       |
+| Java/Go/Node/Laravel service                                                       | `app/services/`                                 | Business rules và transaction orchestration                    |
+| JPA/Laravel/Node/Go repository                                                     | `app/repositories/`                             | Database/Redis access                                           |
+| Entity/Eloquent/Mongoose/Go model                                                  | `app/models/`                                   | Persistence model                                               |
+| REST/gRPC clients                                                                  | `app/clients/`                                  | Cross-service synchronous calls                                 |
+| Laravel payment gateways                                                           | `payment/app/gateways/`                         | Provider-specific signing và URL creation                      |
+| Middleware/filter                                                                  | FastAPI dependency hoặc `app/core/security.py` | JWT/RBAC và request context                                    |
 
 Cấu trúc framework được phép khác bản 5 ngôn ngữ. Endpoint, schema, error code, business rule, TTL, concurrency và database ownership không được khác contracts/SRS.
 
@@ -247,15 +247,15 @@ Các helper database hiện có trong `src/backend/shared/database/` là phần 
 
 ## 7. Cổng và data ownership
 
-| Dịch vụ | Cổng | Data sở hữu |
-| --- | ---: | --- |
-| API Gateway | 8080 | Redis rate limit; không sở hữu business data |
-| Flight Catalog | 8081 | `flight_db`, Redis search cache |
-| Booking & Seat | 8082 | `booking_db`, Redis seat locks |
-| Payment | 8083 | `payment_db`, Redis idempotency |
-| Loyalty & Voucher | 8084 | `loyalty_db`, loyalty audit collections |
-| Identity & Notification | 8085 | `identity_db`, refresh tokens, notification collections |
-| Analytics & Reporting | 8086 | MongoDB reporting read-models |
-| Web Client / Admin | 3000 / 3001 | Không sở hữu database |
+| Dịch vụ               |       Cổng | Data sở hữu                                             |
+| ----------------------- | ----------: | --------------------------------------------------------- |
+| API Gateway             |        8080 | Redis rate limit; không sở hữu business data           |
+| Flight Catalog          |        8081 | `flight_db`, Redis search cache                         |
+| Booking & Seat          |        8082 | `booking_db`, Redis seat locks                          |
+| Payment                 |        8083 | `payment_db`, Redis idempotency                         |
+| Loyalty & Voucher       |        8084 | `loyalty_db`, loyalty audit collections                 |
+| Identity & Notification |        8085 | `identity_db`, refresh tokens, notification collections |
+| Analytics & Reporting   |        8086 | MongoDB reporting read-models                             |
+| Web Client / Admin      | 3000 / 3001 | Không sở hữu database                                  |
 
 Không service nào được import code nội bộ hoặc truy vấn database của service khác.

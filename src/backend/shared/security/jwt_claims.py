@@ -5,8 +5,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class UserRole(str, Enum):
-    CUSTOMER = "CUSTOMER"
+    PASSENGER = "PASSENGER"
+    GATE_AGENT = "GATE_AGENT"
     ADMIN = "ADMIN"
+    CUSTOMER = "CUSTOMER"
     AIRLINE_STAFF = "AIRLINE_STAFF"
 
 
@@ -15,7 +17,7 @@ class TokenPayload(BaseModel):
 
     user_id: str = Field(..., alias="userId")
     email: str
-    role: UserRole = UserRole.CUSTOMER
+    role: str = "PASSENGER"
     roles: Optional[List[str]] = None
     exp: int
     iat: Optional[int] = None
