@@ -2,10 +2,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from src.backend.flight_catalog.app.api.internal import router as internal_router
 from src.backend.flight_catalog.app.api.v1.router import router as v1_router
 from src.backend.flight_catalog.app.core.config import settings
+from src.backend.flight_catalog.app.core.database import engine
 from src.backend.shared.envelopes.response import ResponseEnvelope
 from src.backend.shared.utils.exception_handlers import register_exception_handlers
 from src.backend.shared.utils.request_id import RequestIdMiddleware
@@ -45,7 +47,12 @@ async def health_check():
 
 @app.get("/ready", tags=["Health"])
 async def ready_check():
-    return ResponseEnvelope.ok({"status": "READY", "service": settings.SERVICE_NAME})
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        return ResponseEnvelope.ok({"status": "READY", "service": settings.SERVICE_NAME})
+    except Exception as exc:
+        return ResponseEnvelope.ok({"status": "DEGRADED", "service": settings.SERVICE_NAME, "detail": str(exc)})
 
 
 app.include_router(v1_router)

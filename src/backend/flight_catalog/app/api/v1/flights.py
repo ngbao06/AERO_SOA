@@ -1,7 +1,9 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Path, Query, status
+from fastapi import APIRouter, Depends, Path, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.backend.flight_catalog.app.core.database import get_db_session
 from src.backend.flight_catalog.app.schemas.flight import (
     FlightAvailabilityData,
     FlightCreateRequest,
@@ -10,8 +12,8 @@ from src.backend.flight_catalog.app.schemas.flight import (
     FlightStatusUpdateRequest,
     FlightUpdateRequest,
 )
-from src.backend.shared.envelopes.response import ResponseEnvelope
-from src.backend.shared.exceptions import NotImplementedException
+from src.backend.flight_catalog.app.services.flight_service import FlightService
+from src.backend.shared.envelopes.response import PaginationMeta, ResponseEnvelope
 
 router = APIRouter(prefix="/flights", tags=["Flights"])
 
@@ -30,49 +32,109 @@ async def search_flights(
     limit: int = Query(20, ge=1, le=100),
     page_size: Optional[int] = Query(None, alias="pageSize"),
     sort: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException("Database-backed flight search and Redis caching are not implemented yet in Sprint 2.")
+    dep = from_airport or from_alias or "HAN"
+    arr = to_airport or to_alias or "SGN"
+    d_date = departure_date or date or "2026-10-24"
+    p_limit = page_size or limit
+
+    service = FlightService(db)
+    items, total = await service.search_flights(dep, arr, d_date, page, p_limit)
+    meta = PaginationMeta(page=page, limit=p_limit, total=total, totalPages=(total + p_limit - 1) // p_limit if p_limit else 1)
+    return ResponseEnvelope.ok(data=items, pagination=meta)
 
 
 @router.get("", response_model=ResponseEnvelope[List[FlightDetailResponseData]])
 async def list_flights_admin(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException("Database-backed flight listing is not implemented yet in Sprint 2.")
+    service = FlightService(db)
+    flights, total = await service.flight_repo.list_flights(page, limit)
+    items = [
+        FlightDetailResponseData(
+            flightId=str(f.id),
+            flightNumber=f.flight_number,
+            airlineId=str(f.airline_id),
+            planeId=str(f.plane_id),
+            departureAirportCode=f.departure_airport.iata_code if f.departure_airport else "",
+            arrivalAirportCode=f.arrival_airport.iata_code if f.arrival_airport else "",
+            departureTime=f.departure_time.isoformat(),
+            arrivalTime=f.arrival_time.isoformat(),
+            status=f.status,
+            economyPrice=float(f.base_price_economy),
+            businessPrice=float(f.base_price_business),
+            availableSeats=f.plane.max_seats if f.plane else 0,
+        )
+        for f in flights
+    ]
+    meta = PaginationMeta(page=page, limit=limit, total=total, totalPages=(total + limit - 1) // limit if limit else 1)
+    return ResponseEnvelope.ok(data=items, pagination=meta)
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, response_model=ResponseEnvelope[FlightDetailResponseData])
-async def create_flight(req: FlightCreateRequest):
-    raise NotImplementedException("Flight creation is not implemented yet in Sprint 2.")
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ResponseEnvelope[FlightDetailResponseData],
+)
+async def create_flight(
+    req: FlightCreateRequest,
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = FlightService(db)
+    data = await service.create_flight(req)
+    return ResponseEnvelope.ok(data=data)
 
 
 @router.get("/{flightId}", response_model=ResponseEnvelope[FlightDetailResponseData])
-async def get_flight_detail(flight_id: str = Path(..., alias="flightId")):
-    raise NotImplementedException("Flight lookup is not implemented yet in Sprint 2.")
+async def get_flight_detail(
+    flight_id: str = Path(..., alias="flightId"),
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = FlightService(db)
+    data = await service.get_flight_detail(flight_id)
+    return ResponseEnvelope.ok(data=data)
 
 
 @router.patch("/{flightId}", response_model=ResponseEnvelope[FlightDetailResponseData])
 async def update_flight(
     flight_id: str = Path(..., alias="flightId"),
-    req: FlightUpdateRequest = None,
+    req: Optional[FlightUpdateRequest] = None,
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException("Flight update is not implemented yet in Sprint 2.")
+    service = FlightService(db)
+    data = await service.update_flight(flight_id, req)
+    return ResponseEnvelope.ok(data=data)
 
 
 @router.get("/{flightId}/availability", response_model=ResponseEnvelope[FlightAvailabilityData])
-async def get_flight_availability(flight_id: str = Path(..., alias="flightId")):
-    raise NotImplementedException("Authoritative flight availability is not implemented yet in Sprint 2.")
+async def get_flight_availability(
+    flight_id: str = Path(..., alias="flightId"),
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = FlightService(db)
+    data = await service.get_flight_availability(flight_id)
+    return ResponseEnvelope.ok(data=data)
 
 
 @router.patch("/{flightId}/status", response_model=ResponseEnvelope[FlightDetailResponseData])
 async def update_flight_status(
     flight_id: str = Path(..., alias="flightId"),
-    req: FlightStatusUpdateRequest = None,
+    req: Optional[FlightStatusUpdateRequest] = None,
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException("Flight status transition is not implemented yet in Sprint 2.")
+    service = FlightService(db)
+    data = await service.update_flight_status(flight_id, req)
+    return ResponseEnvelope.ok(data=data)
 
 
-@router.delete("/{flightId}", response_model=ResponseEnvelope[dict])
-async def delete_flight(flight_id: str = Path(..., alias="flightId")):
-    raise NotImplementedException("Flight soft deletion is not implemented yet in Sprint 2.")
+@router.delete("/{flightId}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_flight(
+    flight_id: str = Path(..., alias="flightId"),
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = FlightService(db)
+    await service.delete_flight(flight_id)
+    return None

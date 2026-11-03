@@ -1,0 +1,360 @@
+from datetime import datetime, timezone
+from typing import List, Optional, Tuple
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.backend.flight_catalog.app.core.cache import (
+    get_cached_search,
+    invalidate_flight_search_cache,
+    set_cached_search,
+)
+from src.backend.flight_catalog.app.repositories.airline_repository import AirlineRepository
+from src.backend.flight_catalog.app.repositories.airport_repository import AirportRepository
+from src.backend.flight_catalog.app.repositories.flight_repository import FlightRepository
+from src.backend.flight_catalog.app.repositories.plane_repository import PlaneRepository
+from src.backend.flight_catalog.app.schemas.flight import (
+    CabinAvailability,
+    FlightAvailabilityData,
+    FlightCreateRequest,
+    FlightDetailResponseData,
+    FlightSearchResultItem,
+    FlightStatusUpdateRequest,
+    FlightUpdateRequest,
+)
+from src.backend.flight_catalog.app.schemas.internal import (
+    FlightSeatsSourceResponseData,
+    FlightVerifyResponseData,
+)
+from src.backend.shared.exceptions.base import AppException, ErrorCode
+
+
+class FlightService:
+    def __init__(self, session: AsyncSession):
+        self.session = session
+        self.flight_repo = FlightRepository(session)
+        self.airport_repo = AirportRepository(session)
+        self.airline_repo = AirlineRepository(session)
+        self.plane_repo = PlaneRepository(session)
+
+    async def search_flights(
+        self,
+        dep_code: str,
+        arr_code: str,
+        departure_date: str,
+        page: int = 1,
+        limit: int = 20,
+    ) -> Tuple[List[FlightSearchResultItem], int]:
+        cache_key = f"{dep_code}:{arr_code}:{departure_date}:{page}:{limit}"
+        cached = await get_cached_search(cache_key)
+        if cached:
+            items = [FlightSearchResultItem(**item) for item in cached.get("items", [])]
+            return items, cached.get("total", len(items))
+
+        dep_airport = await self.airport_repo.get_by_code(dep_code)
+        arr_airport = await self.airport_repo.get_by_code(arr_code)
+
+        if not dep_airport or not arr_airport:
+            return [], 0
+
+        flights, total = await self.flight_repo.search_flights(
+            dep_airport_id=dep_airport.id,
+            arr_airport_id=arr_airport.id,
+            departure_date=departure_date,
+            page=page,
+            limit=limit,
+        )
+
+        items = []
+        for f in flights:
+            airline_name = f.airline.name if f.airline else ""
+            airline_logo = (
+                f"https://cdn.aero.vn/logos/{f.airline.code.lower()}.png"
+                if f.airline and f.airline.code
+                else "https://cdn.aero.vn/logos/default.png"
+            )
+            items.append(
+                FlightSearchResultItem(
+                    flightId=str(f.id),
+                    flightNumber=f.flight_number,
+                    airlineName=airline_name,
+                    airlineLogo=airline_logo,
+                    departureAirport=f.departure_airport.iata_code if f.departure_airport else dep_airport.iata_code,
+                    arrivalAirport=f.arrival_airport.iata_code if f.arrival_airport else arr_airport.iata_code,
+                    departureTime=f.departure_time.isoformat(),
+                    arrivalTime=f.arrival_time.isoformat(),
+                    economyPrice=float(f.base_price_economy),
+                    businessPrice=float(f.base_price_business),
+                    status=f.status,
+                )
+            )
+
+        # Cache in Redis with 90s TTL
+        await set_cached_search(
+            cache_key,
+            {"items": [i.model_dump(by_alias=True) for i in items], "total": total},
+            ttl=90,
+        )
+        return items, total
+
+    async def get_flight_detail(self, flight_id: str) -> FlightDetailResponseData:
+        flight = await self.flight_repo.get_by_id(flight_id)
+        if not flight:
+            raise AppException(
+                code=ErrorCode.FLIGHT_NOT_FOUND,
+                message=f"Flight with ID {flight_id} was not found.",
+                status_code=404,
+            )
+
+        dep_code = flight.departure_airport.iata_code if flight.departure_airport else ""
+        arr_code = flight.arrival_airport.iata_code if flight.arrival_airport else ""
+        avail_seats = flight.plane.max_seats if flight.plane else 0
+
+        return FlightDetailResponseData(
+            flightId=str(flight.id),
+            flightNumber=flight.flight_number,
+            airlineId=str(flight.airline_id),
+            planeId=str(flight.plane_id),
+            departureAirportCode=dep_code,
+            arrivalAirportCode=arr_code,
+            departureTime=flight.departure_time.isoformat(),
+            arrivalTime=flight.arrival_time.isoformat(),
+            status=flight.status,
+            economyPrice=float(flight.base_price_economy),
+            businessPrice=float(flight.base_price_business),
+            availableSeats=avail_seats,
+        )
+
+    async def create_flight(self, req: FlightCreateRequest) -> FlightDetailResponseData:
+        # Validate existence of airports
+        dep_airport = await self.airport_repo.get_by_id(req.departure_airport_id)
+        if not dep_airport:
+            raise AppException(
+                code=ErrorCode.NOT_FOUND,
+                message=f"Departure airport {req.departure_airport_id} not found.",
+                status_code=404,
+            )
+        arr_airport = await self.airport_repo.get_by_id(req.arrival_airport_id)
+        if not arr_airport:
+            raise AppException(
+                code=ErrorCode.NOT_FOUND,
+                message=f"Arrival airport {req.arrival_airport_id} not found.",
+                status_code=404,
+            )
+        # Validate existence of plane
+        plane = await self.plane_repo.get_by_id(req.plane_id)
+        if not plane:
+            raise AppException(
+                code=ErrorCode.NOT_FOUND,
+                message=f"Plane {req.plane_id} not found.",
+                status_code=404,
+            )
+        # Validate existence of airline
+        airline = await self.airline_repo.get_by_id(req.airline_id)
+        if not airline:
+            raise AppException(
+                code=ErrorCode.NOT_FOUND,
+                message=f"Airline {req.airline_id} not found.",
+                status_code=404,
+            )
+
+        dep_dt = datetime.fromisoformat(req.departure_time.replace("Z", "+00:00"))
+        arr_dt = datetime.fromisoformat(req.arrival_time.replace("Z", "+00:00"))
+        if dep_dt >= arr_dt:
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="Departure time must be before arrival time.",
+                status_code=400,
+            )
+        if req.economy_price < 0 or req.business_price < 0:
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="Flight prices must be non-negative.",
+                status_code=400,
+            )
+
+        flight = await self.flight_repo.create(
+            flight_number=req.flight_number,
+            airline_id=req.airline_id,
+            plane_id=req.plane_id,
+            departure_airport_id=req.departure_airport_id,
+            arrival_airport_id=req.arrival_airport_id,
+            departure_time=dep_dt,
+            arrival_time=arr_dt,
+            economy_price=req.economy_price,
+            business_price=req.business_price,
+        )
+        await invalidate_flight_search_cache()
+
+        return FlightDetailResponseData(
+            flightId=str(flight.id),
+            flightNumber=flight.flight_number,
+            airlineId=str(flight.airline_id),
+            planeId=str(flight.plane_id),
+            departureAirportCode=dep_airport.iata_code,
+            arrivalAirportCode=arr_airport.iata_code,
+            departureTime=flight.departure_time.isoformat(),
+            arrivalTime=flight.arrival_time.isoformat(),
+            status=flight.status,
+            economyPrice=float(flight.base_price_economy),
+            businessPrice=float(flight.base_price_business),
+            availableSeats=plane.max_seats,
+        )
+
+    async def update_flight(self, flight_id: str, req: Optional[FlightUpdateRequest]) -> FlightDetailResponseData:
+        if not req or all(
+            getattr(req, f) is None
+            for f in ["plane_id", "departure_time", "arrival_time", "economy_price", "business_price"]
+        ):
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="At least one field must be provided in the update payload.",
+                status_code=400,
+            )
+
+        flight = await self.flight_repo.get_by_id(flight_id)
+        if not flight:
+            raise AppException(
+                code=ErrorCode.FLIGHT_NOT_FOUND,
+                message=f"Flight with ID {flight_id} was not found.",
+                status_code=404,
+            )
+
+        if req.plane_id:
+            plane = await self.plane_repo.get_by_id(req.plane_id)
+            if not plane:
+                raise AppException(
+                    code=ErrorCode.NOT_FOUND,
+                    message=f"Plane {req.plane_id} not found.",
+                    status_code=404,
+                )
+            flight.plane_id = req.plane_id
+
+        dep_dt = (
+            datetime.fromisoformat(req.departure_time.replace("Z", "+00:00"))
+            if req.departure_time
+            else flight.departure_time
+        )
+        arr_dt = (
+            datetime.fromisoformat(req.arrival_time.replace("Z", "+00:00"))
+            if req.arrival_time
+            else flight.arrival_time
+        )
+        if dep_dt >= arr_dt:
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="Departure time must be before arrival time.",
+                status_code=400,
+            )
+        if req.departure_time:
+            flight.departure_time = dep_dt
+        if req.arrival_time:
+            flight.arrival_time = arr_dt
+
+        if req.economy_price is not None:
+            if req.economy_price < 0:
+                raise AppException(
+                    code=ErrorCode.VALIDATION_ERROR,
+                    message="Economy price must be non-negative.",
+                    status_code=400,
+                )
+            flight.base_price_economy = req.economy_price
+
+        if req.business_price is not None:
+            if req.business_price < 0:
+                raise AppException(
+                    code=ErrorCode.VALIDATION_ERROR,
+                    message="Business price must be non-negative.",
+                    status_code=400,
+                )
+            flight.base_price_business = req.business_price
+
+        await self.session.flush()
+        await invalidate_flight_search_cache()
+        return await self.get_flight_detail(flight_id)
+
+    async def update_flight_status(self, flight_id: str, req: Optional[FlightStatusUpdateRequest]) -> FlightDetailResponseData:
+        flight = await self.flight_repo.get_by_id(flight_id)
+        if not flight:
+            raise AppException(
+                code=ErrorCode.FLIGHT_NOT_FOUND,
+                message=f"Flight with ID {flight_id} was not found.",
+                status_code=404,
+            )
+        if req and req.status:
+            flight.status = req.status
+        await self.session.flush()
+        await invalidate_flight_search_cache()
+        return await self.get_flight_detail(flight_id)
+
+    async def delete_flight(self, flight_id: str) -> None:
+        flight = await self.flight_repo.get_by_id(flight_id)
+        if not flight:
+            raise AppException(
+                code=ErrorCode.FLIGHT_NOT_FOUND,
+                message=f"Flight with ID {flight_id} was not found.",
+                status_code=404,
+            )
+        flight.deleted_at = datetime.now(timezone.utc)
+        flight.status = "CANCELLED"
+        await self.session.flush()
+        await invalidate_flight_search_cache()
+
+    async def get_flight_availability(self, flight_id: str) -> FlightAvailabilityData:
+        flight = await self.flight_repo.get_by_id(flight_id)
+        if not flight:
+            raise AppException(
+                code=ErrorCode.FLIGHT_NOT_FOUND,
+                message=f"Flight {flight_id} not found.",
+                status_code=404,
+            )
+        plane = flight.plane or await self.plane_repo.get_by_id(flight.plane_id)
+        total_seats = plane.max_seats if plane else 180
+
+        return FlightAvailabilityData(
+            flightId=flight_id,
+            flightNumber=flight.flight_number,
+            status=flight.status,
+            totalSeats=total_seats,
+            availableSeats=total_seats,
+            economy=CabinAvailability(total=max(0, total_seats - 36), available=max(0, total_seats - 36)),
+            business=CabinAvailability(total=min(total_seats, 36), available=min(total_seats, 36)),
+        )
+
+    async def verify_flight_internal(self, flight_id: str) -> FlightVerifyResponseData:
+        flight = await self.flight_repo.get_by_id(flight_id)
+        if not flight:
+            raise AppException(
+                code=ErrorCode.FLIGHT_NOT_FOUND,
+                message=f"Flight {flight_id} not found.",
+                status_code=404,
+            )
+        return FlightVerifyResponseData(
+            flightId=str(flight.id),
+            flightNumber=flight.flight_number,
+            status=flight.status,
+            departureTime=flight.departure_time.isoformat(),
+            economyPrice=float(flight.base_price_economy),
+            businessPrice=float(flight.base_price_business),
+        )
+
+    async def get_seats_source_internal(self, flight_id: str) -> FlightSeatsSourceResponseData:
+        flight = await self.flight_repo.get_by_id(flight_id)
+        if not flight:
+            raise AppException(
+                code=ErrorCode.FLIGHT_NOT_FOUND,
+                message=f"Flight {flight_id} not found.",
+                status_code=404,
+            )
+        plane = flight.plane or await self.plane_repo.get_by_id(flight.plane_id)
+        default_layout = {
+            "sections": [
+                {"cabinClass": "BUSINESS", "rows": [1, 2, 3], "seatsPerRow": ["A", "C", "D", "G"]},
+                {"cabinClass": "ECONOMY", "rows": list(range(10, 35)), "seatsPerRow": ["A", "B", "C", "D", "E", "F"]},
+            ]
+        }
+        return FlightSeatsSourceResponseData(
+            flightId=flight_id,
+            planeId=str(plane.id) if plane else "plane_default",
+            totalSeats=plane.max_seats if plane else 180,
+            cabinLayout=plane.cabin_layout if plane and plane.cabin_layout else default_layout,
+        )
