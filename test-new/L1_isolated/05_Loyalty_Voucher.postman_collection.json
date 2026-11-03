@@ -1,0 +1,4275 @@
+{
+  "info": {
+    "_postman_id": "7a61644e-bc7e-45ce-9b57-f11200000005",
+    "name": "5 - Loyalty Voucher Isolated",
+    "description": "Strict APIs.md tests for all 18 Loyalty, Voucher and Tier Rule endpoints through the API Gateway. Run on freshly reset/reseeded data.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.collectionVariables.get(\"loyaltySuiteStartedAt\")) pm.collectionVariables.set(\"loyaltySuiteStartedAt\", new Date().toISOString());"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const match = pm.info.requestName.match(/^\\[(NORMAL|BOUNDARY|ABNORMAL)\\](?:\\[INTERNAL\\])?\\[(\\d{3})\\](?:\\[ERR:([A-Z0-9_]+)\\])?/);",
+          "pm.test(\"Request name declares expected status\", () => pm.expect(match).to.not.eql(null));",
+          "if (match) {",
+          "  const expected = Number(match[2]); const expectedError = match[3];",
+          "  console.log(`[HTTP] ${pm.info.requestName} | expected=${expected} actual=${pm.response.code}`);",
+          "  pm.test(`HTTP status: expected ${expected}, actual ${pm.response.code}`, () => pm.expect(pm.response.code).to.eql(expected));",
+          "  pm.test(\"Response time is below 1500 ms\", () => pm.expect(pm.response.responseTime).to.be.below(1500));",
+          "  if (expected === 204) pm.test(\"204 response body is empty\", () => pm.expect(pm.response.text()).to.eql(\"\"));",
+          "  else {",
+          "    pm.test(\"Content-Type is JSON\", () => pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i));",
+          "    let payload; pm.test(\"Response is valid JSON\", () => { payload=pm.response.json(); pm.expect(payload).to.be.an(\"object\"); });",
+          "    if (payload) {",
+          "      pm.test(\"Response envelope follows APIs.md\", () => { pm.expect(payload).to.have.all.keys(\"success\",\"message\",\"data\",\"error\",\"timestamp\",\"requestId\"); pm.expect(payload.message).to.be.a(\"string\").and.not.empty; pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false); pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i); });",
+          "      if (expected >= 200 && expected < 300) pm.test(\"Success envelope is consistent\", () => { pm.expect(payload.success).to.eql(true); pm.expect(payload).to.have.property(\"data\"); pm.expect(payload.error).to.eql(null); });",
+          "      else pm.test(\"Error envelope is consistent\", () => { pm.expect(payload.success).to.eql(false); pm.expect(payload.data).to.eql(null); pm.expect(payload.error).to.be.an(\"object\"); pm.expect(payload.error).to.have.all.keys(\"code\",\"details\"); pm.expect(payload.error.details).to.be.an(\"array\"); if (expectedError) pm.expect(payload.error.code).to.eql(expectedError); });",
+          "    }",
+          "  }",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "loyaltySuiteStartedAt",
+      "value": ""
+    },
+    {
+      "key": "loyaltyRunUuid",
+      "value": ""
+    },
+    {
+      "key": "voucherCode",
+      "value": ""
+    },
+    {
+      "key": "statusVoucherCode",
+      "value": ""
+    },
+    {
+      "key": "ownerVoucherCode",
+      "value": ""
+    },
+    {
+      "key": "boundaryVoucherCode",
+      "value": ""
+    },
+    {
+      "key": "bulkPrefix",
+      "value": ""
+    },
+    {
+      "key": "referenceId",
+      "value": ""
+    },
+    {
+      "key": "futureExpiry",
+      "value": ""
+    },
+    {
+      "key": "pastExpiry",
+      "value": ""
+    },
+    {
+      "key": "lastSkippedPrerequisite",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Health check and run initialization",
+      "item": [
+        {
+          "name": "[NORMAL][200] Gateway health before Loyalty and Voucher tests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/health"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const runUuid = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "const compact = runUuid.replace(/-/g, \"\").toUpperCase();",
+                  "pm.collectionVariables.set(\"loyaltyRunUuid\", runUuid);",
+                  "pm.collectionVariables.set(\"voucherCode\", `PM${compact.slice(0, 20)}`);",
+                  "pm.collectionVariables.set(\"statusVoucherCode\", `ST${compact.slice(0, 20)}`);",
+                  "pm.collectionVariables.set(\"ownerVoucherCode\", `OW${compact.slice(0, 20)}`);",
+                  "pm.collectionVariables.set(\"boundaryVoucherCode\", `PC${compact.slice(0, 20)}`);",
+                  "pm.collectionVariables.set(\"bulkPrefix\", `B${compact.slice(0, 8)}`);",
+                  "pm.collectionVariables.set(\"referenceId\", pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "pm.collectionVariables.set(\"futureExpiry\", new Date(Date.now() + 30 * 86400000).toISOString());",
+                  "pm.collectionVariables.set(\"pastExpiry\", new Date(Date.now() - 86400000).toISOString());",
+                  "const volatile = [\"adminToken\",\"passengerToken\",\"passenger2Token\",\"createdVoucherId\",\"statusVoucherId\",\"ownerVoucherId\",\"boundaryVoucherId\",\"unexpectedProtectedVoucherId\",\"createdTierRuleId\",\"campaignId\"];",
+                  "volatile.forEach((name) => pm.environment.unset(name));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Gateway reports UP\", () => pm.expect(pm.response.json().data).to.deep.eql({ status: \"UP\" }));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 - Bootstrap authentication",
+      "item": [
+        {
+          "name": "[NORMAL][200] Login admin and save token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"adminToken\", data.accessToken);",
+                  "  pm.environment.set(\"adminUserId\", data.userProfile.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Login returns ADMIN\", () => { pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(data.userProfile.role).to.eql(\"ADMIN\"); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][200] Login passenger and save token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"passenger1@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"passengerToken\", data.accessToken);",
+                  "  pm.environment.set(\"passengerUserId\", data.userProfile.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Login returns PASSENGER\", () => { pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(data.userProfile.role).to.eql(\"PASSENGER\"); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][200] Login second passenger and save token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"passenger2@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"passenger2Token\", data.accessToken);",
+                  "  pm.environment.set(\"passenger2UserId\", data.userProfile.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Login returns PASSENGER\", () => { pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty; pm.expect(data.userProfile.role).to.eql(\"PASSENGER\"); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject wrong admin password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@aero.test\",\n  \"password\": \"WrongPassword!123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Loyalty profile and history",
+      "item": [
+        {
+          "name": "[NORMAL][200] Passenger gets own loyalty summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/loyalty/me"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Loyalty summary belongs to caller\", () => { const d=pm.response.json().data; pm.expect(d.userId).to.eql(pm.environment.get(\"passengerUserId\")); pm.expect(d.pointsBalance).to.be.at.least(0); pm.expect([\"SILVER\",\"GOLD\",\"DIAMOND\"]).to.include(d.tier); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject loyalty summary without token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/loyalty/me"
+          }
+        },
+        {
+          "name": "[NORMAL][200] Passenger gets loyalty history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/loyalty/me/history?page=1&pageSize=20"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"History is paginated\", () => { const d=pm.response.json().data; pm.expect(d.items).to.be.an(\"array\"); pm.expect(d.page).to.eql(1); pm.expect(d.pageSize).to.eql(20); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][200] Accept maximum loyalty history page size",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/loyalty/me/history?page=1&pageSize=100"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject loyalty history page zero",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/loyalty/me/history?page=0&pageSize=20"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject loyalty history page size above 100",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/loyalty/me/history?page=1&pageSize=101"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Loyalty administration",
+      "item": [
+        {
+          "name": "[NORMAL][200] Admin gets loyalty member",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/loyalty/users/{{passengerUserId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"passengerUserId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger reading another loyalty member",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/loyalty/users/{{passenger2UserId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"passenger2UserId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed loyalty user UUID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/loyalty/users/not-a-uuid"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Return not found for unknown loyalty member",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/loyalty/users/ffffffff-ffff-4fff-8fff-ffffffffffff"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][201] Admin earns points for passenger",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"EARN\",\n  \"points\": 25,\n  \"reason\": \"Postman isolated earn adjustment\",\n  \"referenceId\": \"{{referenceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/loyalty/users/{{passenger2UserId}}/adjustments"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"passenger2UserId\",\"referenceId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.test(\"Earn adjustment is recorded\", () => { const d=pm.response.json().data; pm.expect(d.type).to.eql(\"EARN\"); pm.expect(d.points).to.eql(25); pm.expect(d.balanceAfter).to.be.at.least(25); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][201] Admin redeems earned points",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"REDEEM\",\n  \"points\": 25,\n  \"reason\": \"Postman isolated redeem adjustment\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/loyalty/users/{{passenger2UserId}}/adjustments"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"passenger2UserId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject zero adjustment points",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"EARN\",\n  \"points\": 0,\n  \"reason\": \"Zero points boundary\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/loyalty/users/{{passenger2UserId}}/adjustments"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"passenger2UserId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject negative adjustment points",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"EARN\",\n  \"points\": -1,\n  \"reason\": \"Negative points test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/loyalty/users/{{passenger2UserId}}/adjustments"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"passenger2UserId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject adjustment that makes balance negative",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"REDEEM\",\n  \"points\": 999999,\n  \"reason\": \"Insufficient balance test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/loyalty/users/{{passengerUserId}}/adjustments"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"passengerUserId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown adjustment type",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"TRANSFER\",\n  \"points\": 10,\n  \"reason\": \"Unknown adjustment type\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/loyalty/users/{{passengerUserId}}/adjustments"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"passengerUserId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject two-character adjustment reason",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"EARN\",\n  \"points\": 10,\n  \"reason\": \"No\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/loyalty/users/{{passengerUserId}}/adjustments"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"passengerUserId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed adjustment reference UUID",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"EARN\",\n  \"points\": 10,\n  \"reason\": \"Malformed reference\",\n  \"referenceId\": \"not-a-uuid\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/loyalty/users/{{passengerUserId}}/adjustments"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"passengerUserId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger loyalty adjustment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"EARN\",\n  \"points\": 10,\n  \"reason\": \"Unauthorized adjustment\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/loyalty/users/{{passengerUserId}}/adjustments"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"passengerUserId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Voucher discovery and validation",
+      "item": [
+        {
+          "name": "[NORMAL][200] List available vouchers for passenger",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers?page=1&pageSize=20"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Voucher list is paginated\", () => { const d=pm.response.json().data; pm.expect(d.items).to.be.an(\"array\"); pm.expect(d.page).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][200] Accept maximum voucher page size",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers?page=1&pageSize=100"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject voucher page size above 100",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers?page=1&pageSize=101"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject voucher list without token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers"
+          }
+        },
+        {
+          "name": "[NORMAL][200] Passenger gets public voucher detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers/{{voucherId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"voucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Voucher detail matches requested ID\", () => pm.expect(pm.response.json().data.id).to.eql(pm.environment.get(\"voucherId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][200] Admin gets voucher detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers/{{voucherId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"voucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed voucher UUID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers/not-a-uuid"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Return not found for unknown voucher",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers/ffffffff-ffff-4fff-8fff-ffffffffffff"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][200] Validate available voucher",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"WELCOME10\",\n  \"bookingId\": \"{{bookingId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/validate"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"bookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Validation returns WELCOME10\", () => pm.expect(pm.response.json().data.code).to.eql(\"WELCOME10\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject expired voucher validation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"EXPIREDVOUCHER\",\n  \"bookingId\": \"{{bookingId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/validate"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"bookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject used voucher validation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"USEDVOUCHER\",\n  \"bookingId\": \"{{bookingId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/validate"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"bookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Reject unknown voucher code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"NOTFOUND\",\n  \"bookingId\": \"{{bookingId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/validate"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"bookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed booking UUID in voucher validation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"WELCOME10\",\n  \"bookingId\": \"not-a-uuid\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/validate"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject voucher validation without token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"WELCOME10\",\n  \"bookingId\": \"{{bookingId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/validate"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"bookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - Voucher administration and bulk issuance",
+      "item": [
+        {
+          "name": "[NORMAL][201] Admin creates dynamic voucher",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{voucherCode}}\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": \"50000.00\",\n  \"ownerUserId\": \"{{passengerUserId}}\",\n  \"expiresAt\": \"{{futureExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"voucherCode\",\"futureExpiry\",\"passengerUserId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([200,201,202].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.id;",
+                  "  if (value) pm.environment.set(\"createdVoucherId\", value);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:RESOURCE_CONFLICT] Reject duplicate voucher code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{voucherCode}}\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": \"50000.00\",\n  \"ownerUserId\": \"{{passengerUserId}}\",\n  \"expiresAt\": \"{{futureExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"voucherCode\",\"futureExpiry\",\"passengerUserId\",\"createdVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][201] Accept 100 percent voucher",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{boundaryVoucherCode}}\",\n  \"discountType\": \"PERCENT\",\n  \"discountValue\": \"100.00\",\n  \"ownerUserId\": null,\n  \"expiresAt\": \"{{futureExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"boundaryVoucherCode\",\"futureExpiry\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([200,201,202].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.id;",
+                  "  if (value) pm.environment.set(\"boundaryVoucherId\", value);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject percent voucher above 100",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"OVER100\",\n  \"discountType\": \"PERCENT\",\n  \"discountValue\": \"100.01\",\n  \"ownerUserId\": null,\n  \"expiresAt\": \"{{futureExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"futureExpiry\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject negative voucher value",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"NEGATIVE\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": \"-1.00\",\n  \"ownerUserId\": null,\n  \"expiresAt\": \"{{futureExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"futureExpiry\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject voucher expiry in the past",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"PASTEXP\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": \"1000.00\",\n  \"ownerUserId\": null,\n  \"expiresAt\": \"{{pastExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"pastExpiry\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown voucher discount type",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"BADTYPE\",\n  \"discountType\": \"CASH\",\n  \"discountValue\": \"10.00\",\n  \"ownerUserId\": null,\n  \"expiresAt\": \"{{futureExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"futureExpiry\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject server-managed voucher fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"PF{{loyaltyRunUuid}}\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": \"50000.00\",\n  \"ownerUserId\": null,\n  \"expiresAt\": \"{{futureExpiry}}\",\n  \"id\": \"ffffffff-ffff-4fff-8fff-ffffffffffff\",\n  \"status\": \"USED\",\n  \"createdAt\": \"{{pastExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"futureExpiry\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([200,201,202].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.id;",
+                  "  if (value) pm.environment.set(\"unexpectedProtectedVoucherId\", value);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger creating voucher",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"PASSENGERCREATE\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": \"50000.00\",\n  \"ownerUserId\": null,\n  \"expiresAt\": \"{{futureExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"futureExpiry\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][202] Admin queues bulk voucher issuance",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 1,\n  \"prefix\": \"{{bulkPrefix}}\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": \"100000.00\",\n  \"ownerUserId\": null,\n  \"expiresAt\": \"{{futureExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/bulk"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"bulkPrefix\",\"futureExpiry\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([200,201,202].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.campaignId;",
+                  "  if (value) pm.environment.set(\"campaignId\", value);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject bulk quantity zero",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 0,\n  \"prefix\": \"{{bulkPrefix}}\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": \"100000.00\",\n  \"ownerUserId\": null,\n  \"expiresAt\": \"{{futureExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/bulk"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"bulkPrefix\",\"futureExpiry\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject bulk quantity above 1000",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 1001,\n  \"prefix\": \"{{bulkPrefix}}\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": \"100000.00\",\n  \"ownerUserId\": null,\n  \"expiresAt\": \"{{futureExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/bulk"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"bulkPrefix\",\"futureExpiry\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger bulk issuance",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 1,\n  \"prefix\": \"{{bulkPrefix}}\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": \"100000.00\",\n  \"ownerUserId\": null,\n  \"expiresAt\": \"{{futureExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/bulk"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"bulkPrefix\",\"futureExpiry\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][201] Create voucher for status lifecycle",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{statusVoucherCode}}\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": \"50000.00\",\n  \"ownerUserId\": null,\n  \"expiresAt\": \"{{futureExpiry}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"statusVoucherCode\",\"futureExpiry\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([200,201,202].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.id;",
+                  "  if (value) pm.environment.set(\"statusVoucherId\", value);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][200] Cancel dynamic voucher",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CANCELLED\",\n  \"reason\": \"Campaign withdrawn\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/{{statusVoucherId}}/status"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"statusVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Voucher is cancelled\", () => pm.expect(pm.response.json().data.status).to.eql(\"CANCELLED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:INVALID_STATUS_TRANSITION] Reject repeated voucher status transition",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CANCELLED\",\n  \"reason\": \"Repeated cancellation\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/{{statusVoucherId}}/status"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"statusVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject restoring cancelled voucher through admin status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"AVAILABLE\",\n  \"reason\": \"Invalid reverse transition\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/{{statusVoucherId}}/status"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"statusVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown voucher status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ARCHIVED\",\n  \"reason\": \"Unknown status\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/{{statusVoucherId}}/status"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"statusVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger voucher status update",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CANCELLED\",\n  \"reason\": \"Unauthorized update\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/{{statusVoucherId}}/status"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"statusVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][204] Delete status lifecycle voucher",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers/{{statusVoucherId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"statusVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Reject deleting unknown voucher",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers/ffffffff-ffff-4fff-8fff-ffffffffffff"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger deleting voucher",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers/{{voucherId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"voucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 - Voucher redemption and internal restore",
+      "item": [
+        {
+          "name": "[NORMAL][201] Passenger redeems owned dynamic voucher",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"points\": 50\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/{{createdVoucherId}}/redeem"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"createdVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.test(\"Redemption deducts points\", () => { const d=pm.response.json().data; pm.expect(d.voucherId).to.eql(pm.environment.get(\"createdVoucherId\")); pm.expect(d.pointsSpent).to.eql(50); pm.expect(d.remainingPoints).to.be.at.least(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject repeated voucher redemption",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"points\": 50\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/{{createdVoucherId}}/redeem"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"createdVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject zero points voucher redemption",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"points\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/{{voucherId}}/redeem"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"voucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject voucher redemption with insufficient points",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"points\": 999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/{{voucherId}}/redeem"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"voucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject expired voucher redemption",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"points\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/vouchers/{{expiredVoucherId}}/redeem"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"expiredVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject internal restore without internal marker",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers/{{usedVoucherId}}/restore"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"usedVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][INTERNAL][200] Restore used voucher through Saga credential",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Internal-Service",
+                "value": "true",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers/{{usedVoucherId}}/restore"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"usedVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Restore response permits null payload\", () => { const p=pm.response.json(); pm.expect(p.success).to.eql(true); pm.expect(p.data).to.eql(null); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][INTERNAL][404][ERR:RESOURCE_NOT_FOUND] Reject restoring unknown voucher",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Internal-Service",
+                "value": "true",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers/ffffffff-ffff-4fff-8fff-ffffffffffff/restore"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 - Tier rule lifecycle",
+      "item": [
+        {
+          "name": "[NORMAL][200] Public lists active tier rules without bearer token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tier-rules"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Tier list contains items\", () => pm.expect(pm.response.json().data.items).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][200] Admin lists active tier rules as Gateway fallback",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tier-rules"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][200] Admin updates Gold tier thresholds",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"minimumPoints\": 1100,\n  \"minimumFlightMiles\": 5100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tier-rules/{{tierRuleId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"tierRuleId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject negative tier threshold",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"minimumPoints\": -1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tier-rules/{{tierRuleId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"tierRuleId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject protected tier update fields",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tier\": \"DIAMOND\",\n  \"status\": \"INACTIVE\",\n  \"minimumPoints\": 1200\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tier-rules/{{tierRuleId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"tierRuleId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger updating tier rule",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"minimumPoints\": 1200\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tier-rules/{{tierRuleId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"tierRuleId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][200] Admin inactivates tier rule according to contract",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"INACTIVE\",\n  \"reason\": \"Policy revision\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tier-rules/{{tierRuleId}}/status"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"tierRuleId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown tier status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ARCHIVED\",\n  \"reason\": \"Unknown status\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tier-rules/{{tierRuleId}}/status"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"tierRuleId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger changing tier status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"INACTIVE\",\n  \"reason\": \"Unauthorized\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tier-rules/{{tierRuleId}}/status"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"tierRuleId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:RESOURCE_CONFLICT] Reject duplicate active Gold tier",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tier\": \"GOLD\",\n  \"minimumPoints\": 10000,\n  \"minimumFlightMiles\": 5000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tier-rules"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][204] Delete Silver seed rule before replacement",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tier-rules/{{silverTierRuleId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"silverTierRuleId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][201] Create replacement Silver tier rule",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tier\": \"SILVER\",\n  \"minimumPoints\": 0,\n  \"minimumFlightMiles\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tier-rules"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([200,201,202].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.id;",
+                  "  if (value) pm.environment.set(\"createdTierRuleId\", value);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:RESOURCE_CONFLICT] Reject duplicate replacement Silver tier",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tier\": \"SILVER\",\n  \"minimumPoints\": 0,\n  \"minimumFlightMiles\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tier-rules"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown tier enum",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tier\": \"PLATINUM\",\n  \"minimumPoints\": 20000,\n  \"minimumFlightMiles\": 50000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tier-rules"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger creating tier rule",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tier\": \"SILVER\",\n  \"minimumPoints\": 0,\n  \"minimumFlightMiles\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tier-rules"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][204] Delete replacement Silver tier rule",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tier-rules/{{createdTierRuleId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"createdTierRuleId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Reject deleting unknown tier rule",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tier-rules/ffffffff-ffff-4fff-8fff-ffffffffffff"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject passenger deleting tier rule",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tier-rules/{{tierRuleId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"tierRuleId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 - Voucher cleanup",
+      "item": [
+        {
+          "name": "[NORMAL][204] Delete createdVoucherId when created",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers/{{createdVoucherId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"createdVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][204] Delete boundaryVoucherId when created",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers/{{boundaryVoucherId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"boundaryVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NORMAL][204] Delete unexpectedProtectedVoucherId when created",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/vouchers/{{unexpectedProtectedVoucherId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"unexpectedProtectedVoucherId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; request skipped; collection continues`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

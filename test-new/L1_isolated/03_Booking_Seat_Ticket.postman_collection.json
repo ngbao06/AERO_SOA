@@ -1,0 +1,4190 @@
+{
+  "info": {
+    "_postman_id": "7a61644e-bc7e-45ce-9b57-f11200000003",
+    "name": "3 - Booking Seat Ticket Isolated",
+    "description": "Isolated contract tests for all 16 Booking, Seat and Ticket runtime endpoints. Health and Identity bootstrap logins are excluded from the endpoint count. Reset/reseed databases before a full run because ticket upgrade/use and booking cancellation mutate fixtures.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.collectionVariables.get(\"bookingSuiteStartedAt\")) pm.collectionVariables.set(\"bookingSuiteStartedAt\", new Date().toISOString());"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const match = pm.info.requestName.match(/^\\[(NORMAL|BOUNDARY|ABNORMAL)\\](?:\\[RUNTIME\\])?\\[(\\d{3})\\](?:\\[ERR:([A-Z0-9_]+)\\])?/);",
+          "pm.test(\"Request name declares expected status\", function () { pm.expect(match).to.not.eql(null); });",
+          "if (match) {",
+          "  const expected = Number(match[2]);",
+          "  const expectedError = match[3];",
+          "  console.log(`[HTTP] ${pm.info.requestName} | expected=${expected} actual=${pm.response.code}`);",
+          "  pm.test(`HTTP status: expected ${expected}, actual ${pm.response.code}`, function () { pm.expect(pm.response.code).to.eql(expected); });",
+          "  pm.test(\"Response time is below 1500 ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1500); });",
+          "  if (expected === 204) {",
+          "    pm.test(\"204 response body is empty\", function () { pm.expect(pm.response.text()).to.eql(\"\"); });",
+          "  } else {",
+          "    pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+          "    let payload;",
+          "    pm.test(\"Response is valid JSON\", function () { payload = pm.response.json(); pm.expect(payload).to.be.an(\"object\"); });",
+          "    if (payload) {",
+          "      pm.test(\"Response envelope follows APIs.md\", function () {",
+          "        pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+          "        pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+          "        pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+          "        pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+          "      });",
+          "      if (expected >= 200 && expected < 300) {",
+          "        pm.test(\"Success envelope is consistent\", function () { pm.expect(payload.success).to.eql(true); pm.expect(payload.data).to.not.eql(null); pm.expect(payload.error).to.eql(null); });",
+          "      } else {",
+          "        pm.test(\"Error envelope is consistent\", function () {",
+          "          pm.expect(payload.success).to.eql(false); pm.expect(payload.data).to.eql(null); pm.expect(payload.error).to.be.an(\"object\");",
+          "          pm.expect(payload.error).to.have.all.keys(\"code\", \"details\"); pm.expect(payload.error.details).to.be.an(\"array\");",
+          "          if (expectedError) pm.expect(payload.error.code).to.eql(expectedError);",
+          "        });",
+          "      }",
+          "    }",
+          "  }",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "bookingSuiteStartedAt",
+      "value": ""
+    },
+    {
+      "key": "bookingRunUuid",
+      "value": ""
+    },
+    {
+      "key": "identityDocumentA",
+      "value": ""
+    },
+    {
+      "key": "identityDocumentB",
+      "value": ""
+    },
+    {
+      "key": "identityDocumentC",
+      "value": ""
+    },
+    {
+      "key": "multiLockSessionId",
+      "value": ""
+    },
+    {
+      "key": "conflictSessionId",
+      "value": ""
+    },
+    {
+      "key": "emptyLockSessionId",
+      "value": ""
+    },
+    {
+      "key": "duplicateLockSessionId",
+      "value": ""
+    },
+    {
+      "key": "missingFlightSessionId",
+      "value": ""
+    },
+    {
+      "key": "anonymousLockSessionId",
+      "value": ""
+    },
+    {
+      "key": "adminLockSessionId",
+      "value": ""
+    },
+    {
+      "key": "ownershipSessionId",
+      "value": ""
+    },
+    {
+      "key": "bookingSessionId",
+      "value": ""
+    },
+    {
+      "key": "lastSkippedPrerequisite",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Health check and run initialization",
+      "item": [
+        {
+          "name": "[NORMAL][200] Gateway health before Booking tests",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const runUuid = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "pm.collectionVariables.set(\"bookingRunUuid\", runUuid);",
+                  "pm.collectionVariables.set(\"identityDocumentA\", `ID-${runUuid}`);",
+                  "pm.collectionVariables.set(\"identityDocumentB\", `ID-${pm.variables.replaceIn(\"{{$guid}}\")}`);",
+                  "pm.collectionVariables.set(\"identityDocumentC\", `ID-${pm.variables.replaceIn(\"{{$guid}}\")}`);",
+                  "const volatileNames = [\"adminToken\",\"passengerToken\",\"passenger2Token\",\"gateToken\",\"availableSeatA\",\"availableSeatB\",\"availableSeatC\",\"availableSeatD\",\"availableSeatE\",\"multiSeatLockId\",\"releaseSeatLockId\",\"ownershipSeatLockId\",\"bookingSeatLockId\",\"createdBookingId\",\"createdBookingTicketId\",\"createdBookingPnr\",\"initiateBookingId\",\"unexpectedAdminLockId\",\"unexpectedProtectedBookingId\",\"issuedTicketQrCode\",\"lockedTicketId\"];",
+                  "volatileNames.forEach((name) => pm.environment.unset(name));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Gateway reports UP\", () => pm.expect(pm.response.json().data).to.deep.eql({ status: \"UP\" }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/health",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - Bootstrap authentication",
+      "item": [
+        {
+          "name": "[NORMAL][200] Login admin and save token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"adminToken\", data.accessToken);",
+                  "  pm.environment.set(\"adminUserId\", data.userProfile.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Login returns the expected role and token pair\", function () {",
+                  "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.userProfile.role).to.eql(\"ADMIN\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Login passenger and save token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"passengerToken\", data.accessToken);",
+                  "  pm.environment.set(\"passengerUserId\", data.userProfile.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Login returns the expected role and token pair\", function () {",
+                  "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.userProfile.role).to.eql(\"PASSENGER\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"passenger1@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Login second passenger and save token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"passenger2Token\", data.accessToken);",
+                  "  pm.environment.set(\"passenger2UserId\", data.userProfile.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Login returns the expected role and token pair\", function () {",
+                  "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.userProfile.role).to.eql(\"PASSENGER\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"passenger2@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Login gate agent and save token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.environment.set(\"gateToken\", data.accessToken);",
+                  "  pm.environment.set(\"gateUserId\", data.userProfile.id);",
+                  "  pm.environment.set(\"token\", data.accessToken);",
+                  "  pm.test(\"Login returns the expected role and token pair\", function () {",
+                  "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(data.userProfile.role).to.eql(\"GATE_AGENT\");",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"gateagent@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject wrong admin password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@aero.test\",\n  \"password\": \"WrongPassword!123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Seat map",
+      "item": [
+        {
+          "name": "[NORMAL][200] Get seat map and select available seats dynamically",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"e2eFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json().data;",
+                  "  const available = data.items.filter((seat) => seat.status === \"AVAILABLE\" && seat.cabinClass === \"ECONOMY\");",
+                  "  pm.test(\"Seat map belongs to the requested flight\", () => pm.expect(data.flightId).to.eql(pm.environment.get(\"e2eFlightId\")));",
+                  "  pm.test(\"At least five Economy seats are available\", () => pm.expect(available.length).to.be.at.least(5));",
+                  "  [\"A\",\"B\",\"C\",\"D\",\"E\"].forEach((suffix, index) => { if (available[index]) pm.environment.set(`availableSeat${suffix}`, available[index].seatNumber); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/{{e2eFlightId}}/seats?includeTemporaryLocks=true",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][200] Filter seat map by cabin class and hide temporary locks",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"e2eFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Only visible Business seats are returned\", () => pm.response.json().data.items.forEach((s) => { pm.expect(s.cabinClass).to.eql(\"BUSINESS\"); pm.expect(s.temporarilyLocked).to.eql(false); }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/{{e2eFlightId}}/seats?cabinClass=BUSINESS&includeTemporaryLocks=false",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed flight UUID in seat map",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/not-a-uuid/seats",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][200] Return empty seat map for unknown flight UUID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Unknown flight has no seats\", () => pm.expect(pm.response.json().data.items).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/ffffffff-ffff-4fff-8fff-ffffffffffff/seats",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown cabin class",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"e2eFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/{{e2eFlightId}}/seats?cabinClass=PREMIUM",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Seat locks and release",
+      "item": [
+        {
+          "name": "[NORMAL][201] Lock multiple available seats atomically",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"e2eFlightId\",\"availableSeatA\",\"availableSeatB\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.collectionVariables.set(\"multiLockSessionId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.lockId;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"multiSeatLockId\", value);",
+                  "}",
+                  "if (pm.response.code === 201) pm.test(\"Lock response contains both seats and a future expiry\", () => { const d=pm.response.json().data; pm.expect(d.seatNumbers).to.have.members([pm.environment.get(\"availableSeatA\"), pm.environment.get(\"availableSeatB\")]); pm.expect(Date.parse(d.expiresAt)).to.be.above(Date.now()); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatA}}\",\n    \"{{availableSeatB}}\"\n  ],\n  \"sessionId\": \"{{multiLockSessionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:SEAT_ALREADY_LOCKED] Reject lock conflict on an already locked seat",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passenger2Token\",\"e2eFlightId\",\"availableSeatA\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.collectionVariables.set(\"conflictSessionId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passenger2Token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatA}}\"\n  ],\n  \"sessionId\": \"{{conflictSessionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject empty seat number list",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"e2eFlightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.collectionVariables.set(\"emptyLockSessionId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [],\n  \"sessionId\": \"{{emptyLockSessionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject duplicate seat numbers in one lock request",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"e2eFlightId\",\"availableSeatC\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.collectionVariables.set(\"duplicateLockSessionId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatC}}\",\n    \"{{availableSeatC}}\"\n  ],\n  \"sessionId\": \"{{duplicateLockSessionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject lock without flight ID",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.collectionVariables.set(\"missingFlightSessionId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seatNumbers\": [\n    \"12A\"\n  ],\n  \"sessionId\": \"{{missingFlightSessionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject seat lock without bearer token",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"e2eFlightId\",\"availableSeatC\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.collectionVariables.set(\"anonymousLockSessionId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatC}}\"\n  ],\n  \"sessionId\": \"{{anonymousLockSessionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject Admin creating a Passenger seat lock",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"e2eFlightId\",\"availableSeatC\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.collectionVariables.set(\"adminLockSessionId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.lockId;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"unexpectedAdminLockId\", value);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatC}}\"\n  ],\n  \"sessionId\": \"{{adminLockSessionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Release an owned seat lock",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"multiSeatLockId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/seats/locks/{{multiSeatLockId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Reject releasing an unknown lock",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/seats/locks/ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][201] Create a lock used for ownership validation",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"e2eFlightId\",\"availableSeatD\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.collectionVariables.set(\"ownershipSessionId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.lockId;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"ownershipSeatLockId\", value);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatD}}\"\n  ],\n  \"sessionId\": \"{{ownershipSessionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Hide another passenger seat lock on release",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passenger2Token\",\"ownershipSeatLockId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passenger2Token}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/seats/locks/{{ownershipSeatLockId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Owner cleans up ownership-test lock",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"ownershipSeatLockId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/seats/locks/{{ownershipSeatLockId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][204] Clean up lock unexpectedly accepted for Admin",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"unexpectedAdminLockId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/seats/locks/{{unexpectedAdminLockId}}",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Booking creation",
+      "item": [
+        {
+          "name": "[NORMAL][201] Lock a dynamically selected seat for booking",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"e2eFlightId\",\"availableSeatE\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "pm.collectionVariables.set(\"bookingSessionId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.lockId;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"bookingSeatLockId\", value);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatE}}\"\n  ],\n  \"sessionId\": \"{{bookingSessionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][201] Create booking with an existing seat lock",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"e2eFlightId\",\"bookingSeatLockId\",\"identityDocumentA\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.id || data.bookingId;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"createdBookingId\", value);",
+                  "}",
+                  "if ([201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.tickets && data.tickets[0] && data.tickets[0].id;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"createdBookingTicketId\", value);",
+                  "}",
+                  "if ([201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.tickets && data.tickets[0] && data.tickets[0].pnrCode;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"createdBookingPnr\", value);",
+                  "}",
+                  "if (pm.response.code === 201) pm.test(\"Server owns booking price, user and status\", () => { const d=pm.response.json().data; pm.expect(d.userId).to.eql(pm.environment.get(\"passengerUserId\")); pm.expect(d.status).to.eql(\"PENDING_PAYMENT\"); pm.expect(Number(d.totalAmount)).to.be.above(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatLockId\": \"{{bookingSeatLockId}}\",\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger A\",\n      \"identityDocument\": \"{{identityDocumentA}}\"\n    }\n  ],\n  \"voucherCode\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Reject another passenger reusing a seat lock",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passenger2Token\",\"e2eFlightId\",\"bookingSeatLockId\",\"identityDocumentB\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.id || data.bookingId;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"unexpectedOwnershipBookingId\", value);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passenger2Token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatLockId\": \"{{bookingSeatLockId}}\",\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger B\",\n      \"identityDocument\": \"{{identityDocumentB}}\"\n    }\n  ],\n  \"voucherCode\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:SEAT_ALREADY_LOCKED] Reject expired or invalid seat lock",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"e2eFlightId\",\"identityDocumentB\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatLockId\": \"ffffffff-ffff-4fff-8fff-ffffffffffff\",\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger B\",\n      \"identityDocument\": \"{{identityDocumentB}}\"\n    }\n  ],\n  \"voucherCode\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject booking without passengers",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"e2eFlightId\",\"bookingSeatLockId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatLockId\": \"{{bookingSeatLockId}}\",\n  \"passengers\": [],\n  \"voucherCode\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject server-managed booking fields from client",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"e2eFlightId\",\"bookingSeatLockId\",\"identityDocumentC\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.id || data.bookingId;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"unexpectedProtectedBookingId\", value);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatLockId\": \"{{bookingSeatLockId}}\",\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger C\",\n      \"identityDocument\": \"{{identityDocumentC}}\"\n    }\n  ],\n  \"voucherCode\": null,\n  \"userId\": \"{{passenger2UserId}}\",\n  \"status\": \"CONFIRMED\",\n  \"price\": \"1.00\",\n  \"totalAmount\": \"1.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject booking create without bearer token",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"e2eFlightId\",\"bookingSeatLockId\",\"identityDocumentA\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatLockId\": \"{{bookingSeatLockId}}\",\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger A\",\n      \"identityDocument\": \"{{identityDocumentA}}\"\n    }\n  ],\n  \"voucherCode\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][RUNTIME][201] Initiate booking with dynamically selected seat",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"e2eFlightId\",\"availableSeatA\",\"identityDocumentB\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.bookingId || data.id;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"initiateBookingId\", value);",
+                  "}",
+                  "if ([201].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.lockId || data.seatLockId;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"initiateLockId\", value);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatA}}\"\n  ],\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger B\",\n      \"identityDocument\": \"{{identityDocumentB}}\"\n    }\n  ],\n  \"voucherCode\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/initiate",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][RUNTIME][409][ERR:SEAT_ALREADY_LOCKED] Reject concurrent initiate on the same seat",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passenger2Token\",\"e2eFlightId\",\"availableSeatA\",\"identityDocumentC\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passenger2Token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatA}}\"\n  ],\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger C\",\n      \"identityDocument\": \"{{identityDocumentC}}\"\n    }\n  ],\n  \"voucherCode\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/initiate",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][RUNTIME][400][ERR:VALIDATION_ERROR] Reject initiate when passenger and seat counts differ",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"e2eFlightId\",\"availableSeatB\",\"availableSeatC\",\"identityDocumentA\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatB}}\",\n    \"{{availableSeatC}}\"\n  ],\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger A\",\n      \"identityDocument\": \"{{identityDocumentA}}\"\n    }\n  ],\n  \"voucherCode\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/initiate",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][RUNTIME][422][ERR:BUSINESS_RULE_VIOLATION] Reject initiate for departed flight",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"departedFlightId\",\"identityDocumentA\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"{{departedFlightId}}\",\n  \"seatNumbers\": [\n    \"1A\"\n  ],\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger A\",\n      \"identityDocument\": \"{{identityDocumentA}}\"\n    }\n  ],\n  \"voucherCode\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/initiate",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Booking query, status, payment and cancel",
+      "item": [
+        {
+          "name": "[NORMAL][200] List bookings owned by passenger",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Passenger list contains only owned bookings\", () => pm.response.json().data.items.forEach((b) => pm.expect(b.userId).to.eql(pm.environment.get(\"passengerUserId\"))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings?page=1&pageSize=20",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][200] List bookings at maximum page size",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings?page=1&pageSize=100&status=PENDING_PAYMENT",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject booking page zero",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings?page=0&pageSize=20",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unknown booking status filter",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings?status=UNKNOWN",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Admin lists bookings filtered by passenger",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"passengerUserId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Admin filter returns requested passenger only\", () => pm.response.json().data.items.forEach((b) => pm.expect(b.userId).to.eql(pm.environment.get(\"passengerUserId\"))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings?page=1&pageSize=20&userId={{passengerUserId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject booking list without token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Get dynamically created booking as owner",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"createdBookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Correct booking is returned\", () => pm.expect(pm.response.json().data.id || pm.response.json().data.bookingId).to.eql(pm.environment.get(\"createdBookingId\")));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/{{createdBookingId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Admin gets passenger booking",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"bookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Hide booking from another passenger",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passenger2Token\",\"createdBookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passenger2Token}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/{{createdBookingId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed booking UUID",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/not-a-uuid",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Get booking Saga status",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"createdBookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Status response identifies booking and Saga\", () => { const d=pm.response.json().data; pm.expect(d.bookingId).to.eql(pm.environment.get(\"createdBookingId\")); pm.expect(d.sagaId).to.match(/^[0-9a-f-]{36}$/i); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/{{createdBookingId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][RUNTIME][200] Get payment for seeded booking that has payment fixture",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"bookingId\",\"paymentId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Booking payment matches fixture\", () => { const d=pm.response.json().data; pm.expect(d.bookingId).to.eql(pm.environment.get(\"bookingId\")); pm.expect(d.paymentId).to.eql(pm.environment.get(\"paymentId\")); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/{{bookingId}}/payment",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][RUNTIME][404][ERR:RESOURCE_NOT_FOUND] Return not found when new booking has no payment",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"createdBookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/{{createdBookingId}}/payment",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Reject cancellation by another passenger",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passenger2Token\",\"createdBookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passenger2Token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Unauthorized cancellation attempt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/{{createdBookingId}}/cancel",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject blank cancellation reason",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"createdBookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \" \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/{{createdBookingId}}/cancel",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][202] Cancel dynamically created booking",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"createdBookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 202) pm.test(\"Cancellation starts compensation\", () => { const d=pm.response.json().data; pm.expect(d.bookingId).to.eql(pm.environment.get(\"createdBookingId\")); pm.expect(d.compensationStarted).to.eql(true); pm.expect(d.operationStatus).to.eql(\"COMPENSATING\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Passenger requested cancellation\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/{{createdBookingId}}/cancel",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:INVALID_STATUS_TRANSITION] Reject cancelling booking twice",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"createdBookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Repeated cancellation\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/{{createdBookingId}}/cancel",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 - Ticket access and verification",
+      "item": [
+        {
+          "name": "[NORMAL][200] List passenger tickets",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Ticket list is paginated\", () => { const d=pm.response.json().data; pm.expect(d.items).to.be.an(\"array\"); pm.expect(d.page).to.eql(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets?page=1&pageSize=20",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][200] List tickets at maximum page size with filters",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"flightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets?page=1&pageSize=100&status=ISSUED&flightId={{flightId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject ticket page size above maximum",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets?page=1&pageSize=101",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][401][ERR:AUTHENTICATION_REQUIRED] Reject ticket list without token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Get owned issued ticket and save QR",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"ticketId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([200].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.qrCode;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"issuedTicketQrCode\", value);",
+                  "}",
+                  "if ([200].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.pnrCode;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"issuedTicketPnr\", value);",
+                  "}",
+                  "if (pm.response.code === 200) pm.test(\"Issued ticket does not reveal identity document\", () => { const d=pm.response.json().data; pm.expect(d).to.not.have.property(\"passengerIdentityDocument\"); pm.expect(d.qrCode).to.be.a(\"string\").and.not.empty; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/{{ticketId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Gate agent gets ticket detail",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"ticketId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/{{ticketId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Admin gets ticket detail",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"ticketId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/{{ticketId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Hide ticket from another passenger",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passenger2Token\",\"ticketId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passenger2Token}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/{{ticketId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Get unknown ticket",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject malformed ticket UUID",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/not-a-uuid",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Gate agent finds ticket by PNR",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"seedPnrCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"PNR response excludes sensitive data\", () => { const d=pm.response.json().data; pm.expect(d.pnrCode).to.eql(pm.environment.get(\"seedPnrCode\")); pm.expect(JSON.stringify(d)).to.not.include(\"identityDocument\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/pnr/{{seedPnrCode}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Admin finds ticket by PNR",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"adminToken\",\"seedPnrCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/pnr/{{seedPnrCode}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject Passenger PNR lookup",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"seedPnrCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/pnr/{{seedPnrCode}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Reject unknown PNR",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/pnr/UNKNOWN999",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Gate agent verifies issued ticket QR",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"seedPnrCode\",\"issuedTicketQrCode\",\"flightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Ticket verification succeeds\", () => { const d=pm.response.json().data; pm.expect(d.valid).to.eql(true); pm.expect(d.ticketStatus).to.eql(\"ISSUED\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pnrCode\": \"{{seedPnrCode}}\",\n  \"qrCode\": \"{{issuedTicketQrCode}}\",\n  \"flightId\": \"{{flightId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/verify",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject invalid ticket QR",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"seedPnrCode\",\"flightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pnrCode\": \"{{seedPnrCode}}\",\n  \"qrCode\": \"tampered-qr-payload\",\n  \"flightId\": \"{{flightId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/verify",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject ticket verification for wrong flight",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"seedPnrCode\",\"issuedTicketQrCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pnrCode\": \"{{seedPnrCode}}\",\n  \"qrCode\": \"{{issuedTicketQrCode}}\",\n  \"flightId\": \"ffffffff-ffff-4fff-8fff-ffffffffffff\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/verify",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject verify request missing QR",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"seedPnrCode\",\"flightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pnrCode\": \"{{seedPnrCode}}\",\n  \"flightId\": \"{{flightId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/verify",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject Passenger ticket verification",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"seedPnrCode\",\"issuedTicketQrCode\",\"flightId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pnrCode\": \"{{seedPnrCode}}\",\n  \"qrCode\": \"{{issuedTicketQrCode}}\",\n  \"flightId\": \"{{flightId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/verify",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 - Ticket upgrade and use",
+      "item": [
+        {
+          "name": "[NORMAL][200] Resolve locked ticket fixture by PNR",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"seedLockedPnrCode\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if ([200].includes(pm.response.code)) {",
+                  "  const data = pm.response.json().data;",
+                  "  const value = data.ticketId;",
+                  "  if (value !== undefined && value !== null && value !== \"\") pm.environment.set(\"lockedTicketId\", value);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/pnr/{{seedLockedPnrCode}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject Passenger upgrading ticket",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"ticketId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/{{ticketId}}/upgrade",
+            "description": ""
+          }
+        },
+        {
+          "name": "[BOUNDARY][400][ERR:VALIDATION_ERROR] Reject upgrade to unsupported Economy cabin",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"ticketId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetCabinClass\": \"ECONOMY\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/{{ticketId}}/upgrade",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:INVALID_STATUS_TRANSITION] Reject upgrading non-issued locked ticket",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"lockedTicketId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/{{lockedTicketId}}/upgrade",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Reject upgrading unknown ticket",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/ffffffff-ffff-4fff-8fff-ffffffffffff/upgrade",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Gate agent upgrades issued Economy ticket",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"ticketId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Upgrade assigns Business cabin\", () => { const d=pm.response.json().data; pm.expect(d.ticketId).to.eql(pm.environment.get(\"ticketId\")); pm.expect(d.cabinClass).to.eql(\"BUSINESS\"); pm.expect(d.seatNumber).to.not.eql(d.oldSeatNumber); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/{{ticketId}}/upgrade",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject upgrade after flight departure when fixture exists",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"departedTicketId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"OPERATIONAL_UPGRADE\",\n  \"paymentReference\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/{{departedTicketId}}/upgrade",
+            "description": "Optional fixture: set departedTicketId to an ISSUED Economy ticket on a DEPARTED flight. Missing fixture is skipped without stopping the run."
+          }
+        },
+        {
+          "name": "[ABNORMAL][422][ERR:BUSINESS_RULE_VIOLATION] Reject upgrade when no Business seat fixture exists",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"fullBusinessFlightTicketId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"OPERATIONAL_UPGRADE\",\n  \"paymentReference\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/tickets/{{fullBusinessFlightTicketId}}/upgrade",
+            "description": "Optional fixture: set fullBusinessFlightTicketId to an eligible ticket whose flight has no available Business seat."
+          }
+        },
+        {
+          "name": "[ABNORMAL][403][ERR:FORBIDDEN] Reject Passenger marking ticket used",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"ticketId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/{{ticketId}}/use",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][200] Gate agent marks issued ticket used",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"ticketId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.test(\"Ticket is marked used once\", () => { const d=pm.response.json().data; pm.expect(d.status).to.eql(\"USED\"); pm.expect(Number.isNaN(Date.parse(d.usedAt))).to.eql(false); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/{{ticketId}}/use",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][409][ERR:RESOURCE_CONFLICT] Reject using ticket twice",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\",\"ticketId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/{{ticketId}}/use",
+            "description": ""
+          }
+        },
+        {
+          "name": "[ABNORMAL][404][ERR:RESOURCE_NOT_FOUND] Reject using unknown ticket",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"gateToken\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{gateToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/tickets/ffffffff-ffff-4fff-8fff-ffffffffffff/use",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 - Best-effort cleanup",
+      "item": [
+        {
+          "name": "[NORMAL][202] Cancel booking unexpectedly accepted with protected fields",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"unexpectedProtectedBookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Automated cleanup\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/{{unexpectedProtectedBookingId}}/cancel",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][202] Second passenger cancels unexpectedly accepted ownership booking",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passenger2Token\",\"unexpectedOwnershipBookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passenger2Token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Automated cleanup\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/{{unexpectedOwnershipBookingId}}/cancel",
+            "description": ""
+          }
+        },
+        {
+          "name": "[NORMAL][202] Cancel initiated booking",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredNames = [\"passengerToken\",\"initiateBookingId\"];",
+                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
+                  "if (missingNames.length) {",
+                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
+                  "  console.error(reason);",
+                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{passengerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Automated cleanup after initiate tests\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings/{{initiateBookingId}}/cancel",
+            "description": ""
+          }
+        }
+      ]
+    }
+  ]
+}
