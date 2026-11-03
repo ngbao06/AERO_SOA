@@ -1,0 +1,198 @@
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.backend.booking_seat.app.clients.flight_client import FlightCatalogClient
+from src.backend.booking_seat.app.core.redis_lock import (
+    acquire_seat_locks,
+    get_redis_client,
+    release_lock_by_id,
+    release_seat_lock,
+)
+from src.backend.booking_seat.app.repositories.seat_repository import SeatRepository
+from src.backend.booking_seat.app.schemas.seat import (
+    LockedSeatInfo,
+    SeatItemData,
+    SeatLockResponseData,
+    SeatMapResponseData,
+)
+from src.backend.shared.exceptions.base import AppException, ErrorCode
+
+
+def determine_cabin_class(seat_number: str, cabin_layout: Dict[str, Any]) -> str:
+    """
+    Determines cabin class (BUSINESS or ECONOMY) for a given seat_number based on flight cabinLayout.
+    """
+    if not cabin_layout or not isinstance(cabin_layout, dict):
+        return "ECONOMY"
+    row_str = "".join(ch for ch in seat_number if ch.isdigit())
+    if not row_str:
+        return "ECONOMY"
+    row_num = int(row_str)
+    sections = cabin_layout.get("sections", [])
+    for sec in sections:
+        if row_num in sec.get("rows", []):
+            return str(sec.get("cabinClass", "ECONOMY")).upper()
+    return "ECONOMY"
+
+
+class SeatService:
+    def __init__(self, session: AsyncSession):
+        self.session = session
+        self.seat_repo = SeatRepository(session)
+        self.flight_client = FlightCatalogClient()
+
+    async def get_flight_seats(self, flight_id: str) -> SeatMapResponseData:
+        source = await self.flight_client.get_seats_source(flight_id)
+        flight_verify = await self.flight_client.verify_flight(flight_id)
+
+        raw_economy = flight_verify.get("economyPrice")
+        raw_business = flight_verify.get("businessPrice")
+        if raw_economy is None or raw_business is None:
+            raise AppException(
+                code=ErrorCode.NOT_FOUND,
+                message=f"Pricing information missing for flight {flight_id}",
+                status_code=404,
+            )
+        economy_price = float(raw_economy)
+        business_price = float(raw_business)
+
+        f_uuid = uuid.UUID(flight_id)
+        seats_db = await self.seat_repo.get_seats_by_flight(f_uuid)
+        db_seats = {s.seat_number: s for s in seats_db}
+
+        # Check Redis active locks
+        r = get_redis_client()
+        seats_list: List[SeatItemData] = []
+        sections = source.get("cabinLayout", {}).get("sections", [])
+
+        for section in sections:
+            cabin_class = str(section.get("cabinClass", "ECONOMY")).upper()
+            price = business_price if cabin_class == "BUSINESS" else economy_price
+            for row in section.get("rows", []):
+                for letter in section.get("seatsPerRow", []):
+                    seat_num = f"{row}{letter}"
+                    status = "AVAILABLE"
+
+                    if seat_num in db_seats:
+                        db_seat = db_seats[seat_num]
+                        if db_seat.status in ("SOLD", "BLOCKED"):
+                            status = db_seat.status
+                        elif db_seat.status == "LOCKED":
+                            if db_seat.locked_until and db_seat.locked_until > datetime.now(timezone.utc):
+                                status = "LOCKED"
+
+                    if status == "AVAILABLE":
+                        redis_key = f"lock:flight:{flight_id}:seat:{seat_num}"
+                        if await r.get(redis_key):
+                            status = "LOCKED"
+
+                    seats_list.append(
+                        SeatItemData(
+                            seatNumber=seat_num,
+                            cabinClass=cabin_class,
+                            status=status,
+                            price=price,
+                        )
+                    )
+
+        return SeatMapResponseData(
+            flightId=flight_id,
+            totalSeats=len(seats_list),
+            seats=seats_list,
+        )
+
+    async def lock_seats(
+        self,
+        flight_id: str,
+        seat_numbers: List[str],
+        user_id: Optional[str] = None,
+    ) -> SeatLockResponseData:
+        ttl = 300
+        f_uuid = uuid.UUID(flight_id)
+
+        source = await self.flight_client.get_seats_source(flight_id)
+        cabin_layout = source.get("cabinLayout", {})
+
+        # Check DB persistent status: cannot lock if already SOLD or BLOCKED
+        for sn in seat_numbers:
+            existing = await self.seat_repo.get_seat_by_number(f_uuid, sn)
+            if existing and existing.status in ("SOLD", "BLOCKED"):
+                raise AppException(
+                    code=ErrorCode.SEAT_ALREADY_LOCKED,
+                    message=f"Seat {sn} on flight {flight_id} is already {existing.status}.",
+                    status_code=409,
+                )
+
+        lock_token = await acquire_seat_locks(flight_id, seat_numbers, ttl=ttl, user_id=user_id)
+        expires_at = (datetime.now(timezone.utc) + timedelta(seconds=ttl)).isoformat()
+
+        token_uuid = uuid.UUID(lock_token)
+        until_dt = datetime.now(timezone.utc) + timedelta(seconds=ttl)
+        for sn in seat_numbers:
+            cabin_class = determine_cabin_class(sn, cabin_layout)
+            seat = await self.seat_repo.get_or_create_seat(f_uuid, sn, cabin_class=cabin_class)
+            await self.seat_repo.update_seat_status(
+                seat_id=seat.id,
+                status="LOCKED",
+                lock_token=token_uuid,
+                locked_until=until_dt,
+                expected_version=seat.version,
+            )
+
+        locked_infos = [
+            LockedSeatInfo(
+                seatNumber=sn,
+                lockToken=lock_token,
+                expiresAt=expires_at,
+            )
+            for sn in seat_numbers
+        ]
+
+        return SeatLockResponseData(
+            flightId=flight_id,
+            lockedSeats=locked_infos,
+            ttlSeconds=ttl,
+        )
+
+    async def release_lock_by_id(self, lock_id: str, user_id: Optional[str] = None) -> bool:
+        released_info = await release_lock_by_id(lock_id, user_id=user_id)
+        flight_id_str = released_info.get("flightId")
+        seat_numbers = released_info.get("seatNumbers", [])
+
+        if flight_id_str and seat_numbers:
+            f_uuid = uuid.UUID(flight_id_str)
+            for sn in seat_numbers:
+                seat = await self.seat_repo.get_seat_by_number(f_uuid, sn)
+                if seat:
+                    await self.seat_repo.update_seat_status(
+                        seat_id=seat.id,
+                        status="AVAILABLE",
+                        lock_token=None,
+                        locked_until=None,
+                        expected_version=seat.version,
+                    )
+        return True
+
+    async def release_seat(self, flight_id: str, seat_number: str, lock_token: str) -> bool:
+        released = await release_seat_lock(flight_id, seat_number, lock_token)
+        if not released:
+            raise AppException(
+                code=ErrorCode.FORBIDDEN,
+                message=f"Failed to release seat {seat_number}: invalid or expired lock token.",
+                status_code=403,
+            )
+
+        f_uuid = uuid.UUID(flight_id)
+        seat = await self.seat_repo.get_seat_by_number(f_uuid, seat_number)
+        if seat and str(seat.lock_token) == lock_token:
+            await self.seat_repo.update_seat_status(
+                seat_id=seat.id,
+                status="AVAILABLE",
+                lock_token=None,
+                locked_until=None,
+                expected_version=seat.version,
+            )
+        return True

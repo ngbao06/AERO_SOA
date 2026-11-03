@@ -1,7 +1,9 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Path, Query, status
+from fastapi import APIRouter, Depends, Header, Path, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.backend.booking_seat.app.core.database import get_db_session
 from src.backend.booking_seat.app.schemas.booking import (
     BookingCancelRequest,
     BookingCancelResponseData,
@@ -12,8 +14,8 @@ from src.backend.booking_seat.app.schemas.booking import (
     BookingInitiateRequest,
     BookingStatusData,
 )
-from src.backend.shared.envelopes.response import ResponseEnvelope
-from src.backend.shared.exceptions import NotImplementedException
+from src.backend.booking_seat.app.services.booking_service import BookingService
+from src.backend.shared.envelopes.response import PaginationMeta, ResponseEnvelope
 
 router = APIRouter(prefix="/bookings", tags=["Bookings"])
 
@@ -25,8 +27,18 @@ async def list_bookings(
     status_filter: Optional[str] = Query(None, alias="status"),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100, alias="pageSize"),
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException("Booking search and filtering not implemented yet in Sprint 2.")
+    service = BookingService(db)
+    items, total = await service.list_bookings(
+        user_id_str=user_id,
+        flight_id_str=flight_id,
+        status_filter=status_filter,
+        page=page,
+        page_size=page_size,
+    )
+    pagination = PaginationMeta(page=page, limit=page_size, total=total)
+    return ResponseEnvelope.success_response(data=items, pagination=pagination)
 
 
 @router.post(
@@ -34,30 +46,54 @@ async def list_bookings(
     status_code=status.HTTP_201_CREATED,
     response_model=ResponseEnvelope[BookingCreateResponseData],
 )
-async def create_booking(req: BookingCreateRequest):
-    raise NotImplementedException(
-        "Booking creation with seat locking and saga orchestration not implemented yet in Sprint 2."
-    )
+async def create_booking(
+    req: BookingCreateRequest,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = BookingService(db)
+    data = await service.create_booking(req, user_id=x_user_id)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.post("/initiate", response_model=ResponseEnvelope[BookingInitiatedData])
-async def initiate_booking(req: BookingInitiateRequest):
-    raise NotImplementedException("Saga orchestration for initiate_booking not implemented yet in Sprint 2.")
+async def initiate_booking(
+    req: BookingInitiateRequest,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = BookingService(db)
+    data = await service.initiate_booking(req, user_id=x_user_id)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.get("/{bookingId}", response_model=ResponseEnvelope[BookingDetailResponseData])
-async def get_booking_detail(booking_id: str = Path(..., alias="bookingId")):
-    raise NotImplementedException("Booking lookup not implemented yet in Sprint 2.")
+async def get_booking_detail(
+    booking_id: str = Path(..., alias="bookingId"),
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = BookingService(db)
+    data = await service.get_booking_detail(booking_id)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.post("/{bookingId}/cancel", response_model=ResponseEnvelope[BookingCancelResponseData])
 async def cancel_booking(
     booking_id: str = Path(..., alias="bookingId"),
     req: Optional[BookingCancelRequest] = None,
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException("Booking cancellation not implemented yet in Sprint 2.")
+    service = BookingService(db)
+    reason = req.reason if req else ""
+    data = await service.cancel_booking(booking_id, reason=reason)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.get("/{bookingId}/status", response_model=ResponseEnvelope[BookingStatusData])
-async def get_booking_status(booking_id: str = Path(..., alias="bookingId")):
-    raise NotImplementedException("Booking Saga status tracking not implemented yet in Sprint 2.")
+async def get_booking_status(
+    booking_id: str = Path(..., alias="bookingId"),
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = BookingService(db)
+    data = await service.get_booking_status(booking_id)
+    return ResponseEnvelope.success_response(data=data)

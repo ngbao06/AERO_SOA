@@ -14,6 +14,7 @@ class Settings(BaseServiceSettings):
 
     # Upstream Services
     FLIGHT_SERVICE_URL: str = "http://127.0.0.1:8081"
+    FLIGHT_CATALOG_SERVICE_URL: str = "http://127.0.0.1:8081"
     LOYALTY_SERVICE_URL: str = "http://127.0.0.1:8084"
 
     # Concurrency / Seat Lock
