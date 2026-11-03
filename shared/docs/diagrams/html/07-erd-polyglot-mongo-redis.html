@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AERO_SOA — ERD Part 3: Polyglot MongoDB Collections &amp; Redis Keyspaces</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:       #f7f9fa;
+      --color-paper-2:     #edf2f7;
+      --color-ink:         #1c2430;
+      --color-muted:       #52606d;
+      --color-soft:        #334e68;
+      --color-rule:        rgba(28,36,48,0.14);
+      --color-accent:      #c8430e;
+      --color-accent-tint: rgba(200,67,14,0.08);
+      --color-link:        #07509e;
+      --font-sans:   'Geist', system-ui, sans-serif;
+      --font-serif:  'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:   'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      min-height: 100vh;
+      padding: 2.5rem 2rem;
+      color: var(--color-ink);
+    }
+    .container { max-width: 1280px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-soft);
+      margin-bottom: 0.6rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.85rem, 3vw + 1rem, 2.55rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.12;
+      color: var(--color-ink);
+      margin-bottom: 0.5rem;
+    }
+    .subtitle {
+      font-size: 0.96rem;
+      line-height: 1.55;
+      color: var(--color-muted);
+      max-width: 76ch;
+    }
+    .diagram-container { overflow-x: auto; }
+    svg { width: 100%; min-width: 1200px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr 0.95fr;
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 6px;
+      border: 1px solid var(--color-rule);
+      padding: 1.2rem;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 0.75rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid rgba(28,36,48,0.08);
+    }
+    .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.coral { background: var(--color-accent); }
+    .card-dot.link  { background: var(--color-link); }
+    .card-dot.ink   { background: var(--color-ink); }
+    .card h3 { font-size: 0.875rem; font-weight: 600; color: var(--color-ink); }
+    .card ul { list-style: none; color: var(--color-muted); font-size: 0.8125rem; line-height: 1.55; }
+    .card li { margin-bottom: 0.3rem; padding-left: 0.875rem; position: relative; }
+    .card li::before { content: '—'; position: absolute; left: 0; color: rgba(28,36,48,0.3); }
+    .footer {
+      margin-top: 1.75rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--color-rule);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      color: var(--color-soft);
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <p class="header-eyebrow">Phase 2 · Diagram 07 · NoSQL Data Model (MongoDB &amp; Redis)</p>
+      <h1>ERD Cụm 3 — MongoDB Collections &amp; Redis Keyspaces</h1>
+      <p class="subtitle">Lược đồ tài liệu trên 4 database MongoDB (`booking_mongo`, `loyalty_mongo`, `identity_mongo`, `reporting_mongo`) và cấu trúc khóa-giá trị kèm TTL trên Redis 7.</p>
+    </div>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1200 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="erd3-title erd3-desc">
+        <title id="erd3-title">AERO_SOA MongoDB Collections and Redis Keyspace Model</title>
+        <desc id="erd3-desc">Data model of eight MongoDB collections and Redis key patterns supporting Saga state recovery, immutable loyalty ledgers, notification logs, CQRS read models, and distributed locks.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#52606d"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#c8430e"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#07509e"/>
+          </marker>
+        </defs>
+
+        <!-- Background -->
+        <rect x="0" y="0" width="1200" height="720" fill="#f7f9fa"/>
+
+        <!-- Zones -->
+        <rect x="20" y="24" width="564" height="608" rx="8" fill="rgba(28,36,48,0.02)" stroke="rgba(28,36,48,0.16)" stroke-width="0.8" stroke-dasharray="6,4"/>
+        <rect x="32" y="28" width="276" height="12" rx="2" fill="#f7f9fa"/>
+        <text x="170" y="37" fill="#334e68" font-size="7" font-weight="500" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">BOOKING_MONGO &amp; LOYALTY_MONGO</text>
+
+        <rect x="608" y="24" width="572" height="608" rx="8" fill="rgba(28,36,48,0.02)" stroke="rgba(28,36,48,0.16)" stroke-width="0.8" stroke-dasharray="6,4"/>
+        <rect x="620" y="28" width="320" height="12" rx="2" fill="#f7f9fa"/>
+        <text x="780" y="37" fill="#334e68" font-size="7" font-weight="500" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">IDENTITY_MONGO · REPORTING_MONGO · REDIS 7</text>
+
+        <!-- ===============================================================
+             CONNECTORS
+             =============================================================== -->
+        <!-- saga_instance_states <-> Redis seat_lock -->
+        <path d="M 284 148 H 592 Q 600 148 600 156 V 472 Q 600 480 608 480 H 904" fill="none" stroke="#c8430e" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow-accent)"/>
+        <rect x="548" y="300" width="104" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="600" y="310" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">seat_lock_owner</text>
+
+        <!-- saga_instance_states ..> processed_commands -->
+        <line x1="284" y1="220" x2="320" y2="220" stroke="#07509e" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-link)"/>
+
+        <!-- processed_commands ..> voucher_audit_trail -->
+        <line x1="442" y1="276" x2="442" y2="348" stroke="#52606d" stroke-width="1.1"/>
+
+        <!-- notification_campaigns (1) ── (0..N) notification_logs -->
+        <line x1="876" y1="168" x2="912" y2="168" stroke="#52606d" stroke-width="1.2"/>
+
+        <!-- ===============================================================
+             COLLECTION & KEYSPACE BOXES (8 Entities)
+             =============================================================== -->
+        <!-- 1. saga_instance_states (FOCAL #1) -->
+        <rect x="40" y="60" width="244" height="248" rx="6" fill="#f7f9fa"/>
+        <rect x="40" y="60" width="244" height="248" rx="6" fill="rgba(200,67,14,0.08)" stroke="#c8430e" stroke-width="1.4"/>
+        <rect x="48" y="68" width="44" height="12" rx="2" fill="transparent" stroke="rgba(200,67,14,0.6)" stroke-width="0.8"/>
+        <text x="70" y="77" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">SAGA</text>
+        <text x="176" y="78" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">saga_instance_states</text>
+        <line x1="40" y1="88" x2="284" y2="88" stroke="rgba(200,67,14,0.25)" stroke-width="1"/>
+        <text x="52" y="106" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># _id / sagaId : UUID (PK)</text>
+        <text x="52" y="122" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ bookingId : UUID [UK]</text>
+        <text x="52" y="138" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ userId · flightId : UUID</text>
+        <text x="52" y="154" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  state : String (SEATS_LOCKED...)</text>
+        <text x="52" y="170" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  completedSteps : Array&lt;String&gt;</text>
+        <text x="52" y="186" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  compensationState : String</text>
+        <text x="52" y="202" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  seatLockOwner : UUID</text>
+        <text x="52" y="218" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  paymentId · voucherId : UUID</text>
+        <text x="52" y="234" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  amountSnapshot : Decimal128</text>
+        <text x="52" y="250" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  version : Long (@Version)</text>
+        <text x="52" y="266" fill="#334e68" font-size="9" font-family="'Geist Mono', monospace">  attempts · nextRetryAt</text>
+
+        <!-- 2. loyalty_transaction_history -->
+        <rect x="40" y="348" width="244" height="256" rx="6" fill="#f7f9fa"/>
+        <rect x="40" y="348" width="244" height="256" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="48" y="356" width="52" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.4)" stroke-width="0.8"/>
+        <text x="74" y="365" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">LEDGER</text>
+        <text x="184" y="366" fill="#1c2430" font-size="10" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">loyalty_transaction_history</text>
+        <line x1="40" y1="376" x2="284" y2="376" stroke="rgba(28,36,48,0.14)" stroke-width="1"/>
+        <text x="52" y="394" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># _id : ObjectId (PK)</text>
+        <text x="52" y="410" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ user_id : UUID (Indexed)</text>
+        <text x="52" y="426" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  transaction_type : EARN|REDEEM</text>
+        <text x="52" y="442" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  points_change : Integer</text>
+        <text x="52" y="458" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  balance_after : Integer (&gt;= 0)</text>
+        <text x="52" y="474" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  booking_id : UUID</text>
+        <text x="52" y="490" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  voucher_id : UUID</text>
+        <text x="52" y="506" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  description : String</text>
+        <text x="52" y="522" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  metadata : Object</text>
+        <text x="52" y="538" fill="#334e68" font-size="9" font-family="'Geist Mono', monospace">  &lt;&lt;IMMUTABLE APPEND-ONLY&gt;&gt;</text>
+
+        <!-- 3. processed_commands -->
+        <rect x="320" y="60" width="244" height="216" rx="6" fill="#f7f9fa"/>
+        <rect x="320" y="60" width="244" height="216" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="328" y="68" width="44" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.4)" stroke-width="0.8"/>
+        <text x="350" y="77" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">INBOX</text>
+        <text x="456" y="78" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">processed_commands</text>
+        <line x1="320" y1="88" x2="564" y2="88" stroke="rgba(28,36,48,0.14)" stroke-width="1"/>
+        <text x="332" y="106" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># _id : ObjectId (PK)</text>
+        <text x="332" y="122" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  commandId : String [UK]</text>
+        <text x="332" y="138" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  operationKey : String [UK]</text>
+        <text x="332" y="154" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  eventType : String</text>
+        <text x="332" y="170" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  cachedEvent : Object (Envelope)</text>
+        <text x="332" y="186" fill="#334e68" font-size="9" font-family="'Geist Mono', monospace">  processedAt : Date</text>
+
+        <!-- 4. voucher_audit_trail -->
+        <rect x="320" y="348" width="244" height="256" rx="6" fill="#f7f9fa"/>
+        <rect x="320" y="348" width="244" height="256" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="328" y="356" width="44" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.4)" stroke-width="0.8"/>
+        <text x="350" y="365" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">AUDIT</text>
+        <text x="456" y="366" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">voucher_audit_trail</text>
+        <line x1="320" y1="376" x2="564" y2="376" stroke="rgba(28,36,48,0.14)" stroke-width="1"/>
+        <text x="332" y="394" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># _id : ObjectId (PK)</text>
+        <text x="332" y="410" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ voucherId : String (UUID)</text>
+        <text x="332" y="426" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ bookingId : String (UUID)</text>
+        <text x="332" y="442" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  sagaId : String (UUID)</text>
+        <text x="332" y="458" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  action : APPLIED | RESTORED</text>
+        <text x="332" y="474" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  status : USED | AVAILABLE | EXPIRED</text>
+        <text x="332" y="490" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  operationKey : String</text>
+        <text x="332" y="506" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  details : Object</text>
+        <text x="332" y="522" fill="#334e68" font-size="9" font-family="'Geist Mono', monospace">  timestamp : Date</text>
+
+        <!-- 5. notification_campaigns & activity_logs -->
+        <rect x="632" y="60" width="244" height="224" rx="6" fill="#f7f9fa"/>
+        <rect x="632" y="60" width="244" height="224" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="640" y="68" width="44" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.4)" stroke-width="0.8"/>
+        <text x="662" y="77" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">MONGO</text>
+        <text x="768" y="78" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">notification_campaigns</text>
+        <line x1="632" y1="88" x2="876" y2="88" stroke="rgba(28,36,48,0.14)" stroke-width="1"/>
+        <text x="644" y="106" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># _id : ObjectId (PK)</text>
+        <text x="644" y="122" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  title · subject · template</text>
+        <text x="644" y="138" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  audience : {userIds, roles}</text>
+        <text x="644" y="154" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  status : QUEUED|PROCESSING|...</text>
+        <text x="644" y="170" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  stats : {total, sent, failed}</text>
+        <line x1="632" y1="186" x2="876" y2="186" stroke="rgba(28,36,48,0.14)" stroke-width="1"/>
+        <text x="754" y="202" fill="#1c2430" font-size="10" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">+ activity_logs (Audit)</text>
+        <text x="644" y="220" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">  actor_id · actor_role · action</text>
+        <text x="644" y="236" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">  target_entity · target_id · metadata</text>
+
+        <!-- 6. notification_logs -->
+        <rect x="912" y="60" width="248" height="224" rx="6" fill="#f7f9fa"/>
+        <rect x="912" y="60" width="248" height="224" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="920" y="68" width="44" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.4)" stroke-width="0.8"/>
+        <text x="942" y="77" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">MONGO</text>
+        <text x="1048" y="78" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">notification_logs</text>
+        <line x1="912" y1="88" x2="1160" y2="88" stroke="rgba(28,36,48,0.14)" stroke-width="1"/>
+        <text x="924" y="106" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># _id : ObjectId (PK)</text>
+        <text x="924" y="122" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  event_id + channel [UK]</text>
+        <text x="924" y="138" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ user_id : UUID</text>
+        <text x="924" y="154" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  channel : EMAIL | WEBSOCKET</text>
+        <text x="924" y="170" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  template : ETICKET | OTP | ...</text>
+        <text x="924" y="186" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  status : SENT | FAILED</text>
+        <text x="924" y="202" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  provider_response : Object</text>
+        <text x="924" y="218" fill="#334e68" font-size="9" font-family="'Geist Mono', monospace">  timestamp : Date</text>
+
+        <!-- 7. report_snapshots & flight_status_updates -->
+        <rect x="632" y="348" width="244" height="256" rx="6" fill="#f7f9fa"/>
+        <rect x="632" y="348" width="244" height="256" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="640" y="356" width="44" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.4)" stroke-width="0.8"/>
+        <text x="662" y="365" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">CQRS</text>
+        <text x="768" y="366" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">report_snapshots</text>
+        <line x1="632" y1="376" x2="876" y2="376" stroke="rgba(28,36,48,0.14)" stroke-width="1"/>
+        <text x="644" y="394" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># _id : ObjectId (PK)</text>
+        <text x="644" y="410" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  report_type : OVERVIEW|REVENUE</text>
+        <text x="644" y="426" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  snapshot_at : Date (Indexed)</text>
+        <text x="644" y="442" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  data : {totalRevenue, loadFactor}</text>
+        <text x="644" y="458" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  schema_version : String</text>
+        <line x1="632" y1="476" x2="876" y2="476" stroke="rgba(28,36,48,0.14)" stroke-width="1"/>
+        <text x="754" y="494" fill="#1c2430" font-size="10" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">+ flight_status_updates</text>
+        <text x="644" y="512" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">  flight_id · previous_status · new_status</text>
+        <text x="644" y="528" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">  reason · changed_by · timestamp</text>
+
+        <!-- 8. Redis Keyspace (FOCAL #2) -->
+        <rect x="904" y="348" width="256" height="256" rx="6" fill="#f7f9fa"/>
+        <rect x="904" y="348" width="256" height="256" rx="6" fill="rgba(200,67,14,0.08)" stroke="#c8430e" stroke-width="1.4"/>
+        <rect x="912" y="356" width="44" height="12" rx="2" fill="transparent" stroke="rgba(200,67,14,0.6)" stroke-width="0.8"/>
+        <text x="934" y="365" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">REDIS</text>
+        <text x="1044" y="366" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Redis 7 Keyspaces &amp; TTLs</text>
+        <line x1="904" y1="376" x2="1160" y2="376" stroke="rgba(200,67,14,0.25)" stroke-width="1"/>
+        <text x="916" y="396" fill="#c8430e" font-size="8" font-weight="600" font-family="'Geist Mono', monospace">1. lock:seat:{flightId}:{seatNo}</text>
+        <text x="916" y="410" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">   Val: ownerToken|userId · TTL: 300s</text>
+        <text x="916" y="430" fill="#c8430e" font-size="8" font-weight="600" font-family="'Geist Mono', monospace">2. idempotency:payment:{key}</text>
+        <text x="916" y="444" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">   Val: {status,fingerprint,data} · 24h</text>
+        <text x="916" y="464" fill="#1c2430" font-size="8" font-weight="600" font-family="'Geist Mono', monospace">3. auth:refresh:{userId}:{jti}</text>
+        <text x="916" y="478" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">   Val: SHA-256 hash · TTL: 7 days</text>
+        <text x="916" y="498" fill="#1c2430" font-size="8" font-weight="600" font-family="'Geist Mono', monospace">4. auth:blacklist:{jti}</text>
+        <text x="916" y="512" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">   Val: "revoked" · TTL: ≤ 900s</text>
+        <text x="916" y="532" fill="#1c2430" font-size="8" font-weight="600" font-family="'Geist Mono', monospace">5. otp:payment:{paymentId}</text>
+        <text x="916" y="546" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">   Val: HMAC-SHA256 · TTL: 300s</text>
+        <text x="916" y="566" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace">6. flights:search:{hash} (Cache)</text>
+
+        <!-- ===============================================================
+             BOTTOM LEGEND STRIP
+             =============================================================== -->
+        <line x1="20" y1="652" x2="1180" y2="652" stroke="rgba(28,36,48,0.14)" stroke-width="0.8"/>
+        <text x="24" y="680" fill="#334e68" font-size="8" font-weight="500" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="96" y="671" width="14" height="10" rx="2" fill="rgba(200,67,14,0.08)" stroke="#c8430e" stroke-width="1.2"/>
+        <text x="116" y="680" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Focal State Machine &amp; Distributed Lock Store</text>
+
+        <rect x="380" y="671" width="14" height="10" rx="2" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <text x="400" y="680" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Immutable / Append-Only / CQRS Collection</text>
+
+        <line x1="652" y1="676" x2="680" y2="676" stroke="#c8430e" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow-accent)"/>
+        <text x="688" y="680" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Lock Token Correlation</text>
+
+        <line x1="848" y1="676" x2="876" y2="676" stroke="#07509e" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-link)"/>
+        <text x="884" y="680" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Saga Command Idempotency Correlation</text>
+      </svg>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-dot coral"></span>
+          <h3>Phục hồi Saga (`saga_instance_states`)</h3>
+        </div>
+        <ul>
+          <li>Lưu tại <code>booking_mongo</code>, sử dụng khóa lạc quan <code>@Version</code> để ngăn hai instance orchestrator xử lý trùng một bước chuyển trạng thái.</li>
+          <li>Lưu <code>seatLockOwner</code> và <code>amountSnapshot</code> để phục hồi hoặc bồi hoàn chính xác khi service khởi động lại (NFR-AVAIL-03).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-dot link"></span>
+          <h3>Sổ cái Bất biến &amp; Inbox (`loyalty_mongo`)</h3>
+        </div>
+        <ul>
+          <li><code>loyalty_transaction_history</code> tuyệt đối không cho phép <code>UPDATE</code> hay <code>DELETE</code>; mọi giao dịch hoàn điểm đều tạo bản ghi mới.</li>
+          <li><code>processed_commands</code> lưu lại <code>cachedEvent</code> theo <code>commandId</code> / <code>operationKey</code> để phát lại kết quả khi RabbitMQ retry.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-dot ink"></span>
+          <h3>Chiến lược Khóa &amp; Băm trên Redis 7</h3>
+        </div>
+        <ul>
+          <li>Khóa ghế và OTP thanh toán có cùng TTL <code>300s</code> (5 phút).</li>
+          <li>Refresh Token và OTP không bao giờ lưu dạng plaintext trên Redis mà chỉ lưu giá trị băm <code>SHA-256</code> / <code>HMAC-SHA256</code>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>AERO_SOA · ERD Part 3 (MongoDB &amp; Redis)</span>
+      <span>Verified against 06_init_mongo.js &amp; Python Document Models</span>
+    </div>
+  </div>
+</body>
+</html>
+

@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AERO_SOA — Danh mục Toàn bộ 17 Sơ đồ Kỹ thuật (HTML &amp; SVG)</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f7f9fa;
+    --paper-2: #edf2f7;
+    --ink: #1c2430;
+    --muted: #52606d;
+    --soft: #334e68;
+    --accent: #c8430e;
+    --accent-tint: rgba(200, 67, 14, 0.08);
+    --link: #07509e;
+    --rule: rgba(28, 36, 48, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    padding: 40px 44px 64px;
+    line-height: 1.5;
+  }
+  .page { max-width: 1380px; margin: 0 auto; }
+  .hero {
+    background: #ffffff;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    padding: 28px 32px;
+    margin-bottom: 32px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 24px;
+  }
+  .eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+  h1 {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    margin-bottom: 8px;
+  }
+  .subtitle {
+    font-size: 14px;
+    color: var(--muted);
+    max-width: 860px;
+  }
+  .stats {
+    display: flex;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+  .stat-box {
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 12px 18px;
+    text-align: center;
+  }
+  .stat-num {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--accent);
+  }
+  .stat-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .phase-section {
+    margin-bottom: 32px;
+  }
+  .phase-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .phase-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 600;
+    background: var(--accent-tint);
+    color: var(--accent);
+    border: 1px solid rgba(200, 67, 14, 0.3);
+    padding: 3px 10px;
+    border-radius: 4px;
+    text-transform: uppercase;
+  }
+  .phase-title {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(410px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    background: #ffffff;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .card-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--soft);
+    margin-bottom: 4px;
+  }
+  .card h3 {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 6px;
+  }
+  .card p {
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .actions {
+    display: flex;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--paper-2);
+  }
+  .btn {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    text-decoration: none;
+    padding: 6px 12px;
+    border-radius: 6px;
+    transition: opacity 0.15s;
+  }
+  .btn-html {
+    background: var(--accent);
+    color: #ffffff;
+  }
+  .btn-svg {
+    background: var(--paper-2);
+    color: var(--link);
+    border: 1px solid var(--rule);
+  }
+  .btn:hover { opacity: 0.88; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="hero">
+    <div>
+      <div class="eyebrow">AERO_SOA · ARCHITECTURE &amp; ENGINEERING DIAGRAM SUITE</div>
+      <h1>Danh Mục Toàn Bộ 17 Sơ Đồ Kỹ Thuật Hệ Thống AERO_SOA</h1>
+      <p class="subtitle">Bộ sơ đồ được xây dựng đồng bộ từ tài liệu đặc tả (<code>shared/docs/*.md</code>) và mã nguồn thực tế của 6 Microservices, API Gateway cùng ứng dụng React Web Client (<code>http://localhost:3000/</code>). Mỗi sơ đồ đều có bản <strong>.html</strong> và file vector <strong>.svg</strong> độc lập.</p>
+    </div>
+    <div class="stats">
+      <div class="stat-box">
+        <div class="stat-num">17</div>
+        <div class="stat-label">HTML Diagrams</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num">17</div>
+        <div class="stat-label">SVG Vectors</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num">5</div>
+        <div class="stat-label">Phases</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- PHASE 1 -->
+  <section class="phase-section">
+    <div class="phase-header">
+      <span class="phase-badge"><h1>Giai đoạn 1</h1></span>
+      <h2 class="phase-title">Kiến trúc Microservices &amp; Sơ đồ Luồng Dữ liệu (DFD Mức 1 &amp; Mức 2)</h2>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 01 · ARCHITECTURE</div>
+          <h3>Microservices Architecture Diagram</h3>
+          <p>Toàn cảnh 4 tầng: Clients, FastAPI API Gateway (:8080), 6 Microservices chuẩn hóa Python/FastAPI, RabbitMQ Event Bus (aio-pika) và cụm Polyglot Persistence (PostgreSQL, MongoDB, Redis).</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/01-microservices-architecture.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/01-microservices-architecture.svg">Mở file .SVG</a>
+        </div>
+      </div>
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 02 · DFD LEVEL 1</div>
+          <h3>DFD Mức 1 — Tổng quan Luồng Dữ liệu Hệ thống</h3>
+          <p>Phân rã hệ thống thành 6 tiến trình chính (P1.0–P6.0), 4 tác nhân ngoài (Passenger, Gate Agent, Admin, External Gateways) và 6 kho dữ liệu (D1–D6).</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/02-dfd-level-1-overview.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/02-dfd-level-1-overview.svg">Mở file .SVG</a>
+        </div>
+      </div>
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 03 · DFD LEVEL 2 (BOOKING &amp; PAYMENT)</div>
+          <h3>DFD Mức 2 — Phân rã Đặt vé, Khoá ghế &amp; Thanh toán</h3>
+          <p>Chi tiết hóa tiến trình P3.1–P3.3 và P4.1–P4.3 với luồng khoá ghế Redis, lưu trạng thái Saga MongoDB, đối chiếu giá nội bộ và đẩy sự kiện qua Outbox.</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/03-dfd-level-2-booking-payment.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/03-dfd-level-2-booking-payment.svg">Mở file .SVG</a>
+        </div>
+      </div>
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 04 · DFD LEVEL 2 (LOYALTY &amp; POST-FLIGHT)</div>
+          <h3>DFD Mức 2 — Phân rã Loyalty, Voucher &amp; Báo cáo</h3>
+          <p>Chi tiết hóa tiến trình P5.1–P5.4 (áp dụng/khôi phục voucher, cộng điểm nhân hệ số hạng thẻ, đổi điểm) cùng P1.3 Thông báo và P6.1 Báo cáo CQRS.</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/04-dfd-level-2-loyalty-postflight.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/04-dfd-level-2-loyalty-postflight.svg">Mở file .SVG</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PHASE 2 -->
+  <section class="phase-section">
+    <div class="phase-header">
+      <span class="phase-badge"> <h1>Giai đoạn 2</h1></span>
+      <h2 class="phase-title">Sơ đồ Thực thể Liên kết (ERD — PostgreSQL, MongoDB &amp; Redis)</h2>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 05 · ERD CORE FLIGHT &amp; BOOKING</div>
+          <h3>ERD Cụm 1 — Flight Catalog &amp; Booking/Seat (PostgreSQL)</h3>
+          <p>7 bảng quan hệ: airlines, airports, planes, flights, bookings, seats (@Version Optimistic Lock), tickets (AES-GCM PII &amp; PNR QR) cùng quan hệ khoá ngoại và tham chiếu chéo dịch vụ.</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/05-erd-core-flight-booking.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/05-erd-core-flight-booking.svg">Mở file .SVG</a>
+        </div>
+      </div>
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 06 · ERD IDENTITY, PAYMENT &amp; LOYALTY</div>
+          <h3>ERD Cụm 2 — Identity, Payment &amp; Loyalty (PostgreSQL)</h3>
+          <p>8 bảng quan hệ: users, payments, payment_transactions, refunds, outbox_events, tier_rules, loyalty_members, vouchers với đầy đủ kiểu dữ liệu và khoá PK/FK/UK.</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/06-erd-identity-payment-loyalty.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/06-erd-identity-payment-loyalty.svg">Mở file .SVG</a>
+        </div>
+      </div>
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 07 · ERD POLYGLOT MONGO &amp; REDIS</div>
+          <h3>ERD Cụm 3 — MongoDB Collections &amp; Redis Keyspaces</h3>
+          <p>Mô hình hóa 8 cấu trúc NoSQL &amp; In-Memory: saga_instance_states, loyalty_transaction_history, processed_commands, voucher_audit_trail, report_snapshots và các khoá Redis TTL.</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/07-erd-polyglot-mongo-redis.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/07-erd-polyglot-mongo-redis.svg">Mở file .SVG</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PHASE 3 -->
+  <section class="phase-section">
+    <div class="phase-header">
+      <span class="phase-badge"><h1>Giai đoạn 3</h1></span>
+      <h2 class="phase-title">Use Case Diagram &amp; Cấu trúc Cây Giao diện Web Client (localhost:3000)</h2>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 08 · SYSTEM USE CASE</div>
+          <h3>Use Case Diagram — Actor &amp; Chức năng Nghiệp vụ</h3>
+          <p>Mô tả 4 Actor (Passenger/Guest, Gate Agent, System Admin, External Gateways) tương tác với 6 cụm Use Case phân theo Bounded Context, kèm quan hệ «include» và «extend».</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/08-use-case-diagram.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/08-use-case-diagram.svg">Mở file .SVG</a>
+        </div>
+      </div>
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 09 · FRONTEND PAGE TREE</div>
+          <h3>Cây Giao diện Web Client (http://localhost:3000/)</h3>
+          <p>Phân cấp 4 tầng từ App.jsx + Custom Router (utils/navigation.js) xuống Global Shell/Modals, HomePage (/), FlightsPage (/flights), 5 phân mục ProfilePage và Zustand Stores.</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/09-web-client-page-tree.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/09-web-client-page-tree.svg">Mở file .SVG</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PHASE 4 -->
+  <section class="phase-section">
+    <div class="phase-header">
+      <span class="phase-badge"><h1>Giai đoạn 4</h1></span>
+      <h2 class="phase-title">Sequence Diagrams (Đặt vé, Loyalty, Gate Ops) &amp; Activity Diagram (Saga)</h2>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 10 · SEQUENCE BOOKING &amp; SAGA</div>
+          <h3>Sequence Diagram — Đặt vé, Khoá ghế &amp; Thanh toán Saga</h3>
+          <p>Luồng tương tác 5 Lifeline từ khởi tạo đặt vé, kiểm tra REST nội bộ (HTTPX) Flight Catalog, khoá ghế Redis 300s (Lua), áp dụng Voucher đến thanh toán Idempotent và khung ALT Thành công / Bù trừ.</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/10-seq-booking-payment-saga.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/10-seq-booking-payment-saga.svg">Mở file .SVG</a>
+        </div>
+      </div>
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 11 · SEQUENCE LOYALTY EARN &amp; REDEEM</div>
+          <h3>Sequence Diagram — Tích điểm &amp; Đổi điểm lấy Voucher</h3>
+          <p>Kết hợp luồng bất đồng bộ cộng điểm nhân hệ số hạng thẻ khi nhận sự kiện flight.completed (kèm khung OPT nâng hạng) và luồng đồng bộ đổi điểm lấy mã Voucher cá nhân.</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/11-seq-loyalty-redeem-earn.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/11-seq-loyalty-redeem-earn.svg">Mở file .SVG</a>
+        </div>
+      </div>
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 12 · SEQUENCE GATE CHECK &amp; UPGRADE</div>
+          <h3>Sequence Diagram — Xác thực Vé PNR/QR &amp; Nâng hạng Ghế</h3>
+          <p>Luồng nghiệp vụ của Gate Agent tại sân bay: giải mã AES-GCM CCCD, xác thực chữ ký QR và nâng hạng ghế sang khoang Thương gia với khoá Redis + @Version.</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/12-seq-gate-check-upgrade.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/12-seq-gate-check-upgrade.svg">Mở file .SVG</a>
+        </div>
+      </div>
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 13 · ACTIVITY / SWIMLANE SAGA FLOW</div>
+          <h3>Activity Diagram — Luồng Giao dịch Phân tán Saga Đặt vé</h3>
+          <p>Sơ đồ 4 làn (Swimlanes) thể hiện trọn vẹn chuỗi trạng thái tiến (STARTED &rarr; CONFIRMED) và chuỗi hành động bù trừ ngược (Refund &rarr; RestoreVoucher &rarr; ReleaseSeatLock).</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/13-activity-saga-booking-flow.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/13-activity-saga-booking-flow.svg">Mở file .SVG</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PHASE 5 -->
+  <section class="phase-section">
+    <div class="phase-header">
+      <span class="phase-badge"><h1>Giai đoạn 5</h1></span>
+      <h2 class="phase-title">UML Class Diagrams (Chi tiết theo từng Microservice)</h2>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 14 · CLASS BOOKING &amp; SEAT</div>
+          <h3>Class Diagram — Booking &amp; Seat Service (Python / FastAPI)</h3>
+          <p>Mô hình hóa booking_router, BookingService, SeatLockManager, TicketService và các Model Booking, Seat (version), SagaInstanceState.</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/14-class-booking-seat-service.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/14-class-booking-seat-service.svg">Mở file .SVG</a>
+        </div>
+      </div>
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 15 · CLASS PAYMENT SERVICE</div>
+          <h3>Class Diagram — Payment Service (Python / FastAPI &amp; Strategy)</h3>
+          <p>Mô hình hóa payment_router, PaymentService, OutboxService, Payment Model cùng Strategy Interface PaymentGatewayInterface (VNPayGateway, MoMoGateway).</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/15-class-payment-service.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/15-class-payment-service.svg">Mở file .SVG</a>
+        </div>
+      </div>
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 16 · CLASS LOYALTY &amp; VOUCHER</div>
+          <h3>Class Diagram — Loyalty &amp; Voucher Service (Python FastAPI)</h3>
+          <p>Mô hình hóa SagaHandlers, LoyaltyService, VoucherService, LoyaltyHistoryRepository (Motor Mongo) và các SQLAlchemy model LoyaltyMember, TierRule, Voucher.</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/16-class-loyalty-voucher-service.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/16-class-loyalty-voucher-service.svg">Mở file .SVG</a>
+        </div>
+      </div>
+      <div class="card">
+        <div>
+          <div class="card-num">DIAGRAM 17 · CLASS FLIGHT, IDENTITY &amp; ANALYTICS</div>
+          <h3>Class Diagram — Flight Catalog, Identity &amp; Analytics (Python / FastAPI)</h3>
+          <p>Mô hình hóa 3 dịch vụ: FlightInternalRouter &amp; FlightService, AuthService, TokenService &amp; NotificationService, và ReportService (FastAPI).</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-html" href="./html/17-class-flight-identity-analytics.html">Xem bản .HTML</a>
+          <a class="btn btn-svg" href="./svg_images/17-class-flight-identity-analytics.svg">Mở file .SVG</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>
+

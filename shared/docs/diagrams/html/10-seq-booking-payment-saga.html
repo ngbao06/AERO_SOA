@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>10 — Sequence Diagram: Đặt vé, Khoá ghế &amp; Thanh toán Saga</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f7f9fa;
+    --paper-2: #edf2f7;
+    --ink: #1c2430;
+    --muted: #52606d;
+    --soft: #334e68;
+    --accent: #c8430e;
+    --accent-tint: rgba(200, 67, 14, 0.08);
+    --link: #07509e;
+    --rule: rgba(28, 36, 48, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    padding: 36px 40px 48px;
+  }
+  .page { max-width: 1400px; margin: 0 auto; }
+  .header {
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 18px;
+    margin-bottom: 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 24px;
+  }
+  .eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  h1 {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    font-size: 13.5px;
+    color: var(--muted);
+    max-width: 900px;
+    line-height: 1.5;
+  }
+  .meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.6;
+  }
+  .diagram-container {
+    width: 100%;
+    overflow-x: auto;
+    background: #ffffff;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  svg {
+    width: 100%;
+    min-width: 1320px;
+    display: block;
+  }
+  @media print {
+    .diagram-container { overflow-x: visible; }
+    svg { min-width: 0; }
+  }
+  .footer-notes {
+    margin-top: 20px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+  }
+  .note-card {
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .note-card h3 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--soft);
+    margin-bottom: 6px;
+  }
+  .note-card p {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="header">
+    <div>
+      <div class="eyebrow">AERO_SOA · PHASE 4 · SEQUENCE DIAGRAM (BOOKING &amp; PAYMENT SAGA)</div>
+      <h1>10 — Sequence Diagram: Luồng Đặt Vé, Khoá Ghế Redis &amp; Thanh Toán Saga</h1>
+      <p class="subtitle">Mô tả tương tác tuần tự theo thời gian giữa 5 Lifeline từ bước khởi tạo giữ ghế (<code>SeatLockManager</code> + REST kiểm tra chuyến bay), áp dụng Voucher qua RabbitMQ, đến bước thanh toán Idempotent (<code>PaymentService</code>) và nhánh rẽ <code>ALT</code> (Thành công xuất vé PNR vs. Thất bại kích hoạt Compensation).</p>
+    </div>
+    <div class="meta">
+      <div>Lifelines: 5 · Messages: 12 · Fragment: 1 ALT</div>
+      <div>Source: booking_service.py · payment_service.py</div>
+      <div>Profile: aero-web-client</div>
+    </div>
+  </header>
+
+  <div class="diagram-container">
+    <svg viewBox="0 0 1320 820" role="img" aria-labelledby="seq10-title seq10-desc">
+      <title id="seq10-title">Sequence Diagram — Đặt vé, Khoá ghế &amp; Thanh toán Saga</title>
+      <desc id="seq10-desc">Biểu đồ tuần tự 5 lifeline mô tả quá trình đặt vé máy bay, khoá ghế Redis, xác thực chuyến bay qua REST (HTTPX), áp dụng voucher, xử lý thanh toán và rẽ nhánh ALT thành công hoặc bù trừ Saga.</desc>
+      <defs>
+        <marker id="arrow-sync" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#07509e"/>
+        </marker>
+        <marker id="arrow-return" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#52606d"/>
+        </marker>
+        <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#c8430e"/>
+        </marker>
+        <marker id="arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polyline points="0 0, 8 3, 0 6" fill="none" stroke="#52606d" stroke-width="1.2"/>
+        </marker>
+      </defs>
+
+      <!-- ========================================================= -->
+      <!-- LIFELINES (5 Vertical Dashed Lines: x=130, 395, 660, 925, 1190) -->
+      <!-- ========================================================= -->
+      <line x1="130" y1="84" x2="130" y2="756" stroke="rgba(28, 36, 48, 0.22)" stroke-width="1.2" stroke-dasharray="4,4"/>
+      <line x1="395" y1="84" x2="395" y2="756" stroke="rgba(28, 36, 48, 0.22)" stroke-width="1.2" stroke-dasharray="4,4"/>
+      <line x1="660" y1="84" x2="660" y2="756" stroke="rgba(28, 36, 48, 0.22)" stroke-width="1.2" stroke-dasharray="4,4"/>
+      <line x1="925" y1="84" x2="925" y2="756" stroke="rgba(28, 36, 48, 0.22)" stroke-width="1.2" stroke-dasharray="4,4"/>
+      <line x1="1190" y1="84" x2="1190" y2="756" stroke="rgba(28, 36, 48, 0.22)" stroke-width="1.2" stroke-dasharray="4,4"/>
+
+      <!-- ========================================================= -->
+      <!-- COMBINED FRAGMENT: ALT [Webhook IPN Signature Valid vs Failed] -->
+      <!-- ========================================================= -->
+      <rect x="86" y="452" width="1148" height="276" rx="4" fill="rgba(28, 36, 48, 0.02)" stroke="rgba(28, 36, 48, 0.24)" stroke-width="1.2"/>
+      <rect x="86" y="452" width="46" height="18" rx="2" fill="#f7f9fa" stroke="rgba(28, 36, 48, 0.24)" stroke-width="1"/>
+      <text x="109" y="464" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" letter-spacing="0.12em" fill="#52606d">ALT</text>
+      <text x="142" y="465" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#334e68">[1. Payment Succeeded: Webhook HMAC Valid &amp; Amount Match]</text>
+
+      <!-- ALT Divider Line -->
+      <line x1="94" y1="596" x2="1226" y2="596" stroke="rgba(28, 36, 48, 0.22)" stroke-width="1.1" stroke-dasharray="5,4"/>
+      <text x="102" y="614" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#c8430e">[2. else: Payment Failed or Lock TTL Expired (Compensation Saga)]</text>
+
+      <!-- ========================================================= -->
+      <!-- ACTIVATION BARS (w=8, centered on lifelines) -->
+      <!-- ========================================================= -->
+      <!-- Passenger -->
+      <rect x="126" y="108" width="8" height="604" fill="rgba(28, 36, 48, 0.07)" stroke="#52606d" stroke-width="0.8"/>
+      <!-- Booking & Seat Orchestrator -->
+      <rect x="391" y="116" width="8" height="248" fill="rgba(200, 67, 14, 0.12)" stroke="#c8430e" stroke-width="0.9"/>
+      <rect x="391" y="408" width="8" height="28" fill="rgba(28, 36, 48, 0.07)" stroke="#52606d" stroke-width="0.8"/>
+      <rect x="391" y="486" width="8" height="96" fill="rgba(200, 67, 14, 0.12)" stroke="#c8430e" stroke-width="0.9"/>
+      <rect x="391" y="628" width="8" height="84" fill="rgba(28, 36, 48, 0.07)" stroke="#52606d" stroke-width="0.8"/>
+      <!-- Flight Catalog REST -->
+      <rect x="656" y="148" width="8" height="44" fill="rgba(28, 36, 48, 0.07)" stroke="#52606d" stroke-width="0.8"/>
+      <!-- Loyalty & Voucher -->
+      <rect x="921" y="264" width="8" height="48" fill="rgba(28, 36, 48, 0.07)" stroke="#52606d" stroke-width="0.8"/>
+      <rect x="921" y="660" width="8" height="32" fill="rgba(28, 36, 48, 0.07)" stroke="#52606d" stroke-width="0.8"/>
+      <!-- Payment Service -->
+      <rect x="1186" y="384" width="8" height="304" fill="rgba(28, 36, 48, 0.07)" stroke="#52606d" stroke-width="0.8"/>
+
+      <!-- ========================================================= -->
+      <!-- MESSAGES (12 Horizontal Arrows, top -> down) -->
+      <!-- ========================================================= -->
+
+      <!-- Msg 1: Passenger -> BookingService (POST /api/v1/bookings/initiate + create) -->
+      <line x1="134" y1="120" x2="391" y2="120" stroke="#07509e" stroke-width="1.4" marker-end="url(#arrow-sync)"/>
+      <text x="262" y="113" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="500" fill="#1c2430">1. POST /api/v1/bookings (flightId, seatIds, passengerPII, voucherCode)</text>
+
+      <!-- Msg 2: BookingService -> Flight Catalog REST (VerifyFlightStatus via HTTPX) -->
+      <line x1="399" y1="156" x2="656" y2="156" stroke="#07509e" stroke-width="1.4" marker-end="url(#arrow-sync)"/>
+      <text x="527" y="149" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="500" fill="#07509e">2. REST GET /internal/flights/{id}/verify (HTTPX)</text>
+
+      <!-- Msg 3: Flight Catalog -> BookingService (Return Bookable + Fares) -->
+      <line x1="656" y1="188" x2="399" y2="188" stroke="#52606d" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-return)"/>
+      <text x="527" y="181" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">3. is_bookable=true, economy/business fares</text>
+
+      <!-- Self-Note on BookingService: Redis SET NX EX 300 + PG seats HELD + Mongo Saga SEATS_LOCKED -->
+      <path d="M 399 212 H 435 V 236 H 399" fill="none" stroke="#c8430e" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+      <text x="443" y="222" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#c8430e">SeatLockManager.try_acquire(Redis NX 300s)</text>
+      <text x="443" y="234" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">+ AES-GCM encrypt CCCD + Saga=SEATS_LOCKED</text>
+
+      <!-- Msg 4: BookingService -> Loyalty & Voucher (Async Command saga.voucher.apply) -->
+      <line x1="399" y1="268" x2="921" y2="268" stroke="#52606d" stroke-width="1.3" stroke-dasharray="5,3" marker-end="url(#arrow-open)"/>
+      <text x="660" y="261" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9" fill="#1c2430">4. AMQP Cmd: saga.voucher.apply (code, booking_amount)</text>
+
+      <!-- Msg 5: Loyalty & Voucher -> BookingService (Async Event voucher.applied) -->
+      <line x1="921" y1="304" x2="399" y2="304" stroke="#52606d" stroke-width="1.3" stroke-dasharray="5,3" marker-end="url(#arrow-open)"/>
+      <text x="660" y="297" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">5. AMQP Event: voucher.applied (discount_amount, final_amount)</text>
+
+      <!-- Msg 6: BookingService -> Passenger (Return 201 PENDING_PAYMENT) -->
+      <line x1="391" y1="348" x2="134" y2="348" stroke="#52606d" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-return)"/>
+      <text x="262" y="341" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">6. 201 Created (bookingId, status=PENDING_PAYMENT, lockedUntil)</text>
+
+      <!-- Msg 7: Passenger -> PaymentService (POST /api/v1/payments/initiate) -->
+      <line x1="134" y1="388" x2="1186" y2="388" stroke="#07509e" stroke-width="1.4" marker-end="url(#arrow-sync)"/>
+      <text x="660" y="381" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="500" fill="#1c2430">7. POST /api/v1/payments/initiate (booking_id, gateway, X-Idempotency-Key)</text>
+
+      <!-- Msg 8: PaymentService -> BookingService (GET /internal/v1/bookings/{id}/payment-Context) -->
+      <line x1="1186" y1="422" x2="399" y2="422" stroke="#07509e" stroke-width="1.3" marker-end="url(#arrow-sync)"/>
+      <text x="792" y="415" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#07509e">8. GET /internal/v1/bookings/{id} (Authoritative Amount Lookup + Redis 24h Lock)</text>
+
+      <!-- Inside ALT Region 1: Happy Path -->
+      <!-- Msg 9: PaymentService -> BookingService (Outbox AMQP Event: payment.succeeded) -->
+      <line x1="1186" y1="496" x2="399" y2="496" stroke="#52606d" stroke-width="1.3" stroke-dasharray="5,3" marker-end="url(#arrow-open)"/>
+      <text x="792" y="489" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9" fill="#1c2430">9. Outbox AMQP: payment.succeeded (payment_id, gateway_tx_ref, amount)</text>
+
+      <!-- Self-action label on BookingService -->
+      <text x="408" y="524" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#334e68">Seats HELD&rarr;BOOKED · Generate PNR &amp; QR · Saga=CONFIRMED</text>
+
+      <!-- Msg 10 (HEADLINE SUCCESS — Solid Coral): BookingService -> Passenger -->
+      <line x1="391" y1="564" x2="134" y2="564" stroke="#c8430e" stroke-width="2" marker-end="url(#arrow-accent)"/>
+      <text x="262" y="556" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">10. booking.confirmed (PNR Code, E-Ticket PDF &amp; QR Payload)</text>
+
+      <!-- Inside ALT Region 2: Failure / Compensation Path -->
+      <!-- Msg 11: PaymentService -> BookingService (Outbox AMQP Event: payment.failed) -->
+      <line x1="1186" y1="640" x2="399" y2="640" stroke="#52606d" stroke-width="1.3" stroke-dasharray="5,3" marker-end="url(#arrow-open)"/>
+      <text x="792" y="633" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9" fill="#1c2430">11. Outbox AMQP: payment.failed / payment.expired (reason)</text>
+
+      <!-- Msg 12: BookingService -> Loyalty & Voucher (Compensating Command: saga.voucher.restore) -->
+      <line x1="399" y1="678" x2="921" y2="678" stroke="#52606d" stroke-width="1.3" stroke-dasharray="5,3" marker-end="url(#arrow-open)"/>
+      <text x="660" y="671" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">12. Compensate: saga.voucher.restore + SeatLockManager.release() &rarr; CANCELLED</text>
+
+      <!-- ========================================================= -->
+      <!-- ACTOR HEADER BOXES (Top Row) -->
+      <!-- ========================================================= -->
+      <rect x="40" y="24" width="180" height="60" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="130" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#334e68">ACTOR / SPA</text>
+      <text x="130" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1c2430">Passenger (Web Client)</text>
+
+      <rect x="295" y="24" width="200" height="60" rx="6" fill="rgba(200, 67, 14, 0.08)" stroke="#c8430e" stroke-width="1.8"/>
+      <text x="395" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#c8430e">SAGA ORCHESTRATOR · :8082</text>
+      <text x="395" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1c2430">Booking &amp; Seat Service</text>
+
+      <rect x="565" y="24" width="190" height="60" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="660" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#334e68">FASTAPI · :8081</text>
+      <text x="660" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1c2430">Flight Catalog Service</text>
+
+      <rect x="830" y="24" width="190" height="60" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="925" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#334e68">FASTAPI · :8084</text>
+      <text x="925" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1c2430">Loyalty &amp; Voucher</text>
+
+      <rect x="1095" y="24" width="190" height="60" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="1190" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#334e68">FASTAPI · :8083</text>
+      <text x="1190" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1c2430">Payment &amp; Outbox</text>
+
+      <!-- ========================================================= -->
+      <!-- LEGEND BAR -->
+      <!-- ========================================================= -->
+      <rect x="40" y="768" width="1245" height="36" rx="6" fill="#edf2f7" stroke="rgba(28, 36, 48, 0.14)" stroke-width="1"/>
+      <text x="58" y="790" font-family="'JetBrains Mono', monospace" font-size="10" font-weight="600" fill="#334e68">LEGEND:</text>
+      <line x1="125" y1="786" x2="165" y2="786" stroke="#07509e" stroke-width="1.4" marker-end="url(#arrow-sync)"/>
+      <text x="174" y="790" font-size="11" fill="#1c2430">Sync Call (REST HTTPX)</text>
+      <line x1="345" y1="786" x2="385" y2="786" stroke="#52606d" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-return)"/>
+      <text x="394" y="790" font-size="11" fill="#1c2430">Sync Return (Dashed + Filled)</text>
+      <line x1="595" y1="786" x2="635" y2="786" stroke="#52606d" stroke-width="1.3" stroke-dasharray="5,3" marker-end="url(#arrow-open)"/>
+      <text x="644" y="790" font-size="11" fill="#1c2430">Async RabbitMQ Event/Cmd (Open Arrow)</text>
+      <line x1="910" y1="786" x2="950" y2="786" stroke="#c8430e" stroke-width="2" marker-end="url(#arrow-accent)"/>
+      <text x="959" y="790" font-size="11" font-weight="600" fill="#c8430e">Headline Success (Booking Confirmed)</text>
+    </svg>
+  </div>
+
+  <div class="footer-notes">
+    <div class="note-card">
+      <h3>1. REST Flight Verification (HTTPX)</h3>
+      <p>Trước khi cấp khoá ghế, <code>BookingService</code> gọi đồng bộ <code>GET /internal/flights/{id}/verify</code> (cổng <code>:8081</code>) để lấy giá chuẩn và kiểm tra trạng thái mở bán.</p>
+    </div>
+    <div class="note-card">
+      <h3>2. Dual Seat Lock &amp; AES-GCM</h3>
+      <p><code>SeatLockManager</code> ghi khoá Redis <code>SET NX EX 300</code> đồng thời cập nhật cột <code>seats.status = HELD</code> (với version/optimistic locking) và mã hóa số CCCD bằng <code>SensitiveDataEncryptionService</code>.</p>
+    </div>
+    <div class="note-card">
+      <h3>3. Authoritative Payment Amount</h3>
+      <p><code>PaymentService</code> tuyệt đối không tin số tiền từ Client; service tự gọi nội bộ <code>BookingServiceClient</code> để lấy đúng <code>final_amount</code> và khoá <code>X-Idempotency-Key</code> 24h.</p>
+    </div>
+    <div class="note-card">
+      <h3>4. Transactional Outbox &amp; Compensation</h3>
+      <p>Kết quả Webhook IPN được ghi chung transaction vào bảng <code>outbox_events</code> trước khi đẩy lên RabbitMQ. Nếu thất bại, Saga phát lệnh <code>saga.voucher.restore</code> và nhả ghế.</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>
+

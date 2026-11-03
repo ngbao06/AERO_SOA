@@ -1,0 +1,290 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1200 760" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="arch-aero-title arch-aero-desc" id="d-01-microservices-architecture-root">
+        <title id="arch-aero-title">AERO_SOA Microservices Architecture</title>
+        <desc id="arch-aero-desc">Six domain microservices fronted by FastAPI API Gateway, communicating via internal REST (HTTPX) and RabbitMQ exchanges, backed by isolated PostgreSQL, MongoDB, and Redis instances.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #d-01-microservices-architecture-root { --color-paper:       #f7f9fa;
+      --color-paper-2:     #edf2f7;
+      --color-ink:         #1c2430;
+      --color-muted:       #52606d;
+      --color-soft:        #334e68;
+      --color-rule:        rgba(28,36,48,0.14);
+      --color-accent:      #c8430e;
+      --color-accent-tint: rgba(200,67,14,0.08);
+      --color-link:        #07509e;
+      --font-sans:   'Geist', system-ui, sans-serif;
+      --font-serif:  'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:   'Geist Mono', ui-monospace, monospace; }
+      #d-01-microservices-architecture-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #d-01-microservices-architecture-root .container { max-width: 1280px; margin: 0 auto; }
+      #d-01-microservices-architecture-root .header-eyebrow { font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-soft);
+      margin-bottom: 0.6rem; }
+      #d-01-microservices-architecture-root .subtitle { font-size: 0.96rem;
+      line-height: 1.55;
+      color: var(--color-muted);
+      max-width: 72ch; }
+      #d-01-microservices-architecture-root .diagram-container { background: transparent;
+      overflow-x: auto; }
+      #d-01-microservices-architecture-root .diagram-container { overflow-x: visible; }
+      #d-01-microservices-architecture-root .card-header { display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 0.75rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid rgba(28,36,48,0.08); }
+      #d-01-microservices-architecture-root .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+      #d-01-microservices-architecture-root .card-dot.coral { background: var(--color-accent); }
+      #d-01-microservices-architecture-root .card-dot.link { background: var(--color-link); }
+      #d-01-microservices-architecture-root .card-dot.ink { background: var(--color-ink); }</style>
+          <marker id="d-01-microservices-architecture-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#52606d"/>
+          </marker>
+          <marker id="d-01-microservices-architecture-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#c8430e"/>
+          </marker>
+          <marker id="d-01-microservices-architecture-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#07509e"/>
+          </marker>
+        </defs>
+
+        <!-- Background -->
+        <rect x="0" y="0" width="1200" height="760" fill="#f7f9fa"/>
+
+        <!-- Zones (Max 3 flat zones per type-architecture.md) -->
+        <!-- Zone 1: Edge & API Gateway -->
+        <rect x="20" y="24" width="296" height="648" rx="8" fill="#1c2430" stroke="#1c2430" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.14"/>
+        <rect x="32" y="28" width="156" height="12" rx="2" fill="#f7f9fa"/>
+        <text x="110" y="37" fill="#334e68" font-size="7" font-weight="500" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">CLIENT &amp; EDGE GATEWAY</text>
+
+        <!-- Zone 2: Bounded Context Microservices & Event Bus -->
+        <rect x="336" y="24" width="548" height="648" rx="8" fill="#1c2430" stroke="#1c2430" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.14"/>
+        <rect x="348" y="28" width="248" height="12" rx="2" fill="#f7f9fa"/>
+        <text x="472" y="37" fill="#334e68" font-size="7" font-weight="500" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">DOMAIN MICROSERVICES &amp; SAGA BUS</text>
+
+        <!-- Zone 3: Polyglot Persistence & External Providers -->
+        <rect x="904" y="24" width="276" height="648" rx="8" fill="#1c2430" stroke="#1c2430" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.14"/>
+        <rect x="916" y="28" width="212" height="12" rx="2" fill="#f7f9fa"/>
+        <text x="1022" y="37" fill="#334e68" font-size="7" font-weight="500" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">POLYGLOT DATA &amp; EXTERNAL</text>
+
+        <!-- ===============================================================
+             ARROWS (Orthogonal only, drawn before boxes)
+             =============================================================== -->
+        <!-- Client -> API Gateway -->
+        <line x1="168" y1="140" x2="168" y2="236" stroke="#07509e" stroke-width="1.2" marker-end="url(#d-01-microservices-architecture-arrow-link)"/>
+        <rect x="176" y="180" width="84" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="218" y="190" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">HTTPS / WS</text>
+
+        <!-- API Gateway -> Identity Service (auth_request + /api/v1/auth) -->
+        <path d="M 276 264 H 320 Q 328 264 328 256 V 108 Q 328 100 336 100 H 364" fill="none" stroke="#07509e" stroke-width="1.2" marker-end="url(#d-01-microservices-architecture-arrow-link)"/>
+        <rect x="240" y="156" width="80" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="280" y="166" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">AUTH VERIFY</text>
+
+        <!-- API Gateway -> Flight Catalog -->
+        <path d="M 276 280 H 344 Q 352 280 352 272 V 228 Q 352 220 360 220 H 364" fill="none" stroke="#07509e" stroke-width="1.2" marker-end="url(#d-01-microservices-architecture-arrow-link)"/>
+
+        <!-- API Gateway -> Booking & Seat (Focal Path) -->
+        <line x1="276" y1="304" x2="364" y2="304" stroke="#c8430e" stroke-width="1.4" marker-end="url(#d-01-microservices-architecture-arrow-accent)"/>
+        <rect x="284" y="284" width="72" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="320" y="294" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REST API</text>
+
+        <!-- API Gateway -> Payment Service -->
+        <path d="M 276 324 H 344 Q 352 324 352 332 V 432 Q 352 440 360 440 H 364" fill="none" stroke="#07509e" stroke-width="1.2" marker-end="url(#d-01-microservices-architecture-arrow-link)"/>
+
+        <!-- API Gateway -> Loyalty & Analytics -->
+        <path d="M 276 340 H 320 Q 328 340 328 348 V 568 Q 328 576 336 576 H 364" fill="none" stroke="#07509e" stroke-width="1.2" marker-end="url(#d-01-microservices-architecture-arrow-link)"/>
+
+        <!-- Booking & Seat -> Flight Catalog (REST :8081 via HTTPX) -->
+        <line x1="484" y1="280" x2="484" y2="244" stroke="#c8430e" stroke-width="1.2" marker-end="url(#d-01-microservices-architecture-arrow-accent)"/>
+        <rect x="492" y="254" width="80" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="532" y="264" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REST (HTTPX)</text>
+
+        <!-- Payment Service -> Booking Service (REST Verify Booking) -->
+        <line x1="444" y1="408" x2="444" y2="364" stroke="#07509e" stroke-width="1.1" stroke-dasharray="4,3" marker-end="url(#d-01-microservices-architecture-arrow-link)"/>
+        <rect x="356" y="378" width="80" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="396" y="388" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">GET BOOKING</text>
+
+        <!-- Services <-> RabbitMQ Event & Command Bus -->
+        <!-- Identity <-> RabbitMQ -->
+        <path d="M 604 100 H 740 Q 748 100 748 108 V 248" fill="none" stroke="#52606d" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#d-01-microservices-architecture-arrow)"/>
+        <!-- Flight -> RabbitMQ -->
+        <path d="M 604 204 H 716 Q 724 204 724 212 V 248" fill="none" stroke="#52606d" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#d-01-microservices-architecture-arrow)"/>
+        <!-- Booking <-> RabbitMQ (Saga Commands & Events) -->
+        <line x1="604" y1="316" x2="660" y2="316" stroke="#c8430e" stroke-width="1.4" marker-end="url(#d-01-microservices-architecture-arrow-accent)"/>
+        <rect x="606" y="294" width="52" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="632" y="304" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SAGA</text>
+        <!-- Payment -> RabbitMQ -->
+        <path d="M 604 440 H 716 Q 724 440 724 432 V 396" fill="none" stroke="#c8430e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d-01-microservices-architecture-arrow-accent)"/>
+        <!-- Loyalty <-> RabbitMQ -->
+        <path d="M 604 568 H 740 Q 748 568 748 560 V 396" fill="none" stroke="#52606d" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#d-01-microservices-architecture-arrow)"/>
+
+        <!-- Domain Services -> Persistence Stores -->
+        <!-- To PostgreSQL Cluster -->
+        <path d="M 604 84 H 880 Q 888 84 888 92 V 212 Q 888 220 896 220 H 932" fill="none" stroke="#52606d" stroke-width="1.1" marker-end="url(#d-01-microservices-architecture-arrow)"/>
+        <!-- To MongoDB Cluster -->
+        <line x1="852" y1="348" x2="932" y2="348" stroke="#52606d" stroke-width="1.1" marker-end="url(#d-01-microservices-architecture-arrow)"/>
+        <!-- To Redis Cluster -->
+        <path d="M 604 340 H 632 Q 640 340 640 348 V 492 Q 640 500 648 500 H 932" fill="none" stroke="#52606d" stroke-width="1.1" marker-end="url(#d-01-microservices-architecture-arrow)"/>
+        <rect x="736" y="480" width="96" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="784" y="490" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">LOCKS / CACHE</text>
+
+        <!-- Payment & Identity -> External Providers -->
+        <path d="M 604 460 H 620 Q 628 460 628 468 V 604 Q 628 612 636 612 H 932" fill="none" stroke="#07509e" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#d-01-microservices-architecture-arrow-link)"/>
+        <rect x="728" y="592" width="112" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="784" y="602" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">IPN / OAUTH / SMTP</text>
+
+        <!-- ===============================================================
+             NODES (Opaque mask rect first, then styled box)
+             =============================================================== -->
+        <!-- Node 1: Web Client & Admin Apps -->
+        <rect x="60" y="68" width="216" height="72" rx="6" fill="#f7f9fa"/>
+        <rect x="60" y="68" width="216" height="72" rx="6" fill="#52606d" stroke="#334e68" stroke-width="1" fill-opacity="0.10"/>
+        <rect x="68" y="76" width="32" height="12" rx="2" fill="none" stroke="#334e68" stroke-width="0.8" stroke-opacity="0.45"/>
+        <text x="84" y="85" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SPA</text>
+        <text x="168" y="102" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Web Client &amp; Gate UI</text>
+        <text x="168" y="118" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">React 18 + Vite (:3000)</text>
+        <text x="168" y="131" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Zustand · Axios (/api/v1)</text>
+
+        <!-- Node 2: API Gateway (FastAPI) -->
+        <rect x="60" y="236" width="216" height="128" rx="6" fill="#f7f9fa"/>
+        <rect x="60" y="236" width="216" height="128" rx="6" fill="#c8430e" stroke="#c8430e" stroke-width="1" stroke-dasharray="4,4" fill-opacity="0.06" stroke-opacity="0.55"/>
+        <rect x="68" y="244" width="36" height="12" rx="2" fill="none" stroke="#c8430e" stroke-width="0.8" stroke-opacity="0.5"/>
+        <text x="86" y="253" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EDGE</text>
+        <text x="168" y="272" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">FastAPI Gateway (:8080)</text>
+        <text x="168" y="290" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">JWT RS256 Verification</text>
+        <text x="168" y="306" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Injects X-User-Id / Roles</text>
+        <text x="168" y="322" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">CORS + Redis Rate Limiting</text>
+        <text x="168" y="344" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">BLOCKS /internal/* EXTERNS</text>
+
+        <!-- Node 3: Identity & Notification Service -->
+        <rect x="364" y="64" width="240" height="76" rx="6" fill="#f7f9fa"/>
+        <rect x="364" y="64" width="240" height="76" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="372" y="72" width="46" height="12" rx="2" fill="none" stroke="#1c2430" stroke-width="0.8" stroke-opacity="0.4"/>
+        <text x="395" y="81" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PYTHON</text>
+        <text x="484" y="96" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Identity &amp; Notification</text>
+        <text x="484" y="112" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Python / FastAPI (:8085)</text>
+        <text x="484" y="126" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">RS256 JWT · Argon2 · Mailpit E-Ticket</text>
+
+        <!-- Node 4: Flight & Catalog Service -->
+        <rect x="364" y="168" width="240" height="76" rx="6" fill="#f7f9fa"/>
+        <rect x="364" y="168" width="240" height="76" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="372" y="176" width="46" height="12" rx="2" fill="none" stroke="#1c2430" stroke-width="0.8" stroke-opacity="0.4"/>
+        <text x="395" y="185" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PYTHON</text>
+        <text x="484" y="200" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Flight &amp; Catalog Service</text>
+        <text x="484" y="216" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Python / FastAPI (:8081)</text>
+        <text x="484" y="230" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Airports · Airlines · Planes · Redis Cache</text>
+
+        <!-- Node 5: Booking & Seat Service (FOCAL #1) -->
+        <rect x="364" y="280" width="240" height="84" rx="6" fill="#f7f9fa"/>
+        <rect x="364" y="280" width="240" height="84" rx="6" fill="#c8430e" stroke="#c8430e" stroke-width="1.4" fill-opacity="0.08"/>
+        <rect x="372" y="288" width="40" height="12" rx="2" fill="none" stroke="#c8430e" stroke-width="0.8" stroke-opacity="0.6"/>
+        <text x="392" y="297" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SAGA</text>
+        <text x="484" y="314" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Booking &amp; Seat Service</text>
+        <text x="484" y="330" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Python / FastAPI (:8082)</text>
+        <text x="484" y="344" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Saga Orchestrator · Lua Lock 300s TTL</text>
+        <text x="484" y="356" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">PNR / QR Issue · Gate Upgrade · aio-pika</text>
+
+        <!-- Node 6: Payment Service -->
+        <rect x="364" y="408" width="240" height="76" rx="6" fill="#f7f9fa"/>
+        <rect x="364" y="408" width="240" height="76" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="372" y="416" width="46" height="12" rx="2" fill="none" stroke="#1c2430" stroke-width="0.8" stroke-opacity="0.4"/>
+        <text x="395" y="425" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PYTHON</text>
+        <text x="484" y="440" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Payment Service</text>
+        <text x="484" y="456" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Python / FastAPI (:8083)</text>
+        <text x="484" y="470" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Fixed Price · Idempotency · Sandbox</text>
+
+        <!-- Node 7: Loyalty & Voucher + Analytics Services (Python FastAPI) -->
+        <rect x="364" y="520" width="240" height="96" rx="6" fill="#f7f9fa"/>
+        <rect x="364" y="520" width="240" height="96" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="372" y="528" width="46" height="12" rx="2" fill="none" stroke="#1c2430" stroke-width="0.8" stroke-opacity="0.4"/>
+        <text x="395" y="537" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PYTHON</text>
+        <text x="484" y="552" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Loyalty (:8084) &amp; Analytics (:8086)</text>
+        <text x="484" y="568" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">FastAPI · SQLAlchemy / PyMongo</text>
+        <text x="484" y="584" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Loyalty: Tier Rules · Vouchers · Points</text>
+        <text x="484" y="598" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Analytics: CQRS Read-Models</text>
+
+        <!-- Node 8: RabbitMQ Message Broker (FOCAL #2) -->
+        <rect x="660" y="248" width="192" height="148" rx="6" fill="#f7f9fa"/>
+        <rect x="660" y="248" width="192" height="148" rx="6" fill="#c8430e" stroke="#c8430e" stroke-width="1.2" fill-opacity="0.08"/>
+        <rect x="668" y="256" width="36" height="12" rx="2" fill="none" stroke="#c8430e" stroke-width="0.8" stroke-opacity="0.6"/>
+        <text x="686" y="265" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">AMQP</text>
+        <text x="756" y="284" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">RabbitMQ 3.12</text>
+        <text x="756" y="300" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Port :5672 / UI :15672</text>
+        <text x="756" y="320" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">ex: aero.saga.commands (topic)</text>
+        <text x="756" y="336" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">ex: aero.saga.events (topic)</text>
+        <text x="756" y="352" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">ex: aero.dlx + retry 5/30/120s</text>
+        <text x="756" y="368" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">dead.letter.queue</text>
+
+        <!-- Node 9: Polyglot Persistence & External Gateways -->
+        <!-- 9a: PostgreSQL 15 -->
+        <rect x="932" y="164" width="224" height="108" rx="6" fill="#f7f9fa"/>
+        <rect x="932" y="164" width="224" height="108" rx="6" fill="#1c2430" stroke="#52606d" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="940" y="172" width="28" height="12" rx="2" fill="none" stroke="#52606d" stroke-width="0.8" stroke-opacity="0.5"/>
+        <text x="954" y="181" fill="#52606d" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SQL</text>
+        <text x="1044" y="196" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">PostgreSQL 15 (:5432)</text>
+        <text x="1044" y="214" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">identity_db · flight_db</text>
+        <text x="1044" y="228" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">booking_db · payment_db</text>
+        <text x="1044" y="242" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">loyalty_db (DB-per-Service)</text>
+        <text x="1044" y="258" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Strict Role Isolation</text>
+
+        <!-- 9b: MongoDB 6 -->
+        <rect x="932" y="296" width="224" height="104" rx="6" fill="#f7f9fa"/>
+        <rect x="932" y="296" width="224" height="104" rx="6" fill="#1c2430" stroke="#52606d" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="940" y="304" width="36" height="12" rx="2" fill="none" stroke="#52606d" stroke-width="0.8" stroke-opacity="0.5"/>
+        <text x="958" y="313" fill="#52606d" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">DOC</text>
+        <text x="1044" y="328" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">MongoDB 6 (:27017)</text>
+        <text x="1044" y="346" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">booking_mongo (saga_states)</text>
+        <text x="1044" y="360" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">loyalty_mongo (immutable ledger)</text>
+        <text x="1044" y="374" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">identity_mongo · reporting_mongo</text>
+
+        <!-- 9c: Redis 7 -->
+        <rect x="932" y="448" width="224" height="92" rx="6" fill="#f7f9fa"/>
+        <rect x="932" y="448" width="224" height="92" rx="6" fill="#1c2430" stroke="#52606d" stroke-width="1" fill-opacity="0.05"/>
+        <rect x="940" y="456" width="36" height="12" rx="2" fill="none" stroke="#52606d" stroke-width="0.8" stroke-opacity="0.5"/>
+        <text x="958" y="465" fill="#52606d" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">MEM</text>
+        <text x="1044" y="480" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Redis 7 (:6379)</text>
+        <text x="1044" y="498" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Redlock: lock:seat:{flight}:{seat}</text>
+        <text x="1044" y="512" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Payment Idempotency (24h TTL)</text>
+        <text x="1044" y="526" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">JWT Blacklist · Refresh · OTP Hash</text>
+
+        <!-- 9d: External Gateways -->
+        <rect x="932" y="568" width="224" height="80" rx="6" fill="#f7f9fa"/>
+        <rect x="932" y="568" width="224" height="80" rx="6" fill="#1c2430" stroke="#1c2430" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.35"/>
+        <rect x="940" y="576" width="32" height="12" rx="2" fill="none" stroke="#1c2430" stroke-width="0.8" stroke-opacity="0.3"/>
+        <text x="956" y="585" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
+        <text x="1044" y="600" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">3rd-Party Integrations</text>
+        <text x="1044" y="618" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">VNPAY / MoMo / Bank Gateways</text>
+        <text x="1044" y="632" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Google OAuth2 · Mailpit SMTP (:1025)</text>
+
+        <!-- ===============================================================
+             BOTTOM LEGEND STRIP (Outside all zones, y=696..744)
+             =============================================================== -->
+        <line x1="20" y1="688" x2="1180" y2="688" stroke="#1c2430" stroke-width="0.8" stroke-opacity="0.14"/>
+        <text x="24" y="712" fill="#334e68" font-size="8" font-weight="500" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="96" y="703" width="14" height="10" rx="2" fill="#c8430e" stroke="#c8430e" stroke-width="1.2" fill-opacity="0.08"/>
+        <text x="116" y="712" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Focal Saga Orchestrator &amp; Event Bus</text>
+
+        <rect x="308" y="703" width="14" height="10" rx="2" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <text x="328" y="712" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Domain Microservice</text>
+
+        <rect x="460" y="703" width="14" height="10" rx="2" fill="#1c2430" stroke="#52606d" stroke-width="1" fill-opacity="0.05"/>
+        <text x="480" y="712" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Isolated Data Store</text>
+
+        <rect x="608" y="703" width="14" height="10" rx="2" fill="#c8430e" stroke="#c8430e" stroke-width="1" stroke-dasharray="3,3" fill-opacity="0.06" stroke-opacity="0.55"/>
+        <text x="628" y="712" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Security / Edge Boundary</text>
+
+        <line x1="784" y1="708" x2="808" y2="708" stroke="#07509e" stroke-width="1.2" marker-end="url(#d-01-microservices-architecture-arrow-link)"/>
+        <text x="816" y="712" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Sync HTTP / Webhook</text>
+
+        <line x1="940" y1="708" x2="964" y2="708" stroke="#c8430e" stroke-width="1.4" marker-end="url(#d-01-microservices-architecture-arrow-accent)"/>
+        <text x="972" y="712" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Critical Booking / REST Path</text>
+
+        <line x1="1116" y1="708" x2="1140" y2="708" stroke="#52606d" stroke-width="1.1" stroke-dasharray="4,3" marker-end="url(#d-01-microservices-architecture-arrow)"/>
+        <text x="1146" y="712" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Async</text>
+      </svg>

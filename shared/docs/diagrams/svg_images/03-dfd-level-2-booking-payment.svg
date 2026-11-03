@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1180 700" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="dfd2-bp-title dfd2-bp-desc" id="d-03-dfd-level-2-booking-payment-root">
+        <title id="dfd2-bp-title">DFD Level 2 Booking Seat Lock and Payment Flow</title>
+        <desc id="dfd2-bp-desc">Detailed Level 2 Data Flow Diagram decomposing P3 Booking and P4 Payment into sub-processes P3.1 through P4.3 and data stores D3.1 through D4.2.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #d-03-dfd-level-2-booking-payment-root { --color-paper:       #f7f9fa;
+      --color-paper-2:     #edf2f7;
+      --color-ink:         #1c2430;
+      --color-muted:       #52606d;
+      --color-soft:        #334e68;
+      --color-rule:        rgba(28,36,48,0.14);
+      --color-accent:      #c8430e;
+      --color-accent-tint: rgba(200,67,14,0.08);
+      --color-link:        #07509e;
+      --font-sans:   'Geist', system-ui, sans-serif;
+      --font-serif:  'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:   'Geist Mono', ui-monospace, monospace; }
+      #d-03-dfd-level-2-booking-payment-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #d-03-dfd-level-2-booking-payment-root .container { max-width: 1280px; margin: 0 auto; }
+      #d-03-dfd-level-2-booking-payment-root .header-eyebrow { font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-soft);
+      margin-bottom: 0.6rem; }
+      #d-03-dfd-level-2-booking-payment-root .subtitle { font-size: 0.96rem;
+      line-height: 1.55;
+      color: var(--color-muted);
+      max-width: 76ch; }
+      #d-03-dfd-level-2-booking-payment-root .diagram-container { overflow-x: auto; }
+      #d-03-dfd-level-2-booking-payment-root .diagram-container { overflow-x: visible; }
+      #d-03-dfd-level-2-booking-payment-root .card-header { display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 0.75rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid rgba(28,36,48,0.08); }
+      #d-03-dfd-level-2-booking-payment-root .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+      #d-03-dfd-level-2-booking-payment-root .card-dot.coral { background: var(--color-accent); }
+      #d-03-dfd-level-2-booking-payment-root .card-dot.link { background: var(--color-link); }
+      #d-03-dfd-level-2-booking-payment-root .card-dot.ink { background: var(--color-ink); }</style>
+          <marker id="d-03-dfd-level-2-booking-payment-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#52606d"/>
+          </marker>
+          <marker id="d-03-dfd-level-2-booking-payment-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#c8430e"/>
+          </marker>
+          <marker id="d-03-dfd-level-2-booking-payment-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#07509e"/>
+          </marker>
+        </defs>
+
+        <!-- Background -->
+        <rect x="0" y="0" width="1180" height="700" fill="#f7f9fa"/>
+
+        <!-- Zones -->
+        <rect x="20" y="24" width="548" height="588" rx="8" fill="#1c2430" stroke="#1c2430" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.14"/>
+        <rect x="32" y="28" width="248" height="12" rx="2" fill="#f7f9fa"/>
+        <text x="156" y="37" fill="#334e68" font-size="7" font-weight="500" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">P3 · BOOKING &amp; SEAT SUB-PROCESSES</text>
+
+        <rect x="592" y="24" width="568" height="588" rx="8" fill="#1c2430" stroke="#1c2430" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.14"/>
+        <rect x="604" y="28" width="268" height="12" rx="2" fill="#f7f9fa"/>
+        <text x="738" y="37" fill="#334e68" font-size="7" font-weight="500" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">P4 · PAYMENT, WEBHOOK &amp; DATA STORES</text>
+
+        <!-- ===============================================================
+             ARROWS
+             =============================================================== -->
+        <!-- Passenger -> P3.1 -->
+        <line x1="208" y1="108" x2="292" y2="108" stroke="#c8430e" stroke-width="1.4" marker-end="url(#d-03-dfd-level-2-booking-payment-arrow-accent)"/>
+        <rect x="216" y="88" width="68" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="250" y="98" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">INITIATE</text>
+
+        <!-- P3.1 -> D3.1 (Redis Lock + PG Seats) -->
+        <line x1="420" y1="148" x2="420" y2="196" stroke="#c8430e" stroke-width="1.2" marker-end="url(#d-03-dfd-level-2-booking-payment-arrow-accent)"/>
+        <rect x="428" y="164" width="96" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="476" y="174" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">LOCK + VERSION</text>
+
+        <!-- P3.1 -> P3.2 (Create Pending Booking & Saga State) -->
+        <path d="M 292 128 H 124 Q 116 128 116 136 V 296 Q 116 304 124 304 H 292" fill="none" stroke="#c8430e" stroke-width="1.3" marker-end="url(#d-03-dfd-level-2-booking-payment-arrow-accent)"/>
+        <rect x="124" y="212" width="96" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="172" y="222" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">SNAPSHOT PRICE</text>
+
+        <!-- P3.2 -> D3.2 (PostgreSQL bookings/tickets + MongoDB saga_states) -->
+        <line x1="420" y1="352" x2="420" y2="400" stroke="#52606d" stroke-width="1.2" marker-end="url(#d-03-dfd-level-2-booking-payment-arrow)"/>
+
+        <!-- P3.2 -> P4.1 (Fixed Amount Verification) -->
+        <line x1="548" y1="312" x2="624" y2="312" stroke="#07509e" stroke-width="1.2" marker-end="url(#d-03-dfd-level-2-booking-payment-arrow-link)"/>
+        <rect x="552" y="290" width="68" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="586" y="300" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">TOTAL AMT</text>
+
+        <!-- P4.1 -> D4.1 (Redis Idempotency + PG Payments) -->
+        <line x1="864" y1="312" x2="928" y2="312" stroke="#52606d" stroke-width="1.2" marker-end="url(#d-03-dfd-level-2-booking-payment-arrow)"/>
+
+        <!-- P4.1 -> P4.2 (Gateway Checkout -> Webhook IPN) -->
+        <line x1="744" y1="352" x2="744" y2="424" stroke="#07509e" stroke-width="1.2" marker-end="url(#d-03-dfd-level-2-booking-payment-arrow-link)"/>
+        <rect x="752" y="380" width="96" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="800" y="390" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">HMAC CHECKSUM</text>
+
+        <!-- P4.2 -> D4.2 (PG payment_transactions, refunds, outbox_events) -->
+        <line x1="864" y1="464" x2="928" y2="464" stroke="#52606d" stroke-width="1.2" marker-end="url(#d-03-dfd-level-2-booking-payment-arrow)"/>
+
+        <!-- P4.2 -> P3.3 (PaymentCompleted Event via Outbox/RabbitMQ) -->
+        <path d="M 624 464 H 576 Q 568 464 568 472 V 528 Q 568 536 560 536 H 548" fill="none" stroke="#c8430e" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#d-03-dfd-level-2-booking-payment-arrow-accent)"/>
+        <rect x="556" y="492" width="112" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="612" y="502" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">PAYMENT_COMPLETED</text>
+
+        <!-- P3.3 -> D3.2 (Update Ticket ISSUED & Seat SOLD) -->
+        <line x1="420" y1="496" x2="420" y2="456" stroke="#c8430e" stroke-width="1.2" marker-end="url(#d-03-dfd-level-2-booking-payment-arrow-accent)"/>
+
+        <!-- ===============================================================
+             NODES (9 nodes total within complexity budget)
+             =============================================================== -->
+        <!-- Node 1: Passenger Actor -->
+        <rect x="40" y="72" width="168" height="72" rx="6" fill="#f7f9fa"/>
+        <rect x="40" y="72" width="168" height="72" rx="6" fill="#52606d" stroke="#334e68" stroke-width="1" fill-opacity="0.10"/>
+        <text x="124" y="102" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Passenger</text>
+        <text x="124" y="118" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">POST /bookings/initiate</text>
+        <text x="124" y="132" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">POST /bookings/{id}/payment</text>
+
+        <!-- Node 2: P3.1 Verify Flight & Acquire Seat Lock (FOCAL #1) -->
+        <rect x="292" y="68" width="256" height="80" rx="6" fill="#f7f9fa"/>
+        <rect x="292" y="68" width="256" height="80" rx="6" fill="#c8430e" stroke="#c8430e" stroke-width="1.4" fill-opacity="0.08"/>
+        <rect x="300" y="76" width="36" height="12" rx="2" fill="none" stroke="#c8430e" stroke-width="0.8" stroke-opacity="0.6"/>
+        <text x="318" y="85" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P3.1</text>
+        <text x="420" y="100" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Verify Flight &amp; Seat Lock</text>
+        <text x="420" y="116" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">REST verifyFlightStatus (SCHEDULED)</text>
+        <text x="420" y="132" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">SeatLockManager.tryAcquire (TTL 5m)</text>
+
+        <!-- Node 3: D3.1 Redis Lock & Seats Table -->
+        <rect x="292" y="196" width="256" height="56" rx="4" fill="#f7f9fa"/>
+        <rect x="292" y="196" width="256" height="56" rx="4" fill="#1c2430" stroke="#52606d" stroke-width="1" fill-opacity="0.05"/>
+        <text x="312" y="220" fill="#334e68" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">D3.1</text>
+        <text x="348" y="220" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif">Redis Lock &amp; PG seats</text>
+        <text x="348" y="238" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">lock:seat:{flight}:{seat} + seats.version</text>
+
+        <!-- Node 4: P3.2 Create Pending Booking & Apply Voucher -->
+        <rect x="292" y="276" width="256" height="76" rx="6" fill="#f7f9fa"/>
+        <rect x="292" y="276" width="256" height="76" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="300" y="284" width="36" height="12" rx="2" fill="none" stroke="#1c2430" stroke-width="0.8" stroke-opacity="0.4"/>
+        <text x="318" y="293" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P3.2</text>
+        <text x="420" y="308" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Create Booking &amp; Encrypt PII</text>
+        <text x="420" y="324" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Status: PENDING_PAYMENT · AES-GCM</text>
+        <text x="420" y="338" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Optional: ApplyVoucherCommand</text>
+
+        <!-- Node 5: D3.2 Bookings, Tickets & Saga State Store -->
+        <rect x="292" y="400" width="256" height="56" rx="4" fill="#f7f9fa"/>
+        <rect x="292" y="400" width="256" height="56" rx="4" fill="#1c2430" stroke="#52606d" stroke-width="1" fill-opacity="0.05"/>
+        <text x="312" y="424" fill="#334e68" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">D3.2</text>
+        <text x="348" y="424" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif">PG bookings/tickets &amp; Mongo</text>
+        <text x="348" y="442" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">bookings · tickets (LOCKED) · saga_states</text>
+
+        <!-- Node 6: P3.3 Issue Tickets & QR / Reconcile Expiry -->
+        <rect x="292" y="496" width="256" height="80" rx="6" fill="#f7f9fa"/>
+        <rect x="292" y="496" width="256" height="80" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="300" y="504" width="36" height="12" rx="2" fill="none" stroke="#1c2430" stroke-width="0.8" stroke-opacity="0.4"/>
+        <text x="318" y="513" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P3.3</text>
+        <text x="420" y="528" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Issue E-Tickets / Compensate</text>
+        <text x="420" y="544" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Seat LOCKED→SOLD · Ticket→ISSUED</text>
+        <text x="420" y="560" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">TicketQrCodeService + Publish Event</text>
+
+        <!-- Node 7: P4.1 Create Payment Session (FOCAL #2) -->
+        <rect x="624" y="272" width="240" height="80" rx="6" fill="#f7f9fa"/>
+        <rect x="624" y="272" width="240" height="80" rx="6" fill="#c8430e" stroke="#c8430e" stroke-width="1.4" fill-opacity="0.08"/>
+        <rect x="632" y="280" width="36" height="12" rx="2" fill="none" stroke="#c8430e" stroke-width="0.8" stroke-opacity="0.6"/>
+        <text x="650" y="289" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P4.1</text>
+        <text x="744" y="304" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Create Payment Session</text>
+        <text x="744" y="320" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Fixed Price from BookingServiceClient</text>
+        <text x="744" y="336" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Sync TTL with Seat Lock · Gateway URL</text>
+
+        <!-- Node 8: P4.2 Verify IPN Webhook & Outbox Publisher -->
+        <rect x="624" y="424" width="240" height="80" rx="6" fill="#f7f9fa"/>
+        <rect x="624" y="424" width="240" height="80" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="632" y="432" width="36" height="12" rx="2" fill="none" stroke="#1c2430" stroke-width="0.8" stroke-opacity="0.4"/>
+        <text x="650" y="441" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P4.2</text>
+        <text x="744" y="456" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Webhook IPN &amp; Outbox Relay</text>
+        <text x="744" y="472" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Verify vnp_SecureHash / MoMo Sig</text>
+        <text x="744" y="488" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">OutboxService → PublishOutboxCommand</text>
+
+        <!-- Node 9: D4.1 & D4.2 Payment Stores -->
+        <rect x="928" y="280" width="212" height="64" rx="4" fill="#f7f9fa"/>
+        <rect x="928" y="280" width="212" height="64" rx="4" fill="#1c2430" stroke="#52606d" stroke-width="1" fill-opacity="0.05"/>
+        <text x="944" y="304" fill="#334e68" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">D4.1</text>
+        <text x="980" y="304" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif">Idempotency &amp; Payments</text>
+        <text x="980" y="322" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">Redis SET NX 24h · PG payments</text>
+
+        <rect x="928" y="432" width="212" height="64" rx="4" fill="#f7f9fa"/>
+        <rect x="928" y="432" width="212" height="64" rx="4" fill="#1c2430" stroke="#52606d" stroke-width="1" fill-opacity="0.05"/>
+        <text x="944" y="456" fill="#334e68" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">D4.2</text>
+        <text x="980" y="456" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif">Transactions &amp; Outbox</text>
+        <text x="980" y="474" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">payment_transactions · outbox_events</text>
+
+        <!-- ===============================================================
+             BOTTOM LEGEND STRIP (y=632..684)
+             =============================================================== -->
+        <line x1="20" y1="632" x2="1160" y2="632" stroke="#1c2430" stroke-width="0.8" stroke-opacity="0.14"/>
+        <text x="24" y="660" fill="#334e68" font-size="8" font-weight="500" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="96" y="651" width="14" height="10" rx="2" fill="#c8430e" stroke="#c8430e" stroke-width="1.2" fill-opacity="0.08"/>
+        <text x="116" y="660" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Critical Concurrency / Price Gate (P3.1, P4.1)</text>
+
+        <rect x="364" y="651" width="14" height="10" rx="2" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <text x="384" y="660" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Sub-Process (P3.2, P3.3, P4.2)</text>
+
+        <rect x="564" y="651" width="14" height="10" rx="2" fill="#1c2430" stroke="#52606d" stroke-width="1" fill-opacity="0.05"/>
+        <text x="584" y="660" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Local Persistence Table / Cache</text>
+
+        <line x1="772" y1="656" x2="796" y2="656" stroke="#c8430e" stroke-width="1.3" marker-end="url(#d-03-dfd-level-2-booking-payment-arrow-accent)"/>
+        <text x="804" y="660" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Authoritative Lock / Price Flow</text>
+
+        <line x1="988" y1="656" x2="1012" y2="656" stroke="#c8430e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d-03-dfd-level-2-booking-payment-arrow-accent)"/>
+        <text x="1020" y="660" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Outbox Event</text>
+      </svg>

@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AERO_SOA — DFD Level 1 (System Overview)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:       #f7f9fa;
+      --color-paper-2:     #edf2f7;
+      --color-ink:         #1c2430;
+      --color-muted:       #52606d;
+      --color-soft:        #334e68;
+      --color-rule:        rgba(28,36,48,0.14);
+      --color-accent:      #c8430e;
+      --color-accent-tint: rgba(200,67,14,0.08);
+      --color-link:        #07509e;
+      --font-sans:   'Geist', system-ui, sans-serif;
+      --font-serif:  'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:   'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      min-height: 100vh;
+      padding: 2.5rem 2rem;
+      color: var(--color-ink);
+    }
+    .container { max-width: 1280px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-soft);
+      margin-bottom: 0.6rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.85rem, 3vw + 1rem, 2.6rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.12;
+      color: var(--color-ink);
+      margin-bottom: 0.5rem;
+    }
+    .subtitle {
+      font-size: 0.96rem;
+      line-height: 1.55;
+      color: var(--color-muted);
+      max-width: 74ch;
+    }
+    .diagram-container { overflow-x: auto; }
+    svg { width: 100%; min-width: 1160px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr 0.9fr;
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 6px;
+      border: 1px solid var(--color-rule);
+      padding: 1.2rem;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 0.75rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid rgba(28,36,48,0.08);
+    }
+    .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.coral { background: var(--color-accent); }
+    .card-dot.link  { background: var(--color-link); }
+    .card-dot.ink   { background: var(--color-ink); }
+    .card h3 { font-size: 0.875rem; font-weight: 600; color: var(--color-ink); }
+    .card ul { list-style: none; color: var(--color-muted); font-size: 0.8125rem; line-height: 1.55; }
+    .card li { margin-bottom: 0.3rem; padding-left: 0.875rem; position: relative; }
+    .card li::before { content: '—'; position: absolute; left: 0; color: rgba(28,36,48,0.3); }
+    .footer {
+      margin-top: 1.75rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--color-rule);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      color: var(--color-soft);
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <p class="header-eyebrow">Phase 1 · Diagram 02 · Data Flow Diagram (Level 1)</p>
+      <h1>DFD Mức 1 — Luồng Dữ liệu Tổng quan Hệ thống AERO_SOA</h1>
+      <p class="subtitle">Phân rã hệ thống thành 6 tiến trình nghiệp vụ chính (P1–P6), 4 tác nhân ngoài (Passenger, Gate Agent, Admin, External Providers) và 6 kho dữ liệu (D1–D6) theo đúng ranh giới Bounded Context.</p>
+    </div>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1160 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="dfd1-title dfd1-desc">
+        <title id="dfd1-title">AERO_SOA Data Flow Diagram Level 1</title>
+        <desc id="dfd1-desc">Level 1 Data Flow Diagram showing data movement across four external actor roles, six domain processes P1 to P6, and six isolated data stores D1 to D6.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#52606d"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#c8430e"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#07509e"/>
+          </marker>
+        </defs>
+
+        <!-- Background -->
+        <rect x="0" y="0" width="1160" height="720" fill="#f7f9fa"/>
+
+        <!-- Column Headers -->
+        <rect x="24" y="20" width="220" height="28" rx="4" fill="rgba(28,36,48,0.04)"/>
+        <text x="134" y="38" fill="#334e68" font-size="8" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">01 · EXTERNAL ENTITIES</text>
+
+        <rect x="336" y="20" width="436" height="28" rx="4" fill="rgba(200,67,14,0.08)" stroke="rgba(200,67,14,0.35)" stroke-width="0.8"/>
+        <text x="554" y="38" fill="#c8430e" font-size="8" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">02 · CORE DOMAIN PROCESSES (P1 – P6)</text>
+
+        <rect x="864" y="20" width="272" height="28" rx="4" fill="rgba(28,36,48,0.04)"/>
+        <text x="1000" y="38" fill="#334e68" font-size="8" font-weight="600" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">03 · DATA STORES (D1 – D6)</text>
+
+        <!-- ===============================================================
+             ARROWS (Orthogonal only)
+             =============================================================== -->
+        <!-- Passenger -> P1 (Auth / Profile) -->
+        <line x1="244" y1="104" x2="368" y2="104" stroke="#07509e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="260" y="84" width="92" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="306" y="94" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CREDENTIALS</text>
+
+        <!-- Passenger -> P2 (Flight Search) -->
+        <path d="M 244 120 H 296 Q 304 120 304 128 V 192 Q 304 200 312 200 H 368" fill="none" stroke="#07509e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="252" y="152" width="92" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="298" y="162" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SEARCH QUERY</text>
+
+        <!-- Passenger -> P3 (Booking / Seat Lock - Focal) -->
+        <path d="M 244 136 H 280 Q 288 136 288 144 V 296 Q 288 304 296 304 H 368" fill="none" stroke="#c8430e" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <rect x="248" y="232" width="84" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="290" y="242" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SEAT + PAX</text>
+
+        <!-- Passenger -> P5 (Redeem Points) -->
+        <path d="M 244 152 H 264 Q 272 152 272 160 V 496 Q 272 504 280 504 H 368" fill="none" stroke="#07509e" stroke-width="1.1" marker-end="url(#arrow-link)"/>
+
+        <!-- Gate Agent -> P3 (Verify PNR / Upgrade) -->
+        <line x1="244" y1="324" x2="368" y2="324" stroke="#07509e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="272" y="330" width="84" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="314" y="340" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PNR / UPGRADE</text>
+
+        <!-- External Providers <-> P4 (IPN Webhook / Checkout) -->
+        <line x1="244" y1="420" x2="368" y2="420" stroke="#c8430e" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <rect x="260" y="400" width="92" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="306" y="410" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">IPN WEBHOOK</text>
+
+        <!-- Admin -> P2, P5, P6 -->
+        <path d="M 244 568 H 312 Q 320 568 320 560 V 224 Q 320 216 328 216 H 368" fill="none" stroke="#52606d" stroke-width="1.1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <path d="M 244 584 H 328 Q 336 584 336 576 V 528 Q 336 520 344 520 H 368" fill="none" stroke="#52606d" stroke-width="1.1" marker-end="url(#arrow)"/>
+        <line x1="244" y1="600" x2="368" y2="600" stroke="#07509e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="256" y="606" width="96" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="304" y="616" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REPORT FILTER</text>
+
+        <!-- Inter-Process Data Flows -->
+        <!-- P3 -> P2 (Flight Status & Base Price Verification) -->
+        <line x1="480" y1="276" x2="480" y2="244" stroke="#c8430e" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <!-- P3 <-> P4 (Fixed Price Snapshot / PaymentCompleted) -->
+        <line x1="520" y1="348" x2="520" y2="380" stroke="#c8430e" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <rect x="528" y="356" width="96" height="14" rx="2" fill="#f7f9fa"/>
+        <text x="576" y="366" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PRICE / EVENT</text>
+        <!-- P3 <-> P5 (Apply/Restore Voucher) -->
+        <path d="M 680 312 H 756 Q 764 312 764 320 V 496 Q 764 504 756 504 H 680" fill="none" stroke="#c8430e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-accent)"/>
+        <!-- P3 -> P1 (TicketIssued Event -> E-ticket Email) -->
+        <path d="M 680 292 H 740 Q 748 292 748 284 V 116 Q 748 108 740 108 H 680" fill="none" stroke="#52606d" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <!-- P2, P3, P4 -> P6 (Domain Events -> Analytics Read Model) -->
+        <path d="M 680 420 H 724 Q 732 420 732 428 V 592 Q 732 600 724 600 H 680" fill="none" stroke="#52606d" stroke-width="1.1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+        <!-- Processes -> Data Stores (D1..D6) -->
+        <line x1="680" y1="96" x2="864" y2="96" stroke="#52606d" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="680" y1="200" x2="864" y2="200" stroke="#52606d" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="680" y1="308" x2="864" y2="308" stroke="#c8430e" stroke-width="1.3" marker-end="url(#arrow-accent)"/>
+        <line x1="680" y1="412" x2="864" y2="412" stroke="#52606d" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="680" y1="512" x2="864" y2="512" stroke="#52606d" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="680" y1="608" x2="864" y2="608" stroke="#52606d" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- ===============================================================
+             EXTERNAL ENTITIES (Left Column)
+             =============================================================== -->
+        <!-- E1: Passenger -->
+        <rect x="24" y="76" width="220" height="92" rx="6" fill="#f7f9fa"/>
+        <rect x="24" y="76" width="220" height="92" rx="6" fill="rgba(82,96,109,0.10)" stroke="#334e68" stroke-width="1"/>
+        <rect x="32" y="84" width="40" height="12" rx="2" fill="transparent" stroke="rgba(51,78,104,0.45)" stroke-width="0.8"/>
+        <text x="52" y="93" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ACTOR</text>
+        <text x="134" y="112" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Passenger / Guest</text>
+        <text x="134" y="128" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Search · Lock Seat · Pay</text>
+        <text x="134" y="144" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Redeem Points · E-Ticket</text>
+
+        <!-- E2: Gate Agent -->
+        <rect x="24" y="280" width="220" height="76" rx="6" fill="#f7f9fa"/>
+        <rect x="24" y="280" width="220" height="76" rx="6" fill="rgba(82,96,109,0.10)" stroke="#334e68" stroke-width="1"/>
+        <rect x="32" y="288" width="40" height="12" rx="2" fill="transparent" stroke="rgba(51,78,104,0.45)" stroke-width="0.8"/>
+        <text x="52" y="297" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STAFF</text>
+        <text x="134" y="314" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Gate Agent</text>
+        <text x="134" y="330" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Scan PNR/QR · Gate Upgrade</text>
+        <text x="134" y="344" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">ROLE: GATE_AGENT</text>
+
+        <!-- E3: External Payment & OAuth -->
+        <rect x="24" y="384" width="220" height="76" rx="6" fill="#f7f9fa"/>
+        <rect x="24" y="384" width="220" height="76" rx="6" fill="rgba(28,36,48,0.03)" stroke="rgba(28,36,48,0.35)" stroke-width="1"/>
+        <rect x="32" y="392" width="32" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.35)" stroke-width="0.8"/>
+        <text x="48" y="401" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
+        <text x="134" y="418" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">VNPAY / MoMo / Google</text>
+        <text x="134" y="434" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Payment IPN · OAuth2 Code</text>
+        <text x="134" y="448" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">SMTP Mail Delivery</text>
+
+        <!-- E4: System Admin -->
+        <rect x="24" y="540" width="220" height="84" rx="6" fill="#f7f9fa"/>
+        <rect x="24" y="540" width="220" height="84" rx="6" fill="rgba(82,96,109,0.10)" stroke="#334e68" stroke-width="1"/>
+        <rect x="32" y="548" width="40" height="12" rx="2" fill="transparent" stroke="rgba(51,78,104,0.45)" stroke-width="0.8"/>
+        <text x="52" y="557" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ADMIN</text>
+        <text x="134" y="576" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">System Administrator</text>
+        <text x="134" y="592" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Catalog CRUD · Tier Rules</text>
+        <text x="134" y="608" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Campaigns · Analytics KPI</text>
+
+        <!-- ===============================================================
+             PROCESSES P1 - P6 (Center Column)
+             =============================================================== -->
+        <!-- P1 -->
+        <rect x="368" y="64" width="312" height="68" rx="6" fill="#f7f9fa"/>
+        <rect x="368" y="64" width="312" height="68" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="376" y="72" width="28" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.4)" stroke-width="0.8"/>
+        <text x="390" y="81" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P1</text>
+        <text x="524" y="94" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">1.0 Identity, Auth &amp; Notification</text>
+        <text x="524" y="110" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Register/Login · RS256 JWT · OTP &amp; E-Ticket</text>
+        <text x="524" y="123" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">FR-AUTH-01..05 · FR-NOTI-01..04</text>
+
+        <!-- P2 -->
+        <rect x="368" y="168" width="312" height="76" rx="6" fill="#f7f9fa"/>
+        <rect x="368" y="168" width="312" height="76" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="376" y="176" width="28" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.4)" stroke-width="0.8"/>
+        <text x="390" y="185" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P2</text>
+        <text x="524" y="198" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">2.0 Flight &amp; Infrastructure Catalog</text>
+        <text x="524" y="214" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Airports/Airlines/Planes · Flight Search</text>
+        <text x="524" y="228" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Lifecycle SCHEDULED → DEPARTED · FR-CAT-01..05</text>
+
+        <!-- P3 (FOCAL) -->
+        <rect x="368" y="276" width="312" height="72" rx="6" fill="#f7f9fa"/>
+        <rect x="368" y="276" width="312" height="72" rx="6" fill="rgba(200,67,14,0.08)" stroke="#c8430e" stroke-width="1.4"/>
+        <rect x="376" y="284" width="28" height="12" rx="2" fill="transparent" stroke="rgba(200,67,14,0.6)" stroke-width="0.8"/>
+        <text x="390" y="293" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P3</text>
+        <text x="524" y="306" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">3.0 Booking, Seat Lock &amp; Ticketing</text>
+        <text x="524" y="322" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">5m Redlock · Saga Orchestration · PNR/QR</text>
+        <text x="524" y="336" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">FR-BOOK-01..05 · FR-GATE-01..02</text>
+
+        <!-- P4 -->
+        <rect x="368" y="380" width="312" height="68" rx="6" fill="#f7f9fa"/>
+        <rect x="368" y="380" width="312" height="68" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="376" y="388" width="28" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.4)" stroke-width="0.8"/>
+        <text x="390" y="397" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P4</text>
+        <text x="524" y="410" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">4.0 Payment &amp; Refund Processing</text>
+        <text x="524" y="426" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Fixed Price Check · Idempotency · Refund</text>
+        <text x="524" y="439" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">FR-PAY-01..05</text>
+
+        <!-- P5 -->
+        <rect x="368" y="476" width="312" height="68" rx="6" fill="#f7f9fa"/>
+        <rect x="368" y="476" width="312" height="68" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="376" y="484" width="28" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.4)" stroke-width="0.8"/>
+        <text x="390" y="493" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P5</text>
+        <text x="524" y="506" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">5.0 Loyalty Tier &amp; Voucher Engine</text>
+        <text x="524" y="522" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Post-Flight Miles · Tier Eval · Voucher Apply</text>
+        <text x="524" y="535" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">FR-LOY-01..07</text>
+
+        <!-- P6 -->
+        <rect x="368" y="572" width="312" height="68" rx="6" fill="#f7f9fa"/>
+        <rect x="368" y="572" width="312" height="68" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <rect x="376" y="580" width="28" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.4)" stroke-width="0.8"/>
+        <text x="390" y="589" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">P6</text>
+        <text x="524" y="602" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">6.0 CQRS Analytics &amp; Reporting</text>
+        <text x="524" y="618" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Revenue Aggregation · Load Factor KPIs</text>
+        <text x="524" y="631" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">FR-REP-01 · NFR-PERF-04</text>
+
+        <!-- ===============================================================
+             DATA STORES D1 - D6 (Right Column)
+             =============================================================== -->
+        <rect x="864" y="68" width="272" height="56" rx="4" fill="#f7f9fa"/>
+        <rect x="864" y="68" width="272" height="56" rx="4" fill="rgba(28,36,48,0.05)" stroke="#52606d" stroke-width="1"/>
+        <text x="884" y="92" fill="#334e68" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">D1</text>
+        <text x="912" y="92" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif">Identity &amp; Notification Store</text>
+        <text x="912" y="110" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">PG: users · Mongo: notification_logs · Redis: JWT</text>
+
+        <rect x="864" y="172" width="272" height="56" rx="4" fill="#f7f9fa"/>
+        <rect x="864" y="172" width="272" height="56" rx="4" fill="rgba(28,36,48,0.05)" stroke="#52606d" stroke-width="1"/>
+        <text x="884" y="196" fill="#334e68" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">D2</text>
+        <text x="912" y="196" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif">Flight Catalog Store</text>
+        <text x="912" y="214" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">PG: airports, airlines, planes, flights · Redis</text>
+
+        <rect x="864" y="280" width="272" height="56" rx="4" fill="#f7f9fa"/>
+        <rect x="864" y="280" width="272" height="56" rx="4" fill="rgba(200,67,14,0.08)" stroke="#c8430e" stroke-width="1.2"/>
+        <text x="884" y="304" fill="#c8430e" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">D3</text>
+        <text x="912" y="304" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif">Booking, Seat &amp; Saga Store</text>
+        <text x="912" y="322" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">PG: bookings, seats, tickets · Mongo: saga_states</text>
+
+        <rect x="864" y="384" width="272" height="56" rx="4" fill="#f7f9fa"/>
+        <rect x="864" y="384" width="272" height="56" rx="4" fill="rgba(28,36,48,0.05)" stroke="#52606d" stroke-width="1"/>
+        <text x="884" y="408" fill="#334e68" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">D4</text>
+        <text x="912" y="408" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif">Payment &amp; Outbox Store</text>
+        <text x="912" y="426" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">PG: payments, transactions, refunds, outbox_events</text>
+
+        <rect x="864" y="484" width="272" height="56" rx="4" fill="#f7f9fa"/>
+        <rect x="864" y="484" width="272" height="56" rx="4" fill="rgba(28,36,48,0.05)" stroke="#52606d" stroke-width="1"/>
+        <text x="884" y="508" fill="#334e68" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">D5</text>
+        <text x="912" y="508" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif">Loyalty &amp; Voucher Ledger</text>
+        <text x="912" y="526" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">PG: loyalty_members, vouchers · Mongo: history</text>
+
+        <rect x="864" y="580" width="272" height="56" rx="4" fill="#f7f9fa"/>
+        <rect x="864" y="580" width="272" height="56" rx="4" fill="rgba(28,36,48,0.05)" stroke="#52606d" stroke-width="1"/>
+        <text x="884" y="604" fill="#334e68" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">D6</text>
+        <text x="912" y="604" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif">Analytics Read-Model Store</text>
+        <text x="912" y="622" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">Mongo: report_snapshots (CQRS Denormalized)</text>
+
+        <!-- ===============================================================
+             BOTTOM LEGEND STRIP (y=660..708)
+             =============================================================== -->
+        <line x1="24" y1="660" x2="1136" y2="660" stroke="rgba(28,36,48,0.14)" stroke-width="0.8"/>
+        <text x="24" y="688" fill="#334e68" font-size="8" font-weight="500" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="96" y="679" width="14" height="10" rx="2" fill="rgba(82,96,109,0.10)" stroke="#334e68" stroke-width="1"/>
+        <text x="116" y="688" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">External Actor</text>
+
+        <rect x="216" y="679" width="14" height="10" rx="2" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
+        <text x="236" y="688" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Domain Process (P1–P6)</text>
+
+        <rect x="384" y="679" width="14" height="10" rx="2" fill="rgba(200,67,14,0.08)" stroke="#c8430e" stroke-width="1.2"/>
+        <text x="404" y="688" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Focal Booking Process &amp; Store (P3/D3)</text>
+
+        <rect x="628" y="679" width="14" height="10" rx="2" fill="rgba(28,36,48,0.05)" stroke="#52606d" stroke-width="1"/>
+        <text x="648" y="688" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Bounded Data Store (D1–D6)</text>
+
+        <line x1="816" y1="684" x2="840" y2="684" stroke="#07509e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="848" y="688" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Sync Data Flow</text>
+
+        <line x1="956" y1="684" x2="980" y2="684" stroke="#52606d" stroke-width="1.1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <text x="988" y="688" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Async Event Flow</text>
+      </svg>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-dot coral"></span>
+          <h3>Tiến trình Trung tâm (P3 — Booking &amp; Seat)</h3>
+        </div>
+        <ul>
+          <li>Nhận yêu cầu chọn ghế và danh sách hành khách từ Passenger, kiểm tra chuyến bay từ P2, ghi khóa vào D3 và điều phối P4/P5.</li>
+          <li>Cung cấp luồng xác minh mã vé PNR/QR và nâng hạng ghế tại quầy cho nhân viên Gate Agent.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-dot link"></span>
+          <h3>Cô lập Kho Dữ liệu (D1 – D6)</h3>
+        </div>
+        <ul>
+          <li>Mỗi tiến trình P1–P6 chỉ đọc/ghi trực tiếp vào kho dữ liệu D1–D6 tương ứng của mình.</li>
+          <li>Mọi trao đổi dữ liệu giữa P2, P3, P4, P5, P6 đều đi qua thông điệp sự kiện hoặc REST nội bộ (HTTPX) có kiểm soát.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-dot ink"></span>
+          <h3>Tách tải Báo cáo (CQRS — P6/D6)</h3>
+        </div>
+        <ul>
+          <li>Tiến trình P6 lắng nghe sự kiện hoàn tất từ P2, P3, P4 để cập nhật sẵn <code>report_snapshots</code> tại D6.</li>
+          <li>Admin truy vấn báo cáo doanh thu và Load Factor trực tiếp từ D6 mà không làm chậm giao dịch đặt vé tại D3/D4.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>AERO_SOA · DFD Level 1 Specification</span>
+      <span>Mapped to SRS §2.2 &amp; §3.1–3.8</span>
+    </div>
+  </div>
+</body>
+</html>
+

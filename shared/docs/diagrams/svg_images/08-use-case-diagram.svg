@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 790" role="img" aria-labelledby="uc-title uc-desc" id="d-08-use-case-diagram-root">
+      <title id="uc-title">Use Case Diagram — Hệ thống AERO_SOA</title>
+      <desc id="uc-desc">Sơ đồ Use Case mô tả 4 Actor (Passenger/Guest, Gate Agent, System Admin, External Gateways) tương tác với 6 cụm chức năng chính trong ranh giới hệ thống AERO_SOA.</desc>
+      <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #d-08-use-case-diagram-root { --paper: #f7f9fa;
+    --paper-2: #edf2f7;
+    --ink: #1c2430;
+    --muted: #52606d;
+    --soft: #334e68;
+    --accent: #c8430e;
+    --accent-tint: rgba(200, 67, 14, 0.08);
+    --link: #07509e;
+    --rule: rgba(28, 36, 48, 0.14); }
+      #d-08-use-case-diagram-root { color: var(--ink); font-family: 'DM Sans', -apple-system, sans-serif; }
+      #d-08-use-case-diagram-root .page { max-width: 1400px; margin: 0 auto; }
+      #d-08-use-case-diagram-root .subtitle { font-size: 13.5px;
+    color: var(--muted);
+    max-width: 900px;
+    line-height: 1.5; }
+      #d-08-use-case-diagram-root .meta { font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.6; }
+      #d-08-use-case-diagram-root .diagram-container { width: 100%;
+    overflow-x: auto;
+    background: #ffffff;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 16px; }
+      #d-08-use-case-diagram-root .diagram-container { overflow-x: visible; }
+      #d-08-use-case-diagram-root .footer-notes { margin-top: 20px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px; }
+      #d-08-use-case-diagram-root .note-card { background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 12px 14px; }
+      #d-08-use-case-diagram-root .note-card h3 { font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--soft);
+    margin-bottom: 6px; }
+      #d-08-use-case-diagram-root .note-card p { font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45; }</style>
+        <marker id="d-08-use-case-diagram-arrow-muted" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#52606d"/>
+        </marker>
+        <marker id="d-08-use-case-diagram-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#c8430e"/>
+        </marker>
+        <marker id="d-08-use-case-diagram-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="#07509e"/>
+        </marker>
+        <marker id="d-08-use-case-diagram-arrow-open-dep" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polyline points="0 0, 8 3, 0 6" fill="none" stroke="#c8430e" stroke-width="1.3"/>
+        </marker>
+      </defs>
+
+      <!-- SYSTEM BOUNDARY CONTAINER -->
+      <rect x="240" y="20" width="840" height="710" rx="10" fill="#1c2430" stroke="#1c2430" stroke-width="1.5" stroke-dasharray="6,4" fill-opacity="0.015" stroke-opacity="0.22"/>
+      <text x="260" y="42" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="600" letter-spacing="0.12em" fill="#334e68">SYSTEM BOUNDARY — AERO_SOA PLATFORM (6 BOUNDED CONTEXTS)</text>
+
+      <!-- CONNECTORS (drawn before actor boxes & use case nodes) -->
+      <!-- Actor 1: Passenger/Guest (right edge x=196) -> Left column UC clusters (left edge x=270) -->
+      <!-- To UC1 (Identity & Profile, y=130) -->
+      <line x1="196" y1="160" x2="270" y2="160" stroke="#52606d" stroke-width="1.3" marker-end="url(#d-08-use-case-diagram-arrow-muted)"/>
+      <!-- To UC2 (Flight Search & Seat Map, y=200) -->
+      <path d="M 196 196 H 228 Q 236 196 236 204 V 312 Q 236 320 244 320 H 270" fill="none" stroke="#52606d" stroke-width="1.3" marker-end="url(#d-08-use-case-diagram-arrow-muted)"/>
+      <!-- To UC3 (Booking & Saga Checkout - Primary Focal, y=220 -> 510) -->
+      <path d="M 196 220 H 216 Q 224 220 224 228 V 502 Q 224 510 232 510 H 270" fill="none" stroke="#c8430e" stroke-width="1.8" marker-end="url(#d-08-use-case-diagram-arrow-accent)"/>
+      <!-- To UC4 (Payment & Refund Request, bottom row right column x=680, y=540) -->
+      <path d="M 196 244 H 206 Q 214 244 214 252 V 692 Q 214 700 222 700 H 652 Q 660 700 660 692 V 568 Q 660 560 668 560 H 680" fill="none" stroke="#07509e" stroke-width="1.3" marker-end="url(#d-08-use-case-diagram-arrow-link)"/>
+      <!-- To UC5 (Loyalty & Voucher Wallet, right column x=680, y=350) -->
+      <path d="M 196 180 H 644 Q 652 180 652 188 V 342 Q 652 350 660 350 H 680" fill="none" stroke="#07509e" stroke-width="1.3" marker-end="url(#d-08-use-case-diagram-arrow-link)"/>
+
+      <!-- Actor 2: Gate Agent (right edge x=196, y=540..640) -> UC3 Gate Check & Upgrade (x=270, y=590) -->
+      <line x1="196" y1="590" x2="270" y2="590" stroke="#07509e" stroke-width="1.5" marker-end="url(#d-08-use-case-diagram-arrow-link)"/>
+
+      <!-- Actor 3: System Admin (left edge x=1124, y=140..250) -> Right column UC clusters (right edge x=1050) -->
+      <!-- To UC6 (Admin Operations & Analytics, x=1050, y=160) -->
+      <line x1="1124" y1="160" x2="1050" y2="160" stroke="#52606d" stroke-width="1.3" marker-end="url(#d-08-use-case-diagram-arrow-muted)"/>
+      <!-- To UC2 (Manage Flights/Planes/Airports, x=640, y=280) -->
+      <path d="M 1124 196 H 1096 Q 1088 196 1088 204 V 260 Q 1088 268 1080 268 H 640" fill="none" stroke="#52606d" stroke-width="1.3" marker-end="url(#d-08-use-case-diagram-arrow-muted)"/>
+      <!-- To UC5 (Configure Tier Rules & Adjust Points, x=1050, y=320) -->
+      <path d="M 1124 224 H 1104 Q 1096 224 1096 232 V 312 Q 1096 320 1088 320 H 1050" fill="none" stroke="#52606d" stroke-width="1.3" marker-end="url(#d-08-use-case-diagram-arrow-muted)"/>
+
+      <!-- Actor 4: External Systems (left edge x=1124, y=490..620) -->
+      <!-- To UC1 (Google OAuth2 Verify ID Token, x=640, y=120) -->
+      <path d="M 1124 516 H 1108 Q 1100 516 1100 508 V 98 Q 1100 90 1092 90 H 640" fill="none" stroke="#52606d" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d-08-use-case-diagram-arrow-muted)"/>
+      <!-- To UC4 (VNPAY / MoMo Webhook Callback, x=1050, y=550) -->
+      <line x1="1124" y1="550" x2="1050" y2="550" stroke="#c8430e" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#d-08-use-case-diagram-arrow-accent)"/>
+
+      <!-- INTERNAL USE CASE DEPENDENCIES («include» & «extend») -->
+      <!-- UC3 (Đặt vé & Giữ ghế) «include» UC2 (Tra cứu & Chọn ghế) -->
+      <line x1="455" y1="450" x2="455" y2="412" stroke="#c8430e" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#d-08-use-case-diagram-arrow-open-dep)"/>
+      <rect x="405" y="422" width="100" height="16" rx="3" fill="#ffffff"/>
+      <text x="455" y="433" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#c8430e">«include» lockSeat</text>
+
+      <!-- UC3 (Đặt vé & Giữ ghế) «include» UC4 (Thanh toán đơn hàng) -->
+      <line x1="640" y1="530" x2="680" y2="530" stroke="#c8430e" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#d-08-use-case-diagram-arrow-open-dep)"/>
+
+      <!-- UC5 (Áp dụng Voucher giảm giá) «extend» UC3 (Đặt vé & Giữ ghế) -->
+      <path d="M 680 410 H 664 Q 656 410 656 418 V 482 Q 656 490 648 490 H 640" fill="none" stroke="#c8430e" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#d-08-use-case-diagram-arrow-open-dep)"/>
+      <rect x="598" y="432" width="112" height="16" rx="3" fill="#ffffff"/>
+      <text x="654" y="443" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#c8430e">«extend» voucher</text>
+
+      <!-- ===================================================== -->
+      <!-- ACTOR BOXES (Left & Right Margins) -->
+      <!-- ===================================================== -->
+
+      <!-- Actor 1: Passenger / Guest -->
+      <rect x="24" y="130" width="172" height="136" rx="8" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="38" y="152" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" letter-spacing="0.08em" fill="#c8430e">PRIMARY ACTOR</text>
+      <text x="38" y="172" font-family="'Plus Jakarta Sans', sans-serif" font-size="13.5" font-weight="700" fill="#1c2430">Passenger / Guest</text>
+      <text x="38" y="192" font-size="10.5" fill="#52606d">• Guest: Tìm chuyến, tra PNR</text>
+      <text x="38" y="208" font-size="10.5" fill="#52606d">• Passenger (JWT): Đặt vé,</text>
+      <text x="38" y="224" font-size="10.5" fill="#52606d">  thanh toán, hoàn tiền,</text>
+      <text x="38" y="240" font-size="10.5" fill="#52606d">  đổi điểm &amp; quản lý hồ sơ</text>
+
+      <!-- Actor 2: Gate Agent -->
+      <rect x="24" y="530" width="172" height="112" rx="8" fill="#edf2f7" stroke="#07509e" stroke-width="1.4"/>
+      <text x="38" y="552" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" letter-spacing="0.08em" fill="#07509e">AIRPORT STAFF ACTOR</text>
+      <text x="38" y="572" font-family="'Plus Jakarta Sans', sans-serif" font-size="13.5" font-weight="700" fill="#1c2430">Gate Agent</text>
+      <text x="38" y="592" font-size="10.5" fill="#52606d">• Quét QR / Kiểm tra PNR</text>
+      <text x="38" y="608" font-size="10.5" fill="#52606d">• Xác thực CCCD/Passport</text>
+      <text x="38" y="624" font-size="10.5" fill="#52606d">• Nâng hạng ghế tại cổng</text>
+
+      <!-- Actor 3: System Admin -->
+      <rect x="1124" y="130" width="172" height="128" rx="8" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
+      <text x="1138" y="152" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" letter-spacing="0.08em" fill="#334e68">BACKOFFICE ACTOR</text>
+      <text x="1138" y="172" font-family="'Plus Jakarta Sans', sans-serif" font-size="13.5" font-weight="700" fill="#1c2430">System Admin</text>
+      <text x="1138" y="192" font-size="10.5" fill="#52606d">• Quản lý lịch bay &amp; đội bay</text>
+      <text x="1138" y="208" font-size="10.5" fill="#52606d">• Cấu hình Tier &amp; cộng điểm</text>
+      <text x="1138" y="224" font-size="10.5" fill="#52606d">• Gửi chiến dịch thông báo</text>
+      <text x="1138" y="240" font-size="10.5" fill="#52606d">• Xem báo cáo &amp; đối soát</text>
+
+      <!-- Actor 4: External Systems -->
+      <rect x="1124" y="490" width="172" height="128" rx="8" fill="#edf2f7" stroke="#52606d" stroke-width="1.4"/>
+      <text x="1138" y="512" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" letter-spacing="0.08em" fill="#52606d">SECONDARY ACTORS</text>
+      <text x="1138" y="532" font-family="'Plus Jakarta Sans', sans-serif" font-size="13.5" font-weight="700" fill="#1c2430">External Gateways</text>
+      <text x="1138" y="552" font-size="10.5" fill="#52606d">• VNPAY / MoMo / Bank</text>
+      <text x="1138" y="568" font-size="10.5" fill="#52606d">  (Webhook IPN &amp; Refund)</text>
+      <text x="1138" y="586" font-size="10.5" fill="#52606d">• Google OAuth2 Provider</text>
+      <text x="1138" y="602" font-size="10.5" fill="#52606d">• SMTP / Socket.IO Push</text>
+
+      <!-- ===================================================== -->
+      <!-- 6 USE CASE CLUSTERS INSIDE SYSTEM BOUNDARY -->
+      <!-- ===================================================== -->
+
+      <!-- Cluster 1: Identity & Account (Top Left) -->
+      <rect x="270" y="62" width="370" height="162" rx="8" fill="#f7f9fa" stroke="#1c2430" stroke-width="1.2" stroke-opacity="0.22"/>
+      <text x="286" y="84" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#334e68">UC-01 · IDENTITY &amp; ACCOUNT MANAGEMENT</text>
+      <rect x="286" y="96" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="455" y="113" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC1.1 Đăng ký, Đăng nhập JWT &amp; Google OAuth2</text>
+      <rect x="286" y="128" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="455" y="145" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC1.2 Cập nhật hồ sơ, CCCD &amp; Đổi mật khẩu</text>
+      <rect x="286" y="160" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="455" y="177" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC1.3 Nhận thông báo Real-time (Socket.IO) &amp; Email</text>
+      <text x="286" y="210" font-family="'JetBrains Mono', monospace" font-size="9" fill="#52606d">API: /api/v1/auth/* · /api/v1/users/me · /api/v1/notifications/*</text>
+
+      <!-- Cluster 2: Flight Catalog & Seat Map (Middle Left) -->
+      <rect x="270" y="248" width="370" height="164" rx="8" fill="#f7f9fa" stroke="#1c2430" stroke-width="1.2" stroke-opacity="0.22"/>
+      <text x="286" y="270" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#334e68">UC-02 · FLIGHT CATALOG &amp; SEAT MAP</text>
+      <rect x="286" y="282" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="455" y="299" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC2.1 Tìm kiếm chuyến bay (Sân bay, Ngày, Hạng ghế)</text>
+      <rect x="286" y="314" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="455" y="331" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC2.2 Xem sơ đồ ghế (Seat Map) &amp; Tỷ giá theo hạng</text>
+      <rect x="286" y="346" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="455" y="363" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC2.3 Quản trị Chuyến bay, Tàu bay, Sân bay &amp; Hãng</text>
+      <text x="286" y="396" font-family="'JetBrains Mono', monospace" font-size="9" fill="#52606d">API: /api/v1/flights/* · /internal/flights/* · HTTPX</text>
+
+      <!-- Cluster 3: Booking, Saga & Gate Operations (Bottom Left — FOCAL) -->
+      <rect x="270" y="450" width="370" height="256" rx="8" fill="#c8430e" stroke="#c8430e" stroke-width="1.8" fill-opacity="0.08"/>
+      <text x="286" y="472" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#c8430e">UC-03 · BOOKING SAGA, E-TICKET &amp; GATE OPS (FOCAL)</text>
+      <rect x="286" y="484" width="338" height="28" rx="14" fill="#ffffff" stroke="#c8430e" stroke-width="1.4"/>
+      <text x="455" y="502" text-anchor="middle" font-size="11" font-weight="700" fill="#c8430e">UC3.1 Khởi tạo Booking &amp; Khoá ghế Redis TTL 300s</text>
+      <rect x="286" y="520" width="338" height="28" rx="14" fill="#ffffff" stroke="#c8430e" stroke-width="1.4"/>
+      <text x="455" y="538" text-anchor="middle" font-size="11" font-weight="700" fill="#c8430e">UC3.2 Xác nhận Đặt vé (Saga Orchestration) &amp; Xuất PNR</text>
+      <rect x="286" y="556" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="455" y="573" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC3.3 Tra cứu mã PNR, Tải vé PDF QR &amp; Huỷ đặt chỗ</text>
+      <rect x="286" y="590" width="338" height="26" rx="13" fill="#ffffff" stroke="#07509e" stroke-width="1.2"/>
+      <text x="455" y="607" text-anchor="middle" font-size="11" font-weight="600" fill="#07509e">UC3.4 Xác thực vé tại cổng (Verify QR/CCCD)</text>
+      <rect x="286" y="624" width="338" height="26" rx="13" fill="#ffffff" stroke="#07509e" stroke-width="1.2"/>
+      <text x="455" y="641" text-anchor="middle" font-size="11" font-weight="600" fill="#07509e">UC3.5 Nâng hạng ghế tại cổng (Gate Seat Upgrade)</text>
+      <text x="286" y="674" font-family="'JetBrains Mono', monospace" font-size="9" fill="#334e68">API: /api/v1/bookings/* · /api/v1/tickets/pnr/:code · /upgrade</text>
+      <text x="286" y="690" font-family="'JetBrains Mono', monospace" font-size="9" fill="#c8430e">Security: AES-GCM PII Encryption · Optimistic Lock @Version</text>
+
+      <!-- Cluster 6: Admin Campaigns & Analytics (Top Right) -->
+      <rect x="680" y="62" width="370" height="162" rx="8" fill="#f7f9fa" stroke="#1c2430" stroke-width="1.2" stroke-opacity="0.22"/>
+      <text x="696" y="84" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#334e68">UC-06 · ANALYTICS, REPORTING &amp; CAMPAIGNS</text>
+      <rect x="696" y="96" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="865" y="113" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC6.1 Xem báo cáo Doanh thu &amp; Tỷ lệ lấp đầy chuyến bay</text>
+      <rect x="696" y="128" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="865" y="145" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC6.2 Thống kê Tỷ lệ thành công/bù trừ giao dịch Saga</text>
+      <rect x="696" y="160" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="865" y="177" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC6.3 Tạo chiến dịch thông báo hàng loạt (Broadcast)</text>
+      <text x="696" y="210" font-family="'JetBrains Mono', monospace" font-size="9" fill="#52606d">API: /api/v1/reports/bookings|revenue|loyalty · /campaigns</text>
+
+      <!-- Cluster 5: Loyalty & Voucher Engine (Middle Right) -->
+      <rect x="680" y="248" width="370" height="192" rx="8" fill="#f7f9fa" stroke="#1c2430" stroke-width="1.2" stroke-opacity="0.22"/>
+      <text x="696" y="270" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#334e68">UC-05 · LOYALTY TIER &amp; VOUCHER WALLET</text>
+      <rect x="696" y="282" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="865" y="299" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC5.1 Tra cứu Điểm thưởng, Hạng thẻ &amp; Lịch sử điểm</text>
+      <rect x="696" y="314" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="865" y="331" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC5.2 Đổi điểm lấy Voucher giảm giá (Redeem Points)</text>
+      <rect x="696" y="346" width="338" height="26" rx="13" fill="#ffffff" stroke="#07509e" stroke-width="1.2"/>
+      <text x="865" y="363" text-anchor="middle" font-size="11" font-weight="600" fill="#07509e">UC5.3 Tích điểm tự động sau chuyến bay &amp; Nâng hạng</text>
+      <rect x="696" y="378" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="865" y="395" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC5.4 Áp dụng / Khôi phục Voucher trong phiên đặt vé</text>
+      <text x="696" y="426" font-family="'JetBrains Mono', monospace" font-size="9" fill="#52606d">API: /api/v1/loyalty/* · /api/v1/vouchers/validate · /tier-rules</text>
+
+      <!-- Cluster 4: Payment & Refund Processing (Bottom Right) -->
+      <rect x="680" y="468" width="370" height="210" rx="8" fill="#f7f9fa" stroke="#1c2430" stroke-width="1.2" stroke-opacity="0.22"/>
+      <text x="696" y="490" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#334e68">UC-04 · PAYMENT GATEWAY &amp; REFUND</text>
+      <rect x="696" y="502" width="338" height="26" rx="13" fill="#ffffff" stroke="#c8430e" stroke-width="1.2"/>
+      <text x="865" y="519" text-anchor="middle" font-size="11" font-weight="600" fill="#c8430e">UC4.1 Khởi tạo Thanh toán Idempotent (X-Idempotency-Key)</text>
+      <rect x="696" y="534" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="865" y="551" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC4.2 Xác thực chữ ký HMAC-SHA512 &amp; Xử lý Webhook IPN</text>
+      <rect x="696" y="566" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="865" y="583" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC4.3 Yêu cầu Hoàn tiền (Refund) &amp; Bù trừ tự động Saga</text>
+      <rect x="696" y="598" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
+      <text x="865" y="615" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC4.4 Xem lịch sử giao dịch &amp; Tải biên lai điện tử</text>
+      <text x="696" y="648" font-family="'JetBrains Mono', monospace" font-size="9" fill="#52606d">API: /api/v1/payments/initiate · /webhook/:provider · /refund</text>
+      <text x="696" y="664" font-family="'JetBrains Mono', monospace" font-size="9" fill="#334e68">Pattern: Transactional Outbox + Redis 24h Idempotency Lock</text>
+
+      <!-- LEGEND BAR -->
+      <rect x="24" y="742" width="1272" height="34" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1" stroke-opacity="0.14"/>
+      <text x="42" y="763" font-family="'JetBrains Mono', monospace" font-size="10" font-weight="600" fill="#334e68">LEGEND:</text>
+      <line x1="110" y1="759" x2="146" y2="759" stroke="#c8430e" stroke-width="1.8" marker-end="url(#d-08-use-case-diagram-arrow-accent)"/>
+      <text x="154" y="763" font-size="11" fill="#1c2430">Luồng Actor chính (Booking Saga)</text>
+      <line x1="360" y1="759" x2="396" y2="759" stroke="#07509e" stroke-width="1.4" marker-end="url(#d-08-use-case-diagram-arrow-link)"/>
+      <text x="404" y="763" font-size="11" fill="#1c2430">Tương tác Nghiệp vụ / Gate Ops</text>
+      <line x1="600" y1="759" x2="636" y2="759" stroke="#52606d" stroke-width="1.3" marker-end="url(#d-08-use-case-diagram-arrow-muted)"/>
+      <text x="644" y="763" font-size="11" fill="#1c2430">Tương tác Tra cứu / Quản trị</text>
+      <line x1="830" y1="759" x2="866" y2="759" stroke="#c8430e" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#d-08-use-case-diagram-arrow-open-dep)"/>
+      <text x="874" y="763" font-size="11" fill="#1c2430">Quan hệ «include» / «extend»</text>
+      <line x1="1065" y1="759" x2="1101" y2="759" stroke="#52606d" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d-08-use-case-diagram-arrow-muted)"/>
+      <text x="1109" y="763" font-size="11" fill="#1c2430">Tích hợp Callback / OAuth2</text>
+    </svg>
