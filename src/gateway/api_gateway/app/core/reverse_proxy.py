@@ -7,6 +7,11 @@ from fastapi.responses import JSONResponse
 from src.backend.shared.envelopes.response import ResponseEnvelope
 from src.backend.shared.exceptions.base import ErrorCode
 from src.backend.shared.utils.request_id import get_request_id
+from src.gateway.api_gateway.app.core.auth import (
+    is_admin_endpoint,
+    is_public_endpoint,
+    verify_and_extract_claims,
+)
 from src.gateway.api_gateway.app.core.config import settings
 
 # Route prefix to upstream target mapping
@@ -37,12 +42,23 @@ def resolve_upstream_url(path: str) -> str | None:
     return None
 
 
+UNTRUSTED_CLIENT_HEADERS = {
+    "x-user-id",
+    "x-user-role",
+    "x-user-roles",
+    "x-user-email",
+    "x-user-name",
+    "x-authenticated-user",
+}
+
+
 async def proxy_request(request: Request, client: httpx.AsyncClient) -> Response:
     path = request.url.path
+    method = request.method.upper()
     upstream_base = resolve_upstream_url(path)
+    req_id = get_request_id()
 
     if not upstream_base:
-        req_id = get_request_id()
         envelope = ResponseEnvelope.fail(
             code=ErrorCode.NOT_FOUND.value,
             message=f"No upstream service configured for path: {path}",
@@ -50,17 +66,55 @@ async def proxy_request(request: Request, client: httpx.AsyncClient) -> Response
         )
         return JSONResponse(status_code=404, content=envelope.model_dump(by_alias=True))
 
+    # Strip untrusted identity headers from client
+    headers = {
+        k: v for k, v in request.headers.items()
+        if k.lower() not in UNTRUSTED_CLIENT_HEADERS and k.lower() != "host"
+    }
+    headers["x-request-id"] = req_id
+
+    # Check Authentication & RBAC
+    auth_header = request.headers.get("Authorization")
+    claims = None
+
+    if auth_header and auth_header.startswith("Bearer "):
+        claims, err_envelope = verify_and_extract_claims(auth_header)
+        if err_envelope and not is_public_endpoint(method, path):
+            err_envelope.request_id = req_id
+            status_code = 401 if err_envelope.error.code in [ErrorCode.UNAUTHORIZED.value, ErrorCode.TOKEN_EXPIRED.value] else 403
+            return JSONResponse(status_code=status_code, content=err_envelope.model_dump(by_alias=True))
+    elif not is_public_endpoint(method, path):
+        envelope = ResponseEnvelope.fail(
+            code=ErrorCode.UNAUTHORIZED.value,
+            message="Authentication required. Please provide a valid Bearer token.",
+            request_id=req_id,
+        )
+        return JSONResponse(status_code=401, content=envelope.model_dump(by_alias=True))
+
+    # RBAC check
+    if is_admin_endpoint(method, path):
+        role = claims.get("role") if claims else None
+        if role != "ADMIN":
+            envelope = ResponseEnvelope.fail(
+                code=ErrorCode.FORBIDDEN.value,
+                message="Access forbidden. Administrator privileges required.",
+                request_id=req_id,
+            )
+            return JSONResponse(status_code=403, content=envelope.model_dump(by_alias=True))
+
+    # Inject trusted identity claims into upstream headers
+    if claims:
+        user_id = claims.get("userId") or claims.get("sub") or claims.get("user_id")
+        if user_id:
+            headers["x-user-id"] = str(user_id)
+        if claims.get("role"):
+            headers["x-user-role"] = str(claims["role"])
+        if claims.get("email"):
+            headers["x-user-email"] = str(claims["email"])
+
     target_url = f"{upstream_base}{path}"
     if request.url.query:
         target_url = f"{target_url}?{request.url.query}"
-
-    req_id = get_request_id()
-
-    # Forward headers
-    headers = dict(request.headers)
-    headers["x-request-id"] = req_id
-    # Remove host so httpx uses upstream host
-    headers.pop("host", None)
 
     try:
         body = await request.body()
@@ -72,7 +126,6 @@ async def proxy_request(request: Request, client: httpx.AsyncClient) -> Response
             timeout=30.0,
         )
 
-        # Build response back to caller
         excluded_headers = {
             "content-encoding",
             "content-length",
@@ -100,14 +153,14 @@ async def proxy_request(request: Request, client: httpx.AsyncClient) -> Response
     except httpx.TimeoutException:
         envelope = ResponseEnvelope.fail(
             code=ErrorCode.SERVICE_UNAVAILABLE.value,
-            message=f"Upstream service for {path} timed out.",
+            message=f"Upstream service for {path} timed out after 30 seconds.",
             request_id=req_id,
         )
         return JSONResponse(status_code=504, content=envelope.model_dump(by_alias=True))
     except Exception as exc:
         envelope = ResponseEnvelope.fail(
             code=ErrorCode.INTERNAL_SERVER_ERROR.value,
-            message=f"Gateway proxy error: {str(exc)}",
+            message=f"Gateway encountered an unexpected proxy error: {str(exc)}",
             request_id=req_id,
         )
-        return JSONResponse(status_code=500, content=envelope.model_dump(by_alias=True))
+        return JSONResponse(status_code=502, content=envelope.model_dump(by_alias=True))

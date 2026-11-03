@@ -165,7 +165,9 @@ async def ready_check():
     "/api/v1/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
 )
 async def gateway_reverse_proxy(path: str, request: Request):
-    assert _http_client is not None, "HTTP client not initialized"
+    global _http_client
+    if _http_client is None:
+        _http_client = httpx.AsyncClient(timeout=30.0)
     return await proxy_request(request, _http_client)
 
 
