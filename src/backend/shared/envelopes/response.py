@@ -1,0 +1,68 @@
+from datetime import datetime, timezone
+from typing import Any, Generic, List, Optional, TypeVar
+
+from pydantic import BaseModel, ConfigDict, Field
+
+T = TypeVar("T")
+
+
+class PaginationMeta(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    page: int = Field(..., ge=1, description="Current page number")
+    limit: int = Field(..., ge=1, description="Items per page")
+    total: int = Field(..., ge=0, description="Total items count")
+    total_pages: int = Field(..., ge=0, alias="totalPages", description="Total pages")
+
+
+class ResponseMeta(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    timestamp: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(),
+        description="ISO 8601 UTC timestamp",
+    )
+    request_id: Optional[str] = Field(None, alias="requestId", description="Trace request ID")
+    pagination: Optional[PaginationMeta] = Field(None, description="Pagination metadata")
+
+
+class ErrorDetail(BaseModel):
+    field: Optional[str] = Field(None, description="Invalid field name")
+    message: str = Field(..., description="Field specific error message")
+
+
+class ErrorPayload(BaseModel):
+    code: str = Field(..., description="Standardized error code enum")
+    message: str = Field(..., description="Human-readable error description")
+    details: Optional[List[ErrorDetail]] = Field(None, description="Detailed validation errors")
+
+
+class ResponseEnvelope(BaseModel, Generic[T]):
+    model_config = ConfigDict(populate_by_name=True)
+
+    success: bool = Field(..., description="Operation success indicator")
+    data: Optional[T] = Field(None, description="Response payload")
+    error: Optional[ErrorPayload] = Field(None, description="Error information")
+    meta: ResponseMeta = Field(default_factory=ResponseMeta, description="Response metadata")
+
+    @classmethod
+    def ok(
+        cls,
+        data: Any = None,
+        request_id: Optional[str] = None,
+        pagination: Optional[PaginationMeta] = None,
+    ) -> "ResponseEnvelope":
+        meta = ResponseMeta(requestId=request_id, pagination=pagination)
+        return cls(success=True, data=data, meta=meta)
+
+    @classmethod
+    def fail(
+        cls,
+        code: str,
+        message: str,
+        details: Optional[List[ErrorDetail]] = None,
+        request_id: Optional[str] = None,
+    ) -> "ResponseEnvelope":
+        meta = ResponseMeta(requestId=request_id)
+        error = ErrorPayload(code=code, message=message, details=details)
+        return cls(success=False, error=error, meta=meta)

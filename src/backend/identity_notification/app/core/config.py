@@ -1,0 +1,26 @@
+from src.backend.shared.config import BaseServiceSettings
+
+
+class Settings(BaseServiceSettings):
+    SERVICE_NAME: str = "identity_notification_service"
+    PORT: int = 8085
+    HOST: str = "0.0.0.0"
+
+    # Database
+    DATABASE_URL: str = (
+        "postgresql+asyncpg://identity_user:identity_pass123@127.0.0.1:5432/identity_db"
+    )
+    REDIS_URL: str = "redis://127.0.0.1:6379/0"
+
+    # JWT Security (RS256)
+    JWT_PRIVATE_KEY_PATH: str = ".keys/jwt_rs256.key"
+    JWT_PUBLIC_KEY_PATH: str = ".keys/jwt_rs256.key.pub"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+
+    # Mailpit SMTP
+    SMTP_HOST: str = "127.0.0.1"
+    SMTP_PORT: int = 1025
+
+
+settings = Settings()
