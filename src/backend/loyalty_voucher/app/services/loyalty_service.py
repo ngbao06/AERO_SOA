@@ -118,38 +118,35 @@ class LoyaltyService:
             referenceId=reference_id,
         )
 
+    def _map_tier_rule(self, r: TierRuleModel) -> TierRuleResponseData:
+        return TierRuleResponseData(
+            id=str(r.id),
+            tier=r.tier,
+            minimumPoints=r.minimum_points,
+            minimumFlightMiles=r.minimum_flight_miles,
+            status=r.status,
+            ruleId=str(r.id),
+            tierName=r.tier,
+            minPoints=r.minimum_points,
+            pointMultiplier=float(getattr(r, "point_multiplier", 1.0)),
+            description=str(getattr(r, "description", "")),
+        )
+
     async def list_tier_rules(self) -> List[TierRuleResponseData]:
         rules = await self.repo.list_tier_rules()
-        return [
-            TierRuleResponseData(
-                ruleId=str(r.id),
-                tierName=r.tier,
-                minPoints=r.minimum_points,
-                pointMultiplier=float(r.point_multiplier),
-                description=r.description,
-                status=r.status,
-            )
-            for r in rules
-        ]
+        return [self._map_tier_rule(r) for r in rules]
 
     async def create_tier_rule(self, req: TierRuleCreateRequest) -> TierRuleResponseData:
         rule = TierRuleModel(
-            tier=req.tier_name.upper(),
-            minimum_points=req.min_points,
-            point_multiplier=req.point_multiplier,
-            description=req.description,
+            tier=req.get_tier(),
+            minimum_points=req.get_minimum_points(),
+            minimum_flight_miles=req.get_minimum_flight_miles(),
+            point_multiplier=req.point_multiplier or 1.0,
+            description=req.description or "",
             status="ACTIVE",
         )
         await self.repo.create_tier_rule(rule)
-
-        return TierRuleResponseData(
-            ruleId=str(rule.id),
-            tierName=rule.tier,
-            minPoints=rule.minimum_points,
-            pointMultiplier=float(rule.point_multiplier),
-            description=rule.description,
-            status=rule.status,
-        )
+        return self._map_tier_rule(rule)
 
     async def update_tier_rule(self, rule_id_str: str, req: TierRuleUpdateRequest) -> TierRuleResponseData:
         try:
@@ -169,25 +166,19 @@ class LoyaltyService:
                 status_code=404,
             )
 
-        if req.tier_name:
-            rule.tier = req.tier_name.upper()
-        if req.min_points is not None:
-            rule.minimum_points = req.min_points
+        if req.tier or req.tier_name:
+            rule.tier = (req.tier or req.tier_name).upper()
+        if req.get_minimum_points() is not None:
+            rule.minimum_points = req.get_minimum_points()
+        if req.get_minimum_flight_miles() is not None:
+            rule.minimum_flight_miles = req.get_minimum_flight_miles()
         if req.point_multiplier is not None:
             rule.point_multiplier = req.point_multiplier
         if req.description:
             rule.description = req.description
 
         await self.repo.update_tier_rule(rule)
-
-        return TierRuleResponseData(
-            ruleId=str(rule.id),
-            tierName=rule.tier,
-            minPoints=rule.minimum_points,
-            pointMultiplier=float(rule.point_multiplier),
-            description=rule.description,
-            status=rule.status,
-        )
+        return self._map_tier_rule(rule)
 
     async def update_tier_rule_status(self, rule_id_str: str, req: TierRuleStatusUpdateRequest) -> TierRuleResponseData:
         try:
@@ -209,12 +200,4 @@ class LoyaltyService:
 
         rule.status = req.status.upper()
         await self.repo.update_tier_rule(rule)
-
-        return TierRuleResponseData(
-            ruleId=str(rule.id),
-            tierName=rule.tier,
-            minPoints=rule.minimum_points,
-            pointMultiplier=float(rule.point_multiplier),
-            description=rule.description,
-            status=rule.status,
-        )
+        return self._map_tier_rule(rule)

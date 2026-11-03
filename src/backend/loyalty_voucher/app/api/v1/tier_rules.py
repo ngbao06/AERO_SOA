@@ -1,11 +1,10 @@
-from typing import List
-
 from fastapi import APIRouter, Depends, Path, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.loyalty_voucher.app.core.database import get_db_session
 from src.backend.loyalty_voucher.app.schemas.loyalty import (
     TierRuleCreateRequest,
+    TierRuleListResponseData,
     TierRuleResponseData,
     TierRuleStatusUpdateRequest,
     TierRuleUpdateRequest,
@@ -16,11 +15,11 @@ from src.backend.shared.envelopes.response import ResponseEnvelope
 router = APIRouter(prefix="/tier-rules", tags=["Tier Rules"])
 
 
-@router.get("", response_model=ResponseEnvelope[List[TierRuleResponseData]])
+@router.get("", response_model=ResponseEnvelope[TierRuleListResponseData])
 async def list_tier_rules(db: AsyncSession = Depends(get_db_session)):
     service = LoyaltyService(db)
-    data = await service.list_tier_rules()
-    return ResponseEnvelope.success_response(data=data)
+    items = await service.list_tier_rules()
+    return ResponseEnvelope.success_response(data=TierRuleListResponseData(items=items))
 
 
 @router.post(
