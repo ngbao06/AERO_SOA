@@ -30,6 +30,38 @@ class VoucherResponseData(BaseModel):
     status: str = Field(..., example="ACTIVE")
 
 
+class BulkCreateVoucherRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    quantity: int = Field(..., ge=1, le=1000, example=100)
+    prefix: str = Field(..., example="SEASON")
+    discount_type: str = Field(..., alias="discountType", example="FIXED")
+    discount_value: str = Field(..., alias="discountValue", example="100000.00")
+    owner_user_id: Optional[str] = Field(None, alias="ownerUserId")
+    expires_at: str = Field(..., alias="expiresAt", example="2026-12-31T23:59:59Z")
+
+
+class BulkVoucherQueuedData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    batch_id: str = Field(..., alias="batchId", example="batch_001")
+    queued_count: int = Field(..., alias="queuedCount", example=100)
+    status: str = Field("QUEUED", example="QUEUED")
+
+
+class UpdateVoucherStatusRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    status: str = Field(..., example="DISABLED")
+
+
+class VoucherStatusUpdatedData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    voucher_id: str = Field(..., alias="voucherId")
+    status: str = Field(..., example="DISABLED")
+
+
 class ValidateVoucherRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -46,16 +78,39 @@ class ValidateVoucherResponseData(BaseModel):
     message: Optional[str] = None
 
 
-class ApplyVoucherInternalRequest(BaseModel):
+class ApplyVoucherRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    voucher_code: str = Field(..., alias="voucherCode")
+    code: str = Field(..., min_length=1, max_length=30, example="WELCOME10")
     booking_id: str = Field(..., alias="bookingId")
-    order_amount: float = Field(..., alias="orderAmount")
 
 
-class RestoreVoucherInternalRequest(BaseModel):
+class ApplyVoucherData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    voucher_code: str = Field(..., alias="voucherCode")
+    voucher_id: str = Field(..., alias="voucherId")
+    code: str
+    discount_applied: float = Field(..., alias="discountApplied", example=100000)
     booking_id: str = Field(..., alias="bookingId")
+
+
+class RedeemVoucherRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    points: int = Field(..., ge=1, example=500)
+
+
+class RedeemVoucherData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    voucher_id: str = Field(..., alias="voucherId")
+    code: str
+    points_deducted: int = Field(..., alias="pointsDeducted", example=500)
+    remaining_points: int = Field(..., alias="remainingPoints", example=750)
+
+
+class RestoreVoucherRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    booking_id: Optional[str] = Field(None, alias="bookingId")
+    reason: Optional[str] = Field("Saga compensation", example="Saga compensation")

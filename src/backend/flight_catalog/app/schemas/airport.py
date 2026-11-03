@@ -22,6 +22,13 @@ class AirportUpdateRequest(BaseModel):
     timezone: Optional[str] = None
 
 
+class AirportStatusUpdateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    status: str
+    reason: Optional[str] = None
+
+
 class AirportResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 

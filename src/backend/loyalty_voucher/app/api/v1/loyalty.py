@@ -1,37 +1,39 @@
 from typing import List
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Path
 
 from src.backend.loyalty_voucher.app.schemas.loyalty import (
+    LoyaltyAdjustmentData,
+    LoyaltyAdjustmentRequest,
     LoyaltyHistoryItemData,
     LoyaltyProfileResponseData,
 )
 from src.backend.shared.envelopes.response import ResponseEnvelope
+from src.backend.shared.exceptions import NotImplementedException
 
 router = APIRouter(prefix="/loyalty", tags=["Loyalty"])
 
 
-@router.get("/profile/{user_id}", response_model=ResponseEnvelope[LoyaltyProfileResponseData])
-async def get_loyalty_profile(user_id: str):
-    data = LoyaltyProfileResponseData(
-        userId=user_id,
-        tierName="SILVER",
-        currentPoints=1250,
-        qualifyingFlights=4,
-        multiplier=1.0,
-    )
-    return ResponseEnvelope.ok(data=data)
+@router.get("/me", response_model=ResponseEnvelope[LoyaltyProfileResponseData])
+async def get_my_loyalty_profile():
+    raise NotImplementedException("Member profile retrieval requires auth JWT claims, not implemented yet in Sprint 2.")
 
 
-@router.get("/history/{user_id}", response_model=ResponseEnvelope[List[LoyaltyHistoryItemData]])
-async def get_loyalty_history(user_id: str):
-    items = [
-        LoyaltyHistoryItemData(
-            historyId="hist_001",
-            points=300,
-            activityType="FLIGHT_ACCRUAL",
-            description="Accrual from flight VN123 (Economy)",
-            createdAt="2026-10-20T10:00:00Z",
-        )
-    ]
-    return ResponseEnvelope.ok(data=items)
+@router.get("/me/history", response_model=ResponseEnvelope[List[LoyaltyHistoryItemData]])
+async def get_my_loyalty_history():
+    raise NotImplementedException("Member points history requires auth JWT claims, not implemented yet in Sprint 2.")
+
+
+@router.get("/users/{userId}", response_model=ResponseEnvelope[LoyaltyProfileResponseData])
+async def get_user_loyalty_profile(user_id: str = Path(..., alias="userId")):
+    raise NotImplementedException("User loyalty profile lookup is not implemented yet in Sprint 2.")
+
+
+@router.post(
+    "/users/{userId}/adjustments", response_model=ResponseEnvelope[LoyaltyAdjustmentData]
+)
+async def adjust_user_loyalty_points(
+    user_id: str = Path(..., alias="userId"),
+    req: LoyaltyAdjustmentRequest = None,
+):
+    raise NotImplementedException("Manual loyalty points adjustment is not implemented yet in Sprint 2.")

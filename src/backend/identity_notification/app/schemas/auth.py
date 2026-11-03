@@ -70,13 +70,36 @@ class LoginResponseData(BaseModel):
     user: UserProfileData
 
 
-class GoogleAuthRequest(BaseModel):
+class GoogleLoginRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    id_token: str = Field(..., alias="idToken")
+    authorization_code: Optional[str] = Field(None, alias="authorizationCode")
+    id_token: Optional[str] = Field(None, alias="idToken")
+
+
+class GoogleCallbackRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    code: Optional[str] = None
+    state: str
+    error: Optional[str] = None
 
 
 class RefreshTokenRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    refresh_token: str = Field(..., alias="refreshToken")
+    refresh_token: Optional[str] = Field(None, alias="refreshToken")
+
+
+class RefreshTokenData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    access_token: str = Field(..., alias="accessToken")
+    token_type: str = Field(default="Bearer", alias="tokenType")
+    expires_in: int = Field(default=900, alias="expiresIn")
+
+
+class LogoutRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    refresh_token: Optional[str] = Field(None, alias="refreshToken")

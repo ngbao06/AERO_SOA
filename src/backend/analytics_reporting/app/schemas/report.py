@@ -1,61 +1,80 @@
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class RevenueSummaryItem(BaseModel):
+class DashboardPeriod(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    date: str
-    total_revenue: float = Field(..., alias="totalRevenue")
-    booking_count: int = Field(..., alias="bookingCount")
+    from_date: str = Field(..., alias="from", example="2026-09-01T00:00:00Z")
+    to_date: str = Field(..., alias="to", example="2026-09-10T23:59:59Z")
 
 
-class RevenueReportResponseData(BaseModel):
+class DashboardMetrics(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    period: str = Field(..., example="LAST_30_DAYS")
-    total_revenue: float = Field(..., alias="totalRevenue")
-    daily_breakdown: List[RevenueSummaryItem] = Field(..., alias="dailyBreakdown")
+    total_revenue: str = Field(..., alias="totalRevenue", example="125000000.00")
+    successful_bookings: int = Field(..., alias="successfulBookings", example=120)
+    sold_seats: int = Field(..., alias="soldSeats", example=180)
+    total_seats: int = Field(..., alias="totalSeats", example=240)
+    load_factor: float = Field(..., alias="loadFactor", example=0.75)
 
 
-class FlightOccupancyItem(BaseModel):
+class DashboardMetricsData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    flight_id: str = Field(..., alias="flightId")
-    flight_number: str = Field(..., alias="flightNumber")
-    route: str = Field(..., example="SGN - HAN")
-    total_seats: int = Field(..., alias="totalSeats")
-    booked_seats: int = Field(..., alias="bookedSeats")
-    occupancy_rate: float = Field(..., alias="occupancyRate", example=85.5)
+    period: DashboardPeriod
+    metrics: DashboardMetrics
 
 
-class FlightOccupancyReportResponseData(BaseModel):
+class RevenueItem(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    average_occupancy_rate: float = Field(..., alias="averageOccupancyRate")
-    flights: List[FlightOccupancyItem]
+    key: str = Field(..., example="VN")
+    revenue: str = Field(..., example="125000000.00")
+    booking_count: int = Field(..., alias="bookingCount", example=120)
 
 
-class CustomerSummaryReportResponseData(BaseModel):
+class RevenueReportData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    total_customers: int = Field(..., alias="totalCustomers")
-    active_customers: int = Field(..., alias="activeCustomers")
-    tier_distribution: Dict[str, int] = Field(..., alias="tierDistribution")
+    group_by: str = Field(..., alias="groupBy", example="airline")
+    items: List[RevenueItem]
+    from_date: str = Field(..., alias="from")
+    to_date: str = Field(..., alias="to")
 
 
-class ChartSeriesItem(BaseModel):
+class LoadFactorReportData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    label: str
-    data: List[float]
+    sold_seats: int = Field(..., alias="soldSeats", example=180)
+    total_seats: int = Field(..., alias="totalSeats", example=240)
+    load_factor: float = Field(..., alias="loadFactor", example=0.75)
+    from_date: str = Field(..., alias="from")
+    to_date: str = Field(..., alias="to")
+    flight_id: Optional[str] = Field(None, alias="flightId")
 
 
-class ChartDataResponse(BaseModel):
+class ReportSnapshotItem(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    chart_type: str = Field(..., alias="chartType", example="LINE")
-    labels: List[str]
-    series: List[ChartSeriesItem]
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    snapshot_type: str = Field(..., alias="snapshotType", example="DAILY")
+    period_start: str = Field(..., alias="periodStart")
+    period_end: str = Field(..., alias="periodEnd")
+    generated_at: str = Field(..., alias="generatedAt")
+    metrics: Dict[str, Any]
+
+
+class RebuildSnapshotRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    snapshot_type: str = Field(..., alias="snapshotType", example="DAILY")
+    from_date: str = Field(..., alias="from", example="2026-09-01T00:00:00Z")
+    to_date: str = Field(..., alias="to", example="2026-09-10T23:59:59Z")
+
+
+class RebuildSnapshotQueuedData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    job_id: str = Field(..., alias="jobId")
+    status: str = Field("QUEUED", example="QUEUED")

@@ -7,9 +7,10 @@ class PassengerInfoData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     full_name: str = Field(..., alias="fullName", example="Nguyen Van A")
-    id_card: str = Field(..., alias="idCard", example="079200001234")
-    seat_number: str = Field(..., alias="seatNumber", example="12A")
-    ticket_type: str = Field("ADULT", alias="ticketType", example="ADULT")
+    id_card: Optional[str] = Field(None, alias="idCard", example="079200001234")
+    passport_number: Optional[str] = Field(None, alias="passportNumber")
+    seat_number: Optional[str] = Field(None, alias="seatNumber", example="12A")
+    ticket_type: Optional[str] = Field("ADULT", alias="ticketType", example="ADULT")
 
 
 class BookingCreateRequest(BaseModel):
@@ -17,7 +18,7 @@ class BookingCreateRequest(BaseModel):
 
     flight_id: str = Field(..., alias="flightId")
     passengers: List[PassengerInfoData] = Field(..., min_length=1)
-    lock_tokens: List[str] = Field(..., alias="lockTokens", min_length=1)
+    lock_tokens: Optional[List[str]] = Field(None, alias="lockTokens")
     voucher_code: Optional[str] = Field(None, alias="voucherCode")
 
 
@@ -28,7 +29,7 @@ class BookingCreateResponseData(BaseModel):
     pnr: str = Field(..., example="AERO789")
     status: str = Field(..., example="PENDING_PAYMENT")
     total_amount: float = Field(..., alias="totalAmount", example=1500000)
-    expires_at: str = Field(..., alias="expiresAt")
+    expires_at: Optional[str] = Field(None, alias="expiresAt")
 
 
 class BookingDetailResponseData(BaseModel):
@@ -36,13 +37,19 @@ class BookingDetailResponseData(BaseModel):
 
     booking_id: str = Field(..., alias="bookingId")
     pnr: str
-    user_id: str = Field(..., alias="userId")
+    user_id: Optional[str] = Field(None, alias="userId")
     flight_id: str = Field(..., alias="flightId")
     status: str
     total_amount: float = Field(..., alias="totalAmount")
     passengers: List[PassengerInfoData]
-    created_at: str = Field(..., alias="createdAt")
-    expires_at: str = Field(..., alias="expiresAt")
+    created_at: Optional[str] = Field(None, alias="createdAt")
+    expires_at: Optional[str] = Field(None, alias="expiresAt")
+
+
+class BookingCancelRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    reason: str = Field("Passenger requested cancellation")
 
 
 class BookingCancelResponseData(BaseModel):
@@ -50,3 +57,35 @@ class BookingCancelResponseData(BaseModel):
 
     booking_id: str = Field(..., alias="bookingId")
     status: str = Field(..., example="CANCELLED")
+
+
+class BookingInitiateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    flight_id: str = Field(..., alias="flightId")
+    seat_numbers: List[str] = Field(..., alias="seatNumbers")
+    passengers: List[PassengerInfoData]
+    voucher_code: Optional[str] = Field(None, alias="voucherCode")
+
+
+class BookingInitiatedData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    booking_id: str = Field(..., alias="bookingId")
+    pnr: str
+    status: str
+    total_amount: float = Field(..., alias="totalAmount")
+    lock_id: Optional[str] = Field(None, alias="lockId")
+    locked_seats: Optional[List[str]] = Field(None, alias="lockedSeats")
+    expires_at: Optional[str] = Field(None, alias="expiresAt")
+
+
+class BookingStatusData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    booking_id: str = Field(..., alias="bookingId")
+    booking_status: str = Field(..., alias="bookingStatus")
+    saga_id: str = Field(..., alias="sagaId")
+    saga_status: str = Field(..., alias="sagaStatus")
+    current_step: str = Field(..., alias="currentStep")
+    expires_at: Optional[str] = Field(None, alias="expiresAt")

@@ -1,36 +1,35 @@
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Header, Path, Query, status
 
 from src.backend.loyalty_voucher.app.schemas.voucher import (
+    ApplyVoucherData,
+    ApplyVoucherRequest,
+    BulkCreateVoucherRequest,
+    BulkVoucherQueuedData,
+    RedeemVoucherData,
+    RedeemVoucherRequest,
+    RestoreVoucherRequest,
+    UpdateVoucherStatusRequest,
     ValidateVoucherRequest,
     ValidateVoucherResponseData,
     VoucherCreateRequest,
     VoucherResponseData,
+    VoucherStatusUpdatedData,
 )
-from src.backend.shared.envelopes.response import PaginationMeta, ResponseEnvelope
+from src.backend.shared.envelopes.response import ResponseEnvelope
+from src.backend.shared.exceptions import NotImplementedException
 
 router = APIRouter(prefix="/vouchers", tags=["Vouchers"])
 
 
 @router.get("", response_model=ResponseEnvelope[List[VoucherResponseData]])
-async def list_vouchers(page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100)):
-    items = [
-        VoucherResponseData(
-            voucherId="vouch_001",
-            code="WELCOME100",
-            discountAmount=100000,
-            discountPercent=None,
-            minSpend=1000000,
-            usageCount=45,
-            maxUsage=1000,
-            validFrom="2026-10-01T00:00:00Z",
-            validTo="2026-12-31T23:59:59Z",
-            status="ACTIVE",
-        )
-    ]
-    meta = PaginationMeta(page=page, limit=limit, total=len(items), totalPages=1)
-    return ResponseEnvelope.ok(data=items, pagination=meta)
+async def list_vouchers(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+):
+    raise NotImplementedException("Database-backed voucher listing is not implemented yet in Sprint 2.")
 
 
 @router.post(
@@ -39,53 +38,62 @@ async def list_vouchers(page: int = Query(1, ge=1), limit: int = Query(20, ge=1,
     response_model=ResponseEnvelope[VoucherResponseData],
 )
 async def create_voucher(req: VoucherCreateRequest):
-    data = VoucherResponseData(
-        voucherId="vouch_new_123",
-        code=req.code,
-        discountAmount=req.discount_amount,
-        discountPercent=req.discount_percent,
-        minSpend=req.min_spend,
-        usageCount=0,
-        maxUsage=req.max_usage,
-        validFrom=req.valid_from,
-        validTo=req.valid_to,
-        status="ACTIVE",
-    )
-    return ResponseEnvelope.ok(data=data)
+    raise NotImplementedException("Creating voucher is not implemented yet in Sprint 2.")
+
+
+@router.post(
+    "/bulk",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=ResponseEnvelope[BulkVoucherQueuedData],
+)
+async def bulk_create_vouchers(req: BulkCreateVoucherRequest):
+    raise NotImplementedException("Bulk creating vouchers is not implemented yet in Sprint 2.")
 
 
 @router.post("/validate", response_model=ResponseEnvelope[ValidateVoucherResponseData])
 async def validate_voucher(req: ValidateVoucherRequest):
-    discount = 100000.0 if req.order_amount >= 1000000 else 0.0
-    is_valid = discount > 0
-    data = ValidateVoucherResponseData(
-        isValid=is_valid,
-        discountApplied=discount,
-        finalAmount=max(0.0, req.order_amount - discount),
-        message="Voucher applied successfully" if is_valid else "Minimum spend not met",
-    )
-    return ResponseEnvelope.ok(data=data)
+    raise NotImplementedException("Voucher validation rules and persistence are not implemented yet in Sprint 2.")
 
 
-@router.get("/{voucher_id}", response_model=ResponseEnvelope[VoucherResponseData])
-async def get_voucher(voucher_id: str):
-    data = VoucherResponseData(
-        voucherId=voucher_id,
-        code="WELCOME100",
-        discountAmount=100000,
-        discountPercent=None,
-        minSpend=1000000,
-        usageCount=45,
-        maxUsage=1000,
-        validFrom="2026-10-01T00:00:00Z",
-        validTo="2026-12-31T23:59:59Z",
-        status="ACTIVE",
-    )
-    return ResponseEnvelope.ok(data=data)
+@router.post("/apply", response_model=ResponseEnvelope[ApplyVoucherData])
+async def apply_voucher(req: ApplyVoucherRequest):
+    raise NotImplementedException("Applying voucher is not implemented yet in Sprint 2.")
 
 
-@router.delete("/{voucher_id}", response_model=ResponseEnvelope[dict])
-async def delete_voucher(voucher_id: str):
-    return ResponseEnvelope.ok(
-        data={"message": f"Voucher {voucher_id} disabled/deleted successfully"}
-    )
+@router.get("/{voucherId}", response_model=ResponseEnvelope[VoucherResponseData])
+async def get_voucher(voucher_id: str = Path(..., alias="voucherId")):
+    raise NotImplementedException("Database-backed voucher lookup is not implemented yet in Sprint 2.")
+
+
+@router.delete("/{voucherId}", response_model=ResponseEnvelope[dict])
+async def delete_voucher(voucher_id: str = Path(..., alias="voucherId")):
+    raise NotImplementedException("Deleting voucher is not implemented yet in Sprint 2.")
+
+
+@router.patch("/{voucherId}/status", response_model=ResponseEnvelope[VoucherStatusUpdatedData])
+async def update_voucher_status(
+    voucher_id: str = Path(..., alias="voucherId"),
+    req: UpdateVoucherStatusRequest = None,
+):
+    raise NotImplementedException("Updating voucher status is not implemented yet in Sprint 2.")
+
+
+@router.post(
+    "/{voucherId}/redeem",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ResponseEnvelope[RedeemVoucherData],
+)
+async def redeem_voucher(
+    voucher_id: str = Path(..., alias="voucherId"),
+    req: RedeemVoucherRequest = None,
+):
+    raise NotImplementedException("Redeeming voucher is not implemented yet in Sprint 2.")
+
+
+@router.post("/{voucherId}/restore", response_model=ResponseEnvelope[dict])
+async def restore_voucher(
+    voucher_id: str = Path(..., alias="voucherId"),
+    x_internal_service: str = Header(..., alias="X-Internal-Service"),
+    req: Optional[RestoreVoucherRequest] = None,
+):
+    raise NotImplementedException("Restoring voucher is not implemented yet in Sprint 2.")

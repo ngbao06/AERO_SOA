@@ -1,46 +1,33 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Path
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.backend.booking_seat.app.schemas.seat import (
-    LockedSeatInfo,
-    SeatItemData,
-    SeatLockRequest,
     SeatLockResponseData,
     SeatMapResponseData,
-    SeatReleaseRequest,
 )
 from src.backend.shared.envelopes.response import ResponseEnvelope
+from src.backend.shared.exceptions import NotImplementedException
 
-router = APIRouter(prefix="/seats", tags=["Seats"])
-
-
-@router.get("/map/{flight_id}", response_model=ResponseEnvelope[SeatMapResponseData])
-async def get_seat_map(flight_id: str):
-    seats = [
-        SeatItemData(seatNumber="1A", cabinClass="BUSINESS", status="AVAILABLE", price=3500000),
-        SeatItemData(seatNumber="1B", cabinClass="BUSINESS", status="AVAILABLE", price=3500000),
-        SeatItemData(seatNumber="12A", cabinClass="ECONOMY", status="AVAILABLE", price=1500000),
-        SeatItemData(seatNumber="12B", cabinClass="ECONOMY", status="AVAILABLE", price=1500000),
-    ]
-    data = SeatMapResponseData(flightId=flight_id, totalSeats=len(seats), seats=seats)
-    return ResponseEnvelope.ok(data=data)
+router = APIRouter(tags=["Seats"])
 
 
-@router.post("/lock", response_model=ResponseEnvelope[SeatLockResponseData])
-async def lock_seats(req: SeatLockRequest):
-    locked = [
-        LockedSeatInfo(
-            seatNumber=seat,
-            lockToken=f"tok_{seat}_abc123",
-            expiresAt="2026-10-24T06:05:00Z",
-        )
-        for seat in req.seat_numbers
-    ]
-    data = SeatLockResponseData(flightId=req.flight_id, lockedSeats=locked, ttlSeconds=300)
-    return ResponseEnvelope.ok(data=data)
+class LockSeatsPayload(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    flight_id: str = Field(..., alias="flightId")
+    seat_numbers: list[str] = Field(..., alias="seatNumbers")
 
 
-@router.post("/release", response_model=ResponseEnvelope[dict])
-async def release_seat(req: SeatReleaseRequest):
-    return ResponseEnvelope.ok(
-        data={"message": f"Seat {req.seat_number} on flight {req.flight_id} released successfully"}
-    )
+@router.get("/flights/{flightId}/seats", response_model=ResponseEnvelope[SeatMapResponseData])
+async def get_flight_seats(flight_id: str = Path(..., alias="flightId")):
+    raise NotImplementedException("Seat map retrieval is not implemented yet in Sprint 2.")
+
+
+@router.post("/seats/locks", response_model=ResponseEnvelope[SeatLockResponseData])
+async def create_seat_locks(req: LockSeatsPayload):
+    raise NotImplementedException("Distributed seat locking with Redis TTL is not implemented yet in Sprint 2.")
+
+
+@router.delete("/seats/locks/{lockId}", response_model=ResponseEnvelope[dict])
+async def delete_seat_lock(lock_id: str = Path(..., alias="lockId")):
+    raise NotImplementedException("Releasing seat locks is not implemented yet in Sprint 2.")

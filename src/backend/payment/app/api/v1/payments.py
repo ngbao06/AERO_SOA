@@ -1,6 +1,11 @@
-from fastapi import APIRouter, Header, Request, status
+from typing import Optional
+
+from fastapi import APIRouter, Header, Path, Request, status
 
 from src.backend.payment.app.schemas.payment import (
+    CancelPaymentRequest,
+    CancelPaymentResponseData,
+    CreatePaymentRequest,
     CreatePaymentUrlRequest,
     CreatePaymentUrlResponseData,
     MockCheckoutRequest,
@@ -9,76 +14,110 @@ from src.backend.payment.app.schemas.payment import (
     RefundResponseData,
 )
 from src.backend.shared.envelopes.response import ResponseEnvelope
+from src.backend.shared.exceptions import NotImplementedException
 
-router = APIRouter(prefix="/payments", tags=["Payments"])
+router = APIRouter(tags=["Payments"])
 
 
 @router.post(
-    "/create-url",
+    "/payments",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ResponseEnvelope[CreatePaymentUrlResponseData],
+)
+async def create_payment(
+    req: CreatePaymentRequest,
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+):
+    raise NotImplementedException(
+        "Payment creation requires authoritative booking price verification and Redis idempotency locking, not implemented yet in Sprint 2."
+    )
+
+
+@router.post(
+    "/payments/create-url",
     status_code=status.HTTP_201_CREATED,
     response_model=ResponseEnvelope[CreatePaymentUrlResponseData],
 )
 async def create_payment_url(
     req: CreatePaymentUrlRequest,
-    idempotency_key: str = Header(None, alias="Idempotency-Key"),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
 ):
-    data = CreatePaymentUrlResponseData(
-        paymentId="pay_sample_123456",
-        paymentUrl=f"https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?orderId={req.booking_id}",
-        provider=req.provider,
-        amount=1500000,
-        expiresAt="2026-10-24T06:05:00Z",
+    raise NotImplementedException(
+        "Payment URL creation requires authoritative booking price verification, not implemented yet in Sprint 2."
     )
-    return ResponseEnvelope.ok(data=data)
 
 
-@router.get("/{payment_id}", response_model=ResponseEnvelope[PaymentDetailResponseData])
-async def get_payment_detail(payment_id: str):
-    data = PaymentDetailResponseData(
-        paymentId=payment_id,
-        bookingId="book_new_987654",
-        amount=1500000,
-        provider="VNPAY",
-        status="COMPLETED",
-        transactionId="vnp_txn_998877",
-        createdAt="2026-10-24T06:01:00Z",
-        paidAt="2026-10-24T06:03:00Z",
+@router.get("/payments/{paymentId}", response_model=ResponseEnvelope[PaymentDetailResponseData])
+async def get_payment_detail(payment_id: str = Path(..., alias="paymentId")):
+    raise NotImplementedException("Payment lookup is not implemented yet in Sprint 2.")
+
+
+@router.get(
+    "/bookings/{bookingId}/payment", response_model=ResponseEnvelope[PaymentDetailResponseData]
+)
+async def get_booking_payment(booking_id: str = Path(..., alias="bookingId")):
+    raise NotImplementedException("Booking payment lookup is not implemented yet in Sprint 2.")
+
+
+@router.post(
+    "/payments/{paymentId}/cancel", response_model=ResponseEnvelope[CancelPaymentResponseData]
+)
+async def cancel_payment(
+    payment_id: str = Path(..., alias="paymentId"),
+    req: Optional[CancelPaymentRequest] = None,
+):
+    raise NotImplementedException("Payment session cancellation not implemented yet in Sprint 2.")
+
+
+@router.post(
+    "/payments/{paymentId}/refund", response_model=ResponseEnvelope[RefundResponseData]
+)
+async def refund_payment(
+    payment_id: str = Path(..., alias="paymentId"),
+    req: Optional[RefundRequest] = None,
+):
+    raise NotImplementedException(
+        "Payment refunds require gateway settlement integration, not implemented yet in Sprint 2."
     )
-    return ResponseEnvelope.ok(data=data)
 
 
-@router.post("/vnpay-ipn")
-async def vnpay_ipn_webhook(request: Request):
-    # Standard VNPay ACK
-    return {"RspCode": "00", "Message": "Confirm Success"}
-
-
-@router.post("/momo-ipn")
-async def momo_ipn_webhook(request: Request):
-    # Standard MoMo ACK
-    return {"resultCode": 0, "message": "Successful"}
-
-
-@router.post("/{payment_id}/refund", response_model=ResponseEnvelope[RefundResponseData])
-async def refund_payment(payment_id: str, req: RefundRequest):
-    data = RefundResponseData(
-        paymentId=payment_id,
-        refundAmount=1500000,
-        status="REFUNDED",
+@router.post("/payments/providers/{provider}/callback")
+async def provider_callback(
+    provider: str = Path(..., alias="provider"),
+    request: Request = None,
+):
+    raise NotImplementedException(
+        f"Provider callback verification for {provider} not implemented yet in Sprint 2."
     )
-    return ResponseEnvelope.ok(data=data)
 
 
-@router.post("/mock-checkout", response_model=ResponseEnvelope[PaymentDetailResponseData])
+@router.get("/payments/vnpay-ipn")
+async def vnpay_ipn_get(request: Request):
+    raise NotImplementedException("VNPay IPN webhook handler not implemented yet in Sprint 2.")
+
+
+@router.post("/payments/vnpay-ipn")
+async def vnpay_ipn_post(request: Request):
+    raise NotImplementedException("VNPay IPN webhook handler not implemented yet in Sprint 2.")
+
+
+@router.get("/payments/momo-ipn")
+async def momo_ipn_get(request: Request):
+    raise NotImplementedException("MoMo IPN webhook handler not implemented yet in Sprint 2.")
+
+
+@router.post("/payments/momo-ipn")
+async def momo_ipn_post(request: Request):
+    raise NotImplementedException("MoMo IPN webhook handler not implemented yet in Sprint 2.")
+
+
+@router.post("/payments/webhook/ipn")
+async def generic_webhook_ipn(request: Request):
+    raise NotImplementedException("Generic Webhook IPN handler not implemented yet in Sprint 2.")
+
+
+@router.post("/payments/mock-checkout", response_model=ResponseEnvelope[PaymentDetailResponseData])
 async def mock_checkout(req: MockCheckoutRequest):
-    data = PaymentDetailResponseData(
-        paymentId=req.payment_id,
-        bookingId="book_new_987654",
-        amount=1500000,
-        provider="MOCK",
-        status=req.status,
-        transactionId=f"mock_txn_{req.payment_id[:6]}",
-        createdAt="2026-10-24T06:01:00Z",
-        paidAt="2026-10-24T06:02:00Z",
+    raise NotImplementedException(
+        "Mock checkout must load an existing payment and preserve its authoritative amount; persistence is not implemented yet in Sprint 2."
     )
-    return ResponseEnvelope.ok(data=data)

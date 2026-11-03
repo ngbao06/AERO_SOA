@@ -42,7 +42,8 @@ register_exception_handlers(app)
 
 
 # Health & Ready
-@app.get("/health", tags=["Health"])
+@app.get("/health", tags=["Health"], operation_id="healthCheck")
+@app.get("/api/v1/health", tags=["Health"], operation_id="getIdentityHealth")
 async def health_check():
     return ResponseEnvelope.ok({"status": "UP", "service": settings.SERVICE_NAME})
 

@@ -20,6 +20,13 @@ class AirlineUpdateRequest(BaseModel):
     logo_url: Optional[str] = Field(None, alias="logoUrl")
 
 
+class AirlineStatusUpdateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    status: str
+    reason: Optional[str] = None
+
+
 class AirlineResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 

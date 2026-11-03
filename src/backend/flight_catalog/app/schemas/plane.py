@@ -34,6 +34,13 @@ class PlaneUpdateRequest(BaseModel):
     cabin_layout: Optional[Dict[str, Any]] = Field(None, alias="cabinLayout")
 
 
+class PlaneStatusUpdateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    status: str
+    reason: Optional[str] = None
+
+
 class PlaneResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 

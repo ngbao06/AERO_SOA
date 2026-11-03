@@ -33,6 +33,23 @@ class FlightStatusUpdateRequest(BaseModel):
     status: str = Field(..., example="DELAYED")
 
 
+class CabinAvailability(BaseModel):
+    total: int = 144
+    available: int = 144
+
+
+class FlightAvailabilityData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    flight_id: str = Field(..., alias="flightId")
+    flight_number: str = Field(..., alias="flightNumber")
+    status: str
+    total_seats: int = Field(..., alias="totalSeats")
+    available_seats: int = Field(..., alias="availableSeats")
+    economy: CabinAvailability = CabinAvailability()
+    business: CabinAvailability = CabinAvailability(total=36, available=36)
+
+
 class FlightDetailResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
