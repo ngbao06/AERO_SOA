@@ -1,0 +1,66 @@
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class FlightCreateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    flight_number: str = Field(..., alias="flightNumber", example="VN123")
+    airline_id: str = Field(..., alias="airlineId")
+    plane_id: str = Field(..., alias="planeId")
+    departure_airport_id: str = Field(..., alias="departureAirportId")
+    arrival_airport_id: str = Field(..., alias="arrivalAirportId")
+    departure_time: str = Field(..., alias="departureTime", example="2026-10-24T06:00:00Z")
+    arrival_time: str = Field(..., alias="arrivalTime", example="2026-10-24T08:15:00Z")
+    economy_price: float = Field(..., alias="economyPrice", ge=0, example=1500000)
+    business_price: float = Field(..., alias="businessPrice", ge=0, example=3500000)
+
+
+class FlightUpdateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    plane_id: Optional[str] = Field(None, alias="planeId")
+    departure_time: Optional[str] = Field(None, alias="departureTime")
+    arrival_time: Optional[str] = Field(None, alias="arrivalTime")
+    economy_price: Optional[float] = Field(None, alias="economyPrice")
+    business_price: Optional[float] = Field(None, alias="businessPrice")
+
+
+class FlightStatusUpdateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    status: str = Field(..., example="DELAYED")
+
+
+class FlightDetailResponseData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    flight_id: str = Field(..., alias="flightId")
+    flight_number: str = Field(..., alias="flightNumber")
+    airline_id: str = Field(..., alias="airlineId")
+    plane_id: str = Field(..., alias="planeId")
+    departure_airport_code: str = Field(..., alias="departureAirportCode")
+    arrival_airport_code: str = Field(..., alias="arrivalAirportCode")
+    departure_time: str = Field(..., alias="departureTime")
+    arrival_time: str = Field(..., alias="arrivalTime")
+    status: str
+    economy_price: float = Field(..., alias="economyPrice")
+    business_price: float = Field(..., alias="businessPrice")
+    available_seats: Optional[int] = Field(None, alias="availableSeats")
+
+
+class FlightSearchResultItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    flight_id: str = Field(..., alias="flightId")
+    flight_number: str = Field(..., alias="flightNumber")
+    airline_name: str = Field(..., alias="airlineName")
+    airline_logo: Optional[str] = Field(None, alias="airlineLogo")
+    departure_airport: str = Field(..., alias="departureAirport")
+    arrival_airport: str = Field(..., alias="arrivalAirport")
+    departure_time: str = Field(..., alias="departureTime")
+    arrival_time: str = Field(..., alias="arrivalTime")
+    economy_price: float = Field(..., alias="economyPrice")
+    business_price: float = Field(..., alias="businessPrice")
+    status: str

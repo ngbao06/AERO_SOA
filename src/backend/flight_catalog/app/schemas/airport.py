@@ -1,0 +1,34 @@
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class AirportCreateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    code: str = Field(..., min_length=3, max_length=3, example="SGN")
+    name: str = Field(..., example="Tan Son Nhat International Airport")
+    city: str = Field(..., example="Ho Chi Minh City")
+    country: str = Field(..., example="Vietnam")
+    timezone: str = Field(default="Asia/Ho_Chi_Minh", example="Asia/Ho_Chi_Minh")
+
+
+class AirportUpdateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    name: Optional[str] = None
+    city: Optional[str] = None
+    country: Optional[str] = None
+    timezone: Optional[str] = None
+
+
+class AirportResponseData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    airport_id: str = Field(..., alias="airportId")
+    code: str
+    name: str
+    city: str
+    country: str
+    timezone: str
+    created_at: Optional[str] = Field(None, alias="createdAt")
