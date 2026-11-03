@@ -6,7 +6,12 @@ from typing import Any, Dict, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.payment.app.clients.booking_client import BookingClient
-from src.backend.payment.app.core.redis_idempotency import check_and_set_idempotency
+from src.backend.payment.app.core.redis_idempotency import (
+    check_and_set_idempotency,
+    claim_idempotency_key,
+    release_idempotency_claim,
+    save_idempotency_result,
+)
 from src.backend.payment.app.gateways.momo_gateway import MoMoGateway
 from src.backend.payment.app.gateways.vnpay_gateway import VNPayGateway
 from src.backend.payment.app.models.payment import (
@@ -50,22 +55,31 @@ class PaymentService:
                 status_code=400,
             )
 
-        # Check idempotency key first
+        # Check idempotency key first via atomic Redis claim (SET NX)
         idem_key = idempotency_key or str(uuid.uuid4())
-        cached_raw = await check_and_set_idempotency(idem_key, "")
+        claimed, cached_raw = await claim_idempotency_key(idem_key, ttl=86400)
 
-        if cached_raw:
-            try:
-                cached_data = json.loads(cached_raw)
-                return CreatePaymentUrlResponseData(
-                    paymentId=cached_data["paymentId"],
-                    paymentUrl=cached_data["paymentUrl"],
-                    provider=cached_data["provider"],
-                    amount=float(cached_data["amount"]),
-                    expiresAt=cached_data.get("expiresAt"),
+        if not claimed:
+            # Key already claimed/exists!
+            if cached_raw == "PROCESSING":
+                raise AppException(
+                    code=ErrorCode.CONFLICT,
+                    message="A payment transaction with this Idempotency-Key is currently processing. Please retry shortly.",
+                    status_code=409,
                 )
-            except Exception:
-                pass
+
+            if cached_raw:
+                try:
+                    cached_data = json.loads(cached_raw)
+                    return CreatePaymentUrlResponseData(
+                        paymentId=cached_data["paymentId"],
+                        paymentUrl=cached_data["paymentUrl"],
+                        provider=cached_data["provider"],
+                        amount=float(cached_data["amount"]),
+                        expiresAt=cached_data.get("expiresAt"),
+                    )
+                except Exception:
+                    pass
 
             existing_payment = await self.payment_repo.get_by_idempotency_key(idem_key)
             if existing_payment:
@@ -97,77 +111,82 @@ class PaymentService:
                     expiresAt=existing_payment.expires_at.isoformat() if existing_payment.expires_at else None,
                 )
 
-        # Authoritative booking check
-        booking = await self.booking_client.get_booking(str(b_uuid))
-        raw_amount = booking.get("totalAmount")
-        if raw_amount is None:
-            raise AppException(
-                code=ErrorCode.NOT_FOUND,
-                message=f"Authoritative total amount not found for booking {b_uuid}",
-                status_code=404,
-            )
-        authoritative_amount = float(raw_amount)
+        try:
+            # Authoritative booking check
+            booking = await self.booking_client.get_booking(str(b_uuid))
+            raw_amount = booking.get("totalAmount")
+            if raw_amount is None:
+                raise AppException(
+                    code=ErrorCode.NOT_FOUND,
+                    message=f"Authoritative total amount not found for booking {b_uuid}",
+                    status_code=404,
+                )
+            authoritative_amount = float(raw_amount)
 
-        payment_id = uuid.uuid4()
-        expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
-        callback_url = return_url or "http://localhost:3000/payment/callback"
+            payment_id = uuid.uuid4()
+            expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+            callback_url = return_url or "http://localhost:3000/payment/callback"
 
-        # Build provider payment URL
-        prov = provider.upper()
-        if prov == "VNPAY":
-            pay_url = self.vnpay_gateway.build_payment_url(
-                payment_id=str(payment_id),
+            # Build provider payment URL
+            prov = provider.upper()
+            if prov == "VNPAY":
+                pay_url = self.vnpay_gateway.build_payment_url(
+                    payment_id=str(payment_id),
+                    amount=authoritative_amount,
+                    return_url=callback_url,
+                )
+            elif prov == "MOMO":
+                pay_url = self.momo_gateway.build_payment_url(
+                    payment_id=str(payment_id),
+                    amount=authoritative_amount,
+                    return_url=callback_url,
+                )
+            else:
+                pay_url = f"http://localhost:8083/api/v1/payments/mock-checkout?paymentId={payment_id}"
+
+            # Persist payment
+            payment = PaymentModel(
+                id=payment_id,
+                booking_id=b_uuid,
+                idempotency_key=idem_key,
                 amount=authoritative_amount,
-                return_url=callback_url,
+                method=prov,
+                status="PROCESSING",
+                expires_at=expires_at,
             )
-        elif prov == "MOMO":
-            pay_url = self.momo_gateway.build_payment_url(
-                payment_id=str(payment_id),
+            await self.payment_repo.create_payment(payment)
+
+            # Record transaction with paymentUrl and provider for retrieval
+            tx = PaymentTransactionModel(
+                payment_id=payment_id,
+                type="PAYMENT",
                 amount=authoritative_amount,
-                return_url=callback_url,
+                status="PENDING",
+                raw_response={"paymentUrl": pay_url, "provider": prov},
             )
-        else:
-            pay_url = f"http://localhost:8083/api/v1/payments/mock-checkout?paymentId={payment_id}"
+            await self.payment_repo.create_transaction(tx)
 
-        # Persist payment
-        payment = PaymentModel(
-            id=payment_id,
-            booking_id=b_uuid,
-            idempotency_key=idem_key,
-            amount=authoritative_amount,
-            method=prov,
-            status="PROCESSING",
-            expires_at=expires_at,
-        )
-        await self.payment_repo.create_payment(payment)
+            # Cache exact response data in Redis under idempotency key atomically
+            idem_data = {
+                "paymentId": str(payment_id),
+                "paymentUrl": pay_url,
+                "provider": prov,
+                "amount": authoritative_amount,
+                "expiresAt": expires_at.isoformat(),
+            }
+            await save_idempotency_result(idem_key, json.dumps(idem_data), ttl=86400)
 
-        # Record transaction with paymentUrl and provider for retrieval
-        tx = PaymentTransactionModel(
-            payment_id=payment_id,
-            type="PAYMENT",
-            amount=authoritative_amount,
-            status="PENDING",
-            raw_response={"paymentUrl": pay_url, "provider": prov},
-        )
-        await self.payment_repo.create_transaction(tx)
-
-        # Cache exact response data in Redis under idempotency key
-        idem_data = {
-            "paymentId": str(payment_id),
-            "paymentUrl": pay_url,
-            "provider": prov,
-            "amount": authoritative_amount,
-            "expiresAt": expires_at.isoformat(),
-        }
-        await check_and_set_idempotency(idem_key, json.dumps(idem_data))
-
-        return CreatePaymentUrlResponseData(
-            paymentId=str(payment_id),
-            paymentUrl=pay_url,
-            provider=prov,
-            amount=authoritative_amount,
-            expiresAt=expires_at.isoformat(),
-        )
+            return CreatePaymentUrlResponseData(
+                paymentId=str(payment_id),
+                paymentUrl=pay_url,
+                provider=prov,
+                amount=authoritative_amount,
+                expiresAt=expires_at.isoformat(),
+            )
+        except Exception:
+            # Release atomic claim on error so client can retry
+            await release_idempotency_claim(idem_key)
+            raise
 
     async def get_payment_detail(self, payment_id_str: str) -> PaymentDetailResponseData:
         try:
