@@ -210,7 +210,8 @@ async def test_flight_completed_is_stored_once_waiting_for_ticket_data(saga_mong
 
 
 @pytest.mark.asyncio
-async def test_real_apply_handler_persists_cache_audit_and_replays_identical_event(saga_mongo):
+@pytest.mark.parametrize("expired", [False, True])
+async def test_real_apply_restore_persist_audit_and_replay_identical_events(saga_mongo, expired):
     import json
     voucher_id, booking_id, user_id, saga_id, command_id = [uuid.uuid4() for _ in range(5)]
     code = f"SAGA_{uuid.uuid4().hex[:12].upper()}"
@@ -255,6 +256,32 @@ async def test_real_apply_handler_persists_cache_audit_and_replays_identical_eve
             voucher = await VoucherRepository(session).get_by_id(voucher_id)
             assert voucher.status == VoucherStatusEnum.USED
             assert voucher.used_by_booking_id == booking_id
+            if expired:
+                voucher.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+                await session.commit()
+        await queue.bind(exchange, routing_key="loyalty.voucher_restored")
+        restore = {
+            **command, "commandId": str(uuid.uuid4()), "eventType": "RestoreVoucherCommand",
+            "causationId": str(uuid.uuid4()),
+            "payload": {"bookingId": str(booking_id), "voucherId": str(voucher_id),
+                        "operationKey": f"{saga_id}:{voucher_id}:RESTORE"},
+        }
+        received = []
+        for _ in range(2):
+            async with TestSessionLocal() as session:
+                await saga_handlers.handle_restore_voucher(restore, session)
+            message = await queue.get(timeout=5)
+            received.append(json.loads(message.body))
+            await message.ack()
+        assert received[0] == received[1]
+        assert received[0]["payload"]["status"] == ("EXPIRED" if expired else "AVAILABLE")
+        assert await saga_mongo.processed_commands.count_documents({}) == 2
+        assert await saga_mongo.voucher_audit_trail.count_documents({"action": "APPLIED"}) == 1
+        assert await saga_mongo.voucher_audit_trail.count_documents({"action": "RESTORED"}) == 1
+        async with TestSessionLocal() as session:
+            voucher = await VoucherRepository(session).get_by_id(voucher_id)
+            assert voucher.status.value == received[0]["payload"]["status"]
+            assert voucher.used_by_booking_id is voucher.used_at is None
     finally:
         if exchange is not None:
             await exchange.delete(if_unused=False)
