@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.backend.analytics_reporting.app.api.v1.router import router as v1_router
 from src.backend.analytics_reporting.app.core.config import settings
+from src.backend.analytics_reporting.app.core.database import get_mongo_client
 from src.backend.shared.envelopes.response import ResponseEnvelope
 from src.backend.shared.utils.exception_handlers import register_exception_handlers
 from src.backend.shared.utils.request_id import RequestIdMiddleware
@@ -44,7 +45,26 @@ async def health_check():
 
 @app.get("/ready", tags=["Health"])
 async def ready_check():
-    return ResponseEnvelope.ok({"status": "READY", "service": settings.SERVICE_NAME})
+    mongo_ok = False
+    try:
+        client = get_mongo_client()
+        client.admin.command("ping")
+        mongo_ok = True
+    except Exception:
+        mongo_ok = False
+
+    if not mongo_ok:
+        return ResponseEnvelope.ok({
+            "status": "DEGRADED",
+            "service": settings.SERVICE_NAME,
+            "mongodb": "DISCONNECTED",
+        })
+
+    return ResponseEnvelope.ok({
+        "status": "READY",
+        "service": settings.SERVICE_NAME,
+        "mongodb": "CONNECTED",
+    })
 
 
 app.include_router(v1_router)

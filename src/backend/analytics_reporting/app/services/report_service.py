@@ -1,0 +1,145 @@
+import uuid
+from datetime import datetime, timezone
+from typing import Any, List, Optional
+
+from motor.motor_asyncio import AsyncIOMotorDatabase
+
+from src.backend.analytics_reporting.app.core.database import get_analytics_db
+from src.backend.analytics_reporting.app.schemas.report import (
+    DashboardMetrics,
+    DashboardMetricsData,
+    DashboardPeriod,
+    LoadFactorReportData,
+    RebuildSnapshotQueuedData,
+    RebuildSnapshotRequest,
+    ReportSnapshotItem,
+    RevenueItem,
+    RevenueReportData,
+)
+
+
+class ReportService:
+    def __init__(self, db: Optional[AsyncIOMotorDatabase] = None):
+        self.db = db if db is not None else get_analytics_db()
+
+    async def get_dashboard_metrics(self, from_date: str, to_date: str) -> DashboardMetricsData:
+        total_rev = 0.0
+        bookings = 0
+        sold_seats = 0
+        total_seats = 0
+
+        if self.db is not None:
+            pipeline: List[dict[str, Any]] = [
+                {"$match": {"date": {"$gte": from_date[:10], "$lte": to_date[:10]}}},
+                {"$group": {
+                    "_id": None,
+                    "total_revenue": {"$sum": "$total_revenue"},
+                    "successful_bookings": {"$sum": "$successful_bookings"},
+                    "sold_seats": {"$sum": "$sold_seats"},
+                    "total_seats": {"$sum": "$total_seats"},
+                }},
+            ]
+            cursor = self.db.daily_revenue.aggregate(pipeline)
+            res = await cursor.to_list(length=1)
+            if res:
+                total_rev = float(res[0].get("total_revenue", 0.0))
+                bookings = int(res[0].get("successful_bookings", 0))
+                sold_seats = int(res[0].get("sold_seats", 0))
+                total_seats = int(res[0].get("total_seats", 0))
+
+        lf = round(sold_seats / total_seats, 2) if total_seats > 0 else 0.0
+
+        return DashboardMetricsData(
+            period=DashboardPeriod(from_date=from_date, to_date=to_date),
+            metrics=DashboardMetrics(
+                totalRevenue=f"{total_rev:.2f}",
+                successfulBookings=bookings,
+                soldSeats=sold_seats,
+                totalSeats=total_seats,
+                loadFactor=lf,
+            ),
+        )
+
+    async def get_revenue_report(
+        self,
+        group_by: str,
+        from_date: str,
+        to_date: str,
+    ) -> RevenueReportData:
+        items: List[RevenueItem] = []
+        if self.db is not None:
+            cursor = self.db.route_popularity.find({})
+            routes = await cursor.to_list(length=100)
+            for r in routes:
+                items.append(
+                    RevenueItem(
+                        key=r.get("route_key", ""),
+                        revenue=f"{float(r.get('total_revenue', 0.0)):.2f}",
+                        bookingCount=int(r.get("bookings_count", 0)),
+                    )
+                )
+
+        return RevenueReportData(
+            groupBy=group_by,
+            items=items,
+            from_date=from_date,
+            to_date=to_date,
+        )
+
+    async def get_load_factor_report(
+        self,
+        from_date: str,
+        to_date: str,
+        flight_id: Optional[str] = None,
+    ) -> LoadFactorReportData:
+        sold = 0
+        total = 0
+        if self.db is not None:
+            query = {}
+            if flight_id:
+                query["flight_id"] = flight_id
+            cursor = self.db.flight_occupancy.find(query)
+            occupancies = await cursor.to_list(length=200)
+            if occupancies:
+                sold = sum(o.get("sold_seats", 0) for o in occupancies)
+                total = sum(o.get("total_seats", 0) for o in occupancies)
+
+        lf = round(sold / total, 2) if total > 0 else 0.0
+        return LoadFactorReportData(
+            soldSeats=sold,
+            totalSeats=total,
+            loadFactor=lf,
+            from_date=from_date,
+            to_date=to_date,
+            flightId=flight_id,
+        )
+
+    async def list_snapshots(
+        self,
+        snapshot_type: Optional[str] = None,
+        limit: int = 20,
+    ) -> List[ReportSnapshotItem]:
+        items: List[ReportSnapshotItem] = []
+        if self.db is not None:
+            query = {}
+            if snapshot_type:
+                query["snapshot_type"] = snapshot_type
+            cursor = self.db.report_snapshots.find(query).limit(limit)
+            docs = await cursor.to_list(length=limit)
+            for d in docs:
+                items.append(
+                    ReportSnapshotItem(
+                        snapshotType=d.get("snapshot_type", "DAILY"),
+                        periodStart=d.get("period_start", "2026-01-01T00:00:00Z"),
+                        periodEnd=d.get("period_end", "2026-01-02T00:00:00Z"),
+                        generatedAt=d.get("generated_at", datetime.now(timezone.utc).isoformat()),
+                        metrics=d.get("metrics", {}),
+                    )
+                )
+        return items
+
+    async def rebuild_snapshots(self, req: RebuildSnapshotRequest) -> RebuildSnapshotQueuedData:
+        return RebuildSnapshotQueuedData(
+            jobId=f"job_{uuid.uuid4().hex[:8]}",
+            status="QUEUED",
+        )
