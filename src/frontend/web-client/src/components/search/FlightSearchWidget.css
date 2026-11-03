@@ -1,0 +1,282 @@
+.search-widget-container {
+  width: min(1180px, calc(100% - 32px));
+  margin: 0 auto;
+}
+
+.search-widget-card {
+  padding: 20px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-float);
+}
+
+.search-widget-container {
+  width: min(1180px, calc(100% - 32px));
+  margin: 0 auto;
+}
+
+.search-widget-card {
+  padding: 20px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-float);
+}
+
+.search-widget-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Hàng 1: Điểm đi, Điểm đến, Ngày khởi hành */
+.search-row-primary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) 40px minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+}
+
+/* Hàng 2: Hành khách, Hạng ghế, Nút Tìm chuyến bay */
+.search-row-secondary {
+  display: grid;
+  grid-template-columns: 1fr 1fr minmax(200px, 240px);
+  gap: 12px;
+  align-items: end;
+}
+
+.search-field-group {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.field-label {
+  padding-left: 3px;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 750;
+}
+
+.search-field {
+  min-width: 0;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text-main);
+  background: var(--bg-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.search-field:hover,
+.search-field.active-field {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(1, 148, 243, 0.1);
+}
+
+.search-field-icon {
+  flex: 0 0 auto;
+  color: var(--primary);
+}
+
+.field-content {
+  min-width: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.field-content strong,
+.field-content small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field-content strong {
+  font-size: 0.9rem;
+  font-weight: 750;
+  color: var(--text-main);
+}
+
+.field-content small {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.trigger-chevron {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  transition: transform var(--transition-fast);
+}
+
+.trigger-chevron.open {
+  transform: rotate(180deg);
+}
+
+/* Nút đổi chiều sân bay */
+.btn-swap-airports {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--primary);
+  background: var(--bg-surface);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-swap-airports:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.btn-swap-airports svg {
+  transition: transform var(--transition-bounce);
+}
+
+/* Nút Tìm chuyến bay */
+.search-submit-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.btn-search-cta {
+  width: 100%;
+  min-height: 60px;
+  padding: 0 24px;
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* Popover alignments */
+.passenger-popover-anchor .passenger-popover-card,
+.cabin-popover-anchor .cabin-class-popover {
+  left: 0;
+  right: auto;
+  transform-origin: top left;
+}
+
+.date-popover-anchor .date-picker-popover {
+  right: 0;
+  left: auto;
+  transform-origin: top right;
+}
+
+/* Thông báo lỗi validation */
+.search-validation-error {
+  margin-top: 12px;
+  color: var(--danger);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+/* Thanh tiện ích dưới card */
+.search-quick-bar {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.search-quick-bar span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.search-quick-bar svg {
+  color: var(--success);
+}
+
+/* Tablet Responsive */
+@media (max-width: 960px) {
+  .search-row-primary {
+    grid-template-columns: 1fr 40px 1fr;
+  }
+  .search-row-primary .date-popover-anchor {
+    grid-column: 1 / -1;
+  }
+  .search-row-secondary {
+    grid-template-columns: 1fr 1fr;
+  }
+  .search-row-secondary .search-submit-group {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Mobile Responsive */
+@media (max-width: 720px) {
+  .search-widget-container {
+    width: min(100% - 24px, 560px);
+  }
+  .search-widget-card {
+    padding: 16px;
+    border-radius: var(--radius-lg);
+  }
+  .search-row-primary {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .btn-swap-airports {
+    align-self: center;
+    margin: -4px 0;
+    transform: rotate(90deg);
+  }
+  .search-row-secondary {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .search-field {
+    min-height: 56px;
+  }
+  .btn-search-cta {
+    min-height: 54px;
+  }
+  .search-quick-bar {
+    display: none;
+  }
+}
+
+/* Mobile Popover Bottom Sheets */
+@media (max-width: 640px) {
+  .passenger-popover-card,
+  .search-popover,
+  .airport-dropdown-menu {
+    position: fixed !important;
+    inset: auto 12px 12px !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: calc(100dvh - 92px) !important;
+    overflow-y: auto !important;
+    z-index: 100 !important;
+  }
+}

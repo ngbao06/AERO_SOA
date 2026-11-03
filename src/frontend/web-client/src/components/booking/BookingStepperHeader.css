@@ -1,0 +1,130 @@
+/* ==========================================================================
+   BOOKING STEPPER HEADER (MINI NAVBAR)
+   4-Step Booking progress:
+   - Completed: Green (#10B981) + Check icon
+   - Active: Orange (#FF5E1F)
+   - Upcoming: Blue (#0194F3)
+   ========================================================================== */
+
+.booking-stepper-header-nav {
+  position: sticky;
+  top: 72px;
+  z-index: 95;
+  background: var(--bg-surface);
+  border-bottom: 1.5px solid var(--border);
+  box-shadow: 0 4px 14px rgba(12, 35, 64, 0.04);
+}
+
+.stepper-header-container {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  overflow-x: auto;
+  scrollbar-width: none; /* Hide scrollbar for clean look */
+}
+
+.stepper-header-container::-webkit-scrollbar {
+  display: none;
+}
+
+.stepper-step-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  white-space: nowrap;
+  user-select: none;
+  transition: all var(--transition-fast);
+}
+
+.stepper-step-circle {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 800;
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
+}
+
+/* 1. Trạng thái ĐÃ XONG (COMPLETED): Xanh lá + Dấu tick */
+.stepper-step-item.completed {
+  color: var(--success);
+}
+
+.stepper-step-item.completed .stepper-step-circle {
+  background: var(--success);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.25);
+}
+
+.step-check-icon {
+  stroke-width: 3;
+}
+
+/* 2. Trạng thái ĐANG LÀM (ACTIVE): Màu cam */
+.stepper-step-item.active {
+  color: var(--accent);
+}
+
+.stepper-step-item.active .stepper-step-circle {
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(255, 94, 31, 0.2);
+}
+
+.stepper-step-item.active .stepper-step-label {
+  font-weight: 800;
+}
+
+/* 3. Trạng thái CHƯA TỚI (UPCOMING): Màu xanh dương chủ đạo hệ thống */
+.stepper-step-item.upcoming {
+  color: var(--primary);
+}
+
+.stepper-step-item.upcoming .stepper-step-circle {
+  background: var(--primary-light);
+  color: var(--primary);
+  border: 1.5px solid var(--primary);
+}
+
+/* Divider arrow */
+.stepper-step-divider {
+  color: #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Mobile responsive */
+@media (max-width: 768px) {
+  .booking-stepper-header-nav {
+    top: 68px; /* Mobile navbar height */
+  }
+
+  .stepper-header-container {
+    padding: 10px 16px;
+    gap: 8px;
+  }
+
+  .stepper-step-item {
+    font-size: 0.78rem;
+    gap: 6px;
+  }
+
+  .stepper-step-circle {
+    width: 24px;
+    height: 24px;
+    font-size: 0.74rem;
+  }
+}
+

@@ -1,0 +1,334 @@
+.payment-method-card-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* KHỐI CHỌN PHƯƠNG THỨC THANH TOÁN */
+.payment-method-box {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  box-shadow: var(--shadow-sm);
+}
+
+.payment-method-header {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+}
+
+.payment-method-header h2 {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 4px;
+}
+
+.payment-method-subtitle {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.payment-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.payment-option-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: var(--radius-md);
+  background: #F8FAFC;
+  border: 1.5px solid var(--border);
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+
+.payment-option-card:hover {
+  background: #F1F5F9;
+  border-color: #CBD5E1;
+  transform: translateY(-1px);
+}
+
+.payment-option-card.is-selected {
+  background: #EFF6FF;
+  border-color: var(--primary);
+  box-shadow: 0 4px 14px rgba(1, 148, 243, 0.12);
+}
+
+.option-radio-indicator {
+  margin-top: 2px;
+  color: #94A3B8;
+  display: flex;
+  align-items: center;
+}
+
+.radio-icon.checked {
+  color: var(--primary);
+}
+
+.radio-icon.checked.momo-checked {
+  color: #D82D8B;
+}
+
+/* Logos */
+.option-brand-logo {
+  width: 56px;
+  height: 40px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.option-brand-logo.vnpay-logo {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  font-weight: 900;
+  font-size: 0.8rem;
+  letter-spacing: -0.5px;
+}
+
+.logo-text-vn {
+  color: #005BAA;
+}
+
+.logo-text-pay {
+  color: #ED1C24;
+}
+
+.logo-text-qr {
+  background: #005BAA;
+  color: #FFFFFF;
+  font-size: 0.6rem;
+  padding: 1px 3px;
+  border-radius: 3px;
+  margin-left: 2px;
+}
+
+.option-brand-logo.momo-logo {
+  background: #A50064;
+  color: #FFFFFF;
+}
+
+.logo-momo-inner {
+  font-weight: 900;
+  font-size: 0.85rem;
+  letter-spacing: -0.5px;
+}
+
+/* Info Details */
+.option-info-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.option-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.option-title {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.option-badge-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.option-badge-tag.blue {
+  background: var(--primary-light);
+  color: var(--primary-dark);
+}
+
+.option-badge-tag.pink {
+  background: #FDF2F8;
+  color: #BE185D;
+}
+
+.option-description {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+  margin: 0;
+}
+
+/* KHỐI TÓM TẮT ĐƠN HÀNG */
+.booking-recap-box {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 22px 24px;
+  box-shadow: var(--shadow-sm);
+}
+
+.recap-header-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.plane-icon {
+  color: var(--primary);
+}
+
+.recap-flight-segment {
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+
+.recap-route {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+  color: var(--navy);
+}
+
+.route-arrow {
+  color: var(--primary);
+  font-size: 0.85rem;
+}
+
+.recap-flight-number {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.recap-flight-meta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.recap-sub-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+
+.recap-passengers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.recap-pax-item {
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+}
+
+.recap-pax-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.user-icon {
+  color: var(--primary);
+}
+
+.pax-type-badge {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.recap-pax-seat {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.recap-pax-seat strong {
+  color: var(--primary-dark);
+}
+
+.seat-sub-desc {
+  font-size: 0.72rem;
+  margin-left: 4px;
+}
+
+.recap-contact-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.84rem;
+  color: var(--navy);
+  flex-wrap: wrap;
+}
+
+.contact-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+}
+
+/* BẢO MẬT */
+.payment-security-guarantee-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: #F0FDF4;
+  border: 1px solid #BBF7D0;
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+}
+
+.shield-check-icon {
+  color: var(--success);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.security-text strong {
+  display: block;
+  font-size: 0.84rem;
+  color: #166534;
+  margin-bottom: 2px;
+}
+
+.security-text p {
+  font-size: 0.76rem;
+  color: #15803D;
+  line-height: 1.4;
+  margin: 0;
+}
+

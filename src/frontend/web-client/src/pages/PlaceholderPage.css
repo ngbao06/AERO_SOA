@@ -1,0 +1,172 @@
+/* ==========================================================================
+   PLACEHOLDER PAGES STYLES (/flights, /loyalty, /me)
+   ========================================================================== */
+
+.placeholder-page {
+  min-height: 100vh;
+  padding: 0 0 60px;
+  background-color: var(--bg-main);
+}
+
+.placeholder-hero {
+  background: var(--navy);
+  color: var(--text-inverse);
+  padding: 104px 0 28px;
+  margin-bottom: 30px;
+  box-shadow: var(--shadow-md);
+}
+
+@media (max-width: 640px) {
+  .placeholder-hero {
+    padding-top: 92px;
+  }
+}
+
+.placeholder-hero-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.placeholder-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(1, 148, 243, 0.2);
+  color: #38bdf8;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.8rem;
+  font-weight: 700;
+  width: fit-content;
+}
+
+.placeholder-hero-title {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0;
+}
+
+.placeholder-hero-desc {
+  font-size: 0.95rem;
+  color: #94a3b8;
+  max-width: 600px;
+  margin: 0;
+}
+
+/* Card container */
+.placeholder-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 40px 30px;
+  box-shadow: var(--shadow-sm);
+  text-align: center;
+  max-width: 720px;
+  margin: 0 auto 30px;
+}
+
+.placeholder-icon-wrap {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--primary-light);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 20px;
+}
+
+.placeholder-title {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 8px;
+}
+
+.placeholder-desc {
+  font-size: 0.92rem;
+  color: var(--text-muted);
+  line-height: 1.6;
+  margin-bottom: 24px;
+}
+
+/* Params box for Flights page */
+.placeholder-params-box {
+  background: #f8fafc;
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  margin-bottom: 24px;
+  text-align: left;
+}
+
+.placeholder-params-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  letter-spacing: 0.5px;
+  margin-bottom: 12px;
+}
+
+.placeholder-params-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.placeholder-param-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.placeholder-param-label {
+  font-size: 0.78rem;
+  color: var(--text-light);
+}
+
+.placeholder-param-val {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.placeholder-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.btn-back-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 22px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  border-radius: var(--radius-md);
+}
+
+/* User profile details */
+.placeholder-user-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  text-align: left;
+  background: #f8fafc;
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  margin-bottom: 24px;
+}
+
+.placeholder-user-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+

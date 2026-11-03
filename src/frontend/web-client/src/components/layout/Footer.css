@@ -1,0 +1,167 @@
+/* ==========================================================================
+   FOOTER COMPONENT STYLES
+   Uniform Partner Logo Containers & Clean Split Layout
+   ========================================================================== */
+
+.footer-wrapper {
+  margin-top: 0;
+  padding: 48px 0 28px;
+  color: #dce7f2;
+  background: var(--navy);
+}
+
+.footer-vertical-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 52px;
+}
+
+.footer-partner-column {
+  min-width: 0;
+}
+
+.footer-information-column {
+  min-width: 0;
+  padding-left: 42px;
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.footer-heading {
+  margin: 0 0 22px;
+  color: #fff;
+  font-size: 1.08rem;
+}
+
+.partner-group + .partner-group {
+  margin-top: 24px;
+}
+
+.partner-group h3,
+.footer-link-groups h3 {
+  margin: 0 0 12px;
+  color: #9fb2c5;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.partner-logos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+/* Đồng bộ height và container cho tất cả logo */
+.partner-logo-card {
+  width: 108px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-sizing: border-box;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.partner-logo-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+}
+
+/* Đảm bảo hình ảnh logo nằm gọn gàng bên trong container, không tràn viền */
+.partner-logo-card img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+/* Logo thanh toán có cùng height và width với logo hãng bay */
+.payment-partner-logo {
+  width: 108px;
+  height: 48px;
+}
+
+.footer-link-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+}
+
+.footer-link-groups > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.footer-link-groups a,
+.footer-contact {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #b7c7d6;
+  font-size: 0.8rem;
+}
+
+.footer-link-groups a:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+
+.footer-contact svg {
+  flex: 0 0 auto;
+  color: #8ed8ff;
+}
+
+.copyright-text {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  color: #8fa5ba;
+  font-size: 0.76rem;
+}
+
+@media (max-width: 860px) {
+  .footer-vertical-split {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+  .footer-information-column {
+    padding-top: 32px;
+    padding-left: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.15);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .footer-wrapper {
+    padding-top: 38px;
+  }
+  .footer-link-groups {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .partner-logos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .partner-logo-card,
+  .payment-partner-logo {
+    width: 100%;
+    height: 48px;
+  }
+  .copyright-text {
+    text-wrap: pretty;
+  }
+}

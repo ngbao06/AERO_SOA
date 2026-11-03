@@ -1,0 +1,440 @@
+/* ==========================================================================
+   FLIGHTS GRID VIEW STYLES
+   Horizontal Carousel with Sleek Rectangular Cards & Arrow Navigation
+   ========================================================================== */
+
+.flights-grid-section {
+  margin-bottom: 54px;
+}
+
+.section-header-flex {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.section-header-left {
+  max-width: 600px;
+}
+
+.section-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--primary-dark);
+  background: var(--primary-light);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.section-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* Filter Tabs */
+.flight-filter-tabs {
+  display: flex;
+  gap: 6px;
+  background: #edf2f7;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+}
+
+.filter-tab-btn {
+  padding: 7px 16px;
+  border-radius: var(--radius-pill);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.filter-tab-btn:hover:not(.active) {
+  color: var(--text-main);
+}
+
+.filter-tab-btn.active {
+  background: #fff;
+  color: var(--primary);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+/* Scroll Navigation Buttons */
+.flight-scroll-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.scroll-nav-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.scroll-nav-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-light);
+  transform: scale(1.06);
+  box-shadow: 0 3px 8px rgba(1, 148, 243, 0.18);
+}
+
+.scroll-nav-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.scroll-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+/* Horizontal Scroll Container (Scrollbar completely hidden) */
+.flights-scroll-container {
+  position: relative;
+  margin: 0 -4px;
+}
+
+.flights-cards-track {
+  display: flex;
+  gap: 18px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  padding: 8px 4px 16px;
+  -webkit-overflow-scrolling: touch;
+  /* Hide scrollbar on Firefox */
+  scrollbar-width: none;
+  /* Hide scrollbar on IE and Edge */
+  -ms-overflow-style: none;
+}
+
+/* Hide scrollbar on Chrome, Safari, Opera */
+.flights-cards-track::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* ==========================================================================
+   RECTANGULAR FLIGHT DEAL CARD
+   ========================================================================== */
+
+.flight-deal-card {
+  flex: 0 0 360px;
+  width: 360px;
+  min-height: 195px;
+  scroll-snap-align: start;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 18px 20px;
+  box-shadow: 0 3px 12px rgba(12, 35, 64, 0.04);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  transition: transform var(--transition-normal), box-shadow var(--transition-normal), border-color var(--transition-normal);
+  cursor: default;
+}
+
+.flight-deal-card:hover {
+  border-color: var(--primary);
+  box-shadow: 0 10px 28px rgba(1, 148, 243, 0.12), 0 2px 6px rgba(0, 0, 0, 0.04);
+  transform: translateY(-3px);
+}
+
+/* Card Top: Airline Info & Tag */
+.flight-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.flight-airline-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.airline-code-badge {
+  flex-shrink: 0;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 6px;
+  letter-spacing: 0.5px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.badge-vn {
+  background: linear-gradient(135deg, #026a88 0%, #0087a8 100%);
+}
+
+.badge-vj {
+  background: linear-gradient(135deg, #cc1c23 0%, #ef4444 100%);
+}
+
+.badge-qh {
+  background: linear-gradient(135deg, #0e7448 0%, #10b981 100%);
+}
+
+.flight-airline-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.airline-name-text {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.flight-number-text {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.flight-tag-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: #eff6ff;
+  color: var(--primary-dark);
+  border: 1px solid rgba(1, 148, 243, 0.2);
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Route & Times: Horizontal Rectangle Layout */
+.flight-route-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.route-stop {
+  display: flex;
+  flex-direction: column;
+  min-width: 80px;
+}
+
+.route-stop.text-right {
+  text-align: right;
+}
+
+.stop-time {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--navy);
+  line-height: 1.1;
+  letter-spacing: -0.5px;
+}
+
+.stop-city {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-main);
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 95px;
+}
+
+.stop-iata {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+/* Flight Path Illustration */
+.route-flight-path {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  min-width: 90px;
+  padding: 0 4px;
+}
+
+.path-duration {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+
+.path-line {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 4px 0;
+}
+
+.path-track {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 1.5px;
+  background: #cbd5e1;
+}
+
+.path-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #94a3b8;
+  z-index: 1;
+}
+
+.path-dot.start {
+  position: absolute;
+  left: 0;
+}
+
+.path-dot.end {
+  position: absolute;
+  right: 0;
+}
+
+.path-plane-icon {
+  position: relative;
+  z-index: 2;
+  color: var(--primary);
+  background: var(--bg-surface);
+  padding: 0 4px;
+}
+
+.path-type {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #047857;
+  background: #ecfdf5;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+}
+
+/* Card Bottom: Price & Button CTA */
+.flight-card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px dashed var(--border);
+  padding-top: 12px;
+}
+
+.price-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.price-label {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.price-value {
+  font-size: 1.22rem;
+  font-weight: 800;
+  color: var(--accent);
+  line-height: 1.2;
+}
+
+.price-value small {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.btn-choose-flight {
+  padding: 8px 16px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border-radius: 10px;
+  gap: 6px;
+}
+
+/* Empty State */
+.flights-empty-state {
+  width: 100%;
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  background: var(--bg-surface);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+}
+
+/* ==========================================================================
+   RESPONSIVE
+   ========================================================================== */
+
+@media (max-width: 768px) {
+  .section-header-flex {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .section-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .flight-filter-tabs {
+    flex: 1;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .flight-filter-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .flight-deal-card {
+    flex: 0 0 min(330px, calc(100vw - 48px));
+    width: min(330px, calc(100vw - 48px));
+    padding: 16px;
+  }
+}
