@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
-from sqlalchemy import func, select
+from sqlalchemy import cast, func, select, String
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.flight_catalog.app.models.flight import FlightModel
@@ -56,7 +56,7 @@ class FlightRepository:
             FlightModel.arrival_airport_id == arr_airport_id,
             FlightModel.departure_time >= start_dt,
             FlightModel.departure_time <= end_dt,
-            FlightModel.status.in_(["SCHEDULED", "DELAYED"]),
+            cast(FlightModel.status, String).in_(["SCHEDULED", "DELAYED"]),
             FlightModel.deleted_at.is_(None),
         ]
 

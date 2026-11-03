@@ -6,6 +6,9 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
 from src.backend.flight_catalog.app.core.database import Base
+from src.backend.flight_catalog.app.models.airline import AirlineModel
+from src.backend.flight_catalog.app.models.airport import AirportModel
+from src.backend.flight_catalog.app.models.plane import PlaneModel
 
 
 class FlightModel(Base):
