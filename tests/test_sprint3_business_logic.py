@@ -586,3 +586,70 @@ def test_crud_and_soft_delete():
     now = datetime.now(timezone.utc)
     flight.deleted_at = now
     assert flight.deleted_at is not None
+
+
+# 14. Contract Compliance: DELETE 204 No Content & PATCH Non-empty Body Enforcement
+@pytest.mark.asyncio
+async def test_strict_contract_delete_204_and_patch_body_enforcement():
+    from src.backend.flight_catalog.app.main import app as flight_catalog_app
+    from src.backend.booking_seat.app.main import app as booking_seat_app
+
+    # Verify DELETE routes in FastAPI have status_code=204
+    for route in flight_catalog_app.routes:
+        if getattr(route, "path", "") in [
+            "/api/v1/airports/{airportId}",
+            "/api/v1/airlines/{airlineId}",
+            "/api/v1/planes/{planeId}",
+        ]:
+            if "DELETE" in getattr(route, "methods", set()):
+                assert route.status_code == 204, f"Route {route.path} DELETE must return 204, got {route.status_code}"
+
+    for route in booking_seat_app.routes:
+        if getattr(route, "path", "") == "/api/v1/seats/locks/{lockId}":
+            if "DELETE" in getattr(route, "methods", set()):
+                assert route.status_code == 204, f"Route {route.path} DELETE must return 204, got {route.status_code}"
+
+    # Verify PATCH with empty body is rejected with 422 Unprocessable Content
+    transport = ASGITransport(app=flight_catalog_app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        test_id = str(uuid.uuid4())
+        # Empty body {} should be rejected
+        res_ap = await client.patch(f"/api/v1/airports/{test_id}", json={})
+        assert res_ap.status_code == 422, f"Expected 422 on empty PATCH body, got {res_ap.status_code}"
+
+        res_al = await client.patch(f"/api/v1/airlines/{test_id}", json={})
+        assert res_al.status_code == 422, f"Expected 422 on empty PATCH body, got {res_al.status_code}"
+
+        res_pl = await client.patch(f"/api/v1/planes/{test_id}", json={})
+        assert res_pl.status_code == 422, f"Expected 422 on empty PATCH body, got {res_pl.status_code}"
+
+
+# 15. Payment Idempotency Atomic Claim via Redis SET NX
+@pytest.mark.asyncio
+async def test_payment_atomic_idempotency_claim_prevents_race_condition():
+    from src.backend.payment.app.core.redis_idempotency import (
+        claim_idempotency_key,
+        release_idempotency_claim,
+        save_idempotency_result,
+        get_redis_client as get_payment_redis,
+    )
+    r = get_payment_redis()
+    test_key = f"idemp-test-{uuid.uuid4()}"
+
+    # First attempt acquires lock atomically
+    acquired_1, _ = await claim_idempotency_key(test_key)
+    assert acquired_1 is True
+
+    # Concurrent second attempt with same key MUST be rejected (race condition prevented)
+    acquired_2, cached = await claim_idempotency_key(test_key)
+    assert acquired_2 is False
+    assert cached == "PROCESSING"
+
+    # Save final result
+    await save_idempotency_result(test_key, '{"paymentId": "pay-123", "status": "COMPLETED"}')
+    stored = await r.get(f"idempotency:payment:{test_key}")
+    assert "COMPLETED" in stored
+
+    # Clean up
+    await release_idempotency_claim(test_key)
+
