@@ -30,6 +30,7 @@ aio-pika>=9.4.3
 
 # Security & Cryptography
 argon2-cffi>=23.1.0
+bcrypt>=4.0.0
 pyjwt[crypto]>=2.9.0
 cryptography>=43.0.0
 

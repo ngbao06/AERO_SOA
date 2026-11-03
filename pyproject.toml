@@ -36,12 +36,16 @@ target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "B", "A", "C4"]
-ignore = ["B008", "A003", "E501", "N818"]
+ignore = ["B008", "A003", "E501", "N818", "B904"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+addopts = "-m 'not integration'"
+markers = [
+    "integration: integration tests against live docker containers",
+]
 filterwarnings = [
     "ignore::pydantic.warnings.PydanticDeprecatedSince20",
 ]
