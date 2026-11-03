@@ -142,6 +142,35 @@ async def test_restore_failure_preserves_voucher_and_replays_failure(problem):
 
 
 @pytest.mark.asyncio
+async def test_restore_event_keeps_transaction_result_when_voucher_is_reused():
+    apply = _saga_command()
+    voucher = _voucher_for(apply)
+    voucher.status = VoucherStatusEnum.USED
+    voucher.used_by_booking_id = uuid.UUID(apply["payload"]["bookingId"])
+    command = _restore_command(apply, voucher)
+    session = AsyncMock()
+    session.execute.return_value = SimpleNamespace(
+        scalars=lambda: SimpleNamespace(first=lambda: voucher),
+    )
+
+    async def refresh_after_another_booking_reuses_voucher(instance):
+        # A refresh after commit can see a different transaction's result.
+        instance.status = VoucherStatusEnum.USED
+        instance.used_by_booking_id = uuid.uuid4()
+
+    session.refresh.side_effect = refresh_after_another_booking_reuses_voucher
+    db = {"processed_commands": _audit_collection(), "voucher_audit_trail": _audit_collection()}
+    with (patch.object(saga_handlers, "get_mongo_db", return_value=db),
+          patch.object(saga_handlers.rabbitmq_manager, "publish_event", new_callable=AsyncMock) as publish):
+        # Exercise the real service and repository with the transaction race.
+        await saga_handlers.handle_restore_voucher(command, session)
+    event = publish.await_args.args[1]
+    assert event["payload"]["status"] == "AVAILABLE"
+    assert db["voucher_audit_trail"].docs[0]["status"] == "AVAILABLE"
+    assert db["processed_commands"].docs[0]["cachedEvent"] == event
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("changed", ["sagaId", "bookingId", "voucherId", "eventType"])
 async def test_restore_rejects_reused_identity(changed):
     apply = _saga_command()

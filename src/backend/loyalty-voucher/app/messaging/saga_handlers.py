@@ -203,6 +203,7 @@ async def handle_restore_voucher(envelope: Dict[str, Any], session: AsyncSession
     try:
         voucher = await service.restore_voucher_internal(
             payload.voucherId, booking_id=payload.bookingId, operation_key=payload.operationKey,
+            auto_commit=False,
         )
     except VoucherApplicationError as error:
         await session.rollback()

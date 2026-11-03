@@ -122,7 +122,8 @@ class VoucherService:
         return await self.repository.update(voucher)
 
     async def restore_voucher_internal(
-        self, voucher_id: UUID, booking_id: Optional[UUID] = None, operation_key: Optional[str] = None
+        self, voucher_id: UUID, booking_id: Optional[UUID] = None, operation_key: Optional[str] = None,
+        *, auto_commit: bool = True,
     ) -> Voucher:
         voucher = await self.repository.get_by_id_for_update(voucher_id)
         if not voucher:
@@ -150,7 +151,7 @@ class VoucherService:
         voucher.status = restored_status
         voucher.used_by_booking_id = None
         voucher.used_at = None
-        return await self.repository.update(voucher)
+        return await self.repository.update(voucher, auto_commit=auto_commit)
 
     async def apply_voucher(
         self, dto, current_user_id: Optional[UUID]
