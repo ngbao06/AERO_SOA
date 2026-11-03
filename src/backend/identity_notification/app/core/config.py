@@ -8,7 +8,7 @@ class Settings(BaseServiceSettings):
 
     # Database
     DATABASE_URL: str = (
-        "postgresql+asyncpg://identity_user:identity_pass123@127.0.0.1:5432/identity_db"
+        "postgresql+asyncpg://identity_user:identity_dev_secret_123@127.0.0.1:5432/identity_db"
     )
     REDIS_URL: str = "redis://127.0.0.1:6379/0"
 

@@ -7,8 +7,8 @@ class Settings(BaseServiceSettings):
     HOST: str = "0.0.0.0"
 
     # MongoDB
-    MONGO_URI: str = "mongodb://analytics_user:analytics_pass123@127.0.0.1:27017/analytics_db?authSource=analytics_db"
-    MONGO_DB_NAME: str = "analytics_db"
+    MONGO_URI: str = "mongodb://analytics_service_user:analytics_mongo_secret_123@127.0.0.1:27017/reporting_mongo?authSource=admin"
+    MONGO_DB_NAME: str = "reporting_mongo"
     REDIS_URL: str = "redis://127.0.0.1:6379/5"
 
 

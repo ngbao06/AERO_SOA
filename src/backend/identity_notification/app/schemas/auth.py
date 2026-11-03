@@ -1,12 +1,12 @@
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    email: EmailStr = Field(..., example="passenger@example.com")
+    email: str = Field(..., pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", example="passenger@example.com")
     password: str = Field(..., min_length=8, example="StrongPassword!123")
     full_name: str = Field(..., alias="fullName", min_length=2, example="Nguyen Van A")
     phone: Optional[str] = Field(None, example="+84901234567")
@@ -24,7 +24,7 @@ class RegisterResponseData(BaseModel):
 class VerifyEmailRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    email: EmailStr
+    email: str
     code: str = Field(..., min_length=6, max_length=6, example="123456")
 
 
@@ -38,7 +38,7 @@ class VerifyEmailResponseData(BaseModel):
 class LoginRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    email: EmailStr = Field(..., example="passenger@example.com")
+    email: str = Field(..., example="passenger@example.com")
     password: str = Field(..., example="StrongPassword!123")
 
 

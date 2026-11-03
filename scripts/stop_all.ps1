@@ -10,17 +10,26 @@ foreach ($port in $ports) {
     if ($conns) {
         $pids = $conns | Select-Object -ExpandProperty OwningProcess -Unique
         foreach ($pidToKill in $pids) {
-            try {
-                $proc = Get-Process -Id $pidToKill -ErrorAction SilentlyContinue
-                if ($proc) {
-                    Write-Host "Terminating process $($proc.ProcessName) (PID: $pidToKill) listening on port $port..." -ForegroundColor Yellow
-                    Stop-Process -Id $pidToKill -Force -ErrorAction SilentlyContinue
+            if ($pidToKill -gt 0) {
+                try {
+                    $proc = Get-Process -Id $pidToKill -ErrorAction SilentlyContinue
+                    if ($proc) {
+                        Write-Host "Terminating process $($proc.ProcessName) (PID: $pidToKill) on port $port..." -ForegroundColor Yellow
+                        Stop-Process -Id $pidToKill -Force -ErrorAction SilentlyContinue
+                    }
+                } catch {
+                    Write-Host "Could not stop PID $($pidToKill): $_" -ForegroundColor Red
                 }
-            } catch {
-                Write-Host "Could not stop PID $($pidToKill): $_" -ForegroundColor Red
             }
         }
     }
+}
+
+# Also cleanup any lingering python uvicorn child processes
+Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" -ErrorAction SilentlyContinue | Where-Object {
+    $_.CommandLine -match "uvicorn" -or $_.CommandLine -match "src\."
+} | ForEach-Object {
+    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host "All microservices stopped." -ForegroundColor Green

@@ -8,7 +8,7 @@ class Settings(BaseServiceSettings):
 
     # Database
     DATABASE_URL: str = (
-        "postgresql+asyncpg://loyalty_user:loyalty_pass123@127.0.0.1:5432/loyalty_db"
+        "postgresql+asyncpg://loyalty_user:loyalty_dev_secret_123@127.0.0.1:5432/loyalty_db"
     )
     REDIS_URL: str = "redis://127.0.0.1:6379/4"
 
