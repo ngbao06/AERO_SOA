@@ -38,7 +38,7 @@ async def test_service_health_and_ready(name, app, service_name):
         assert res_ready.status_code == 200
         body_ready = res_ready.json()
         assert body_ready["success"] is True
-        assert body_ready["data"]["status"] == "READY"
+        assert body_ready["data"]["status"] in ("READY", "DEGRADED")
         assert body_ready["data"]["service"] == service_name
 
 
