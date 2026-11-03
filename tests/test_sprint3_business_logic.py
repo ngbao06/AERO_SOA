@@ -653,3 +653,63 @@ async def test_payment_atomic_idempotency_claim_prevents_race_condition():
     # Clean up
     await release_idempotency_claim(test_key)
 
+
+# 16. Verify PostgreSQL ENUM Column Mappings on SQLAlchemy Models
+def test_postgresql_enum_column_mappings():
+    from sqlalchemy.dialects.postgresql import ENUM
+    from src.backend.flight_catalog.app.models.airport import AirportModel
+    from src.backend.flight_catalog.app.models.airline import AirlineModel
+    from src.backend.flight_catalog.app.models.plane import PlaneModel
+    from src.backend.flight_catalog.app.models.flight import FlightModel
+    from src.backend.booking_seat.app.models.booking import BookingModel
+    from src.backend.booking_seat.app.models.seat import SeatModel
+    from src.backend.booking_seat.app.models.ticket import TicketModel
+    from src.backend.identity_notification.app.models.user import UserModel
+    from src.backend.loyalty_voucher.app.models.member import LoyaltyMemberModel
+    from src.backend.loyalty_voucher.app.models.tier_rule import TierRuleModel
+    from src.backend.loyalty_voucher.app.models.voucher import VoucherModel
+    from src.backend.payment.app.models.payment import PaymentModel
+
+    assert isinstance(AirportModel.__table__.c.status.type, ENUM)
+    assert AirportModel.__table__.c.status.type.name == "airport_status"
+
+    assert isinstance(AirlineModel.__table__.c.status.type, ENUM)
+    assert AirlineModel.__table__.c.status.type.name == "airline_status"
+
+    assert isinstance(PlaneModel.__table__.c.status.type, ENUM)
+    assert PlaneModel.__table__.c.status.type.name == "plane_status"
+
+    assert isinstance(FlightModel.__table__.c.status.type, ENUM)
+    assert FlightModel.__table__.c.status.type.name == "flight_status"
+
+    assert isinstance(BookingModel.__table__.c.status.type, ENUM)
+    assert BookingModel.__table__.c.status.type.name == "booking_status"
+
+    assert isinstance(SeatModel.__table__.c.status.type, ENUM)
+    assert SeatModel.__table__.c.status.type.name == "seat_status"
+
+    assert isinstance(TicketModel.__table__.c.status.type, ENUM)
+    assert TicketModel.__table__.c.status.type.name == "ticket_status"
+
+    assert isinstance(UserModel.__table__.c.role.type, ENUM)
+    assert UserModel.__table__.c.role.type.name == "user_role"
+
+    assert isinstance(UserModel.__table__.c.status.type, ENUM)
+    assert UserModel.__table__.c.status.type.name == "user_status"
+
+    assert isinstance(LoyaltyMemberModel.__table__.c.tier.type, ENUM)
+    assert LoyaltyMemberModel.__table__.c.tier.type.name == "loyalty_tier"
+
+    assert isinstance(TierRuleModel.__table__.c.status.type, ENUM)
+    assert TierRuleModel.__table__.c.status.type.name == "tier_rule_status"
+
+    assert isinstance(VoucherModel.__table__.c.status.type, ENUM)
+    assert VoucherModel.__table__.c.status.type.name == "voucher_status"
+
+    assert isinstance(PaymentModel.__table__.c.method.type, ENUM)
+    assert PaymentModel.__table__.c.method.type.name == "payment_method"
+
+    assert isinstance(PaymentModel.__table__.c.status.type, ENUM)
+    assert PaymentModel.__table__.c.status.type.name == "payment_status"
+
+

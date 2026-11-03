@@ -2,9 +2,21 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import Column, Date, DateTime, String, Text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ENUM, UUID
 
 from src.backend.identity_notification.app.core.database import Base
+
+user_role_enum = ENUM(
+    "PASSENGER", "GATE_AGENT", "ADMIN",
+    name="user_role",
+    create_type=False,
+)
+
+user_status_enum = ENUM(
+    "PENDING_VERIFICATION", "ACTIVE", "SUSPENDED", "INACTIVE",
+    name="user_status",
+    create_type=False,
+)
 
 
 class UserModel(Base):
@@ -17,8 +29,8 @@ class UserModel(Base):
     phone = Column(String(30), nullable=True)
     date_of_birth = Column(Date, nullable=True)
     identity_document_encrypted = Column(Text, nullable=True)
-    role = Column(String(50), nullable=False, default="PASSENGER")
-    status = Column(String(50), nullable=False, default="PENDING_VERIFICATION")
+    role = Column(user_role_enum, nullable=False, default="PASSENGER")
+    status = Column(user_status_enum, nullable=False, default="PENDING_VERIFICATION")
     google_id = Column(String(255), nullable=True)
     email_verified_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(

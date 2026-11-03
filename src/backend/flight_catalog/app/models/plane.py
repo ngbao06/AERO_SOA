@@ -2,9 +2,15 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ENUM, JSONB, UUID
 
 from src.backend.flight_catalog.app.core.database import Base
+
+plane_status_enum = ENUM(
+    "ACTIVE", "MAINTENANCE", "RETIRED", "INACTIVE",
+    name="plane_status",
+    create_type=False,
+)
 
 
 class PlaneModel(Base):
@@ -15,7 +21,7 @@ class PlaneModel(Base):
     registration_code = Column(String(20), nullable=False, unique=True, index=True)
     max_seats = Column(Integer, nullable=False)
     cabin_layout = Column(JSONB, nullable=False)
-    status = Column(String(50), nullable=False, default="ACTIVE")
+    status = Column(plane_status_enum, nullable=False, default="ACTIVE")
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,

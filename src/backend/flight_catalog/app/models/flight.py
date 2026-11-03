@@ -2,13 +2,19 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import Column, DateTime, ForeignKey, Numeric, String
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ENUM, UUID
 from sqlalchemy.orm import relationship
 
 from src.backend.flight_catalog.app.core.database import Base
 from src.backend.flight_catalog.app.models.airline import AirlineModel
 from src.backend.flight_catalog.app.models.airport import AirportModel
 from src.backend.flight_catalog.app.models.plane import PlaneModel
+
+flight_status_enum = ENUM(
+    "SCHEDULED", "DELAYED", "BOARDING", "DEPARTED", "CANCELLED",
+    name="flight_status",
+    create_type=False,
+)
 
 
 class FlightModel(Base):
@@ -22,7 +28,7 @@ class FlightModel(Base):
     arrival_airport_id = Column(UUID(as_uuid=True), ForeignKey("airports.id"), nullable=False, index=True)
     departure_time = Column(DateTime(timezone=True), nullable=False, index=True)
     arrival_time = Column(DateTime(timezone=True), nullable=False)
-    status = Column(String(50), nullable=False, default="SCHEDULED", index=True)
+    status = Column(flight_status_enum, nullable=False, default="SCHEDULED", index=True)
     base_price_economy = Column(Numeric(12, 2), nullable=False, default=1500000.0)
     base_price_business = Column(Numeric(12, 2), nullable=False, default=3500000.0)
     created_at = Column(

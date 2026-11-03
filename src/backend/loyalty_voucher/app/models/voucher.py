@@ -2,9 +2,21 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import Column, DateTime, Numeric, String
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ENUM, UUID
 
 from src.backend.loyalty_voucher.app.core.database import Base
+
+discount_type_enum = ENUM(
+    "PERCENT", "FIXED",
+    name="discount_type",
+    create_type=False,
+)
+
+voucher_status_enum = ENUM(
+    "AVAILABLE", "USED", "EXPIRED", "CANCELLED",
+    name="voucher_status",
+    create_type=False,
+)
 
 
 class VoucherModel(Base):
@@ -12,9 +24,9 @@ class VoucherModel(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     code = Column(String(30), nullable=False, unique=True, index=True)
-    discount_type = Column(String(20), nullable=False, default="FIXED")  # PERCENT, FIXED
+    discount_type = Column(discount_type_enum, nullable=False, default="FIXED")
     discount_value = Column(Numeric(12, 2), nullable=False)
-    status = Column(String(20), nullable=False, default="AVAILABLE")  # AVAILABLE, USED, EXPIRED, CANCELLED
+    status = Column(voucher_status_enum, nullable=False, default="AVAILABLE")
     expires_at = Column(DateTime(timezone=True), nullable=False)
     owner_user_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     used_by_booking_id = Column(UUID(as_uuid=True), nullable=True)
