@@ -19,12 +19,9 @@ export default function PaymentQrModal({ isOpen, onClose, onPaymentSuccess, tota
   const [copiedCode, setCopiedCode] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // Fallback nếu không có booking thực tế
-  const [fallbackTx] = useState(() => `AERO-${Math.floor(100000 + Math.random() * 900000)}`);
-  const [fallbackPnr] = useState(() => `AE${Math.random().toString(36).substring(2, 6).toUpperCase()}`);
-
-  const effectivePnr = createdBooking?.pnr || fallbackPnr;
-  const effectiveTxId = createdPayment?.paymentId || fallbackTx;
+  // Mã PNR và Transaction ID thực tế từ hệ thống Backend/APIs.md
+  const effectivePnr = createdBooking?.pnr || '';
+  const effectiveTxId = createdPayment?.paymentId || '';
 
   const isMoMo = paymentMethod === 'MOMO';
 
@@ -54,6 +51,7 @@ export default function PaymentQrModal({ isOpen, onClose, onPaymentSuccess, tota
   const seconds = secondsRemaining % 60;
 
   const handleCopyOrderCode = () => {
+    if (!effectiveTxId) return;
     navigator.clipboard?.writeText(effectiveTxId);
     setCopiedCode(true);
     showToast('Đã sao chép mã đơn hàng.', 'success', 2000);
@@ -61,23 +59,23 @@ export default function PaymentQrModal({ isOpen, onClose, onPaymentSuccess, tota
   };
 
   const handleSimulatePaymentComplete = async () => {
+    if (!createdPayment?.paymentId) {
+      showToast('Không tìm thấy mã phiên thanh toán (paymentId) từ API Gateway.', 'error');
+      return;
+    }
+
     setIsProcessing(true);
     showToast('Đang kiểm tra và xác thực giao dịch qua cổng thanh toán...', 'info', 2000);
 
     try {
-      let finalTx = effectiveTxId;
-      let finalPaidAt = new Date().toISOString();
-
-      if (createdPayment?.paymentId) {
-        const checkoutRes = await bookingApi.mockCheckout(createdPayment.paymentId, 'COMPLETED');
-        const checkoutData = checkoutRes?.data || checkoutRes;
-        finalTx = checkoutData?.transactionId || checkoutData?.paymentId || effectiveTxId;
-        finalPaidAt = checkoutData?.paidAt || finalPaidAt;
-      }
+      const checkoutRes = await bookingApi.mockCheckout(createdPayment.paymentId, 'COMPLETED');
+      const checkoutData = checkoutRes?.data || checkoutRes;
+      const finalTx = checkoutData?.transactionId || checkoutData?.paymentId || createdPayment.paymentId;
+      const finalPaidAt = checkoutData?.paidAt || new Date().toISOString();
 
       setIsProcessing(false);
       onPaymentSuccess({
-        pnr: effectivePnr,
+        pnr: effectivePnr || checkoutData?.pnr || 'AERO',
         transactionId: finalTx,
         paymentMethod: isMoMo ? 'Ví MoMo' : 'VNPAY-QR',
         amount: totalAmount,

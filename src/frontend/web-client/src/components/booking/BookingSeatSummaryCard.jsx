@@ -87,10 +87,13 @@ export default function BookingSeatSummaryCard({ activePassengerId, onSelectPass
       setIsLocking(true);
       try {
         const lockRes = await bookingApi.lockSeats(flightId, seatNumbers);
-        const lockId = lockRes?.lockId || lockRes?.data?.lockId || `lock-${Date.now()}`;
+        const lockId = lockRes?.lockId || lockRes?.data?.lockId;
+        if (!lockId) {
+          throw new Error('Máy chủ không trả về mã giữ chỗ (lockId) hợp lệ.');
+        }
         const rawTokens = lockRes?.lockedSeats || lockRes?.data?.lockedSeats || [];
         const tokens = rawTokens.map((item) => (typeof item === 'string' ? item : item.lockToken || item.seatNumber));
-        const expiresAt = lockRes?.expiresAt || Date.now() + 300000;
+        const expiresAt = lockRes?.expiresAt || lockRes?.data?.expiresAt || Date.now() + 300000;
         setLockData(lockId, tokens, expiresAt);
         showToast('Đã giữ chỗ phân tán 5 phút trên Redis thành công!', 'success', 2500);
       } catch (err) {
@@ -102,6 +105,20 @@ export default function BookingSeatSummaryCard({ activePassengerId, onSelectPass
     }
 
     navigate('/booking/payment');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleBackToPassengers = async () => {
+    const { lockId, setLockData: clearLocks } = useBookingStore.getState();
+    if (lockId) {
+      try {
+        await bookingApi.releaseSeatLock(lockId);
+      } catch (e) {
+        console.warn('Failed to release lock on back navigation:', e);
+      }
+      clearLocks(null, [], null);
+    }
+    navigate('/booking/passengers');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -210,10 +227,7 @@ export default function BookingSeatSummaryCard({ activePassengerId, onSelectPass
           <button
             type="button"
             className="btn-back-step"
-            onClick={() => {
-              navigate('/booking/passengers');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onClick={handleBackToPassengers}
             title="Quay lại bước 1: Thông tin hành khách"
           >
             <ArrowLeft size={18} strokeWidth={2.2} />

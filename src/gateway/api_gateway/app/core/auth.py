@@ -45,6 +45,9 @@ PUBLIC_PATHS: Set[Tuple[str, str]] = {
     ("GET", "/api/v1/airports"),
     ("POST", "/api/v1/vouchers/validate"),
     ("GET", "/api/v1/tier-rules"),
+    ("POST", "/api/v1/seats/locks"),
+    ("POST", "/api/v1/bookings"),
+    ("POST", "/api/v1/payments"),
     ("POST", "/api/v1/payments/mock-checkout"),
     ("GET", "/health"),
     ("GET", "/ready"),
@@ -54,6 +57,10 @@ PUBLIC_PATHS: Set[Tuple[str, str]] = {
 def is_public_endpoint(method: str, path: str) -> bool:
     m = method.upper()
     if (m, path) in PUBLIC_PATHS:
+        return True
+
+    # Guest/passenger seat lock release
+    if m == "DELETE" and path.startswith("/api/v1/seats/locks/"):
         return True
 
     # Public passenger flight availability, seats, and flight detail (APIs.md Section 4.2)

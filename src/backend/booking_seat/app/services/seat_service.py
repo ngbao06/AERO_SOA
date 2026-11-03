@@ -102,6 +102,8 @@ class SeatService:
             flightId=flight_id,
             totalSeats=len(seats_list),
             seats=seats_list,
+            items=seats_list,
+            cabinLayout=source.get("cabinLayout"),
         )
 
     async def lock_seats(
@@ -152,7 +154,10 @@ class SeatService:
         ]
 
         return SeatLockResponseData(
+            lockId=lock_token,
             flightId=flight_id,
+            seatNumbers=seat_numbers,
+            expiresAt=expires_at,
             lockedSeats=locked_infos,
             ttlSeconds=ttl,
         )

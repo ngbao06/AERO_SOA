@@ -6,6 +6,7 @@ import PaymentQrModal from '../components/booking/PaymentQrModal';
 import { useSearchStore } from '../stores/useSearchStore';
 import { useBookingStore } from '../stores/useBookingStore';
 import { useToastStore } from '../stores/useToastStore';
+import { useAuthStore } from '../stores/useAuthStore';
 import bookingApi from '../api/bookingApi';
 import { navigate } from '../utils/navigation';
 import './PaymentBookingPage.css';
@@ -16,6 +17,7 @@ export default function PaymentBookingPage() {
     passengers,
     passengerSeats,
     appliedVoucher,
+    lockId,
     lockTokens,
     paymentMethod,
     createdBooking,
@@ -25,6 +27,7 @@ export default function PaymentBookingPage() {
     setBookingResult,
   } = useBookingStore();
   const showToast = useToastStore((state) => state.showToast);
+  const { isAuthenticated, openAuthModal } = useAuthStore();
 
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isCreatingBooking, setIsCreatingBooking] = useState(false);
@@ -60,6 +63,12 @@ export default function PaymentBookingPage() {
 
   // Xử lý tạo booking PENDING_PAYMENT và khởi tạo phiên thanh toán thật
   const handleStartPayment = async () => {
+    if (!isAuthenticated) {
+      showToast('Vui lòng đăng nhập tài khoản hành khách để hoàn tất đặt vé và thanh toán.', 'warning');
+      openAuthModal('login');
+      return;
+    }
+
     const flightId = selectedFlight?.flightId || selectedFlight?.id;
     if (!flightId) {
       setIsQrModalOpen(true);
@@ -72,9 +81,11 @@ export default function PaymentBookingPage() {
       if (!currentBooking) {
         const bookingPayload = {
           flightId,
+          seatLockId: lockId || undefined,
           passengers: passengers.map((p) => ({
             fullName: `${p.lastName} ${p.firstName}`.trim() || 'Hanh khach',
             idCard: p.identityDocument || '079200001234',
+            identityDocument: p.identityDocument || '079200001234',
             seatNumber: passengerSeats[p.id]?.seatCode,
             ticketType: cabinClass || 'ECONOMY',
           })),
@@ -89,11 +100,13 @@ export default function PaymentBookingPage() {
 
       const bookingId = currentBooking?.bookingId || currentBooking?.id;
       if (!createdPayment && bookingId) {
+        const idemKey = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `idemp-${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
         const payRes = await bookingApi.createPayment({
           bookingId,
+          method: paymentMethod === 'MOMO' ? 'MOMO' : 'VNPAY',
           provider: paymentMethod === 'MOMO' ? 'MOMO' : 'VNPAY',
           returnUrl: `${window.location.origin}/booking/result`,
-        });
+        }, idemKey);
         const payData = payRes?.data || payRes;
         setCreatedPayment(payData);
       }

@@ -18,6 +18,7 @@ export default function SeatMapFuselage({
   onUnselectSeat,
   occupiedSeats = null,
   lockedSeats = null,
+  cabinLayout = null,
 }) {
   const activePaxId = activePassenger?.id;
   const showToast = useToastStore((state) => state.showToast);
@@ -46,6 +47,30 @@ export default function SeatMapFuselage({
       };
     }
   });
+
+  // Tách cấu hình khoang động từ cabinLayout (nếu backend cung cấp)
+  const sections = cabinLayout?.sections;
+  const hasDynamicLayout = Array.isArray(sections) && sections.length > 0;
+
+  const businessSection = hasDynamicLayout
+    ? sections.find((s) => s.cabinClass?.toUpperCase() === 'BUSINESS')
+    : null;
+  const economySection = hasDynamicLayout
+    ? sections.find((s) => s.cabinClass?.toUpperCase() === 'ECONOMY')
+    : null;
+
+  const bSeatsPerRow = businessSection?.seatsPerRow || ['A', 'C', 'D', 'G'];
+  const bMid = Math.ceil(bSeatsPerRow.length / 2);
+  const bLeftCols = bSeatsPerRow.slice(0, bMid);
+  const bRightCols = bSeatsPerRow.slice(bMid);
+  const bRows = businessSection?.rows || A321_CABIN_ROWS.filter((r) => r.cabin === 'BUSINESS').map((r) => r.row);
+
+  const eSeatsPerRow = economySection?.seatsPerRow || ['A', 'B', 'C', 'D', 'E', 'F'];
+  const eMid = Math.ceil(eSeatsPerRow.length / 2);
+  const eLeftCols = eSeatsPerRow.slice(0, eMid);
+  const eRightCols = eSeatsPerRow.slice(eMid);
+  const eRows = economySection?.rows || A321_CABIN_ROWS.filter((r) => r.cabin === 'ECONOMY').map((r) => r.row);
+  const exitRowsSet = new Set([12, 27]); // Exit rows tiêu chuẩn A321 / cấu hình thương mại
 
   const handleSeatClick = (seatCode, rowNum, colLetter, isBusiness) => {
     // 1. Kiểm tra nếu ghế đã bán
@@ -111,20 +136,21 @@ export default function SeatMapFuselage({
 
       {/* Tiêu đề cột khoang Thương gia */}
       <div className="fuselage-col-letters-row">
-        <div className="col-letter-box wide">A</div>
-        <div className="col-letter-box wide">C</div>
+        {bLeftCols.map((c) => (
+          <div key={`b-col-${c}`} className="col-letter-box wide">{c}</div>
+        ))}
         <div className="aisle-spacer-box" />
-        <div className="col-letter-box wide">D</div>
-        <div className="col-letter-box wide">G</div>
+        {bRightCols.map((c) => (
+          <div key={`b-col-${c}`} className="col-letter-box wide">{c}</div>
+        ))}
       </div>
 
-      {/* Các hàng ghế Thương gia (Hàng 1, 2) */}
-      {A321_CABIN_ROWS.filter((r) => r.cabin === 'BUSINESS').map((rowObj) => {
-        const rowNum = rowObj.row;
+      {/* Các hàng ghế Thương gia */}
+      {bRows.map((rowNum) => {
         return (
           <div key={`row-${rowNum}`} className="fuselage-seat-row">
-            {/* Cặp ghế bên trái: A, C */}
-            {['A', 'C'].map((col) => {
+            {/* Cặp ghế bên trái */}
+            {bLeftCols.map((col) => {
               const seatCode = `${rowNum}${col}`;
               return renderSeatButton({
                 seatCode,
@@ -141,8 +167,8 @@ export default function SeatMapFuselage({
             {/* Số hàng ở giữa lối đi */}
             <div className="fuselage-row-label">{rowNum}</div>
 
-            {/* Cặp ghế bên phải: D, G */}
-            {['D', 'G'].map((col) => {
+            {/* Cặp ghế bên phải */}
+            {bRightCols.map((col) => {
               const seatCode = `${rowNum}${col}`;
               return renderSeatButton({
                 seatCode,
@@ -178,19 +204,18 @@ export default function SeatMapFuselage({
 
       {/* Tiêu đề cột khoang Phổ thông */}
       <div className="fuselage-col-letters-row">
-        <div className="col-letter-box">A</div>
-        <div className="col-letter-box">B</div>
-        <div className="col-letter-box">C</div>
+        {eLeftCols.map((c) => (
+          <div key={`e-col-${c}`} className="col-letter-box">{c}</div>
+        ))}
         <div className="aisle-spacer-box" />
-        <div className="col-letter-box">D</div>
-        <div className="col-letter-box">E</div>
-        <div className="col-letter-box">F</div>
+        {eRightCols.map((c) => (
+          <div key={`e-col-${c}`} className="col-letter-box">{c}</div>
+        ))}
       </div>
 
       {/* Các hàng ghế Phổ thông */}
-      {A321_CABIN_ROWS.filter((r) => r.cabin === 'ECONOMY').map((rowObj) => {
-        const rowNum = rowObj.row;
-        const isExitRow = rowObj.isExitRow;
+      {eRows.map((rowNum) => {
+        const isExitRow = exitRowsSet.has(rowNum);
 
         return (
           <React.Fragment key={`row-${rowNum}`}>
@@ -206,8 +231,8 @@ export default function SeatMapFuselage({
             )}
 
             <div className={`fuselage-seat-row ${isExitRow ? 'is-exit-row' : ''}`}>
-              {/* Dãy ghế bên trái: A, B, C */}
-              {['A', 'B', 'C'].map((col) => {
+              {/* Dãy ghế bên trái */}
+              {eLeftCols.map((col) => {
                 const seatCode = `${rowNum}${col}`;
                 return renderSeatButton({
                   seatCode,
@@ -226,8 +251,8 @@ export default function SeatMapFuselage({
                 {rowNum}
               </div>
 
-              {/* Dãy ghế bên phải: D, E, F */}
-              {['D', 'E', 'F'].map((col) => {
+              {/* Dãy ghế bên phải */}
+              {eRightCols.map((col) => {
                 const seatCode = `${rowNum}${col}`;
                 return renderSeatButton({
                   seatCode,

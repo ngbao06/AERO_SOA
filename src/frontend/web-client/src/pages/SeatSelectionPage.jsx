@@ -24,20 +24,24 @@ export default function SeatSelectionPage() {
 
   const [occupiedSeats, setOccupiedSeats] = useState(null);
   const [lockedSeats, setLockedSeats] = useState(null);
+  const [cabinLayout, setCabinLayout] = useState(null);
 
   // Cuộn lên đầu trang khi vào trang
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
-  // Tải tình trạng ghế thực tế từ Flight / Booking service
+  // Tải tình trạng ghế và cấu hình khoang thực tế từ Flight / Booking service
   useEffect(() => {
     const flightId = selectedFlight?.flightId || selectedFlight?.id;
     if (!flightId) return;
 
     bookingApi.getFlightSeats(flightId)
       .then((res) => {
-        const seats = res?.seats || res?.data?.seats || (Array.isArray(res) ? res : []);
+        const layout = res?.cabinLayout || res?.data?.cabinLayout || null;
+        setCabinLayout(layout);
+
+        const seats = res?.items || res?.seats || res?.data?.seats || (Array.isArray(res) ? res : []);
         const occ = new Set();
         const lck = new Set();
         seats.forEach((s) => {
@@ -102,8 +106,18 @@ export default function SeatSelectionPage() {
   };
 
   // Khi hết 5 phút giữ chỗ
-  const handleTimeExpire = () => {
+  const handleTimeExpire = async () => {
+    const { lockId, setLockData } = useBookingStore.getState();
+    if (lockId) {
+      try {
+        await bookingApi.releaseSeatLock(lockId);
+      } catch (err) {
+        console.warn('Could not release lock on expire:', err);
+      }
+      setLockData(null, [], null);
+    }
     clearAllPassengerSeats();
+    showToast('Thời gian giữ chỗ 5 phút đã hết. Toàn bộ ghế đã được giải phóng.', 'warning', 4000);
   };
 
   return (
@@ -196,6 +210,7 @@ export default function SeatSelectionPage() {
                 passengers={passengers}
                 occupiedSeats={occupiedSeats}
                 lockedSeats={lockedSeats}
+                cabinLayout={cabinLayout}
                 onSelectSeat={handleSelectSeat}
                 onUnselectSeat={handleUnselectSeat}
               />

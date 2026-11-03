@@ -40,7 +40,7 @@ async def create_seat_locks(
 ):
     service = SeatService(db)
     data = await service.lock_seats(req.flight_id, req.seat_numbers, user_id=x_user_id)
-    return ResponseEnvelope.success_response(data=data, status_code=201)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.delete("/seats/locks/{lockId}", status_code=204)

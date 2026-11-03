@@ -7,26 +7,45 @@ class CreatePaymentRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     booking_id: str = Field(..., alias="bookingId")
-    provider: str = Field("VNPAY", example="VNPAY")  # VNPAY, MOMO, MOCK
+    method: Optional[str] = Field(None, example="VNPAY")
+    provider: Optional[str] = Field(None, example="VNPAY")
     return_url: Optional[str] = Field(None, alias="returnUrl")
+
+    @property
+    def effective_method(self) -> str:
+        return (self.method or self.provider or "VNPAY").upper()
 
 
 class CreatePaymentUrlRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     booking_id: str = Field(..., alias="bookingId")
-    provider: str = Field(..., example="VNPAY")  # VNPAY, MOMO, MOCK
+    method: Optional[str] = Field(None, example="VNPAY")
+    provider: Optional[str] = Field(None, example="VNPAY")
     return_url: Optional[str] = Field(None, alias="returnUrl")
+
+    @property
+    def effective_method(self) -> str:
+        return (self.method or self.provider or "VNPAY").upper()
 
 
 class CreatePaymentUrlResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     payment_id: str = Field(..., alias="paymentId")
+    id: Optional[str] = Field(None)
+    booking_id: Optional[str] = Field(None, alias="bookingId")
     payment_url: str = Field(..., alias="paymentUrl")
-    provider: str
+    checkout_url: Optional[str] = Field(None, alias="checkoutUrl")
+    method: Optional[str] = Field(None, example="VNPAY")
+    provider: Optional[str] = Field(None, example="VNPAY")
+    status: str = Field(default="PROCESSING")
     amount: float
     expires_at: Optional[str] = Field(None, alias="expiresAt")
+
+    def model_post_init(self, __context) -> None:
+        if not self.id:
+            self.id = self.payment_id
 
 
 class PaymentDetailResponseData(BaseModel):

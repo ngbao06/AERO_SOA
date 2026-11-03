@@ -40,6 +40,10 @@ def resolve_upstream_url(path: str) -> str | None:
     if path.startswith("/api/v1/bookings/") and path.endswith("/payment"):
         return settings.PAYMENT_SERVICE_URL
 
+    # Special route: /api/v1/flights/{id}/seats belongs to Booking Service (APIs.md Section 5.1)
+    if path.startswith("/api/v1/flights/") and path.endswith("/seats"):
+        return settings.BOOKING_SERVICE_URL
+
     for prefix, target_base in ROUTE_MAP.items():
         if path == prefix or path.startswith(f"{prefix}/"):
             return target_base

@@ -34,7 +34,7 @@ async def create_payment(
     service = PaymentService(db)
     data = await service.create_payment_url(
         booking_id_str=req.booking_id,
-        provider=req.provider,
+        provider=req.effective_method,
         return_url=req.return_url,
         idempotency_key=idempotency_key,
     )
@@ -54,7 +54,7 @@ async def create_payment_url(
     service = PaymentService(db)
     data = await service.create_payment_url(
         booking_id_str=req.booking_id,
-        provider=req.provider,
+        provider=req.effective_method,
         return_url=req.return_url,
         idempotency_key=idempotency_key,
     )

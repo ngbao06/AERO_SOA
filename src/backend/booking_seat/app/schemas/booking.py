@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -8,6 +8,7 @@ class PassengerInfoData(BaseModel):
 
     full_name: str = Field(..., alias="fullName", example="Nguyen Van A")
     id_card: Optional[str] = Field(None, alias="idCard", example="079200001234")
+    identity_document: Optional[str] = Field(None, alias="identityDocument")
     passport_number: Optional[str] = Field(None, alias="passportNumber")
     seat_number: Optional[str] = Field(None, alias="seatNumber", example="12A")
     ticket_type: Optional[str] = Field("ADULT", alias="ticketType", example="ADULT")
@@ -17,6 +18,7 @@ class BookingCreateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     flight_id: str = Field(..., alias="flightId")
+    seat_lock_id: Optional[str] = Field(None, alias="seatLockId")
     passengers: List[PassengerInfoData] = Field(..., min_length=1)
     lock_tokens: Optional[List[str]] = Field(None, alias="lockTokens")
     voucher_code: Optional[str] = Field(None, alias="voucherCode")
@@ -25,11 +27,19 @@ class BookingCreateRequest(BaseModel):
 class BookingCreateResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
+    id: str = Field(..., alias="id")
     booking_id: str = Field(..., alias="bookingId")
+    user_id: Optional[str] = Field(None, alias="userId")
+    flight_id: Optional[str] = Field(None, alias="flightId")
     pnr: str = Field(..., example="AERO789")
     status: str = Field(..., example="PENDING_PAYMENT")
+    subtotal_amount: float = Field(0.0, alias="subtotalAmount")
+    discount_amount: float = Field(0.0, alias="discountAmount")
     total_amount: float = Field(..., alias="totalAmount", example=1500000)
+    saga_id: Optional[str] = Field(None, alias="sagaId")
     expires_at: Optional[str] = Field(None, alias="expiresAt")
+    payment_deadline: Optional[str] = Field(None, alias="paymentDeadline")
+    tickets: List[Any] = Field(default_factory=list)
 
 
 class BookingDetailResponseData(BaseModel):

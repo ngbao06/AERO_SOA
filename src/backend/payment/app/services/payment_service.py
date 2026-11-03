@@ -73,8 +73,12 @@ class PaymentService:
                     cached_data = json.loads(cached_raw)
                     return CreatePaymentUrlResponseData(
                         paymentId=cached_data["paymentId"],
+                        bookingId=cached_data.get("bookingId", booking_id_str),
                         paymentUrl=cached_data["paymentUrl"],
-                        provider=cached_data["provider"],
+                        checkoutUrl=cached_data.get("checkoutUrl", cached_data["paymentUrl"]),
+                        method=cached_data.get("method", cached_data.get("provider", "VNPAY")),
+                        provider=cached_data.get("provider", "VNPAY"),
+                        status="PROCESSING",
                         amount=float(cached_data["amount"]),
                         expiresAt=cached_data.get("expiresAt"),
                     )
@@ -105,8 +109,12 @@ class PaymentService:
 
                 return CreatePaymentUrlResponseData(
                     paymentId=str(existing_payment.id),
+                    bookingId=str(existing_payment.booking_id),
                     paymentUrl=pay_url,
+                    checkoutUrl=pay_url,
+                    method=existing_payment.method,
                     provider=existing_payment.method,
+                    status=existing_payment.status,
                     amount=float(existing_payment.amount),
                     expiresAt=existing_payment.expires_at.isoformat() if existing_payment.expires_at else None,
                 )
@@ -168,18 +176,28 @@ class PaymentService:
 
             # Cache exact response data in Redis under idempotency key atomically
             idem_data = {
+                "id": str(payment_id),
                 "paymentId": str(payment_id),
+                "bookingId": str(b_uuid),
                 "paymentUrl": pay_url,
+                "checkoutUrl": pay_url,
+                "method": prov,
                 "provider": prov,
+                "status": "PROCESSING",
                 "amount": authoritative_amount,
                 "expiresAt": expires_at.isoformat(),
             }
             await save_idempotency_result(idem_key, json.dumps(idem_data), ttl=86400)
 
             return CreatePaymentUrlResponseData(
+                id=str(payment_id),
                 paymentId=str(payment_id),
+                bookingId=str(b_uuid),
                 paymentUrl=pay_url,
+                checkoutUrl=pay_url,
+                method=prov,
                 provider=prov,
+                status="PROCESSING",
                 amount=authoritative_amount,
                 expiresAt=expires_at.isoformat(),
             )

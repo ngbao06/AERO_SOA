@@ -36,10 +36,12 @@ export const bookingApi = {
 
   // Khởi tạo phiên thanh toán (VNPay / MoMo): POST /api/v1/payments
   createPayment: async (payload, idempotencyKey) => {
-    const headers = {};
-    if (idempotencyKey) {
-      headers['Idempotency-Key'] = idempotencyKey;
-    }
+    const key =
+      idempotencyKey ||
+      (typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `idemp-${Date.now()}-${Math.random().toString(36).substring(2, 10)}`);
+    const headers = { 'Idempotency-Key': key };
     return axiosClient.post('/payments', payload, { headers });
   },
 

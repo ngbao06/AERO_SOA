@@ -153,11 +153,19 @@ class BookingService:
             await self.ticket_repo.create_ticket(ticket)
 
         return BookingCreateResponseData(
+            id=str(booking_id),
             bookingId=str(booking_id),
+            userId=str(u_id),
+            flightId=str(f_id),
             pnr=pnr,
             status="PENDING_PAYMENT",
+            subtotalAmount=subtotal,
+            discountAmount=discount,
             totalAmount=total,
+            sagaId=str(saga_id),
             expiresAt=expires_at.isoformat(),
+            paymentDeadline=expires_at.isoformat(),
+            tickets=[],
         )
 
     async def initiate_booking(
