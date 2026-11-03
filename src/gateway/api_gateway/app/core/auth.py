@@ -38,6 +38,7 @@ PUBLIC_PATHS: Set[Tuple[str, str]] = {
     ("POST", "/api/v1/auth/google/callback"),
     ("POST", "/api/v1/auth/refresh"),
     ("POST", "/api/v1/auth/refresh-token"),
+    ("GET", "/api/v1/flights"),
     ("GET", "/api/v1/flights/search"),
     ("GET", "/api/v1/airports"),
     ("GET", "/api/v1/airlines"),

@@ -127,12 +127,15 @@ class ReportService:
             cursor = self.db.report_snapshots.find(query).limit(limit)
             docs = await cursor.to_list(length=limit)
             for d in docs:
+                p_start = d.get("period_start")
+                p_end = d.get("period_end")
+                gen_at = d.get("generated_at")
                 items.append(
                     ReportSnapshotItem(
-                        snapshotType=d.get("snapshot_type", "DAILY"),
-                        periodStart=d.get("period_start", "2026-01-01T00:00:00Z"),
-                        periodEnd=d.get("period_end", "2026-01-02T00:00:00Z"),
-                        generatedAt=d.get("generated_at", datetime.now(timezone.utc).isoformat()),
+                        snapshotType=str(d.get("snapshot_type", "DAILY")),
+                        periodStart=p_start.isoformat() if hasattr(p_start, "isoformat") else str(p_start or "2026-01-01T00:00:00Z"),
+                        periodEnd=p_end.isoformat() if hasattr(p_end, "isoformat") else str(p_end or "2026-01-02T00:00:00Z"),
+                        generatedAt=gen_at.isoformat() if hasattr(gen_at, "isoformat") else str(gen_at or datetime.now(timezone.utc).isoformat()),
                         metrics=d.get("metrics", {}),
                     )
                 )

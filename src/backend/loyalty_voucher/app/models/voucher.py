@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Integer, Numeric, String
+from sqlalchemy import Column, DateTime, Numeric, String
 from sqlalchemy.dialects.postgresql import UUID
 
 from src.backend.loyalty_voucher.app.core.database import Base
@@ -14,9 +14,6 @@ class VoucherModel(Base):
     code = Column(String(30), nullable=False, unique=True, index=True)
     discount_type = Column(String(20), nullable=False, default="FIXED")  # PERCENT, FIXED
     discount_value = Column(Numeric(12, 2), nullable=False)
-    min_spend = Column(Numeric(12, 2), nullable=False, default=0)
-    usage_count = Column(Integer, nullable=False, default=0)
-    max_usage = Column(Integer, nullable=False, default=1000)
     status = Column(String(20), nullable=False, default="AVAILABLE")  # AVAILABLE, USED, EXPIRED, CANCELLED
     expires_at = Column(DateTime(timezone=True), nullable=False)
     owner_user_id = Column(UUID(as_uuid=True), nullable=True, index=True)
@@ -34,3 +31,27 @@ class VoucherModel(Base):
         onupdate=lambda: datetime.now(timezone.utc),
     )
     deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def min_spend(self) -> float:
+        return getattr(self, "_min_spend", 0.0)
+
+    @min_spend.setter
+    def min_spend(self, val: float):
+        self._min_spend = float(val or 0.0)
+
+    @property
+    def usage_count(self) -> int:
+        return getattr(self, "_usage_count", 0)
+
+    @usage_count.setter
+    def usage_count(self, val: int):
+        self._usage_count = int(val or 0)
+
+    @property
+    def max_usage(self) -> int:
+        return getattr(self, "_max_usage", 1)
+
+    @max_usage.setter
+    def max_usage(self, val: int):
+        self._max_usage = int(val or 1)

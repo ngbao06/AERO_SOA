@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Query, status
@@ -18,33 +19,43 @@ router = APIRouter(prefix="/reports", tags=["Reports & Analytics"])
 
 @router.get("/dashboard", response_model=ResponseEnvelope[DashboardMetricsData])
 async def get_dashboard_metrics(
-    from_date: str = Query(..., alias="from"),
-    to_date: str = Query(..., alias="to"),
+    from_date: Optional[str] = Query(None, alias="from"),
+    to_date: Optional[str] = Query(None, alias="to"),
+    preset: Optional[str] = Query(None),
 ):
+    now = datetime.now(timezone.utc)
+    to_dt = to_date or now.isoformat()
+    from_dt = from_date or (now - timedelta(days=30)).isoformat()
     service = ReportService()
-    data = await service.get_dashboard_metrics(from_date, to_date)
+    data = await service.get_dashboard_metrics(from_dt, to_dt)
     return ResponseEnvelope.success_response(data=data)
 
 
 @router.get("/revenue", response_model=ResponseEnvelope[RevenueReportData])
 async def get_revenue_report(
     group_by: str = Query("airline", alias="groupBy"),
-    from_date: str = Query(..., alias="from"),
-    to_date: str = Query(..., alias="to"),
+    from_date: Optional[str] = Query(None, alias="from"),
+    to_date: Optional[str] = Query(None, alias="to"),
 ):
+    now = datetime.now(timezone.utc)
+    to_dt = to_date or now.isoformat()
+    from_dt = from_date or (now - timedelta(days=30)).isoformat()
     service = ReportService()
-    data = await service.get_revenue_report(group_by, from_date, to_date)
+    data = await service.get_revenue_report(group_by, from_dt, to_dt)
     return ResponseEnvelope.success_response(data=data)
 
 
 @router.get("/load-factor", response_model=ResponseEnvelope[LoadFactorReportData])
 async def get_load_factor_report(
-    from_date: str = Query(..., alias="from"),
-    to_date: str = Query(..., alias="to"),
+    from_date: Optional[str] = Query(None, alias="from"),
+    to_date: Optional[str] = Query(None, alias="to"),
     flight_id: Optional[str] = Query(None, alias="flightId"),
 ):
+    now = datetime.now(timezone.utc)
+    to_dt = to_date or now.isoformat()
+    from_dt = from_date or (now - timedelta(days=30)).isoformat()
     service = ReportService()
-    data = await service.get_load_factor_report(from_date, to_date, flight_id=flight_id)
+    data = await service.get_load_factor_report(from_dt, to_dt, flight_id=flight_id)
     return ResponseEnvelope.success_response(data=data)
 
 

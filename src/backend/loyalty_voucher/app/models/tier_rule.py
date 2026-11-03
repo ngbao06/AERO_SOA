@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Integer, Numeric, String
+from sqlalchemy import Column, DateTime, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
 
 from src.backend.loyalty_voucher.app.core.database import Base
@@ -14,9 +14,7 @@ class TierRuleModel(Base):
     tier = Column(String(50), nullable=False, unique=True)
     minimum_points = Column(Integer, nullable=False, default=0)
     minimum_flight_miles = Column(Integer, nullable=False, default=0)
-    point_multiplier = Column(Numeric(5, 2), nullable=False, default=1.0)
     status = Column(String(20), nullable=False, default="ACTIVE")
-    description = Column(String(255), nullable=True)
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,
@@ -29,3 +27,19 @@ class TierRuleModel(Base):
         onupdate=lambda: datetime.now(timezone.utc),
     )
     deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def point_multiplier(self) -> float:
+        return getattr(self, "_point_multiplier", 1.0)
+
+    @point_multiplier.setter
+    def point_multiplier(self, val: float):
+        self._point_multiplier = float(val or 1.0)
+
+    @property
+    def description(self) -> str:
+        return getattr(self, "_description", "")
+
+    @description.setter
+    def description(self, val: str):
+        self._description = str(val or "")

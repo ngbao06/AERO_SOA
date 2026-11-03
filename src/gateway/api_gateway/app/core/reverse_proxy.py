@@ -42,14 +42,25 @@ def resolve_upstream_url(path: str) -> str | None:
     return None
 
 
-UNTRUSTED_CLIENT_HEADERS = {
+STRIP_CLIENT_HEADERS = {
     "x-user-id",
     "x-user-role",
     "x-user-roles",
     "x-user-email",
     "x-user-name",
     "x-authenticated-user",
+    "host",
+    "content-length",
+    "connection",
+    "keep-alive",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailers",
+    "transfer-encoding",
+    "upgrade",
 }
+UNTRUSTED_CLIENT_HEADERS = STRIP_CLIENT_HEADERS
 
 
 async def proxy_request(request: Request, client: httpx.AsyncClient) -> Response:
@@ -66,10 +77,10 @@ async def proxy_request(request: Request, client: httpx.AsyncClient) -> Response
         )
         return JSONResponse(status_code=404, content=envelope.model_dump(by_alias=True))
 
-    # Strip untrusted identity headers from client
+    # Strip untrusted identity headers and hop-by-hop transport headers from client
     headers = {
         k: v for k, v in request.headers.items()
-        if k.lower() not in UNTRUSTED_CLIENT_HEADERS and k.lower() != "host"
+        if k.lower() not in STRIP_CLIENT_HEADERS
     }
     headers["x-request-id"] = req_id
 
