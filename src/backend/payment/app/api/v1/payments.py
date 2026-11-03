@@ -1,7 +1,9 @@
 from typing import Optional
 
-from fastapi import APIRouter, Header, Path, Request, status
+from fastapi import APIRouter, Depends, Header, Path, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.backend.payment.app.core.database import get_db_session
 from src.backend.payment.app.schemas.payment import (
     CancelPaymentRequest,
     CancelPaymentResponseData,
@@ -13,8 +15,8 @@ from src.backend.payment.app.schemas.payment import (
     RefundRequest,
     RefundResponseData,
 )
+from src.backend.payment.app.services.payment_service import PaymentService
 from src.backend.shared.envelopes.response import ResponseEnvelope
-from src.backend.shared.exceptions import NotImplementedException
 
 router = APIRouter(tags=["Payments"])
 
@@ -27,10 +29,16 @@ router = APIRouter(tags=["Payments"])
 async def create_payment(
     req: CreatePaymentRequest,
     idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException(
-        "Payment creation requires authoritative booking price verification and Redis idempotency locking, not implemented yet in Sprint 2."
+    service = PaymentService(db)
+    data = await service.create_payment_url(
+        booking_id_str=req.booking_id,
+        provider=req.provider,
+        return_url=req.return_url,
+        idempotency_key=idempotency_key,
     )
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.post(
@@ -41,22 +49,38 @@ async def create_payment(
 async def create_payment_url(
     req: CreatePaymentUrlRequest,
     idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException(
-        "Payment URL creation requires authoritative booking price verification, not implemented yet in Sprint 2."
+    service = PaymentService(db)
+    data = await service.create_payment_url(
+        booking_id_str=req.booking_id,
+        provider=req.provider,
+        return_url=req.return_url,
+        idempotency_key=idempotency_key,
     )
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.get("/payments/{paymentId}", response_model=ResponseEnvelope[PaymentDetailResponseData])
-async def get_payment_detail(payment_id: str = Path(..., alias="paymentId")):
-    raise NotImplementedException("Payment lookup is not implemented yet in Sprint 2.")
+async def get_payment_detail(
+    payment_id: str = Path(..., alias="paymentId"),
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = PaymentService(db)
+    data = await service.get_payment_detail(payment_id)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.get(
     "/bookings/{bookingId}/payment", response_model=ResponseEnvelope[PaymentDetailResponseData]
 )
-async def get_booking_payment(booking_id: str = Path(..., alias="bookingId")):
-    raise NotImplementedException("Booking payment lookup is not implemented yet in Sprint 2.")
+async def get_booking_payment(
+    booking_id: str = Path(..., alias="bookingId"),
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = PaymentService(db)
+    data = await service.get_booking_payment(booking_id)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.post(
@@ -65,8 +89,12 @@ async def get_booking_payment(booking_id: str = Path(..., alias="bookingId")):
 async def cancel_payment(
     payment_id: str = Path(..., alias="paymentId"),
     req: Optional[CancelPaymentRequest] = None,
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException("Payment session cancellation not implemented yet in Sprint 2.")
+    service = PaymentService(db)
+    reason = req.reason if req and req.reason else ""
+    data = await service.cancel_payment(payment_id, reason=reason)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.post(
@@ -75,49 +103,87 @@ async def cancel_payment(
 async def refund_payment(
     payment_id: str = Path(..., alias="paymentId"),
     req: Optional[RefundRequest] = None,
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException(
-        "Payment refunds require gateway settlement integration, not implemented yet in Sprint 2."
-    )
+    service = PaymentService(db)
+    reason = req.reason if req else "Customer refund"
+    data = await service.refund_payment(payment_id, reason=reason)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.post("/payments/providers/{provider}/callback")
 async def provider_callback(
+    request: Request,
     provider: str = Path(..., alias="provider"),
-    request: Request = None,
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException(
-        f"Provider callback verification for {provider} not implemented yet in Sprint 2."
-    )
+    service = PaymentService(db)
+    params = dict(request.query_params)
+    try:
+        body = await request.json()
+        if isinstance(body, dict):
+            params.update(body)
+    except Exception:
+        pass
+    return await service.verify_and_process_callback(provider, params)
 
 
 @router.get("/payments/vnpay-ipn")
-async def vnpay_ipn_get(request: Request):
-    raise NotImplementedException("VNPay IPN webhook handler not implemented yet in Sprint 2.")
+async def vnpay_ipn_get(request: Request, db: AsyncSession = Depends(get_db_session)):
+    service = PaymentService(db)
+    return await service.verify_and_process_callback("VNPAY", dict(request.query_params))
 
 
 @router.post("/payments/vnpay-ipn")
-async def vnpay_ipn_post(request: Request):
-    raise NotImplementedException("VNPay IPN webhook handler not implemented yet in Sprint 2.")
+async def vnpay_ipn_post(request: Request, db: AsyncSession = Depends(get_db_session)):
+    service = PaymentService(db)
+    params = dict(request.query_params)
+    try:
+        body = await request.json()
+        if isinstance(body, dict):
+            params.update(body)
+    except Exception:
+        pass
+    return await service.verify_and_process_callback("VNPAY", params)
 
 
 @router.get("/payments/momo-ipn")
-async def momo_ipn_get(request: Request):
-    raise NotImplementedException("MoMo IPN webhook handler not implemented yet in Sprint 2.")
+async def momo_ipn_get(request: Request, db: AsyncSession = Depends(get_db_session)):
+    service = PaymentService(db)
+    return await service.verify_and_process_callback("MOMO", dict(request.query_params))
 
 
 @router.post("/payments/momo-ipn")
-async def momo_ipn_post(request: Request):
-    raise NotImplementedException("MoMo IPN webhook handler not implemented yet in Sprint 2.")
+async def momo_ipn_post(request: Request, db: AsyncSession = Depends(get_db_session)):
+    service = PaymentService(db)
+    params = dict(request.query_params)
+    try:
+        body = await request.json()
+        if isinstance(body, dict):
+            params.update(body)
+    except Exception:
+        pass
+    return await service.verify_and_process_callback("MOMO", params)
 
 
 @router.post("/payments/webhook/ipn")
-async def generic_webhook_ipn(request: Request):
-    raise NotImplementedException("Generic Webhook IPN handler not implemented yet in Sprint 2.")
+async def generic_webhook_ipn(request: Request, db: AsyncSession = Depends(get_db_session)):
+    service = PaymentService(db)
+    params = dict(request.query_params)
+    try:
+        body = await request.json()
+        if isinstance(body, dict):
+            params.update(body)
+    except Exception:
+        pass
+    return await service.verify_and_process_callback("VNPAY", params)
 
 
 @router.post("/payments/mock-checkout", response_model=ResponseEnvelope[PaymentDetailResponseData])
-async def mock_checkout(req: MockCheckoutRequest):
-    raise NotImplementedException(
-        "Mock checkout must load an existing payment and preserve its authoritative amount; persistence is not implemented yet in Sprint 2."
-    )
+async def mock_checkout(
+    req: MockCheckoutRequest,
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = PaymentService(db)
+    data = await service.mock_checkout(req)
+    return ResponseEnvelope.success_response(data=data)
