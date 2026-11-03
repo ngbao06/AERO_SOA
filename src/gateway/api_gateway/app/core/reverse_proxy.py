@@ -36,6 +36,10 @@ ROUTE_MAP: Dict[str, str] = {
 
 
 def resolve_upstream_url(path: str) -> str | None:
+    # Special route: /api/v1/bookings/{id}/payment belongs to Payment Service (APIs.md Section 6)
+    if path.startswith("/api/v1/bookings/") and path.endswith("/payment"):
+        return settings.PAYMENT_SERVICE_URL
+
     for prefix, target_base in ROUTE_MAP.items():
         if path == prefix or path.startswith(f"{prefix}/"):
             return target_base

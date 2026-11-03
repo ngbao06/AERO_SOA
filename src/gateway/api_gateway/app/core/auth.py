@@ -7,8 +7,11 @@ from src.backend.shared.envelopes.response import ResponseEnvelope
 from src.backend.shared.exceptions.base import ErrorCode
 from src.gateway.api_gateway.app.core.config import settings
 
-# Cached public key
+# Cached RSA public key
 _PUBLIC_KEY: Optional[str] = None
+
+# Valid standardized RBAC roles in AERO_SOA
+VALID_ROLES: Set[str] = {"PASSENGER", "GATE_AGENT", "ADMIN"}
 
 
 def get_jwt_public_key() -> str:
@@ -24,10 +27,10 @@ def get_jwt_public_key() -> str:
         _PUBLIC_KEY = key_path.read_text(encoding="utf-8")
         return _PUBLIC_KEY
 
-    # Fallback to dev secret if key file not found
-    return "aero-insecure-dev-secret-key-replace-in-prod"
+    return ""
 
 
+# Public endpoints accessible without authentication
 PUBLIC_PATHS: Set[Tuple[str, str]] = {
     ("POST", "/api/v1/auth/register"),
     ("POST", "/api/v1/auth/verify-email"),
@@ -38,11 +41,8 @@ PUBLIC_PATHS: Set[Tuple[str, str]] = {
     ("POST", "/api/v1/auth/google/callback"),
     ("POST", "/api/v1/auth/refresh"),
     ("POST", "/api/v1/auth/refresh-token"),
-    ("GET", "/api/v1/flights"),
     ("GET", "/api/v1/flights/search"),
     ("GET", "/api/v1/airports"),
-    ("GET", "/api/v1/airlines"),
-    ("GET", "/api/v1/planes"),
     ("POST", "/api/v1/vouchers/validate"),
     ("GET", "/api/v1/tier-rules"),
     ("POST", "/api/v1/payments/mock-checkout"),
@@ -52,41 +52,69 @@ PUBLIC_PATHS: Set[Tuple[str, str]] = {
 
 
 def is_public_endpoint(method: str, path: str) -> bool:
-    if (method.upper(), path) in PUBLIC_PATHS:
+    m = method.upper()
+    if (m, path) in PUBLIC_PATHS:
         return True
-    # Public flight details / availability
-    if method.upper() == "GET" and (path.startswith("/api/v1/flights/") or path.startswith("/api/v1/airports/") or path.startswith("/api/v1/airlines/")):
-        return True
+
+    # Public passenger flight availability, seats, and flight detail (APIs.md Section 4.2)
+    if m == "GET" and path.startswith("/api/v1/flights/"):
+        if (
+            path.endswith("/availability")
+            or path.endswith("/seats")
+            or (path.count("/") == 4 and not path.endswith("/payment"))
+        ):
+            return True
+
     return False
 
 
 def is_admin_endpoint(method: str, path: str) -> bool:
     m = method.upper()
-    # Admin mutations on catalogs
+
+    # Catalog listing & single-entity administration (APIs.md Section 4.2)
+    # GET /flights, /airlines, /planes are ADMIN only (excluding /flights/search)
+    if path == "/api/v1/flights" and m == "GET":
+        return True
+    if (path == "/api/v1/airlines" or path.startswith("/api/v1/airlines/")) and m == "GET":
+        return True
+    if (path == "/api/v1/planes" or path.startswith("/api/v1/planes/")) and m == "GET":
+        return True
+    if path.startswith("/api/v1/airports/") and m == "GET":
+        return True
+
+    # User management
+    if path == "/api/v1/users" or path.startswith("/api/v1/users/"):
+        return True
+
+    # Reports & Analytics
+    if path.startswith("/api/v1/reports") or path.startswith("/api/v1/analytics"):
+        return True
+
+    # Catalog mutations
     if m in ["POST", "PATCH", "PUT", "DELETE"]:
-        if path.startswith("/api/v1/airports") or path.startswith("/api/v1/airlines") or path.startswith("/api/v1/planes") or path.startswith("/api/v1/flights"):
-            # Exclude public search
-            if path == "/api/v1/flights/search":
-                return False
+        if (
+            path.startswith("/api/v1/airports")
+            or path.startswith("/api/v1/airlines")
+            or path.startswith("/api/v1/planes")
+            or path.startswith("/api/v1/flights")
+        ):
             return True
         if path.startswith("/api/v1/tier-rules"):
             return True
         if path.startswith("/api/v1/vouchers") and not path.endswith("/validate"):
             return True
-        if path.startswith("/api/v1/users/") and ("/role" in path or "/status" in path):
-            return True
         if path.startswith("/api/v1/notifications/campaigns"):
             return True
-    if m == "DELETE" and path.startswith("/api/v1/users/"):
-        return True
+
     return False
 
 
-def verify_and_extract_claims(auth_header: Optional[str]) -> Tuple[Optional[dict], Optional[ResponseEnvelope]]:
+def verify_and_extract_claims(
+    auth_header: Optional[str],
+) -> Tuple[Optional[dict], Optional[ResponseEnvelope]]:
     """
-    Verifies Bearer JWT token and returns (claims, None) on success,
-    or (None, ResponseEnvelope) on error.
-    Supports RS256 (standard) with graceful fallback to HS256 (legacy/multi-language).
+    Strictly verifies Bearer JWT token using RS256 with Identity Service public key.
+    Rejects HS256 tokens and validates standardized roles (PASSENGER, GATE_AGENT, ADMIN).
     Never throws unhandled exceptions out to the reverse proxy.
     """
     if not auth_header or not auth_header.startswith("Bearer "):
@@ -96,48 +124,53 @@ def verify_and_extract_claims(auth_header: Optional[str]) -> Tuple[Optional[dict
         )
 
     token = auth_header[7:].strip()
-    if not token or token == "undefined" or token == "null":
+    if not token or token in ("undefined", "null"):
         return None, ResponseEnvelope.fail(
             code=ErrorCode.UNAUTHORIZED.value,
             message="Invalid authentication token provided.",
         )
 
-    # 1. Try RS256 with RSA public key
-    try:
-        key = get_jwt_public_key()
-        if "BEGIN PUBLIC KEY" in key:
-            payload = jwt.decode(
-                token,
-                key,
-                algorithms=["RS256"],
-                options={"verify_aud": False},
-            )
-            return payload, None
-    except jwt.ExpiredSignatureError:
+    key = get_jwt_public_key()
+    if not key or "BEGIN PUBLIC KEY" not in key:
         return None, ResponseEnvelope.fail(
-            code=ErrorCode.TOKEN_EXPIRED.value,
-            message="Authentication token has expired.",
+            code=ErrorCode.INTERNAL_SERVER_ERROR.value,
+            message="Server public key is not configured for RS256 token verification.",
         )
-    except Exception:
-        # Fallback to HS256
-        pass
 
-    # 2. Try HS256 with JWT_SECRET (legacy 5-language stack compatibility)
     try:
         payload = jwt.decode(
             token,
-            settings.JWT_SECRET,
-            algorithms=["HS256"],
+            key,
+            algorithms=["RS256"],
             options={"verify_aud": False},
         )
-        return payload, None
     except jwt.ExpiredSignatureError:
         return None, ResponseEnvelope.fail(
             code=ErrorCode.TOKEN_EXPIRED.value,
             message="Authentication token has expired.",
         )
-    except Exception as e:
+    except jwt.InvalidAlgorithmError:
+        return None, ResponseEnvelope.fail(
+            code=ErrorCode.UNAUTHORIZED.value,
+            message="Invalid token algorithm. Only RS256 tokens are accepted.",
+        )
+    except jwt.PyJWTError as e:
         return None, ResponseEnvelope.fail(
             code=ErrorCode.UNAUTHORIZED.value,
             message=f"Invalid authentication token: {str(e)}",
         )
+    except Exception as exc:
+        return None, ResponseEnvelope.fail(
+            code=ErrorCode.UNAUTHORIZED.value,
+            message=f"Authentication token verification failed: {str(exc)}",
+        )
+
+    # Validate standardized RBAC role
+    role = payload.get("role")
+    if role not in VALID_ROLES:
+        return None, ResponseEnvelope.fail(
+            code=ErrorCode.FORBIDDEN.value,
+            message=f"Invalid or deprecated role '{role}'. Valid roles are: {', '.join(sorted(VALID_ROLES))}",
+        )
+
+    return payload, None
