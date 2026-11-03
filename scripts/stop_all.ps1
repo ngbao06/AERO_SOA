@@ -26,10 +26,6 @@ foreach ($port in $ports) {
 }
 
 # Also cleanup any lingering python uvicorn child processes
-Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" -ErrorAction SilentlyContinue | Where-Object {
-    $_.CommandLine -match "uvicorn" -or $_.CommandLine -match "src\."
-} | ForEach-Object {
-    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
-}
+taskkill /F /IM python.exe 2>$null
 
 Write-Host "All microservices stopped." -ForegroundColor Green

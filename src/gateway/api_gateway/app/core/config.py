@@ -14,8 +14,9 @@ class Settings(BaseServiceSettings):
     LOYALTY_SERVICE_URL: str = "http://127.0.0.1:8084"
     ANALYTICS_SERVICE_URL: str = "http://127.0.0.1:8086"
 
-    # JWT Public Key
+    # JWT Configuration (Supports RS256 with fallback to HS256 for legacy / multi-language stack)
     JWT_PUBLIC_KEY_PATH: str = ".keys/jwt_rs256.key.pub"
+    JWT_SECRET: str = "local-aero-jwt-secret-change-in-production"
 
 
 settings = Settings()

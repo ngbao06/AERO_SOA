@@ -53,6 +53,7 @@ axiosClient.interceptors.response.use(
 
     const message =
       error.response?.data?.message ||
+      error.response?.data?.error?.message ||
       error.response?.data?.error?.code ||
       error.message ||
       'Đã xảy ra lỗi khi kết nối tới máy chủ.';

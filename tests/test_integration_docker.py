@@ -1,3 +1,4 @@
+import asyncio
 import socket
 
 import pytest
@@ -18,7 +19,7 @@ async def test_live_docker_postgresql_connectivity():
         pytest.skip("PostgreSQL (127.0.0.1:5432) is not running in Docker.")
 
     import asyncpg
-    conn = await asyncpg.connect("postgresql://postgres:postgres123@127.0.0.1:5432/flight_db")
+    conn = await asyncpg.connect("postgresql://postgres:postgres_dev_root_secret@127.0.0.1:5432/flight_db")
     version = await conn.fetchval("SELECT version();")
     assert "PostgreSQL" in version
     await conn.close()
@@ -34,7 +35,12 @@ async def test_live_docker_redis_connectivity():
     r = aioredis.from_url("redis://127.0.0.1:6379/0", decode_responses=True)
     pong = await r.ping()
     assert pong is True
-    await r.close()
+    if hasattr(r, "aclose"):
+        await r.aclose()
+    elif hasattr(r, "close"):
+        res = r.close()
+        if asyncio.iscoroutine(res):
+            await res
 
 
 @pytest.mark.integration
@@ -44,6 +50,6 @@ async def test_live_docker_rabbitmq_connectivity():
         pytest.skip("RabbitMQ (127.0.0.1:5672) is not running in Docker.")
 
     import aio_pika
-    connection = await aio_pika.connect_robust("amqp://guest:guest@127.0.0.1:5672/")
+    connection = await aio_pika.connect_robust("amqp://aero_admin:rabbit_dev_secret_123@127.0.0.1:5672/")
     assert connection.is_closed is False
     await connection.close()

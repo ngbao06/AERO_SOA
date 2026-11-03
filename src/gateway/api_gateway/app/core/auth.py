@@ -86,6 +86,8 @@ def verify_and_extract_claims(auth_header: Optional[str]) -> Tuple[Optional[dict
     """
     Verifies Bearer JWT token and returns (claims, None) on success,
     or (None, ResponseEnvelope) on error.
+    Supports RS256 (standard) with graceful fallback to HS256 (legacy/multi-language).
+    Never throws unhandled exceptions out to the reverse proxy.
     """
     if not auth_header or not auth_header.startswith("Bearer "):
         return None, ResponseEnvelope.fail(
@@ -94,14 +96,38 @@ def verify_and_extract_claims(auth_header: Optional[str]) -> Tuple[Optional[dict
         )
 
     token = auth_header[7:].strip()
-    key = get_jwt_public_key()
+    if not token or token == "undefined" or token == "null":
+        return None, ResponseEnvelope.fail(
+            code=ErrorCode.UNAUTHORIZED.value,
+            message="Invalid authentication token provided.",
+        )
+
+    # 1. Try RS256 with RSA public key
     try:
-        # Support RS256 with fallback to HS256
-        algorithms = ["RS256", "HS256"]
+        key = get_jwt_public_key()
+        if "BEGIN PUBLIC KEY" in key:
+            payload = jwt.decode(
+                token,
+                key,
+                algorithms=["RS256"],
+                options={"verify_aud": False},
+            )
+            return payload, None
+    except jwt.ExpiredSignatureError:
+        return None, ResponseEnvelope.fail(
+            code=ErrorCode.TOKEN_EXPIRED.value,
+            message="Authentication token has expired.",
+        )
+    except Exception:
+        # Fallback to HS256
+        pass
+
+    # 2. Try HS256 with JWT_SECRET (legacy 5-language stack compatibility)
+    try:
         payload = jwt.decode(
             token,
-            key,
-            algorithms=algorithms,
+            settings.JWT_SECRET,
+            algorithms=["HS256"],
             options={"verify_aud": False},
         )
         return payload, None
@@ -110,7 +136,7 @@ def verify_and_extract_claims(auth_header: Optional[str]) -> Tuple[Optional[dict
             code=ErrorCode.TOKEN_EXPIRED.value,
             message="Authentication token has expired.",
         )
-    except jwt.InvalidTokenError as e:
+    except Exception as e:
         return None, ResponseEnvelope.fail(
             code=ErrorCode.UNAUTHORIZED.value,
             message=f"Invalid authentication token: {str(e)}",

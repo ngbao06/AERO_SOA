@@ -54,6 +54,7 @@ class TokenData(BaseModel):
 class UserProfileData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
+    id: Optional[str] = None
     user_id: str = Field(..., alias="userId")
     email: str
     full_name: str = Field(..., alias="fullName")
@@ -62,12 +63,21 @@ class UserProfileData(BaseModel):
     phone: Optional[str] = None
     created_at: Optional[str] = Field(None, alias="createdAt")
 
+    def model_post_init(self, __context) -> None:
+        if not self.id and self.user_id:
+            self.id = self.user_id
+
 
 class LoginResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    tokens: TokenData
+    access_token: str = Field(..., alias="accessToken")
+    refresh_token: str = Field(..., alias="refreshToken")
+    token_type: str = Field(default="Bearer", alias="tokenType")
+    expires_in: int = Field(default=900, alias="expiresIn")
+    refresh_expires_in: int = Field(default=604800, alias="refreshExpiresIn")
     user: UserProfileData
+    tokens: Optional[TokenData] = None
 
 
 class GoogleLoginRequest(BaseModel):

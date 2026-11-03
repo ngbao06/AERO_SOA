@@ -91,8 +91,15 @@ async def proxy_request(request: Request, client: httpx.AsyncClient) -> Response
     if auth_header and auth_header.startswith("Bearer "):
         claims, err_envelope = verify_and_extract_claims(auth_header)
         if err_envelope and not is_public_endpoint(method, path):
-            err_envelope.request_id = req_id
-            status_code = 401 if err_envelope.error.code in [ErrorCode.UNAUTHORIZED.value, ErrorCode.TOKEN_EXPIRED.value] else 403
+            if err_envelope.meta:
+                err_envelope.meta.request_id = req_id
+            status_code = (
+                401
+                if err_envelope.error
+                and err_envelope.error.code
+                in [ErrorCode.UNAUTHORIZED.value, ErrorCode.TOKEN_EXPIRED.value]
+                else 403
+            )
             return JSONResponse(status_code=status_code, content=err_envelope.model_dump(by_alias=True))
     elif not is_public_endpoint(method, path):
         envelope = ResponseEnvelope.fail(

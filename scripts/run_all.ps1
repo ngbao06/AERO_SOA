@@ -25,8 +25,8 @@ $rootPath = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
 foreach ($svc in $services) {
     Write-Host "Starting [$($svc.Name)] on port $($svc.Port)..." -ForegroundColor Yellow
-    $processArgs = "-m", "uvicorn", $svc.App, "--host", "127.0.0.1", "--port", "$($svc.Port)", "--reload"
-    Start-Process -FilePath $pythonExe -ArgumentList $processArgs -WorkingDirectory $rootPath -WindowStyle Minimized
+    $processArgs = "-m", "uvicorn", $svc.App, "--host", "127.0.0.1", "--port", "$($svc.Port)"
+    Start-Process -FilePath $pythonExe -ArgumentList $processArgs -WorkingDirectory $rootPath
 }
 
 Start-Sleep -Seconds 3

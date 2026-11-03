@@ -70,8 +70,8 @@ export const useAuthStore = create((set, get) => ({
         throw new Error('Tài khoản của bạn không có vai trò Quản trị viên (ADMIN).');
       }
 
-      const accessToken = res.accessToken || res.data?.accessToken;
-      const refreshToken = res.refreshToken || res.data?.refreshToken;
+      const accessToken = res.accessToken || res.data?.accessToken || res.tokens?.accessToken;
+      const refreshToken = res.refreshToken || res.data?.refreshToken || res.tokens?.refreshToken;
 
       localStorage.setItem('aero_admin_token', accessToken);
       if (refreshToken) {

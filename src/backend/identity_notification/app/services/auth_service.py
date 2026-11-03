@@ -142,7 +142,15 @@ class AuthService:
             phone=user.phone,
             createdAt=user.created_at.isoformat() if user.created_at else None,
         )
-        return LoginResponseData(tokens=tokens, user=profile)
+        return LoginResponseData(
+            accessToken=access_token,
+            refreshToken=refresh_token,
+            tokenType="Bearer",
+            expiresIn=900,
+            refreshExpiresIn=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
+            user=profile,
+            tokens=tokens,
+        )
 
     async def refresh_token(self, req: Optional[RefreshTokenRequest] = None) -> RefreshTokenData:
         if not req or not req.refresh_token:
