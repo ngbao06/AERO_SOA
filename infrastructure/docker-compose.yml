@@ -129,7 +129,6 @@ services:
     image: axllent/mailpit:v1.31.6
     restart: unless-stopped
     stop_grace_period: 10s
-    profiles: ["identity", "backend", "full"]
     environment:
       MP_SMTP_BIND_ADDR: 0.0.0.0:1025
       MP_UI_BIND_ADDR: 0.0.0.0:8025
