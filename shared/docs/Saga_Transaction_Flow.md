@@ -313,7 +313,7 @@ Topology chuẩn dùng `aero.saga.commands` và `aero.saga.events`, bao gồm DL
 Scheduler `booking.saga.expiry.fixed-delay-ms` (mặc định 10000 ms), `booking.saga.expiry.batch-size` (100) lấy batch `PENDING_PAYMENT` quá `expiresAt`, sắp theo `expiresAt`, `id`. Mỗi booking có transaction riêng, chỉ instance thắng cập nhật có điều kiện pending + quá hạn mới ghi compensation Outbox. TTL giữ 300 giây theo cấu hình lock hiện có; scheduler dùng `expiresAt` đã lưu, không tính lại TTL.
 
 > [!NOTE]
-> **Lưu ý kiến trúc triển khai:** Toàn bộ Saga Commands và Events được chuẩn hóa theo Event Envelope chuẩn (`shared/contracts/events_schema.json`) chạy trên RabbitMQ (`aio-pika`). Khi triển khai các Sprint tương ứng (Sprints 4–6), các worker và outbox publisher của Booking, Payment, Loyalty phải đồng bộ chính xác `sagaId` (phân biệt với `bookingId`) và routing key được quy định trong tài liệu này, đảm bảo giao dịch phân tán hoạt động nhất quán end-to-end.
+> **Lưu ý kiến trúc triển khai:** Toàn bộ Saga Commands và Events tuân theo `shared/contracts/events/envelope.json` và registry `shared/contracts/events/saga-messages.json`, chạy trên RabbitMQ (`aio-pika`). Khi triển khai Sprint 5–6, các worker và outbox publisher của Booking, Payment, Loyalty phải đồng bộ chính xác `sagaId` (phân biệt với `bookingId`) và routing key được quy định trong tài liệu này.
 
 ## 9. Recovery, retry và DLQ
 

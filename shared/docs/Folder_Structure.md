@@ -146,7 +146,7 @@ booking_seat/
 └── tests/
 ```
 
-Booking sở hữu `booking_db` và seat-lock Redis. Saga/RabbitMQ consumers chỉ bổ sung từ Sprint 4 theo `Saga_Transaction_Flow.md`.
+Booking sở hữu `booking_db` và seat-lock Redis. REST client Flight được triển khai ở Sprint 3; Saga/RabbitMQ consumers chỉ bổ sung từ Sprint 5 theo `Saga_Transaction_Flow.md`.
 
 ### 3.4 Payment — port 8083
 
@@ -200,7 +200,7 @@ analytics_reporting/
 └── tests/
 ```
 
-Sprint 3 chỉ đọc MongoDB seed/read-model. CQRS consumers được triển khai ở Sprint 6, không dựng giả trong Sprint 3.
+Sprint 3 chỉ đọc MongoDB seed/read-model. CQRS consumers được triển khai ở Sprint 7, không dựng giả trong Sprint 3.
 
 ## 4. Ánh xạ từ bản backend 5 ngôn ngữ
 

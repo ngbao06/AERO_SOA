@@ -86,11 +86,12 @@ Toàn bộ backend và API Gateway sử dụng **Python 3.14 + FastAPI + Pydanti
 
 - **Định mức thời gian:** Mỗi thành viên cam kết dành **10 – 12 giờ/tuần** cho dự án. Khối lượng được chia nhỏ thành các task 2-3 giờ, bảo đảm tiến độ đều đặn.
 - **Quy trình Git & Nhánh (Git Feature-Branch Workflow):**
-  - Nhánh bảo vệ: `main` (Production-ready, chỉ merge khi có release tag), `develop` (Tích hợp staging).
+  - Nhánh `FAST_API` là nhánh orphan độc lập của bản Python/FastAPI, không merge lịch sử từ `main` hoặc backend 5 ngôn ngữ.
+  - `main` và `develop` thuộc dòng lịch sử cũ; không dùng làm base hoặc đích merge cho `FAST_API` nếu chưa có quyết định riêng của nhóm.
   - Nhánh tính năng: `feature/<service-name>/<short-description>` (Ví dụ: `feature/booking/seat-lock-lua`).
   - Quy ước commit: Bắt buộc tuân thủ `shared/docs/Git_Commit_Convention.md` (chuẩn Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `refactor:`).
 - **Quy chuẩn Code Review & Pull Request (PR):**
-  - Mọi PR vào `develop` bắt buộc phải có ít nhất **1 approval** từ Leader hoặc chủ sở hữu service liên đới trực tiếp.
+  - Mọi PR vào `FAST_API` bắt buộc phải có ít nhất **1 approval** từ Leader hoặc chủ sở hữu service liên đới trực tiếp.
   - Mỗi PR phải đính kèm minh chứng: Kết quả chạy Unit Test / pytest log / Postman collection thành công.
 - **Nhịp sinh hoạt & Đồng bộ (Agile Cadence):**
   - **Daily Async Standup (22:00 mỗi ngày qua Discord/Telegram):** Trả lời 3 câu: (1) Hôm nay đã làm gì? (2) Ngày mai sẽ làm gì? (3) Đang bị block chỗ nào?
@@ -111,9 +112,9 @@ gantt
     Sprint 2 - Seeder và API Skeleton        :active, s2, 2026-09-28, 7d
     section Sắp tới
     Sprint 3 - CRUD Logic và Home FE         :s3, after s2, 9d
-    Sprint 4 - REST Nội bộ & Payment Sandbox :s4, after s3, 8d
+    Sprint 4 - Provider Callback & Notification:s4, after s3, 8d
     Sprint 5 - Saga & RabbitMQ Forward Flow  :s5, after s4, 10d
-    Sprint 6 - Compensation & FastAPI Gateway:s6, after s5, 8d
+    Sprint 6 - Compensation & Gateway Hardening:s6, after s5, 8d
     Sprint 7 - CQRS Analytics & FE Flows     :s7, after s6, 10d
     Sprint 8 - E2E Testing, k6 & README      :s8, after s7, 6d
     Sprint 9 - Buffer, Video Demo & Finalize :s9, after s8, 7d
@@ -164,7 +165,7 @@ gantt
 | Hạng mục | Chi tiết |
 | :--- | :--- |
 | **Seeder Data** | File seeder SQL/JSON cho từng database: Sân bay (SGN, HAN, DAD...), hãng bay, sơ đồ máy bay, chuyến bay mẫu, tài khoản mẫu (`PASSENGER`, `ADMIN`, `GATE_AGENT`), voucher chào mừng và phân cấp thẻ thành viên. Kèm script PowerShell `scripts/seed_data.ps1`. |
-| **API Skeleton** | Hoàn thiện khung toàn bộ REST API endpoints theo `shared/docs/APIs.md` bằng FastAPI `APIRouter` tại 6 services và Gateway. Định nghĩa đầy đủ Pydantic v2 schemas cho input/output. Các API trả về đúng cấu trúc Response Envelope chuẩn (`success`, `data`, `error`, `meta`). Đã pass 19/19 pytest test cases. |
+| **API Skeleton** | Khai báo toàn bộ REST API endpoints theo `shared/docs/APIs.md` bằng FastAPI `APIRouter` tại 6 services. Mỗi request body dùng Pydantic v2 schema có tên đúng contract; endpoint chưa có repository/service thật trả `501 NOT_IMPLEMENTED`, không trả dữ liệu nghiệp vụ mẫu. Số lượng test không được ghi cố định trong tài liệu; kết quả nghiệm thu phải lấy từ lần chạy pytest hiện tại. |
 
 ---
 
@@ -173,31 +174,34 @@ gantt
 > **Thời gian dự kiến:** 29/09/2026 – 07/10/2026 (9 ngày)
 
 > **Mục tiêu sprint (Sprint Goal):**  
-> Cài đặt đầy đủ logic nghiệp vụ CRUD tại từng service bằng Python/FastAPI theo `shared/docs/SRS.md`. Hoàn thiện trang Home cho Web Client (React/Vite) bao gồm: Xác thực người dùng (đăng ký, đăng nhập), widget tìm kiếm chuyến bay, danh sách vé khuyến mãi, vouchers và bố cục hoàn chỉnh.
+> Cài đặt logic nghiệp vụ Sprint 3 bằng Python/FastAPI theo `shared/docs/SRS.md`: Auth/User, CRUD Catalog, khóa ghế và Booking `PENDING_PAYMENT`, Payment mock có idempotency, Loyalty/Voucher, Analytics đọc seed/read-model và Gateway làm public entry point. Hoàn thiện trang Home hiện có của Web Client mà không redesign JSX/CSS.
 
 > **Tiêu chí nghiệm thu chung (Definition of Done - DoD):**  
 > 1. Toàn bộ API CRUD có logic nghiệp vụ hoạt động đúng theo SRS, test pass qua Postman và pytest.  
 > 2. Redis Distributed Lock kết hợp Lua script và PostgreSQL Optimistic Locking chặn được race condition khi 2 request đồng thời đặt cùng 1 ghế → 1 thành công (HTTP 200/201), 1 nhận lỗi `409 Conflict` (`SEAT_ALREADY_LOCKED`).  
 > 3. Trang Home web-client responsive, đầy đủ widget, đăng ký/đăng nhập thành công với JWT token.
+> 4. Frontend chỉ gọi `http://127.0.0.1:8080`; Gateway xác thực JWT claims, không tin `X-User-Id` hoặc role do client gửi.
+> 5. Booking gọi Flight qua REST nội bộ để lấy flight/cabin-layout; không service nào đọc database của service khác.
+> 6. Analytics trả dashboard/revenue/load-factor từ MongoDB seed/read-model, không hard-code số liệu trong controller.
 
 #### Bảng phân công chi tiết & Sản phẩm bàn giao (Deliverables):
 
 | Thành viên | Nhiệm vụ kỹ thuật chi tiết | Sản phẩm / Kết quả cụ thể cần nộp |
 | :--- | :--- | :--- |
-| **Leader (TV1)** | - Hoàn thiện Authentication & User Profile trong `identity_notification`: Băm mật khẩu Argon2, cấp phát Access Token (15 phút) và Refresh Token (7 ngày lưu Redis).<br>- Viết FastAPI dependencies: `get_current_user`, `require_role(...)`.<br>- Viết API `POST /api/v1/auth/refresh-token` và `POST /api/v1/auth/logout` (thu hồi token qua Redis Blacklist `jti`).<br>- FE web-client: Hoàn thiện trang Home (đăng ký, đăng nhập, widget tìm kiếm chuyến bay, mock kết quả, best sellers, vouchers). | - Module Auth FastAPI hoạt động đầy đủ.<br>- Dependencies phân quyền JWT RS256.<br>- Trang Home web-client đẹp, responsive, kết nối API auth thành công. |
-| **TV2 (Booking)** | - Cài đặt logic nghiệp vụ CRUD Booking bằng SQLAlchemy async: tạo booking PENDING, xem chi tiết, hủy booking.<br>- Tích hợp `redis-py` (asyncio) cài đặt thuật toán Redis Distributed Lock cho ghế với TTL 300 giây (5 phút).<br>- Key pattern: `lock:seat:{flightId}:{seatNumber}` mang giá trị `ownership_token` (UUID).<br>- Cài đặt giải phóng Lock an toàn bằng Lua Script: chỉ xóa khi token khớp. Cập nhật optimistic lock trên PostgreSQL `seats` (`status = 'LOCKED'`, `version = version + 1`, `locked_until`). | - API `POST /api/v1/seats/lock` và `POST /api/v1/bookings`.<br>- Module `SeatLockManager` dùng `redis.asyncio` và Lua script.<br>- Pytest test script chứng minh chặn race condition khi tranh chấp ghế. |
-| **TV3 (Flight)** | - Cài đặt logic CRUD cho sân bay, hãng bay, máy bay, lịch chuyến bay bằng SQLAlchemy async.<br>- Tích hợp Redis Cache kết quả tìm kiếm chuyến bay (`cache:flight_search:{query_hash}`, TTL 60-120 giây).<br>- Cài đặt cơ chế xóa cache (Invalidation) khi Admin cập nhật thông tin chuyến bay.<br>- API quản trị: đổi trạng thái chuyến bay (`SCHEDULED`, `DELAYED`, `BOARDING`, `DEPARTED`, `CANCELLED`). | - API flight search có Redis cache (response time < 15ms khi cache hit).<br>- CRUD hoàn chỉnh cho Catalog hàng không.<br>- Pytest test suite cho Flight Catalog. |
+| **Leader (TV1)** | - Hoàn thiện Authentication & User Profile trong `identity_notification`: băm mật khẩu Argon2, Access Token RS256 15 phút, Refresh Token 7 ngày trong Redis, revoke/blacklist và RBAC.<br>- Hoàn thiện FastAPI Gateway `:8080`: proxy `/api/v1`, `X-Request-Id`, CORS, JWT claims và chuẩn hóa upstream error.<br>- FE web-client: giữ giao diện hiện tại, kết nối Home/login/search qua Gateway. | - Auth/User chạy bằng repository/service thật.<br>- Gateway không tin identity header từ client.<br>- Frontend gọi Gateway thành công. |
+| **TV2 (Booking)** | - Cài đặt CRUD Booking bằng SQLAlchemy async: tạo `PENDING_PAYMENT`, xem chi tiết, hủy booking.<br>- Dùng REST client gọi Flight để lấy flight và cabin layout.<br>- Redis lock `SET NX EX` TTL 300 giây, ownership token và Lua release; PostgreSQL optimistic locking với `version`, `locked_until`. | - API `POST /api/v1/seats/locks`, `DELETE /api/v1/seats/locks/{lockId}` và `POST /api/v1/bookings`.<br>- Hai request tranh cùng ghế: một thành công, một `409`.<br>- Không đọc `flight_db`. |
+| **TV3 (Flight)** | - Cài đặt CRUD airport, airline, plane, flight bằng SQLAlchemy async; soft delete và status transition.<br>- Redis cache flight search dùng TTL 90 giây (nằm trong contract 60–120 giây) và invalidation sau mutation.<br>- Cung cấp REST nội bộ verify flight và cabin-layout source. | - CRUD và internal REST dùng repository/service thật.<br>- `planes.cabin_layout` là nguồn duy nhất của seat map.<br>- Test cache hit/invalidation. |
 | **TV4 (Payment)** | - Viết module thanh toán: sinh URL Sandbox VNPay (HMAC-SHA512) và MoMo signature.<br>- Cài đặt Redis Idempotency: chặn trùng request thanh toán 24h dựa vào header `Idempotency-Key`.<br>- API `POST /api/v1/payments/create-url` trả về URL redirect sang Sandbox Gateway.<br>- Viết Mock Gateway endpoint phục vụ test tự động không phụ thuộc Internet. | - Service `VNPayGateway` và `MoMoGateway` bằng Python.<br>- FastAPI Dependency `check_idempotency` lưu kết quả vào Redis.<br>- Test cURL sinh URL thanh toán VNPay hợp lệ. |
-| **TV5 (Loyalty & Analytics)** | - Cài đặt thuật toán tính điểm dặm bay theo khoảng cách và hạng vé (Economy x1, Business x2).<br>- Cài đặt logic phân hạng thẻ tự động (`SILVER`, `GOLD`, `DIAMOND`) theo quy tắc cấu hình.<br>- Logic kiểm tra voucher hợp lệ: hạn dùng, số lượt tối đa, giá trị đơn tối thiểu.<br>- Kết nối MongoDB `reporting_db` bằng PyMongo async sẵn sàng. | - Service `LoyaltyService` và `VoucherService` trong `loyalty_voucher`.<br>- API `POST /api/v1/vouchers/validate` tính toán số tiền giảm giá chính xác.<br>- Unit test kiểm thử điều kiện biên voucher. |
+| **TV5 (Loyalty & Analytics)** | - Cài đặt tính điểm Economy ×1, Business ×2, phân tier và validate voucher theo SRS/Database Design.<br>- Analytics đọc MongoDB `reporting_db` đã seed; chưa chạy RabbitMQ consumer/CQRS pipeline.<br>- Không đặt dữ liệu dashboard mẫu trong controller. | - Loyalty/Voucher dùng repository/service thật.<br>- `GET /api/v1/reports/dashboard`, `/revenue`, `/load-factor` đọc read-model.<br>- Unit test điều kiện biên voucher và điểm không âm. |
 
 ---
 
-### SPRINT 4: REST NỘI BỘ LIÊN DỊCH VỤ & PAYMENT SANDBOX
+### SPRINT 4: PROVIDER CALLBACK, EMAIL & TÍCH HỢP SANDBOX THẬT
 
 > **Thời gian dự kiến:** 08/10/2026 – 15/10/2026 (~8 ngày)
 
 > **Mục tiêu sprint (Sprint Goal):**  
-> Thiết lập kết nối đồng bộ hiệu năng cao qua REST nội bộ giữa Booking & Seat Service và Flight Catalog Service bằng `httpx.AsyncClient` (`/internal/flights/{id}/verify`). Kết nối hoàn chỉnh luồng Sandbox thanh toán thực tế (VNPay/MoMo) và xử lý Webhook/IPN. Dựng module gửi thông báo email qua Mailpit.
+> Hardening REST nội bộ đã có từ Sprint 3, kết nối Sandbox thanh toán thực tế (VNPay/MoMo), xác minh Webhook/IPN và dựng module gửi thông báo email qua Mailpit. Callback/refund thật không được giả lập thành công trong Sprint 3.
 
 > **Tiêu chí nghiệm thu chung (Definition of Done - DoD):**  
 > 1. Booking Service gọi REST nội bộ tới Flight Catalog Service để xác thực chuyến bay và snapshot giá vé (`GET /internal/flights/{id}/verify`) qua HTTPX với độ trễ < 10ms.  
@@ -284,7 +288,7 @@ gantt
 | **TV2 (Booking)** | - Tối ưu hóa connection pool SQLAlchemy async và timeout Redis trong Booking Service.<br>- Kiểm tra môi trường cấu hình, xóa bỏ các biến hardcoded.<br>- Cung cấp API danh sách booking theo trạng thái phục vụ Admin: `GET /api/v1/bookings/admin/list`. | - Connection pool tối ưu chống cạn kiệt tài nguyên.<br>- Endpoint quản trị booking cho Admin.<br>- Test suite chạy mượt mà. |
 | **TV3 (Flight)** | - Tối ưu hóa truy vấn catalog, bổ sung chỉ mục partial trên PostgreSQL `flight_db`.<br>- Viết background task giả lập chuyến bay cất cánh/hoàn thành (`FlightDeparted`, `FlightCompleted`) phát vào RabbitMQ để kích hoạt tích điểm Loyalty. | - API Flight Catalog tốc độ cao, cache hit ổn định.<br>- SQL chỉ mục tối ưu.<br>- Job tự động phát event chuyến bay hoàn thành. |
 | **TV4 (Payment)** | - Tối ưu hóa lưu trữ giao dịch thanh toán.<br>- Đảm bảo an toàn bảo mật: che giấu thông tin nhạy cảm của khách hàng trong log giao dịch.<br>- Xử lý các lỗi edge-cases phát sinh trong quá trình tích hợp hệ thống. | - Hệ thống thanh toán bảo mật, che giấu số thẻ.<br>- Xử lý hoàn tất các trường hợp Webhook retry trễ. |
-| **TV5 (Loyalty & Analytics)** | - Viết background consumer trong `analytics_reporting` (dùng `aio-pika` + `pymongo` async) lắng nghe tất cả events nghiệp vụ.<br>- Xây dựng Read-Model trong MongoDB `reporting_db`: `daily_revenue`, `flight_occupancy`, `route_popularity`.<br>- Xây dựng API Query tốc độ cao: `GET /api/v1/reports/overview`, `GET /api/v1/reports/occupancy`.<br>- Viết consumer trong `loyalty_voucher` tự động cộng điểm khi nhận event `FlightCompleted`. | - Module consumer RabbitMQ chạy ổn định bằng asyncio trong Python.<br>- Dữ liệu denormalized cập nhật tức thì khi có event.<br>- API analytics trả JSON tối ưu cho biểu đồ Dashboard.<br>- Luồng cộng điểm Loyalty sau chuyến bay hoàn tất. |
+| **TV5 (Loyalty & Analytics)** | - Viết background consumer trong `analytics_reporting` (dùng `aio-pika` + PyMongo async) lắng nghe các event nghiệp vụ.<br>- Xây dựng Read-Model trong MongoDB `reporting_db`: `daily_revenue`, `flight_occupancy`, `route_popularity`.<br>- Duy trì API contract `GET /api/v1/reports/dashboard`, `GET /api/v1/reports/revenue`, `GET /api/v1/reports/load-factor`.<br>- Viết consumer trong `loyalty_voucher` tự động cộng điểm khi nhận event `FlightCompleted`. | - Consumer idempotent và read-model cập nhật từ event.<br>- API analytics không đổi path/schema so với contract.<br>- Luồng cộng điểm Loyalty sau chuyến bay hoàn tất. |
 
 ---
 
@@ -299,7 +303,7 @@ gantt
 > 1. Bộ kịch bản Postman E2E (tối thiểu 10 scenarios gồm cả Happy Path và Unhappy Path) chạy tự động qua Newman pass 100%.  
 > 2. Kịch bản k6 Load Test chứng minh hệ thống xử lý ổn định ở mức tối thiểu 150 requests/second với tỷ lệ lỗi < 1%.  
 > 3. File `README.md` hoàn chỉnh tại thư mục gốc có hướng dẫn chạy hệ thống chi tiết từng bước trên Windows.  
-> 4. Đóng băng mã nguồn: Toàn bộ PR merge vào `develop`, tag release `v1.0.0-rc1`.
+> 4. Đóng băng mã nguồn: Toàn bộ PR merge vào `FAST_API`, tag release `v1.0.0-rc1` trên lịch sử độc lập này.
 
 #### Bảng phân công chi tiết & Sản phẩm bàn giao (Deliverables):
 
