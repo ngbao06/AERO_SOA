@@ -1,7 +1,11 @@
 from typing import Optional
 
-from fastapi import APIRouter, Header, status
+from fastapi import APIRouter, Depends, Header, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.backend.identity_notification.app.core.database import get_db_session
+from src.backend.identity_notification.app.core.redis_client import is_token_blacklisted
+from src.backend.identity_notification.app.core.security import decode_token
 from src.backend.identity_notification.app.schemas.auth import (
     GoogleCallbackRequest,
     GoogleLoginRequest,
@@ -15,6 +19,7 @@ from src.backend.identity_notification.app.schemas.auth import (
     VerifyEmailRequest,
     VerifyEmailResponseData,
 )
+from src.backend.identity_notification.app.services.auth_service import AuthService
 from src.backend.shared.envelopes.response import ResponseEnvelope
 from src.backend.shared.exceptions.base import NotImplementedException
 
@@ -27,8 +32,13 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
     response_model=ResponseEnvelope[RegisterResponseData],
     operation_id="registerUser",
 )
-async def register(req: RegisterRequest):
-    raise NotImplementedException("User registration persistence and verification email are not implemented yet in Sprint 2.")
+async def register(
+    req: RegisterRequest,
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = AuthService(db)
+    data = await service.register(req)
+    return ResponseEnvelope.ok(data=data)
 
 
 @router.post(
@@ -36,8 +46,13 @@ async def register(req: RegisterRequest):
     response_model=ResponseEnvelope[VerifyEmailResponseData],
     operation_id="verifyEmail",
 )
-async def verify_email(req: VerifyEmailRequest):
-    raise NotImplementedException("Email verification persistence is not implemented yet in Sprint 2.")
+async def verify_email(
+    req: VerifyEmailRequest,
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = AuthService(db)
+    data = await service.verify_email(req)
+    return ResponseEnvelope.ok(data=data)
 
 
 @router.post(
@@ -45,8 +60,13 @@ async def verify_email(req: VerifyEmailRequest):
     response_model=ResponseEnvelope[LoginResponseData],
     operation_id="loginUser",
 )
-async def login(req: LoginRequest):
-    raise NotImplementedException("Real user authentication is not implemented yet in Sprint 2.")
+async def login(
+    req: LoginRequest,
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = AuthService(db)
+    data = await service.login(req)
+    return ResponseEnvelope.ok(data=data)
 
 
 @router.get("/google", operation_id="googleLoginRedirect")
@@ -74,8 +94,13 @@ async def google_callback_post(req: GoogleCallbackRequest):
     response_model=ResponseEnvelope[RefreshTokenData],
     operation_id="refreshTokenLegacy",
 )
-async def refresh_token_legacy(req: Optional[RefreshTokenRequest] = None):
-    raise NotImplementedException("Token refresh not implemented yet in Sprint 2.")
+async def refresh_token_legacy(
+    req: Optional[RefreshTokenRequest] = None,
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = AuthService(db)
+    data = await service.refresh_token(req)
+    return ResponseEnvelope.ok(data=data)
 
 
 @router.post(
@@ -83,15 +108,39 @@ async def refresh_token_legacy(req: Optional[RefreshTokenRequest] = None):
     response_model=ResponseEnvelope[RefreshTokenData],
     operation_id="refreshToken",
 )
-async def refresh_token(req: Optional[RefreshTokenRequest] = None):
-    raise NotImplementedException("Token refresh not implemented yet in Sprint 2.")
+async def refresh_token(
+    req: Optional[RefreshTokenRequest] = None,
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = AuthService(db)
+    data = await service.refresh_token(req)
+    return ResponseEnvelope.ok(data=data)
 
 
 @router.post("/logout", operation_id="logoutUser")
-async def logout(req: Optional[LogoutRequest] = None):
-    raise NotImplementedException("Logout session invalidation not implemented yet in Sprint 2.")
+async def logout(
+    req: Optional[LogoutRequest] = None,
+    authorization: Optional[str] = Header(None),
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = AuthService(db)
+    access_token = None
+    if authorization and authorization.startswith("Bearer "):
+        access_token = authorization[7:].strip()
+    refresh_token_val = req.refresh_token if req and hasattr(req, "refresh_token") else None
+    await service.logout(access_token=access_token, refresh_token=refresh_token_val)
+    return ResponseEnvelope.ok(data={"message": "Logged out successfully"})
 
 
 @router.get("/verify", operation_id="verifyTokenInternal")
 async def verify_token_internal(authorization: Optional[str] = Header(None)):
-    raise NotImplementedException("Internal token verification not implemented yet in Sprint 2.")
+    if not authorization or not authorization.startswith("Bearer "):
+        return ResponseEnvelope.fail(code="UNAUTHORIZED", message="Missing authorization header")
+    token = authorization[7:].strip()
+    try:
+        if await is_token_blacklisted(token):
+            return ResponseEnvelope.fail(code="TOKEN_REVOKED", message="Token has been revoked")
+        claims = decode_token(token)
+        return ResponseEnvelope.ok(data=claims)
+    except Exception as e:
+        return ResponseEnvelope.fail(code="UNAUTHORIZED", message=str(e))
