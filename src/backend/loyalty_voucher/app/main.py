@@ -2,9 +2,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
+from src.backend.loyalty_voucher.app.api.internal import router as internal_router
 from src.backend.loyalty_voucher.app.api.v1.router import router as v1_router
 from src.backend.loyalty_voucher.app.core.config import settings
+from src.backend.loyalty_voucher.app.core.database import engine
 from src.backend.shared.envelopes.response import ResponseEnvelope
 from src.backend.shared.utils.exception_handlers import register_exception_handlers
 from src.backend.shared.utils.request_id import RequestIdMiddleware
@@ -44,10 +47,30 @@ async def health_check():
 
 @app.get("/ready", tags=["Health"])
 async def ready_check():
-    return ResponseEnvelope.ok({"status": "READY", "service": settings.SERVICE_NAME})
+    db_ok = False
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+            db_ok = True
+    except Exception:
+        db_ok = False
+
+    if not db_ok:
+        return ResponseEnvelope.ok({
+            "status": "DEGRADED",
+            "service": settings.SERVICE_NAME,
+            "database": "DISCONNECTED",
+        })
+
+    return ResponseEnvelope.ok({
+        "status": "READY",
+        "service": settings.SERVICE_NAME,
+        "database": "CONNECTED",
+    })
 
 
 app.include_router(v1_router)
+app.include_router(internal_router)
 
 if __name__ == "__main__":
     import uvicorn

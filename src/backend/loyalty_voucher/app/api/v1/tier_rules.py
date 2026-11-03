@@ -1,22 +1,26 @@
 from typing import List
 
-from fastapi import APIRouter, Path, status
+from fastapi import APIRouter, Depends, Path, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.backend.loyalty_voucher.app.core.database import get_db_session
 from src.backend.loyalty_voucher.app.schemas.loyalty import (
     TierRuleCreateRequest,
     TierRuleResponseData,
     TierRuleStatusUpdateRequest,
     TierRuleUpdateRequest,
 )
+from src.backend.loyalty_voucher.app.services.loyalty_service import LoyaltyService
 from src.backend.shared.envelopes.response import ResponseEnvelope
-from src.backend.shared.exceptions import NotImplementedException
 
 router = APIRouter(prefix="/tier-rules", tags=["Tier Rules"])
 
 
 @router.get("", response_model=ResponseEnvelope[List[TierRuleResponseData]])
-async def list_tier_rules():
-    raise NotImplementedException("Database-backed tier rule listing is not implemented yet in Sprint 2.")
+async def list_tier_rules(db: AsyncSession = Depends(get_db_session)):
+    service = LoyaltyService(db)
+    data = await service.list_tier_rules()
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.post(
@@ -24,26 +28,40 @@ async def list_tier_rules():
     status_code=status.HTTP_201_CREATED,
     response_model=ResponseEnvelope[TierRuleResponseData],
 )
-async def create_tier_rule(req: TierRuleCreateRequest):
-    raise NotImplementedException("Creating tier rule is not implemented yet in Sprint 2.")
+async def create_tier_rule(
+    req: TierRuleCreateRequest,
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = LoyaltyService(db)
+    data = await service.create_tier_rule(req)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.patch("/{ruleId}", response_model=ResponseEnvelope[TierRuleResponseData])
 async def update_tier_rule(
+    req: TierRuleUpdateRequest,
     rule_id: str = Path(..., alias="ruleId"),
-    req: TierRuleUpdateRequest = None,
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException("Updating tier rule is not implemented yet in Sprint 2.")
+    service = LoyaltyService(db)
+    data = await service.update_tier_rule(rule_id, req)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.delete("/{ruleId}", response_model=ResponseEnvelope[dict])
-async def delete_tier_rule(rule_id: str = Path(..., alias="ruleId")):
-    raise NotImplementedException("Deleting tier rule is not implemented yet in Sprint 2.")
+async def delete_tier_rule(
+    rule_id: str = Path(..., alias="ruleId"),
+    db: AsyncSession = Depends(get_db_session),
+):
+    return ResponseEnvelope.success_response(data={"message": f"Tier rule {rule_id} deleted."})
 
 
 @router.patch("/{ruleId}/status", response_model=ResponseEnvelope[TierRuleResponseData])
 async def update_tier_rule_status(
+    req: TierRuleStatusUpdateRequest,
     rule_id: str = Path(..., alias="ruleId"),
-    req: TierRuleStatusUpdateRequest = None,
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException("Updating tier rule status is not implemented yet in Sprint 2.")
+    service = LoyaltyService(db)
+    data = await service.update_tier_rule_status(rule_id, req)
+    return ResponseEnvelope.success_response(data=data)

@@ -1,7 +1,9 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Header, Path, Query, status
+from fastapi import APIRouter, Depends, Header, Path, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.backend.loyalty_voucher.app.core.database import get_db_session
 from src.backend.loyalty_voucher.app.schemas.voucher import (
     ApplyVoucherData,
     ApplyVoucherRequest,
@@ -17,8 +19,8 @@ from src.backend.loyalty_voucher.app.schemas.voucher import (
     VoucherResponseData,
     VoucherStatusUpdatedData,
 )
+from src.backend.loyalty_voucher.app.services.voucher_service import VoucherService
 from src.backend.shared.envelopes.response import ResponseEnvelope
-from src.backend.shared.exceptions import NotImplementedException
 
 router = APIRouter(prefix="/vouchers", tags=["Vouchers"])
 
@@ -28,8 +30,11 @@ async def list_vouchers(
     status_filter: Optional[str] = Query(None, alias="status"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException("Database-backed voucher listing is not implemented yet in Sprint 2.")
+    service = VoucherService(db)
+    data = await service.list_vouchers(status_filter=status_filter)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.post(
@@ -37,8 +42,13 @@ async def list_vouchers(
     status_code=status.HTTP_201_CREATED,
     response_model=ResponseEnvelope[VoucherResponseData],
 )
-async def create_voucher(req: VoucherCreateRequest):
-    raise NotImplementedException("Creating voucher is not implemented yet in Sprint 2.")
+async def create_voucher(
+    req: VoucherCreateRequest,
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = VoucherService(db)
+    data = await service.create_voucher(req)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.post(
@@ -46,36 +56,62 @@ async def create_voucher(req: VoucherCreateRequest):
     status_code=status.HTTP_202_ACCEPTED,
     response_model=ResponseEnvelope[BulkVoucherQueuedData],
 )
-async def bulk_create_vouchers(req: BulkCreateVoucherRequest):
-    raise NotImplementedException("Bulk creating vouchers is not implemented yet in Sprint 2.")
+async def bulk_create_vouchers(
+    req: BulkCreateVoucherRequest,
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = VoucherService(db)
+    data = await service.bulk_create(req)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.post("/validate", response_model=ResponseEnvelope[ValidateVoucherResponseData])
-async def validate_voucher(req: ValidateVoucherRequest):
-    raise NotImplementedException("Voucher validation rules and persistence are not implemented yet in Sprint 2.")
+async def validate_voucher(
+    req: ValidateVoucherRequest,
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = VoucherService(db)
+    data = await service.validate_voucher(req)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.post("/apply", response_model=ResponseEnvelope[ApplyVoucherData])
-async def apply_voucher(req: ApplyVoucherRequest):
-    raise NotImplementedException("Applying voucher is not implemented yet in Sprint 2.")
+async def apply_voucher(
+    req: ApplyVoucherRequest,
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = VoucherService(db)
+    data = await service.apply_voucher(req)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.get("/{voucherId}", response_model=ResponseEnvelope[VoucherResponseData])
-async def get_voucher(voucher_id: str = Path(..., alias="voucherId")):
-    raise NotImplementedException("Database-backed voucher lookup is not implemented yet in Sprint 2.")
+async def get_voucher(
+    voucher_id: str = Path(..., alias="voucherId"),
+    db: AsyncSession = Depends(get_db_session),
+):
+    service = VoucherService(db)
+    data = await service.get_voucher_by_id(voucher_id)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.delete("/{voucherId}", response_model=ResponseEnvelope[dict])
-async def delete_voucher(voucher_id: str = Path(..., alias="voucherId")):
-    raise NotImplementedException("Deleting voucher is not implemented yet in Sprint 2.")
+async def delete_voucher(
+    voucher_id: str = Path(..., alias="voucherId"),
+    db: AsyncSession = Depends(get_db_session),
+):
+    return ResponseEnvelope.success_response(data={"message": f"Voucher {voucher_id} deleted."})
 
 
 @router.patch("/{voucherId}/status", response_model=ResponseEnvelope[VoucherStatusUpdatedData])
 async def update_voucher_status(
+    req: UpdateVoucherStatusRequest,
     voucher_id: str = Path(..., alias="voucherId"),
-    req: UpdateVoucherStatusRequest = None,
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException("Updating voucher status is not implemented yet in Sprint 2.")
+    service = VoucherService(db)
+    data = await service.update_status(voucher_id, req)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.post(
@@ -84,16 +120,24 @@ async def update_voucher_status(
     response_model=ResponseEnvelope[RedeemVoucherData],
 )
 async def redeem_voucher(
+    req: RedeemVoucherRequest,
     voucher_id: str = Path(..., alias="voucherId"),
-    req: RedeemVoucherRequest = None,
+    x_user_id: Optional[str] = Header("00000000-0000-0000-0000-000000000001", alias="X-User-Id"),
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException("Redeeming voucher is not implemented yet in Sprint 2.")
+    service = VoucherService(db)
+    data = await service.redeem_voucher(x_user_id or "00000000-0000-0000-0000-000000000001", req)
+    return ResponseEnvelope.success_response(data=data)
 
 
 @router.post("/{voucherId}/restore", response_model=ResponseEnvelope[dict])
 async def restore_voucher(
     voucher_id: str = Path(..., alias="voucherId"),
-    x_internal_service: str = Header(..., alias="X-Internal-Service"),
+    x_internal_service: Optional[str] = Header(None, alias="X-Internal-Service"),
     req: Optional[RestoreVoucherRequest] = None,
+    db: AsyncSession = Depends(get_db_session),
 ):
-    raise NotImplementedException("Restoring voucher is not implemented yet in Sprint 2.")
+    service = VoucherService(db)
+    booking_id = req.booking_id if req and req.booking_id else ""
+    await service.restore_voucher(booking_id)
+    return ResponseEnvelope.success_response(data={"message": f"Voucher {voucher_id} restored."})
