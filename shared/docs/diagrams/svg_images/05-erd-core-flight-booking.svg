@@ -58,7 +58,7 @@
         <!-- Schema Boundaries -->
         <rect x="20" y="24" width="584" height="656" rx="8" fill="#1c2430" stroke="#1c2430" stroke-width="0.8" stroke-dasharray="6,4" fill-opacity="0.02" stroke-opacity="0.16"/>
         <rect x="32" y="28" width="248" height="12" rx="2" fill="#f7f9fa"/>
-        <text x="156" y="37" fill="#334e68" font-size="7" font-weight="500" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">POSTGRESQL · FLIGHT_DB (GO SERVICE)</text>
+        <text x="156" y="37" fill="#334e68" font-size="7" font-weight="500" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">POSTGRESQL · FLIGHT_DB (FASTAPI SERVICE)</text>
 
         <rect x="628" y="24" width="552" height="656" rx="8" fill="#1c2430" stroke="#1c2430" stroke-width="0.8" stroke-dasharray="6,4" fill-opacity="0.02" stroke-opacity="0.16"/>
         <rect x="640" y="28" width="268" height="12" rx="2" fill="#f7f9fa"/>

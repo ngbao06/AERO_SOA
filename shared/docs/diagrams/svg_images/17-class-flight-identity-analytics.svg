@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 820" role="img" aria-labelledby="cls17-title cls17-desc" id="d-17-class-flight-identity-analytics-root">
       <title id="cls17-title">UML Class Diagram — Flight Catalog, Identity &amp; Notification, Analytics Services</title>
-      <desc id="cls17-desc">Sơ đồ lớp UML cho 3 microservices: Flight Catalog (FlightGrpcServer, FlightService, Flight), Identity &amp; Notification (AuthService, TokenService, NotificationService), và Analytics (ReportService).</desc>
+      <desc id="cls17-desc">Sơ đồ lớp UML cho 3 microservices Python/FastAPI: Flight Catalog (FastAPI router, FlightService, Flight), Identity &amp; Notification (AuthService, TokenService, NotificationService), và Analytics (ReportService).</desc>
       <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #d-17-class-flight-identity-analytics-root { --paper: #f7f9fa;

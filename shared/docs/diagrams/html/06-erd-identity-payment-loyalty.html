@@ -332,7 +332,7 @@
         </div>
         <ul>
           <li><code>payments.idempotency_key</code> là khóa duy nhất (<code>UK</code>) đảm bảo mỗi yêu cầu thanh toán chỉ sinh tối đa 1 giao dịch.</li>
-          <li>Bảng <code>outbox_events</code> (<code>OutboxEvent.php</code>) được ghi trong cùng transaction với <code>payments</code> và <code>refunds</code> để chống mất sự kiện RabbitMQ.</li>
+          <li>Bảng <code>outbox_events</code> (SQLAlchemy model <code>OutboxEvent</code>) được ghi trong cùng transaction với <code>payments</code> và <code>refunds</code> để chống mất sự kiện RabbitMQ.</li>
         </ul>
       </div>
       <div class="card">

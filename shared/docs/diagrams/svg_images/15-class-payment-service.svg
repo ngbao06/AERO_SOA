@@ -182,7 +182,7 @@
 
       <!-- CLASS 7: Payment (Bottom Center: x=470, y=410, w=370, h=242) -->
       <rect x="470" y="410" width="370" height="242" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
-      <text x="655" y="428" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«eloquent model · table: payments»</text>
+      <text x="655" y="428" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«sqlalchemy model · table: payments»</text>
       <text x="655" y="446" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">Payment</text>
       <line x1="470" y1="456" x2="840" y2="456" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
       <text x="484" y="474" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ id: uuid {PK} · booking_id: uuid</text>
