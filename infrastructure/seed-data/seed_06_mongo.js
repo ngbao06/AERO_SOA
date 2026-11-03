@@ -48,6 +48,8 @@ iDb.notification_logs.insertOne({
     timestamp: new Date()
 });
 
+const sagaSeeds = [];
+
 sagaSeeds.forEach((s) => {
     bDb.saga_instance_states.replaceOne(
         { _id: UUID(s.saga) },
