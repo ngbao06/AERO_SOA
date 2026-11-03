@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Path, Query, status
+from fastapi import APIRouter, Depends, Path, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.flight_catalog.app.core.database import get_db_session
+from src.backend.flight_catalog.app.models.plane import PlaneModel
 from src.backend.flight_catalog.app.repositories.plane_repository import PlaneRepository
 from src.backend.flight_catalog.app.schemas.plane import (
     PlaneCreateRequest,
@@ -18,44 +19,46 @@ from src.backend.shared.exceptions.base import AppException, ErrorCode
 router = APIRouter(prefix="/planes", tags=["Planes"])
 
 
+def to_plane_response(p: PlaneModel) -> PlaneResponseData:
+    layout = p.cabin_layout or {"sections": []}
+    return PlaneResponseData(
+        id=str(p.id),
+        planeId=str(p.id),
+        airlineId=str(p.airline_id),
+        model=p.registration_code,
+        seatCapacity=p.max_seats,
+        totalSeats=p.max_seats,
+        cabinLayout=layout,
+        seatMap=layout,
+        status=p.status or "ACTIVE",
+        createdAt=p.created_at.isoformat() if p.created_at else None,
+        updatedAt=p.updated_at.isoformat() if p.updated_at else None,
+    )
+
+
 @router.get("", response_model=ResponseEnvelope[List[PlaneResponseData]])
 async def list_planes(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    page_size: Optional[int] = Query(None, alias="pageSize", ge=1, le=100),
     db: AsyncSession = Depends(get_db_session),
 ):
+    eff_limit = page_size if page_size is not None else limit
     repo = PlaneRepository(db)
-    planes, total = await repo.list_planes(page, limit)
-    items = [
-        PlaneResponseData(
-            planeId=str(p.id),
-            airlineId=str(p.airline_id),
-            model=p.registration_code,
-            totalSeats=p.max_seats,
-            cabinLayout=p.cabin_layout or {"sections": []},
-            createdAt=p.created_at.isoformat() if p.created_at else None,
-        )
-        for p in planes
-    ]
-    if not items:
-        items = [
-            PlaneResponseData(
-                planeId="plane_a350_001",
-                airlineId="airl_vn_001",
-                model="Airbus A350-900",
-                totalSeats=305,
-                cabinLayout={
-                    "sections": [
-                        {"cabinClass": "BUSINESS", "rows": [1, 2, 3], "seatsPerRow": ["A", "C", "D", "G"]},
-                        {"cabinClass": "ECONOMY", "rows": list(range(10, 35)), "seatsPerRow": ["A", "B", "C", "D", "E", "F"]},
-                    ]
-                },
-            )
-        ]
-        total = len(items)
+    planes, total = await repo.list_planes(page, eff_limit)
+    items = [to_plane_response(p) for p in planes]
 
-    meta = PaginationMeta(page=page, limit=limit, total=total, totalPages=(total + limit - 1) // limit if limit else 1)
-    return ResponseEnvelope.ok(data=items, pagination=meta)
+    meta = PaginationMeta(
+        page=page,
+        limit=eff_limit,
+        total=total,
+        totalPages=(total + eff_limit - 1) // eff_limit if eff_limit else 1,
+    )
+    return ResponseEnvelope.ok(
+        data=items,
+        message="Planes retrieved successfully",
+        pagination=meta,
+    )
 
 
 @router.post(
@@ -74,15 +77,8 @@ async def create_plane(
         max_seats=req.total_seats,
         cabin_layout=req.cabin_layout,
     )
-    data = PlaneResponseData(
-        planeId=str(plane.id),
-        airlineId=str(plane.airline_id),
-        model=plane.registration_code,
-        totalSeats=plane.max_seats,
-        cabinLayout=plane.cabin_layout,
-        createdAt=plane.created_at.isoformat() if plane.created_at else None,
-    )
-    return ResponseEnvelope.ok(data=data)
+    data = to_plane_response(plane)
+    return ResponseEnvelope.ok(data=data, message="Plane created successfully")
 
 
 @router.get("/{planeId}", response_model=ResponseEnvelope[PlaneResponseData])
@@ -93,93 +89,87 @@ async def get_plane(
     repo = PlaneRepository(db)
     plane = await repo.get_by_id(plane_id)
     if not plane:
-        return ResponseEnvelope.ok(
-            data=PlaneResponseData(
-                planeId=plane_id,
-                airlineId="airl_vn_001",
-                model="Airbus A350-900",
-                totalSeats=305,
-                cabinLayout={
-                    "sections": [
-                        {"cabinClass": "BUSINESS", "rows": [1, 2, 3], "seatsPerRow": ["A", "C", "D", "G"]},
-                        {"cabinClass": "ECONOMY", "rows": list(range(10, 35)), "seatsPerRow": ["A", "B", "C", "D", "E", "F"]},
-                    ]
-                },
-            )
+        raise AppException(
+            code=ErrorCode.PLANE_NOT_FOUND,
+            message=f"Plane {plane_id} not found",
+            status_code=404,
         )
-    data = PlaneResponseData(
-        planeId=str(plane.id),
-        airlineId=str(plane.airline_id),
-        model=plane.registration_code,
-        totalSeats=plane.max_seats,
-        cabinLayout=plane.cabin_layout,
-        createdAt=plane.created_at.isoformat() if plane.created_at else None,
+    return ResponseEnvelope.ok(
+        data=to_plane_response(plane),
+        message="Plane retrieved successfully",
     )
-    return ResponseEnvelope.ok(data=data)
 
 
 @router.patch("/{planeId}", response_model=ResponseEnvelope[PlaneResponseData])
 async def update_plane(
     plane_id: str = Path(..., alias="planeId"),
-    req: PlaneUpdateRequest = None,
+    req: PlaneUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
+    if not (req.model or req.total_seats or req.cabin_layout):
+        raise AppException(
+            code=ErrorCode.VALIDATION_ERROR,
+            message="At least one field must be provided to update plane.",
+            status_code=422,
+        )
     repo = PlaneRepository(db)
     plane = await repo.get_by_id(plane_id)
     if not plane:
-        raise AppException(code=ErrorCode.PLANE_NOT_FOUND, message=f"Plane {plane_id} not found", status_code=404)
-    if req:
-        if req.model:
-            plane.registration_code = req.model
-        if req.total_seats:
-            plane.max_seats = req.total_seats
-        if req.cabin_layout:
-            plane.cabin_layout = req.cabin_layout
+        raise AppException(
+            code=ErrorCode.PLANE_NOT_FOUND,
+            message=f"Plane {plane_id} not found",
+            status_code=404,
+        )
+    if req.model:
+        plane.registration_code = req.model
+    if req.total_seats:
+        plane.max_seats = req.total_seats
+    if req.cabin_layout:
+        plane.cabin_layout = req.cabin_layout
     await db.flush()
-    data = PlaneResponseData(
-        planeId=str(plane.id),
-        airlineId=str(plane.airline_id),
-        model=plane.registration_code,
-        totalSeats=plane.max_seats,
-        cabinLayout=plane.cabin_layout,
-        createdAt=plane.created_at.isoformat() if plane.created_at else None,
+    return ResponseEnvelope.ok(
+        data=to_plane_response(plane),
+        message="Plane updated successfully",
     )
-    return ResponseEnvelope.ok(data=data)
 
 
 @router.patch("/{planeId}/status", response_model=ResponseEnvelope[PlaneResponseData])
 async def update_plane_status(
     plane_id: str = Path(..., alias="planeId"),
-    req: PlaneStatusUpdateRequest = None,
+    req: PlaneStatusUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
     repo = PlaneRepository(db)
     plane = await repo.get_by_id(plane_id)
     if not plane:
-        raise AppException(code=ErrorCode.PLANE_NOT_FOUND, message=f"Plane {plane_id} not found", status_code=404)
+        raise AppException(
+            code=ErrorCode.PLANE_NOT_FOUND,
+            message=f"Plane {plane_id} not found",
+            status_code=404,
+        )
     if req and req.status:
         plane.status = req.status
     await db.flush()
-    data = PlaneResponseData(
-        planeId=str(plane.id),
-        airlineId=str(plane.airline_id),
-        model=plane.registration_code,
-        totalSeats=plane.max_seats,
-        cabinLayout=plane.cabin_layout,
-        createdAt=plane.created_at.isoformat() if plane.created_at else None,
+    return ResponseEnvelope.ok(
+        data=to_plane_response(plane),
+        message="Plane status updated successfully",
     )
-    return ResponseEnvelope.ok(data=data)
 
 
-@router.delete("/{planeId}", response_model=ResponseEnvelope[dict])
+@router.delete("/{planeId}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
 async def delete_plane(
     plane_id: str = Path(..., alias="planeId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     repo = PlaneRepository(db)
     plane = await repo.get_by_id(plane_id)
-    if plane:
-        plane.deleted_at = datetime.now(timezone.utc)
-        plane.status = "INACTIVE"
-        await db.flush()
-    return ResponseEnvelope.ok(data={"message": f"Plane {plane_id} deleted successfully"})
+    if not plane:
+        raise AppException(
+            code=ErrorCode.PLANE_NOT_FOUND,
+            message=f"Plane {plane_id} not found",
+            status_code=404,
+        )
+    plane.deleted_at = datetime.now(timezone.utc)
+    plane.status = "INACTIVE"
+    await db.flush()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

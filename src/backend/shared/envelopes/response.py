@@ -41,28 +41,42 @@ class ResponseEnvelope(BaseModel, Generic[T]):
     model_config = ConfigDict(populate_by_name=True)
 
     success: bool = Field(..., description="Operation success indicator")
+    message: str = Field(default="Success", description="Human-readable response message")
     data: Optional[T] = Field(None, description="Response payload")
     error: Optional[ErrorPayload] = Field(None, description="Error information")
+    timestamp: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(),
+        description="ISO 8601 UTC timestamp",
+    )
+    request_id: Optional[str] = Field(None, alias="requestId", description="Trace request ID")
     meta: ResponseMeta = Field(default_factory=ResponseMeta, description="Response metadata")
 
     @classmethod
     def ok(
         cls,
         data: Any = None,
+        message: str = "Success",
         request_id: Optional[str] = None,
         pagination: Optional[PaginationMeta] = None,
     ) -> "ResponseEnvelope":
         meta = ResponseMeta(requestId=request_id, pagination=pagination)
-        return cls(success=True, data=data, meta=meta)
+        return cls(
+            success=True,
+            message=message,
+            data=data,
+            meta=meta,
+            requestId=request_id,
+        )
 
     @classmethod
     def success_response(
         cls,
         data: Any = None,
+        message: str = "Success",
         request_id: Optional[str] = None,
         pagination: Optional[PaginationMeta] = None,
     ) -> "ResponseEnvelope":
-        return cls.ok(data=data, request_id=request_id, pagination=pagination)
+        return cls.ok(data=data, message=message, request_id=request_id, pagination=pagination)
 
     @classmethod
     def fail(
@@ -74,4 +88,10 @@ class ResponseEnvelope(BaseModel, Generic[T]):
     ) -> "ResponseEnvelope":
         meta = ResponseMeta(requestId=request_id)
         error = ErrorPayload(code=code, message=message, details=details)
-        return cls(success=False, error=error, meta=meta)
+        return cls(
+            success=False,
+            message=message,
+            error=error,
+            meta=meta,
+            requestId=request_id,
+        )

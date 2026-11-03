@@ -101,12 +101,18 @@ async def get_flight_detail(
 @router.patch("/{flightId}", response_model=ResponseEnvelope[FlightDetailResponseData])
 async def update_flight(
     flight_id: str = Path(..., alias="flightId"),
-    req: Optional[FlightUpdateRequest] = None,
+    req: FlightUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
+    if not (req.departure_time or req.arrival_time or req.base_price_economy or req.base_price_business):
+        raise AppException(
+            code=ErrorCode.VALIDATION_ERROR,
+            message="At least one field must be provided to update flight.",
+            status_code=422,
+        )
     service = FlightService(db)
     data = await service.update_flight(flight_id, req)
-    return ResponseEnvelope.ok(data=data)
+    return ResponseEnvelope.ok(data=data, message="Flight updated successfully")
 
 
 @router.get("/{flightId}/availability", response_model=ResponseEnvelope[FlightAvailabilityData])
@@ -116,18 +122,18 @@ async def get_flight_availability(
 ):
     service = FlightService(db)
     data = await service.get_flight_availability(flight_id)
-    return ResponseEnvelope.ok(data=data)
+    return ResponseEnvelope.ok(data=data, message="Flight availability retrieved successfully")
 
 
 @router.patch("/{flightId}/status", response_model=ResponseEnvelope[FlightDetailResponseData])
 async def update_flight_status(
     flight_id: str = Path(..., alias="flightId"),
-    req: Optional[FlightStatusUpdateRequest] = None,
+    req: FlightStatusUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
     service = FlightService(db)
     data = await service.update_flight_status(flight_id, req)
-    return ResponseEnvelope.ok(data=data)
+    return ResponseEnvelope.ok(data=data, message="Flight status updated successfully")
 
 
 @router.delete("/{flightId}", status_code=status.HTTP_204_NO_CONTENT)

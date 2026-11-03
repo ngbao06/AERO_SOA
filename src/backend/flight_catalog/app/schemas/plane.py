@@ -30,7 +30,7 @@ class PlaneUpdateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     model: Optional[str] = None
-    total_seats: Optional[int] = Field(None, alias="totalSeats")
+    total_seats: Optional[int] = Field(None, alias="totalSeats", ge=1)
     cabin_layout: Optional[Dict[str, Any]] = Field(None, alias="cabinLayout")
 
 
@@ -44,9 +44,14 @@ class PlaneStatusUpdateRequest(BaseModel):
 class PlaneResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
+    id: str = Field(..., alias="id")
     plane_id: str = Field(..., alias="planeId")
     airline_id: str = Field(..., alias="airlineId")
     model: str
+    seat_capacity: int = Field(..., alias="seatCapacity")
     total_seats: int = Field(..., alias="totalSeats")
     cabin_layout: Dict[str, Any] = Field(..., alias="cabinLayout")
+    seat_map: Dict[str, Any] = Field(default_factory=dict, alias="seatMap")
+    status: str = Field(default="ACTIVE")
     created_at: Optional[str] = Field(None, alias="createdAt")
+    updated_at: Optional[str] = Field(None, alias="updatedAt")

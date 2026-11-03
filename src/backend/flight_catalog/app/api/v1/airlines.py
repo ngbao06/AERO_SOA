@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Path, Query, status
+from fastapi import APIRouter, Depends, Path, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.flight_catalog.app.core.database import get_db_session
+from src.backend.flight_catalog.app.models.airline import AirlineModel
 from src.backend.flight_catalog.app.repositories.airline_repository import AirlineRepository
 from src.backend.flight_catalog.app.schemas.airline import (
     AirlineCreateRequest,
@@ -18,43 +19,46 @@ from src.backend.shared.exceptions.base import AppException, ErrorCode
 router = APIRouter(prefix="/airlines", tags=["Airlines"])
 
 
+def to_airline_response(a: AirlineModel) -> AirlineResponseData:
+    return AirlineResponseData(
+        id=str(a.id),
+        airlineId=str(a.id),
+        code=a.code,
+        name=a.name,
+        country=a.country or "Vietnam",
+        status=a.status or "ACTIVE",
+        logoUrl="https://cdn.aero.vn/logos/vn.png",
+        createdAt=a.created_at.isoformat() if a.created_at else None,
+        updatedAt=a.updated_at.isoformat() if a.updated_at else None,
+    )
+
+
 @router.get("", response_model=ResponseEnvelope[List[AirlineResponseData]])
 async def list_airlines(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    page_size: Optional[int] = Query(None, alias="pageSize", ge=1, le=100),
+    keyword: Optional[str] = Query(None),
+    status_filter: Optional[str] = Query(None, alias="status"),
+    include_deleted: bool = Query(False, alias="includeDeleted"),
     db: AsyncSession = Depends(get_db_session),
 ):
+    eff_limit = page_size if page_size is not None else limit
     repo = AirlineRepository(db)
-    airlines, total = await repo.list_airlines(page, limit)
-    items = [
-        AirlineResponseData(
-            airlineId=str(a.id),
-            code=a.code,
-            name=a.name,
-            logoUrl="https://cdn.aero.vn/logos/vn.png",
-            createdAt=a.created_at.isoformat() if a.created_at else None,
-        )
-        for a in airlines
-    ]
-    if not items:
-        items = [
-            AirlineResponseData(
-                airlineId="airl_vn_001",
-                code="VN",
-                name="Vietnam Airlines",
-                logoUrl="https://cdn.aero.vn/logos/vn.png",
-            ),
-            AirlineResponseData(
-                airlineId="airl_vj_002",
-                code="VJ",
-                name="VietJet Air",
-                logoUrl="https://cdn.aero.vn/logos/vj.png",
-            ),
-        ]
-        total = len(items)
+    airlines, total = await repo.list_airlines(page, eff_limit)
+    items = [to_airline_response(a) for a in airlines]
 
-    meta = PaginationMeta(page=page, limit=limit, total=total, totalPages=(total + limit - 1) // limit if limit else 1)
-    return ResponseEnvelope.ok(data=items, pagination=meta)
+    meta = PaginationMeta(
+        page=page,
+        limit=eff_limit,
+        total=total,
+        totalPages=(total + eff_limit - 1) // eff_limit if eff_limit else 1,
+    )
+    return ResponseEnvelope.ok(
+        data=items,
+        message="Airlines retrieved successfully",
+        pagination=meta,
+    )
 
 
 @router.post(
@@ -67,19 +71,9 @@ async def create_airline(
     db: AsyncSession = Depends(get_db_session),
 ):
     repo = AirlineRepository(db)
-    airline = await repo.create(
-        code=req.code,
-        name=req.name,
-        country="Vietnam",
-    )
-    data = AirlineResponseData(
-        airlineId=str(airline.id),
-        code=airline.code,
-        name=airline.name,
-        logoUrl=req.logo_url or "https://cdn.aero.vn/logos/vn.png",
-        createdAt=airline.created_at.isoformat() if airline.created_at else None,
-    )
-    return ResponseEnvelope.ok(data=data)
+    airline = await repo.create(code=req.code, name=req.name)
+    data = to_airline_response(airline)
+    return ResponseEnvelope.ok(data=data, message="Airline created successfully")
 
 
 @router.get("/{airlineId}", response_model=ResponseEnvelope[AirlineResponseData])
@@ -90,79 +84,83 @@ async def get_airline(
     repo = AirlineRepository(db)
     airline = await repo.get_by_id(airline_id) or await repo.get_by_code(airline_id)
     if not airline:
-        return ResponseEnvelope.ok(
-            data=AirlineResponseData(
-                airlineId=airline_id,
-                code="VN",
-                name="Vietnam Airlines",
-                logoUrl="https://cdn.aero.vn/logos/vn.png",
-            )
+        raise AppException(
+            code=ErrorCode.AIRLINE_NOT_FOUND,
+            message=f"Airline {airline_id} not found",
+            status_code=404,
         )
-    data = AirlineResponseData(
-        airlineId=str(airline.id),
-        code=airline.code,
-        name=airline.name,
-        logoUrl="https://cdn.aero.vn/logos/vn.png",
-        createdAt=airline.created_at.isoformat() if airline.created_at else None,
+    return ResponseEnvelope.ok(
+        data=to_airline_response(airline),
+        message="Airline retrieved successfully",
     )
-    return ResponseEnvelope.ok(data=data)
 
 
 @router.patch("/{airlineId}", response_model=ResponseEnvelope[AirlineResponseData])
 async def update_airline(
     airline_id: str = Path(..., alias="airlineId"),
-    req: AirlineUpdateRequest = None,
+    req: AirlineUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
+    if not (req.name or req.logo_url):
+        raise AppException(
+            code=ErrorCode.VALIDATION_ERROR,
+            message="At least one field must be provided to update airline.",
+            status_code=422,
+        )
     repo = AirlineRepository(db)
     airline = await repo.get_by_id(airline_id)
     if not airline:
-        raise AppException(code=ErrorCode.AIRLINE_NOT_FOUND, message=f"Airline {airline_id} not found", status_code=404)
-    if req and req.name:
+        raise AppException(
+            code=ErrorCode.AIRLINE_NOT_FOUND,
+            message=f"Airline {airline_id} not found",
+            status_code=404,
+        )
+    if req.name:
         airline.name = req.name
     await db.flush()
-    data = AirlineResponseData(
-        airlineId=str(airline.id),
-        code=airline.code,
-        name=airline.name,
-        logoUrl=req.logo_url if req and req.logo_url else "https://cdn.aero.vn/logos/vn.png",
-        createdAt=airline.created_at.isoformat() if airline.created_at else None,
+    return ResponseEnvelope.ok(
+        data=to_airline_response(airline),
+        message="Airline updated successfully",
     )
-    return ResponseEnvelope.ok(data=data)
 
 
 @router.patch("/{airlineId}/status", response_model=ResponseEnvelope[AirlineResponseData])
 async def update_airline_status(
     airline_id: str = Path(..., alias="airlineId"),
-    req: AirlineStatusUpdateRequest = None,
+    req: AirlineStatusUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
     repo = AirlineRepository(db)
     airline = await repo.get_by_id(airline_id)
     if not airline:
-        raise AppException(code=ErrorCode.AIRLINE_NOT_FOUND, message=f"Airline {airline_id} not found", status_code=404)
+        raise AppException(
+            code=ErrorCode.AIRLINE_NOT_FOUND,
+            message=f"Airline {airline_id} not found",
+            status_code=404,
+        )
     if req and req.status:
         airline.status = req.status
     await db.flush()
-    data = AirlineResponseData(
-        airlineId=str(airline.id),
-        code=airline.code,
-        name=airline.name,
-        logoUrl="https://cdn.aero.vn/logos/vn.png",
-        createdAt=airline.created_at.isoformat() if airline.created_at else None,
+    return ResponseEnvelope.ok(
+        data=to_airline_response(airline),
+        message="Airline status updated successfully",
     )
-    return ResponseEnvelope.ok(data=data)
 
 
-@router.delete("/{airlineId}", response_model=ResponseEnvelope[dict])
+@router.delete("/{airlineId}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
 async def delete_airline(
     airline_id: str = Path(..., alias="airlineId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     repo = AirlineRepository(db)
     airline = await repo.get_by_id(airline_id)
-    if airline:
-        airline.deleted_at = datetime.now(timezone.utc)
-        airline.status = "INACTIVE"
-        await db.flush()
-    return ResponseEnvelope.ok(data={"message": f"Airline {airline_id} deleted successfully"})
+    if not airline:
+        raise AppException(
+            code=ErrorCode.AIRLINE_NOT_FOUND,
+            message=f"Airline {airline_id} not found",
+            status_code=404,
+        )
+    airline.deleted_at = datetime.now(timezone.utc)
+    airline.status = "INACTIVE"
+    await db.flush()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
