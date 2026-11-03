@@ -17,7 +17,7 @@ foreach ($file in $postgresSeeds) {
     $filePath = Join-Path $seedDir $file
     if (Test-Path $filePath) {
         Write-Host "Executing PostgreSQL seed: $file..." -ForegroundColor Yellow
-        Get-Content $filePath | docker exec -i aero-postgres psql -U postgres -v ON_ERROR_STOP=1
+        Get-Content $filePath | docker exec -i aero-fastapi-postgres psql -U postgres -v ON_ERROR_STOP=1
     }
 }
 
@@ -31,7 +31,7 @@ foreach ($file in $mongoSeeds) {
     $filePath = Join-Path $seedDir $file
     if (Test-Path $filePath) {
         Write-Host "Executing MongoDB seed: $file..." -ForegroundColor Yellow
-        Get-Content $filePath | docker exec -i aero-mongodb mongosh -u root -p rootpassword --authenticationDatabase admin analytics_db
+        Get-Content $filePath | docker exec -i aero-fastapi-mongodb mongosh -u admin -p mongo_dev_root_secret --authenticationDatabase admin reporting_mongo
     }
 }
 

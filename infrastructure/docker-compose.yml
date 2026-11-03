@@ -1,5 +1,8 @@
+name: aero-fastapi
+
 services:
   postgres-db:
+    container_name: aero-fastapi-postgres
     image: postgres:15-alpine
     restart: unless-stopped
     stop_grace_period: 30s
@@ -38,6 +41,7 @@ services:
       retries: 10
 
   mongo-db:
+    container_name: aero-fastapi-mongodb
     image: mongo:6-jammy
     restart: unless-stopped
     stop_grace_period: 30s
@@ -77,6 +81,7 @@ services:
       retries: 10
 
   redis:
+    container_name: aero-fastapi-redis
     image: redis:7-alpine
     restart: unless-stopped
     stop_grace_period: 20s
@@ -95,6 +100,7 @@ services:
       retries: 10
 
   message-broker:
+    container_name: aero-fastapi-rabbitmq
     image: rabbitmq:3.12-management-alpine
     restart: unless-stopped
     stop_grace_period: 30s
@@ -119,6 +125,7 @@ services:
       retries: 10
 
   mailpit:
+    container_name: aero-fastapi-mailpit
     image: axllent/mailpit:v1.31.6
     restart: unless-stopped
     stop_grace_period: 10s
@@ -140,11 +147,15 @@ services:
 
 networks:
   aero-network:
-    name: aero-network
+    name: aero-fastapi-network
     driver: bridge
 
 volumes:
   postgres_data:
+    name: aero-fastapi-postgres-data
   mongo_data:
+    name: aero-fastapi-mongo-data
   redis_data:
+    name: aero-fastapi-redis-data
   rabbitmq_data:
+    name: aero-fastapi-rabbitmq-data
