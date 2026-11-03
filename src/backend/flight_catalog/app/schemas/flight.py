@@ -53,10 +53,13 @@ class FlightAvailabilityData(BaseModel):
 class FlightDetailResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
+    id: str = Field(..., alias="id")
     flight_id: str = Field(..., alias="flightId")
     flight_number: str = Field(..., alias="flightNumber")
     airline_id: str = Field(..., alias="airlineId")
     plane_id: str = Field(..., alias="planeId")
+    departure_airport_id: Optional[str] = Field(None, alias="departureAirportId")
+    arrival_airport_id: Optional[str] = Field(None, alias="arrivalAirportId")
     departure_airport_code: str = Field(..., alias="departureAirportCode")
     arrival_airport_code: str = Field(..., alias="arrivalAirportCode")
     departure_time: str = Field(..., alias="departureTime")

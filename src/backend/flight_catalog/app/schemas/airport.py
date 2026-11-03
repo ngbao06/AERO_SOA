@@ -32,10 +32,15 @@ class AirportStatusUpdateRequest(BaseModel):
 class AirportResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
+    id: str = Field(..., alias="id")
     airport_id: str = Field(..., alias="airportId")
+    iata_code: Optional[str] = Field(None, alias="iataCode")
+    icao_code: Optional[str] = Field(None, alias="icaoCode")
     code: str
     name: str
     city: str
     country: str
     timezone: str
+    status: str = Field(default="ACTIVE")
     created_at: Optional[str] = Field(None, alias="createdAt")
+    updated_at: Optional[str] = Field(None, alias="updatedAt")

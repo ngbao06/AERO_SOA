@@ -110,6 +110,7 @@ class FlightService:
         avail_seats = flight.plane.max_seats if flight.plane else 0
 
         return FlightDetailResponseData(
+            id=str(flight.id),
             flightId=str(flight.id),
             flightNumber=flight.flight_number,
             airlineId=str(flight.airline_id),
@@ -186,6 +187,7 @@ class FlightService:
         await invalidate_flight_search_cache()
 
         return FlightDetailResponseData(
+            id=str(flight.id),
             flightId=str(flight.id),
             flightNumber=flight.flight_number,
             airlineId=str(flight.airline_id),

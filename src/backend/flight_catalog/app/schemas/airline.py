@@ -30,8 +30,12 @@ class AirlineStatusUpdateRequest(BaseModel):
 class AirlineResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
+    id: str = Field(..., alias="id")
     airline_id: str = Field(..., alias="airlineId")
     code: str
     name: str
+    country: Optional[str] = "Vietnam"
     logo_url: Optional[str] = Field(None, alias="logoUrl")
+    status: str = Field(default="ACTIVE")
     created_at: Optional[str] = Field(None, alias="createdAt")
+    updated_at: Optional[str] = Field(None, alias="updatedAt")

@@ -55,10 +55,13 @@ async def list_flights_admin(
     flights, total = await service.flight_repo.list_flights(page, limit)
     items = [
         FlightDetailResponseData(
+            id=str(f.id),
             flightId=str(f.id),
             flightNumber=f.flight_number,
             airlineId=str(f.airline_id),
             planeId=str(f.plane_id),
+            departureAirportId=str(f.departure_airport_id),
+            arrivalAirportId=str(f.arrival_airport_id),
             departureAirportCode=f.departure_airport.iata_code if f.departure_airport else "",
             arrivalAirportCode=f.arrival_airport.iata_code if f.arrival_airport else "",
             departureTime=f.departure_time.isoformat(),
