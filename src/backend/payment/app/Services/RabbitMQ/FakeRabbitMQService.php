@@ -73,6 +73,16 @@ class FakeRabbitMQService implements RabbitMQServiceInterface
         return $this;
     }
 
+    public function pushToQueue(string $queue, array $message): self
+    {
+        return $this->pushMessage($queue, $message);
+    }
+
+    public function assertNothingPublished(?string $routingKey = null): void
+    {
+        $this->assertPublishedCount(0, $routingKey);
+    }
+
     public function getPublished(?string $routingKey = null): array
     {
         if ($routingKey === null) {

@@ -99,6 +99,7 @@ class InitiatePaymentCommandHandler
 
             // D. Check Database for existing payment with same booking_id that is active
             $existingBookingPayment = Payment::where('booking_id', $bookingId)
+                ->where('idempotency_key', '!=', $idempotencyKey)
                 ->whereIn('status', [PaymentStatus::PROCESSING, PaymentStatus::COMPLETED])
                 ->first();
 

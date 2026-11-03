@@ -151,4 +151,67 @@ class PaymentCompletedEventTest extends TestCase
             return true;
         });
     }
+
+    public function test_record_and_publish_payment_refunded_event_structure(): void
+    {
+        $bookingId = (string) Str::uuid();
+        $sagaId = (string) Str::uuid();
+        $correlationId = (string) Str::uuid();
+        $causationId = (string) Str::uuid();
+
+        /** @var Payment $payment */
+        $payment = Payment::create([
+            'booking_id' => $bookingId,
+            'idempotency_key' => 'idem_' . Str::random(24),
+            'amount' => '1850000.00',
+            'method' => PaymentMethod::VNPAY,
+            'status' => PaymentStatus::REFUNDED,
+            'expires_at' => now()->addMinutes(15),
+        ]);
+
+        $refund = $payment->refunds()->create([
+            'amount' => '1850000.00',
+            'reason' => 'TICKET_ISSUANCE_FAILED',
+            'status' => \App\Enums\RefundStatus::COMPLETED,
+            'provider_refund_id' => 'VNP_REF_998877',
+        ]);
+
+        $outboxEvent = $this->outboxService->recordPaymentRefunded(
+            $payment,
+            $refund,
+            $sagaId,
+            $correlationId,
+            $causationId
+        );
+
+        $this->assertEquals('PaymentRefunded', $outboxEvent->event_type);
+        $this->assertEquals('PUBLISHED', $outboxEvent->status);
+
+        $this->rabbitFake->assertPublished('payment.refunded', function ($message) use (
+            $payment,
+            $refund,
+            $bookingId,
+            $sagaId,
+            $correlationId,
+            $causationId
+        ) {
+            $this->assertEquals('PaymentRefunded', $message['eventType']);
+            $this->assertEquals(1, $message['eventVersion']);
+            $this->assertEquals('payment-service', $message['producer']);
+            $this->assertEquals($sagaId, $message['sagaId']);
+            $this->assertEquals($correlationId, $message['correlationId']);
+            $this->assertEquals($causationId, $message['causationId']);
+
+            $payload = $message['payload'];
+            $this->assertEquals((string) $payment->id, $payload['paymentId']);
+            $this->assertEquals($bookingId, $payload['bookingId']);
+            $this->assertEquals((string) $refund->id, $payload['refundId']);
+            $this->assertEquals('1850000.00', $payload['amount']);
+            $this->assertEquals('TICKET_ISSUANCE_FAILED', $payload['reason']);
+            $this->assertEquals('VNP_REF_998877', $payload['providerRefundId']);
+            $this->assertEquals('REFUNDED', $payload['status']);
+
+            return true;
+        });
+    }
 }

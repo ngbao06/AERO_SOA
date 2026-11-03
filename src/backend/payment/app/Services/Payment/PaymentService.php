@@ -461,6 +461,8 @@ class PaymentService
                 'updated_at' => now(),
             ]);
 
+            $sagaId = $this->resolveSagaId($payment);
+
             // 8. Log Transaction Audit
             $this->paymentRepository->logTransaction([
                 'payment_id' => $payment->id,
@@ -469,11 +471,16 @@ class PaymentService
                 'status' => TransactionStatus::SUCCESS->value,
                 'provider_transaction_id' => $providerRefundId,
                 'raw_response' => [
+                    'sagaId' => $sagaId,
+                    'bookingId' => (string) $payment->booking_id,
                     'refundId' => (string) $refund->id,
                     'reason' => $reason,
                     'providerRefundId' => $providerRefundId,
                 ],
             ]);
+
+            // 9. Record PaymentRefunded domain event in Transactional Outbox
+            $this->outboxService->recordPaymentRefunded($payment, $refund, $sagaId);
 
             return [
                 'isSuccess' => true,
@@ -481,6 +488,8 @@ class PaymentService
                 'refund' => $refund,
             ];
         });
+
+        $this->outboxService->flushPendingAfterCommit();
 
         if (!($result['isSuccess'] ?? true)) {
             throw new BusinessRuleViolationException(

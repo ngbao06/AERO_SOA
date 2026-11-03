@@ -2,11 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Payment\RefundHandler;
 use App\Services\RabbitMQ\RabbitMQServiceInterface;
 use App\Services\Saga\InitiatePaymentCommandHandler;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
-use Throwable;
 
 class ConsumePaymentCommandsCommand extends Command
 {
@@ -16,11 +16,12 @@ class ConsumePaymentCommandsCommand extends Command
                             {--limit=0 : Process up to N messages and exit}
                             {--timeout=3 : Timeout in seconds waiting for messages}';
 
-    protected $description = 'Consume and process incoming Saga commands from RabbitMQ (InitiatePaymentCommand)';
+    protected $description = 'Consume and process incoming Saga commands from RabbitMQ (InitiatePaymentCommand, CancelPaymentCommand, RefundPaymentCommand)';
 
     public function handle(
         RabbitMQServiceInterface $rabbitMQService,
-        InitiatePaymentCommandHandler $initiatePaymentHandler
+        InitiatePaymentCommandHandler $initiatePaymentHandler,
+        RefundHandler $refundHandler
     ): int {
         $queue = $this->option('queue') ?: config('payment.rabbitmq.commands_queue', 'payment.commands.queue');
         $once = (bool) $this->option('once');
@@ -38,7 +39,7 @@ class ConsumePaymentCommandsCommand extends Command
 
         $processed = $rabbitMQService->consume(
             $queue,
-            function (array $envelope, string $rawBody) use ($initiatePaymentHandler) {
+            function (array $envelope, string $rawBody) use ($initiatePaymentHandler, $refundHandler) {
                 $eventType = $envelope['eventType'] ?? 'UNKNOWN';
                 $commandId = $envelope['commandId'] ?? 'N/A';
                 $sagaId = $envelope['sagaId'] ?? 'N/A';
@@ -52,6 +53,24 @@ class ConsumePaymentCommandsCommand extends Command
                         $isDuplicate = $result['isDuplicate'] ? ' (idempotent replay)' : '';
 
                         $this->info("Successfully processed InitiatePaymentCommand: paymentId [{$payment->id}]{$isDuplicate}");
+                        return true;
+
+                    case 'RefundPaymentCommand':
+                        $result = $refundHandler->handleRefundCommand($envelope);
+                        $paymentId = $result['paymentId'] ?? $result['payment']->id ?? 'N/A';
+                        $refundId = $result['refundId'] ?? $result['refund']->id ?? 'N/A';
+                        $isDuplicate = !empty($result['isDuplicate']) ? ' (idempotent replay)' : '';
+
+                        $this->info("Successfully processed RefundPaymentCommand: paymentId [{$paymentId}], refundId [{$refundId}]{$isDuplicate}");
+                        return true;
+
+                    case 'CancelPaymentCommand':
+                        $result = $refundHandler->handleCancelCommand($envelope);
+                        $paymentId = $result['paymentId'] ?? $result['payment']->id ?? 'N/A';
+                        $status = $result['status'] ?? 'CANCELLED';
+                        $isDuplicate = !empty($result['isDuplicate']) ? ' (idempotent replay)' : '';
+
+                        $this->info("Successfully processed CancelPaymentCommand: paymentId [{$paymentId}], status [{$status}]{$isDuplicate}");
                         return true;
 
                     default:

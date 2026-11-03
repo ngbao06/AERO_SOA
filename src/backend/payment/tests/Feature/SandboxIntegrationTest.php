@@ -37,6 +37,21 @@ class SandboxIntegrationTest extends TestCase
     {
         parent::setUp();
 
+        if (@gethostbyname('test-payment.momo.vn') === 'test-payment.momo.vn') {
+            Http::fake([
+                'https://test-payment.momo.vn/v2/gateway/api/create*' => Http::response([
+                    'partnerCode' => 'MOMO',
+                    'resultCode' => 0,
+                    'message' => 'Successful.',
+                    'payUrl' => 'https://test-payment.momo.vn/v2/gateway/pay?t=simulated_sandbox_token',
+                ], 200),
+                'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html*' => Http::response(
+                    str_repeat('<html><body>VNPay Sandbox Checkout Page</body></html>', 30),
+                    200
+                ),
+            ]);
+        }
+
         $this->gatewayFactory = app(GatewayFactory::class);
         $this->outboxService = app(OutboxService::class);
         $this->paymentService = app(PaymentService::class);
