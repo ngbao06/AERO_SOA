@@ -4,12 +4,13 @@ import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import yaml
-from src.backend.identity_notification.app.main import app as identity_app
-from src.backend.flight_catalog.app.main import app as flight_app
-from src.backend.booking_seat.app.main import app as booking_app
-from src.backend.payment.app.main import app as payment_app
-from src.backend.loyalty_voucher.app.main import app as loyalty_app
+
 from src.backend.analytics_reporting.app.main import app as analytics_app
+from src.backend.booking_seat.app.main import app as booking_app
+from src.backend.flight_catalog.app.main import app as flight_app
+from src.backend.identity_notification.app.main import app as identity_app
+from src.backend.loyalty_voucher.app.main import app as loyalty_app
+from src.backend.payment.app.main import app as payment_app
 
 CONTRACTS = [
     ("identity", "shared/contracts/identity_contract.yaml", identity_app),
