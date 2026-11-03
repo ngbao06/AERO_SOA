@@ -11,7 +11,7 @@ const formatVND = (val) => {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num);
 };
 
-export default function PaymentSummaryCard({ onConfirmPayment }) {
+export default function PaymentSummaryCard({ onConfirmPayment, isSubmitting = false }) {
   const { selectedFlight, cabinClass } = useSearchStore();
   const { passengers, passengerSeats, appliedVoucher, paymentMethod } = useBookingStore();
 
@@ -115,9 +115,10 @@ export default function PaymentSummaryCard({ onConfirmPayment }) {
             type="button"
             className="btn-confirm-payment"
             onClick={onConfirmPayment}
+            disabled={isSubmitting}
           >
             <QrCode size={19} strokeWidth={2.2} />
-            <span>Xác nhận thanh toán</span>
+            <span>{isSubmitting ? 'Đang tạo giao dịch...' : 'Xác nhận thanh toán'}</span>
             <ArrowRight size={17} strokeWidth={2.5} />
           </button>
         </div>

@@ -16,9 +16,22 @@ export default function SeatMapFuselage({
   passengers = [],
   onSelectSeat,
   onUnselectSeat,
+  occupiedSeats = null,
+  lockedSeats = null,
 }) {
   const activePaxId = activePassenger?.id;
   const showToast = useToastStore((state) => state.showToast);
+
+  // Helper kiểm tra ghế đã bán hoặc bị khóa
+  const isSeatOccupied = (code) => {
+    if (occupiedSeats && occupiedSeats instanceof Set) return occupiedSeats.has(code);
+    return OCCUPIED_SEATS.has(code);
+  };
+
+  const isSeatLocked = (code) => {
+    if (lockedSeats && lockedSeats instanceof Set) return lockedSeats.has(code);
+    return LOCKED_SEATS.has(code);
+  };
 
   // Tạo map tra cứu nhanh: seatCode -> { passengerId, passengerName, passengerNumber }
   const seatAssignedMap = {};
@@ -36,10 +49,10 @@ export default function SeatMapFuselage({
 
   const handleSeatClick = (seatCode, rowNum, colLetter, isBusiness) => {
     // 1. Kiểm tra nếu ghế đã bán
-    if (OCCUPIED_SEATS.has(seatCode)) return;
+    if (isSeatOccupied(seatCode)) return;
 
     // 2. Kiểm tra nếu ghế đang bị người khác khóa
-    if (LOCKED_SEATS.has(seatCode)) return;
+    if (isSeatLocked(seatCode)) return;
 
     // 3. Kiểm tra nếu chính hành khách đang chọn ghế này -> Click lại để hủy chọn
     const assignedInfo = seatAssignedMap[seatCode];
@@ -118,6 +131,8 @@ export default function SeatMapFuselage({
                 rowNum,
                 col,
                 isBusiness: true,
+                isOccupied: isSeatOccupied(seatCode),
+                isLocked: isSeatLocked(seatCode),
                 seatAssignedMap,
                 onSeatClick: () => handleSeatClick(seatCode, rowNum, col, true),
               });
@@ -134,6 +149,8 @@ export default function SeatMapFuselage({
                 rowNum,
                 col,
                 isBusiness: true,
+                isOccupied: isSeatOccupied(seatCode),
+                isLocked: isSeatLocked(seatCode),
                 seatAssignedMap,
                 onSeatClick: () => handleSeatClick(seatCode, rowNum, col, true),
               });
@@ -197,6 +214,8 @@ export default function SeatMapFuselage({
                   rowNum,
                   col,
                   isBusiness: false,
+                  isOccupied: isSeatOccupied(seatCode),
+                  isLocked: isSeatLocked(seatCode),
                   seatAssignedMap,
                   onSeatClick: () => handleSeatClick(seatCode, rowNum, col, false),
                 });
@@ -215,6 +234,8 @@ export default function SeatMapFuselage({
                   rowNum,
                   col,
                   isBusiness: false,
+                  isOccupied: isSeatOccupied(seatCode),
+                  isLocked: isSeatLocked(seatCode),
                   seatAssignedMap,
                   onSeatClick: () => handleSeatClick(seatCode, rowNum, col, false),
                 });
@@ -243,11 +264,11 @@ function renderSeatButton({
   rowNum,
   col,
   isBusiness,
+  isOccupied = false,
+  isLocked = false,
   seatAssignedMap,
   onSeatClick,
 }) {
-  const isOccupied = OCCUPIED_SEATS.has(seatCode);
-  const isLocked = LOCKED_SEATS.has(seatCode);
   const assignedInfo = seatAssignedMap[seatCode];
   const isSelectedByActive = assignedInfo?.isCurrentActive;
   const isSelectedByOtherInBooking = assignedInfo && !assignedInfo.isCurrentActive;

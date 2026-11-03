@@ -1,8 +1,9 @@
-import React from 'react';
-import { ArrowRight, ArrowLeft, Plane } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight, ArrowLeft, Plane, Loader2 } from 'lucide-react';
 import { useSearchStore } from '../../stores/useSearchStore';
 import { useBookingStore } from '../../stores/useBookingStore';
 import { useToastStore } from '../../stores/useToastStore';
+import bookingApi from '../../api/bookingApi';
 import { navigate } from '../../utils/navigation';
 import './BookingSeatSummaryCard.css';
 
@@ -14,8 +15,9 @@ const formatVND = (val) => {
 
 export default function BookingSeatSummaryCard({ activePassengerId, onSelectPassenger }) {
   const { selectedFlight, fromAirport, toAirport, departureDate, cabinClass } = useSearchStore();
-  const { passengers, passengerSeats, appliedVoucher } = useBookingStore();
+  const { passengers, passengerSeats, appliedVoucher, setLockData } = useBookingStore();
   const showToast = useToastStore((state) => state.showToast);
+  const [isLocking, setIsLocking] = useState(false);
 
   // Thông tin chuyến bay (fallback sang mock chuẩn nếu user vào trực tiếp)
   const flight = selectedFlight || {
@@ -60,8 +62,8 @@ export default function BookingSeatSummaryCard({ activePassengerId, onSelectPass
   const assignedSeatsCount = Object.keys(passengerSeats).length;
   const isAllSeatsAssigned = assignedSeatsCount === passengers.length;
 
-  // Chuyển sang bước thanh toán
-  const handleProceedToPayment = () => {
+  // Chuyển sang bước thanh toán với khóa ghế Redis phân tán
+  const handleProceedToPayment = async () => {
     // 1. Kiểm tra nếu chưa chọn bất kỳ ghế nào
     if (assignedSeatsCount === 0) {
       showToast('Vui lòng chọn chỗ ngồi cho chuyến bay trước khi tiếp tục thanh toán.', 'error');
@@ -78,7 +80,27 @@ export default function BookingSeatSummaryCard({ activePassengerId, onSelectPass
       return;
     }
 
-    showToast('Xác nhận chọn ghế thành công! Đang chuyển sang bước thanh toán...', 'success', 2500);
+    const flightId = selectedFlight?.flightId || selectedFlight?.id;
+    const seatNumbers = Object.values(passengerSeats).map((s) => s.seatCode);
+
+    if (flightId) {
+      setIsLocking(true);
+      try {
+        const lockRes = await bookingApi.lockSeats(flightId, seatNumbers);
+        const lockId = lockRes?.lockId || lockRes?.data?.lockId || `lock-${Date.now()}`;
+        const rawTokens = lockRes?.lockedSeats || lockRes?.data?.lockedSeats || [];
+        const tokens = rawTokens.map((item) => (typeof item === 'string' ? item : item.lockToken || item.seatNumber));
+        const expiresAt = lockRes?.expiresAt || Date.now() + 300000;
+        setLockData(lockId, tokens, expiresAt);
+        showToast('Đã giữ chỗ phân tán 5 phút trên Redis thành công!', 'success', 2500);
+      } catch (err) {
+        showToast(err.message || 'Không thể giữ chỗ ghế đã chọn. Vui lòng thử ghế khác.', 'error');
+        setIsLocking(false);
+        return;
+      }
+      setIsLocking(false);
+    }
+
     navigate('/booking/payment');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -202,9 +224,10 @@ export default function BookingSeatSummaryCard({ activePassengerId, onSelectPass
             type="button"
             className="btn-continue-payment"
             onClick={handleProceedToPayment}
+            disabled={isLocking}
           >
-            <span>Tiếp tục thanh toán</span>
-            <ArrowRight size={18} strokeWidth={2.5} />
+            <span>{isLocking ? 'Đang giữ chỗ...' : 'Tiếp tục thanh toán'}</span>
+            {isLocking ? <Loader2 size={18} className="animate-spin" /> : <ArrowRight size={18} strokeWidth={2.5} />}
           </button>
         </div>
       </div>

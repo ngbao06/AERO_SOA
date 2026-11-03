@@ -5,11 +5,14 @@ import SeatLockCountdown from '../components/booking/SeatLockCountdown';
 import SeatMapFuselage from '../components/booking/SeatMapFuselage';
 import SeatMapLegend from '../components/booking/SeatMapLegend';
 import BookingSeatSummaryCard from '../components/booking/BookingSeatSummaryCard';
+import { useSearchStore } from '../stores/useSearchStore';
 import { useBookingStore } from '../stores/useBookingStore';
 import { useToastStore } from '../stores/useToastStore';
+import bookingApi from '../api/bookingApi';
 import './SeatSelectionPage.css';
 
 export default function SeatSelectionPage() {
+  const selectedFlight = useSearchStore((state) => state.selectedFlight);
   const {
     passengers,
     passengerSeats,
@@ -19,10 +22,38 @@ export default function SeatSelectionPage() {
   } = useBookingStore();
   const showToast = useToastStore((state) => state.showToast);
 
+  const [occupiedSeats, setOccupiedSeats] = useState(null);
+  const [lockedSeats, setLockedSeats] = useState(null);
+
   // Cuộn lên đầu trang khi vào trang
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+
+  // Tải tình trạng ghế thực tế từ Flight / Booking service
+  useEffect(() => {
+    const flightId = selectedFlight?.flightId || selectedFlight?.id;
+    if (!flightId) return;
+
+    bookingApi.getFlightSeats(flightId)
+      .then((res) => {
+        const seats = res?.seats || res?.data?.seats || (Array.isArray(res) ? res : []);
+        const occ = new Set();
+        const lck = new Set();
+        seats.forEach((s) => {
+          if (s.status === 'SOLD' || s.status === 'BLOCKED') {
+            occ.add(s.seatNumber);
+          } else if (s.status === 'LOCKED') {
+            lck.add(s.seatNumber);
+          }
+        });
+        setOccupiedSeats(occ);
+        setLockedSeats(lck);
+      })
+      .catch((err) => {
+        console.warn('Could not fetch live seat map:', err);
+      });
+  }, [selectedFlight]);
 
   // Hành khách đang chọn ghế (mặc định là hành khách đầu tiên chưa chọn ghế hoặc hành khách 1)
   const [activePassengerId, setActivePassengerId] = useState(() => {
@@ -163,6 +194,8 @@ export default function SeatSelectionPage() {
                 activePassenger={activePassenger}
                 passengerSeats={passengerSeats}
                 passengers={passengers}
+                occupiedSeats={occupiedSeats}
+                lockedSeats={lockedSeats}
                 onSelectSeat={handleSelectSeat}
                 onUnselectSeat={handleUnselectSeat}
               />

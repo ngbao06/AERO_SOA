@@ -1,0 +1,55 @@
+import axiosClient from './axiosClient';
+
+export const bookingApi = {
+  // Lấy sơ đồ ghế và tình trạng ghế thực tế từ Booking/Flight service: GET /api/v1/flights/{flightId}/seats
+  getFlightSeats: async (flightId) => {
+    return axiosClient.get(`/flights/${flightId}/seats`);
+  },
+
+  // Khóa ghế phân tán qua Redis lock 5 phút (300s): POST /api/v1/seats/locks
+  lockSeats: async (flightId, seatNumbers) => {
+    return axiosClient.post('/seats/locks', {
+      flightId,
+      seatNumbers: Array.isArray(seatNumbers) ? seatNumbers : [seatNumbers],
+    });
+  },
+
+  // Giải phóng ghế đã khóa: DELETE /api/v1/seats/locks/{lockId}
+  releaseSeatLock: async (lockId) => {
+    return axiosClient.delete(`/seats/locks/${lockId}`);
+  },
+
+  // Tạo đơn đặt vé mới (PENDING_PAYMENT): POST /api/v1/bookings
+  createBooking: async (payload) => {
+    return axiosClient.post('/bookings', payload);
+  },
+
+  // Xem chi tiết đơn đặt vé: GET /api/v1/bookings/{bookingId}
+  getBooking: async (bookingId) => {
+    return axiosClient.get(`/bookings/${bookingId}`);
+  },
+
+  // Hủy đơn đặt vé: POST /api/v1/bookings/{bookingId}/cancel
+  cancelBooking: async (bookingId, reason = 'Passenger cancellation') => {
+    return axiosClient.post(`/bookings/${bookingId}/cancel`, { reason });
+  },
+
+  // Khởi tạo phiên thanh toán (VNPay / MoMo): POST /api/v1/payments
+  createPayment: async (payload, idempotencyKey) => {
+    const headers = {};
+    if (idempotencyKey) {
+      headers['Idempotency-Key'] = idempotencyKey;
+    }
+    return axiosClient.post('/payments', payload, { headers });
+  },
+
+  // Mock checkout hoàn tất thanh toán (Sprint 3 test flow): POST /api/v1/payments/mock-checkout
+  mockCheckout: async (paymentId, status = 'COMPLETED') => {
+    return axiosClient.post('/payments/mock-checkout', {
+      paymentId,
+      status,
+    });
+  },
+};
+
+export default bookingApi;

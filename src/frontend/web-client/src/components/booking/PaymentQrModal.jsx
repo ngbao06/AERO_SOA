@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, Clock, CheckCircle, ShieldCheck, Copy, Check } from 'lucide-react';
+import { X, Clock, CheckCircle, ShieldCheck, Copy, Check, Loader2 } from 'lucide-react';
 import { useBookingStore } from '../../stores/useBookingStore';
 import { useToastStore } from '../../stores/useToastStore';
+import bookingApi from '../../api/bookingApi';
 import './PaymentQrModal.css';
 
 const formatVND = (val) => {
@@ -11,16 +12,19 @@ const formatVND = (val) => {
 };
 
 export default function PaymentQrModal({ isOpen, onClose, onPaymentSuccess, totalAmount }) {
-  const { paymentMethod, contactInfo } = useBookingStore();
+  const { paymentMethod, contactInfo, createdBooking, createdPayment } = useBookingStore();
   const showToast = useToastStore((state) => state.showToast);
 
   const [secondsRemaining, setSecondsRemaining] = useState(300); // 5 phút
   const [copiedCode, setCopiedCode] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // Sinh mã giao dịch duy nhất cho phiên thanh toán
-  const [transactionId] = useState(() => `AERO-${Math.floor(100000 + Math.random() * 900000)}`);
-  const [pnrCode] = useState(() => `AE${Math.random().toString(36).substring(2, 6).toUpperCase()}`);
+  // Fallback nếu không có booking thực tế
+  const [fallbackTx] = useState(() => `AERO-${Math.floor(100000 + Math.random() * 900000)}`);
+  const [fallbackPnr] = useState(() => `AE${Math.random().toString(36).substring(2, 6).toUpperCase()}`);
+
+  const effectivePnr = createdBooking?.pnr || fallbackPnr;
+  const effectiveTxId = createdPayment?.paymentId || fallbackTx;
 
   const isMoMo = paymentMethod === 'MOMO';
 
@@ -50,27 +54,40 @@ export default function PaymentQrModal({ isOpen, onClose, onPaymentSuccess, tota
   const seconds = secondsRemaining % 60;
 
   const handleCopyOrderCode = () => {
-    navigator.clipboard?.writeText(transactionId);
+    navigator.clipboard?.writeText(effectiveTxId);
     setCopiedCode(true);
     showToast('Đã sao chép mã đơn hàng.', 'success', 2000);
     setTimeout(() => setCopiedCode(false), 2500);
   };
 
-  const handleSimulatePaymentComplete = () => {
+  const handleSimulatePaymentComplete = async () => {
     setIsProcessing(true);
     showToast('Đang kiểm tra và xác thực giao dịch qua cổng thanh toán...', 'info', 2000);
 
-    setTimeout(() => {
+    try {
+      let finalTx = effectiveTxId;
+      let finalPaidAt = new Date().toISOString();
+
+      if (createdPayment?.paymentId) {
+        const checkoutRes = await bookingApi.mockCheckout(createdPayment.paymentId, 'COMPLETED');
+        const checkoutData = checkoutRes?.data || checkoutRes;
+        finalTx = checkoutData?.transactionId || checkoutData?.paymentId || effectiveTxId;
+        finalPaidAt = checkoutData?.paidAt || finalPaidAt;
+      }
+
       setIsProcessing(false);
       onPaymentSuccess({
-        pnr: pnrCode,
-        transactionId,
+        pnr: effectivePnr,
+        transactionId: finalTx,
         paymentMethod: isMoMo ? 'Ví MoMo' : 'VNPAY-QR',
         amount: totalAmount,
-        paidAt: new Date().toISOString(),
+        paidAt: finalPaidAt,
         customerEmail: contactInfo.email || 'nguyenvanan@gmail.com',
       });
-    }, 1500);
+    } catch (err) {
+      setIsProcessing(false);
+      showToast(err.message || 'Xác nhận thanh toán không thành công. Vui lòng thử lại.', 'error');
+    }
   };
 
   return (
@@ -165,13 +182,13 @@ export default function PaymentQrModal({ isOpen, onClose, onPaymentSuccess, tota
               <div className="qr-meta-row">
                 <span className="qr-meta-label">Mã giao dịch:</span>
                 <span className="qr-meta-val copyable" onClick={handleCopyOrderCode} title="Bấm để sao chép">
-                  {transactionId}
+                  {effectiveTxId}
                   {copiedCode ? <Check size={14} className="copy-icon text-success" /> : <Copy size={14} className="copy-icon" />}
                 </span>
               </div>
               <div className="qr-meta-row">
-                <span className="qr-meta-label">Nội dung CK:</span>
-                <span className="qr-meta-val code-text">{pnrCode}</span>
+                <span className="qr-meta-label">Mã đặt chỗ (PNR):</span>
+                <span className="qr-meta-val code-text">{effectivePnr}</span>
               </div>
               <div className="qr-meta-row">
                 <span className="qr-meta-label">Cổng xử lý:</span>

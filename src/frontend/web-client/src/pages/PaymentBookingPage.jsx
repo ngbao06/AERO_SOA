@@ -6,15 +6,28 @@ import PaymentQrModal from '../components/booking/PaymentQrModal';
 import { useSearchStore } from '../stores/useSearchStore';
 import { useBookingStore } from '../stores/useBookingStore';
 import { useToastStore } from '../stores/useToastStore';
+import bookingApi from '../api/bookingApi';
 import { navigate } from '../utils/navigation';
 import './PaymentBookingPage.css';
 
 export default function PaymentBookingPage() {
   const { selectedFlight, cabinClass } = useSearchStore();
-  const { passengers, passengerSeats, appliedVoucher, setBookingResult } = useBookingStore();
+  const {
+    passengers,
+    passengerSeats,
+    appliedVoucher,
+    lockTokens,
+    paymentMethod,
+    createdBooking,
+    createdPayment,
+    setCreatedBooking,
+    setCreatedPayment,
+    setBookingResult,
+  } = useBookingStore();
   const showToast = useToastStore((state) => state.showToast);
 
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [isCreatingBooking, setIsCreatingBooking] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -44,6 +57,54 @@ export default function PaymentBookingPage() {
   }
 
   const finalTotal = Math.max(0, subtotalTickets + totalSeatFee - discountAmount);
+
+  // Xử lý tạo booking PENDING_PAYMENT và khởi tạo phiên thanh toán thật
+  const handleStartPayment = async () => {
+    const flightId = selectedFlight?.flightId || selectedFlight?.id;
+    if (!flightId) {
+      setIsQrModalOpen(true);
+      return;
+    }
+
+    setIsCreatingBooking(true);
+    try {
+      let currentBooking = createdBooking;
+      if (!currentBooking) {
+        const bookingPayload = {
+          flightId,
+          passengers: passengers.map((p) => ({
+            fullName: `${p.lastName} ${p.firstName}`.trim() || 'Hanh khach',
+            idCard: p.identityDocument || '079200001234',
+            seatNumber: passengerSeats[p.id]?.seatCode,
+            ticketType: cabinClass || 'ECONOMY',
+          })),
+          lockTokens: lockTokens && lockTokens.length > 0 ? lockTokens : Object.values(passengerSeats).map((s) => s.seatCode),
+          voucherCode: appliedVoucher?.code || undefined,
+        };
+        const bkRes = await bookingApi.createBooking(bookingPayload);
+        currentBooking = bkRes?.data || bkRes;
+        setCreatedBooking(currentBooking);
+        showToast(`Đã tạo đơn đặt vé ${currentBooking.pnr || ''} (PENDING_PAYMENT)`, 'info', 2500);
+      }
+
+      const bookingId = currentBooking?.bookingId || currentBooking?.id;
+      if (!createdPayment && bookingId) {
+        const payRes = await bookingApi.createPayment({
+          bookingId,
+          provider: paymentMethod === 'MOMO' ? 'MOMO' : 'VNPAY',
+          returnUrl: `${window.location.origin}/booking/result`,
+        });
+        const payData = payRes?.data || payRes;
+        setCreatedPayment(payData);
+      }
+
+      setIsQrModalOpen(true);
+    } catch (err) {
+      showToast(err.message || 'Không thể tạo đơn đặt chỗ hoặc khởi tạo giao dịch thanh toán.', 'error');
+    } finally {
+      setIsCreatingBooking(false);
+    }
+  };
 
   // Xử lý khi xác nhận thanh toán thành công qua QR
   const handlePaymentSuccess = (resultData) => {
@@ -76,7 +137,7 @@ export default function PaymentBookingPage() {
 
           {/* CỘT PHẢI: HIỆN TỔNG GIÁ + BUTTON XÁC NHẬN THANH TOÁN (STICKY) */}
           <div className="payment-summary-col">
-            <PaymentSummaryCard onConfirmPayment={() => setIsQrModalOpen(true)} />
+            <PaymentSummaryCard onConfirmPayment={handleStartPayment} isSubmitting={isCreatingBooking} />
           </div>
         </div>
       </div>

@@ -88,13 +88,25 @@ export const useBookingStore = create((set) => ({
   // 4. Ghế đã chọn (cho Giai đoạn 3)
   passengerSeats: {}, // { [paxId]: { seatCode: '12A', seatType: 'extra-legroom', fee: 150000, desc: 'Ghế cửa sổ • Để chân rộng' } }
   selectedSeats: [], // ['12A', '12B'] mảng mã ghế (tương thích ngược)
+  lockId: null, // Redis lockId
+  lockTokens: [], // Mảng lockToken từ /seats/locks
   lockExpiresAt: null, // Timestamp hết hạn giữ chỗ (5 phút)
 
-  // 5. Phương thức thanh toán & Kết quả đặt vé (cho Giai đoạn 4)
+  // 5. Đơn đặt vé & Phiên thanh toán thực tế (Sprint 3)
+  createdBooking: null, // { bookingId, pnr, status, totalAmount, expiresAt }
+  createdPayment: null, // { paymentId, paymentUrl, amount, provider }
   paymentMethod: 'VNPAY', // 'VNPAY' | 'MOMO'
   bookingResult: null, // { pnr, status, ticketId, paidAt, totalAmount, paymentMethod }
 
   // 6. Actions
+  setLockData: (lockId, lockTokens = [], expiresAt = null) => set({
+    lockId,
+    lockTokens,
+    lockExpiresAt: expiresAt,
+  }),
+
+  setCreatedBooking: (booking) => set({ createdBooking: booking }),
+  setCreatedPayment: (payment) => set({ createdPayment: payment }),
   setContactInfo: (info) => set((state) => ({
     contactInfo: { ...state.contactInfo, ...info }
   })),
