@@ -642,6 +642,8 @@ public class BookingSagaOrchestrator {
     private void releaseRedisLocks(UUID flightId, List<SeatRelease> releases) {
         seatLockManager.release(seatLockManager.handle(flightId,
                 releases.stream().map(SeatRelease::seatNumber).toList(), releases.get(0).owner()));
+        log.info("Seat compensation committed flightId={} seats={} ticketStatus=VOIDED; Redis owner-checked release completed",
+                flightId, releases.stream().map(SeatRelease::seatNumber).toList());
     }
 
     private boolean isCompensating(Booking booking) {
@@ -669,6 +671,8 @@ public class BookingSagaOrchestrator {
         state.setCompensationState(manual ? "MANUAL_REVIEW" : released && (!restoreRequired || restored) && !awaitingVoucher
                 ? "COMPLETED" : "PENDING");
         state.setState(manual ? "MANUAL_REVIEW" : "COMPLETED".equals(state.getCompensationState()) ? "COMPENSATED" : "COMPENSATING");
+        log.info("Booking compensation sagaId={} bookingId={} bookingStatus={} sagaState={} compensationState={}",
+                sagaId, booking.getId(), booking.getStatus(), state.getState(), state.getCompensationState());
     }
 
     private void appendHistoryOnce(SagaInstanceState state, String step, String result, JsonNode payload, UUID eventId) {
