@@ -14,6 +14,7 @@ from src.backend.flight_catalog.app.schemas.flight import (
 )
 from src.backend.flight_catalog.app.services.flight_service import FlightService
 from src.backend.shared.envelopes.response import PaginationMeta, ResponseEnvelope
+from src.backend.shared.exceptions.base import AppException, ErrorCode
 
 router = APIRouter(prefix="/flights", tags=["Flights"])
 
@@ -107,7 +108,13 @@ async def update_flight(
     req: FlightUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
-    if not (req.departure_time or req.arrival_time or req.base_price_economy or req.base_price_business):
+    if not (
+        req.departure_time
+        or req.arrival_time
+        or req.economy_price
+        or req.business_price
+        or req.plane_id
+    ):
         raise AppException(
             code=ErrorCode.VALIDATION_ERROR,
             message="At least one field must be provided to update flight.",

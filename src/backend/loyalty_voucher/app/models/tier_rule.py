@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Integer, String
+from sqlalchemy import Column, DateTime, Integer
 from sqlalchemy.dialects.postgresql import ENUM, UUID
 
 from src.backend.loyalty_voucher.app.core.database import Base

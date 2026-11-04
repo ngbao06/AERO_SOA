@@ -591,8 +591,8 @@ def test_crud_and_soft_delete():
 # 14. Contract Compliance: DELETE 204 No Content & PATCH Non-empty Body Enforcement
 @pytest.mark.asyncio
 async def test_strict_contract_delete_204_and_patch_body_enforcement():
-    from src.backend.flight_catalog.app.main import app as flight_catalog_app
     from src.backend.booking_seat.app.main import app as booking_seat_app
+    from src.backend.flight_catalog.app.main import app as flight_catalog_app
 
     # Verify DELETE routes in FastAPI have status_code=204
     for route in flight_catalog_app.routes:
@@ -631,6 +631,8 @@ async def test_payment_atomic_idempotency_claim_prevents_race_condition():
         claim_idempotency_key,
         release_idempotency_claim,
         save_idempotency_result,
+    )
+    from src.backend.payment.app.core.redis_idempotency import (
         get_redis_client as get_payment_redis,
     )
     r = get_payment_redis()
@@ -657,13 +659,14 @@ async def test_payment_atomic_idempotency_claim_prevents_race_condition():
 # 16. Verify PostgreSQL ENUM Column Mappings on SQLAlchemy Models
 def test_postgresql_enum_column_mappings():
     from sqlalchemy.dialects.postgresql import ENUM
-    from src.backend.flight_catalog.app.models.airport import AirportModel
-    from src.backend.flight_catalog.app.models.airline import AirlineModel
-    from src.backend.flight_catalog.app.models.plane import PlaneModel
-    from src.backend.flight_catalog.app.models.flight import FlightModel
+
     from src.backend.booking_seat.app.models.booking import BookingModel
     from src.backend.booking_seat.app.models.seat import SeatModel
     from src.backend.booking_seat.app.models.ticket import TicketModel
+    from src.backend.flight_catalog.app.models.airline import AirlineModel
+    from src.backend.flight_catalog.app.models.airport import AirportModel
+    from src.backend.flight_catalog.app.models.flight import FlightModel
+    from src.backend.flight_catalog.app.models.plane import PlaneModel
     from src.backend.identity_notification.app.models.user import UserModel
     from src.backend.loyalty_voucher.app.models.member import LoyaltyMemberModel
     from src.backend.loyalty_voucher.app.models.tier_rule import TierRuleModel

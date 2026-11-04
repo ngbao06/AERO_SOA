@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Numeric, String
+from sqlalchemy import Column, DateTime, Numeric
 from sqlalchemy.dialects.postgresql import ENUM, UUID
 
 from src.backend.booking_seat.app.core.database import Base

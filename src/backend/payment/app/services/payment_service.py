@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.payment.app.clients.booking_client import BookingClient
 from src.backend.payment.app.core.redis_idempotency import (
-    check_and_set_idempotency,
     claim_idempotency_key,
     release_idempotency_claim,
     save_idempotency_result,
