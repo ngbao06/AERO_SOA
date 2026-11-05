@@ -1,4 +1,18 @@
+import os
+from pathlib import Path
+
 from src.backend.shared.config import BaseServiceSettings
+
+
+def _get_encryption_key() -> str:
+    # 1. Read from environment variable
+    if env_key := os.getenv("IDENTITY_DOC_ENCRYPTION_KEY"):
+        return env_key
+    # 2. Read from development key file (ignored in git)
+    key_path = Path(".keys/doc_encryption.key")
+    if key_path.exists():
+        return key_path.read_text(encoding="utf-8").strip()
+    return ""
 
 
 class Settings(BaseServiceSettings):
@@ -21,6 +35,9 @@ class Settings(BaseServiceSettings):
     # Mailpit SMTP
     SMTP_HOST: str = "127.0.0.1"
     SMTP_PORT: int = 1025
+
+    # Identity document symmetric encryption (Fernet)
+    IDENTITY_DOC_ENCRYPTION_KEY: str = _get_encryption_key()
 
 
 settings = Settings()

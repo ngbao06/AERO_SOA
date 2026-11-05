@@ -1,4 +1,3 @@
-import uuid
 from typing import List
 
 from fastapi import APIRouter, Path, Query, status
@@ -30,11 +29,10 @@ async def list_notifications(
     operation_id="createNotificationCampaign",
 )
 async def create_campaign(req: CreateCampaignRequest):
-    return ResponseEnvelope.success_response(
-        data=CampaignCreatedData(
-            campaignId=f"camp_{uuid.uuid4().hex[:8]}",
-            status="SCHEDULED",
-        )
+    raise AppException(
+        code=ErrorCode.NOT_IMPLEMENTED,
+        message="Notification campaign management is scheduled for Sprint 4+ and not implemented in Sprint 3.",
+        status_code=501,
     )
 
 
@@ -45,12 +43,10 @@ async def create_campaign(req: CreateCampaignRequest):
     operation_id="sendNotificationCampaign",
 )
 async def send_campaign(campaign_id: str = Path(..., alias="campaignId")):
-    return ResponseEnvelope.success_response(
-        data=CampaignQueuedData(
-            campaignId=campaign_id,
-            status="QUEUED",
-            queuedCount=0,
-        )
+    raise AppException(
+        code=ErrorCode.NOT_IMPLEMENTED,
+        message="Notification campaign delivery is scheduled for Sprint 4+ and not implemented in Sprint 3.",
+        status_code=501,
     )
 
 

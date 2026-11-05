@@ -3,7 +3,12 @@ from typing import List, Tuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.backend.identity_notification.app.core.security import hash_password, verify_password
+from src.backend.identity_notification.app.core.security import (
+    decrypt_document,
+    encrypt_document,
+    hash_password,
+    verify_password,
+)
 from src.backend.identity_notification.app.models.user import UserModel
 from src.backend.identity_notification.app.repositories.user_repository import UserRepository
 from src.backend.identity_notification.app.schemas.user import (
@@ -24,6 +29,11 @@ class UserService:
         self.user_repo = UserRepository(session)
 
     def _to_profile(self, user: UserModel) -> UserProfile:
+        doc_plaintext = (
+            decrypt_document(user.identity_document_encrypted)
+            if user.identity_document_encrypted
+            else None
+        )
         return UserProfile(
             userId=str(user.id),
             email=user.email,
@@ -32,7 +42,7 @@ class UserService:
             status=user.status,
             phone=user.phone,
             dateOfBirth=user.date_of_birth.isoformat() if user.date_of_birth else None,
-            identityDocument=user.identity_document_encrypted,
+            identityDocument=doc_plaintext,
             createdAt=user.created_at.isoformat() if user.created_at else None,
         )
 
@@ -65,7 +75,9 @@ class UserService:
         if req.date_of_birth is not None:
             user.date_of_birth = datetime.strptime(req.date_of_birth, "%Y-%m-%d").date()
         if req.identity_document is not None:
-            user.identity_document_encrypted = req.identity_document
+            user.identity_document_encrypted = (
+                encrypt_document(req.identity_document) if req.identity_document else None
+            )
 
         await self.session.flush()
         return self._to_profile(user)

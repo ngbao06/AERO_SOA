@@ -4,6 +4,7 @@ from typing import List, Optional, Tuple
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.backend.identity_notification.app.core.security import encrypt_document
 from src.backend.identity_notification.app.models.user import UserModel
 
 
@@ -35,6 +36,7 @@ class UserRepository:
         full_name: str,
         phone: Optional[str] = None,
         date_of_birth=None,
+        identity_document: Optional[str] = None,
         role: str = "PASSENGER",
         status: str = "PENDING_VERIFICATION",
     ) -> UserModel:
@@ -44,6 +46,7 @@ class UserRepository:
             full_name=full_name,
             phone=phone,
             date_of_birth=date_of_birth,
+            identity_document_encrypted=encrypt_document(identity_document) if identity_document else None,
             role=role,
             status=status,
         )

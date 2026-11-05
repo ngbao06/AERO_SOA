@@ -1,6 +1,10 @@
-import random
+import asyncio
+import logging
+import secrets
+import smtplib
 import string
 from datetime import datetime, timezone
+from email.message import EmailMessage
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -60,10 +64,36 @@ class AuthService:
             status="PENDING_VERIFICATION",
         )
 
-        # Generate genuine 6-digit OTP and store in Redis with 10min TTL
-        otp_code = "".join(random.choices(string.digits, k=6))
+        # Generate cryptographically secure 6-digit OTP using secrets and store in Redis with 10min TTL
+        otp_code = "".join(secrets.choice(string.digits) for _ in range(6))
         r = get_redis_client()
         await r.set(f"otp:{user.email}", otp_code, ex=600)
+
+        # Dispatch verification email to Mailpit SMTP asynchronously (non-blocking thread)
+        msg = EmailMessage()
+        msg["Subject"] = "Mã xác thực tài khoản AERO_SOA"
+        msg["From"] = "no-reply@aero.test"
+        msg["To"] = user.email
+        msg.set_content(
+            f"Xin chào {user.full_name},\n\n"
+            f"Mã OTP xác thực tài khoản AERO_SOA của bạn là: {otp_code}\n"
+            f"Mã này có hiệu lực trong 10 phút (tối đa 5 lần thử).\n\n"
+            f"Trân trọng,\nĐội ngũ AERO_SOA"
+        )
+
+        def _send_mail():
+            with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=5.0) as smtp:
+                smtp.send_message(msg)
+
+        try:
+            await asyncio.to_thread(_send_mail)
+        except Exception as exc:
+            logging.getLogger(__name__).error(f"Failed to deliver verification email to {user.email}: {exc}")
+            raise AppException(
+                code=ErrorCode.SERVICE_UNAVAILABLE,
+                message="Failed to deliver verification email. Please check your email configuration and try again.",
+                status_code=503,
+            ) from exc
 
         return RegisterResponseData(
             userId=str(user.id),
@@ -81,8 +111,19 @@ class AuthService:
             )
 
         r = get_redis_client()
+        attempts_key = f"otp:attempts:{req.email}"
+        attempts = int(await r.get(attempts_key) or 0)
+        if attempts >= 5:
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="Exceeded maximum verification attempts (5). Please request a new OTP code.",
+                status_code=400,
+            )
+
         stored_otp = await r.get(f"otp:{req.email}")
         if not stored_otp or stored_otp != req.code:
+            await r.incr(attempts_key)
+            await r.expire(attempts_key, 600)
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
                 message="Invalid or expired OTP verification code.",
@@ -90,6 +131,7 @@ class AuthService:
             )
 
         await r.delete(f"otp:{req.email}")
+        await r.delete(attempts_key)
 
         user.status = "ACTIVE"
         user.email_verified_at = datetime.now(timezone.utc)
@@ -107,6 +149,13 @@ class AuthService:
                 code=ErrorCode.INVALID_CREDENTIALS,
                 message="Invalid email address or password.",
                 status_code=401,
+            )
+
+        if user.status == "PENDING_VERIFICATION":
+            raise AppException(
+                code=ErrorCode.ACCOUNT_NOT_VERIFIED,
+                message="Account pending verification. Please verify your email before logging in.",
+                status_code=403,
             )
 
         if user.status in ("SUSPENDED", "INACTIVE"):
@@ -203,11 +252,23 @@ class AuthService:
         refresh_token: Optional[str] = None,
     ) -> None:
         if access_token:
-            await blacklist_token(
-                access_token, ttl_seconds=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
-            )
+            jti = None
+            ttl = settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+            try:
+                payload = decode_token(access_token)
+                jti = payload.get("jti")
+                exp = payload.get("exp")
+                if exp:
+                    now = int(datetime.now(timezone.utc).timestamp())
+                    ttl = max(1, exp - now)
+            except Exception:
+                pass
+            await blacklist_token(access_token, ttl_seconds=ttl, jti=jti)
         if refresh_token:
-            payload = decode_token(refresh_token)
-            uid = payload.get("userId") or payload.get("sub")
-            if uid:
-                await revoke_refresh_token(uid)
+            try:
+                payload = decode_token(refresh_token)
+                uid = payload.get("userId") or payload.get("sub")
+                if uid:
+                    await revoke_refresh_token(uid)
+            except Exception:
+                pass

@@ -1,6 +1,6 @@
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class RegisterRequest(BaseModel):
@@ -24,8 +24,17 @@ class RegisterResponseData(BaseModel):
 class VerifyEmailRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    email: str
-    code: str = Field(..., min_length=6, max_length=6, example="123456")
+    token: str = Field(
+        ...,
+        validation_alias=AliasChoices("token", "code"),
+        serialization_alias="token",
+        example="123456",
+    )
+    email: Optional[str] = None
+
+    @property
+    def code(self) -> str:
+        return self.token
 
 
 class VerifyEmailResponseData(BaseModel):

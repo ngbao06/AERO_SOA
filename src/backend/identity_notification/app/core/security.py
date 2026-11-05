@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -5,6 +6,7 @@ from typing import Optional
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from cryptography.fernet import Fernet
 
 try:
     import bcrypt
@@ -87,6 +89,7 @@ def create_access_token(
         "role": role,
         "iss": "aero-identity-service",
         "aud": "aero-microservices",
+        "jti": str(uuid.uuid4()),
         "iat": int(now.timestamp()),
         "exp": int((now + expire_delta).timestamp()),
     }
@@ -119,3 +122,24 @@ def decode_token(token: str) -> dict:
         algorithms=["RS256"],
         options={"verify_aud": False},
     )
+
+
+def encrypt_document(document: str) -> str:
+    """Encrypts identity document plaintext using symmetric Fernet key."""
+    if not document:
+        return ""
+    key = settings.IDENTITY_DOC_ENCRYPTION_KEY.encode()
+    f = Fernet(key)
+    return f.encrypt(document.encode("utf-8")).decode("utf-8")
+
+
+def decrypt_document(encrypted_document: str) -> str:
+    """Decrypts encrypted identity document to plaintext."""
+    if not encrypted_document:
+        return ""
+    try:
+        key = settings.IDENTITY_DOC_ENCRYPTION_KEY.encode()
+        f = Fernet(key)
+        return f.decrypt(encrypted_document.encode("utf-8")).decode("utf-8")
+    except Exception:
+        return encrypted_document

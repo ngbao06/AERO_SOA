@@ -1,34 +1,13 @@
-from pathlib import Path
 from typing import Optional, Set, Tuple
 
-import jwt
+import httpx
 
 from src.backend.shared.envelopes.response import ResponseEnvelope
 from src.backend.shared.exceptions.base import ErrorCode
 from src.gateway.api_gateway.app.core.config import settings
 
-# Cached RSA public key
-_PUBLIC_KEY: Optional[str] = None
-
 # Valid standardized RBAC roles in AERO_SOA
 VALID_ROLES: Set[str] = {"PASSENGER", "GATE_AGENT", "ADMIN"}
-
-
-def get_jwt_public_key() -> str:
-    global _PUBLIC_KEY
-    if _PUBLIC_KEY:
-        return _PUBLIC_KEY
-
-    key_path = Path(settings.JWT_PUBLIC_KEY_PATH)
-    if not key_path.is_absolute():
-        key_path = Path(__file__).resolve().parents[5] / settings.JWT_PUBLIC_KEY_PATH
-
-    if key_path.exists():
-        _PUBLIC_KEY = key_path.read_text(encoding="utf-8")
-        return _PUBLIC_KEY
-
-    return ""
-
 
 # Public endpoints accessible without authentication
 PUBLIC_PATHS: Set[Tuple[str, str]] = {
@@ -45,10 +24,6 @@ PUBLIC_PATHS: Set[Tuple[str, str]] = {
     ("GET", "/api/v1/airports"),
     ("POST", "/api/v1/vouchers/validate"),
     ("GET", "/api/v1/tier-rules"),
-    ("POST", "/api/v1/seats/locks"),
-    ("POST", "/api/v1/bookings"),
-    ("POST", "/api/v1/payments"),
-    ("POST", "/api/v1/payments/mock-checkout"),
     ("GET", "/health"),
     ("GET", "/ready"),
 }
@@ -57,10 +32,6 @@ PUBLIC_PATHS: Set[Tuple[str, str]] = {
 def is_public_endpoint(method: str, path: str) -> bool:
     m = method.upper()
     if (m, path) in PUBLIC_PATHS:
-        return True
-
-    # Guest/passenger seat lock release
-    if m == "DELETE" and path.startswith("/api/v1/seats/locks/"):
         return True
 
     # Public passenger flight availability, seats, and flight detail (APIs.md Section 4.2)
@@ -89,8 +60,16 @@ def is_admin_endpoint(method: str, path: str) -> bool:
     if path.startswith("/api/v1/airports/") and m == "GET":
         return True
 
-    # User management
+    # User profile / self-management is for the current authenticated user (APIs.md Section 3.2)
+    if path == "/api/v1/users/me" or path.startswith("/api/v1/users/me/"):
+        return False
+
+    # User administration (APIs.md Section 3.3)
     if path == "/api/v1/users" or path.startswith("/api/v1/users/"):
+        return True
+
+    # Loyalty adjustment on another user requires ADMIN (APIs.md Section 7.2)
+    if "/api/v1/loyalty/users/" in path and path.endswith("/adjustments"):
         return True
 
     # Reports & Analytics
@@ -116,68 +95,75 @@ def is_admin_endpoint(method: str, path: str) -> bool:
     return False
 
 
-def verify_and_extract_claims(
+async def verify_and_extract_claims(
     auth_header: Optional[str],
-) -> Tuple[Optional[dict], Optional[ResponseEnvelope]]:
+    req_id: Optional[str] = None,
+    client: Optional[httpx.AsyncClient] = None,
+) -> Tuple[Optional[dict], Optional[ResponseEnvelope], int]:
     """
-    Strictly verifies Bearer JWT token using RS256 with Identity Service public key.
-    Rejects HS256 tokens and validates standardized roles (PASSENGER, GATE_AGENT, ADMIN).
-    Never throws unhandled exceptions out to the reverse proxy.
+    Verifies Bearer JWT token by calling Identity Service REST API:
+    GET /api/v1/auth/verify
+    Forwards Bearer token and X-Request-Id.
+    Identity verifies RS256 signature, expiry, blacklist/revocation, role, and active user status.
+    Fail-closed: Returns 503 UPSTREAM_UNAVAILABLE if Identity service is down.
     """
     if not auth_header or not auth_header.startswith("Bearer "):
-        return None, ResponseEnvelope.fail(
+        envelope = ResponseEnvelope.fail(
             code=ErrorCode.UNAUTHORIZED.value,
             message="Missing or malformed Authorization Bearer header.",
+            request_id=req_id,
         )
+        return None, envelope, 401
 
     token = auth_header[7:].strip()
     if not token or token in ("undefined", "null"):
-        return None, ResponseEnvelope.fail(
+        envelope = ResponseEnvelope.fail(
             code=ErrorCode.UNAUTHORIZED.value,
             message="Invalid authentication token provided.",
+            request_id=req_id,
         )
+        return None, envelope, 401
 
-    key = get_jwt_public_key()
-    if not key or "BEGIN PUBLIC KEY" not in key:
-        return None, ResponseEnvelope.fail(
-            code=ErrorCode.INTERNAL_SERVER_ERROR.value,
-            message="Server public key is not configured for RS256 token verification.",
-        )
+    verify_url = f"{settings.IDENTITY_SERVICE_URL}/api/v1/auth/verify"
+    headers = {
+        "Authorization": auth_header,
+        "Accept": "application/json",
+    }
+    if req_id:
+        headers["X-Request-Id"] = req_id
 
     try:
-        payload = jwt.decode(
-            token,
-            key,
-            algorithms=["RS256"],
-            options={"verify_aud": False},
-        )
-    except jwt.ExpiredSignatureError:
-        return None, ResponseEnvelope.fail(
-            code=ErrorCode.TOKEN_EXPIRED.value,
-            message="Authentication token has expired.",
-        )
-    except jwt.InvalidAlgorithmError:
-        return None, ResponseEnvelope.fail(
-            code=ErrorCode.UNAUTHORIZED.value,
-            message="Invalid token algorithm. Only RS256 tokens are accepted.",
-        )
-    except jwt.PyJWTError as e:
-        return None, ResponseEnvelope.fail(
-            code=ErrorCode.UNAUTHORIZED.value,
-            message=f"Invalid authentication token: {str(e)}",
-        )
-    except Exception as exc:
-        return None, ResponseEnvelope.fail(
-            code=ErrorCode.UNAUTHORIZED.value,
-            message=f"Authentication token verification failed: {str(exc)}",
-        )
+        should_close = False
+        active_client = client
+        if active_client is None:
+            active_client = httpx.AsyncClient(timeout=10.0)
+            should_close = True
+        try:
+            resp = await active_client.get(verify_url, headers=headers, timeout=10.0)
+        finally:
+            if should_close:
+                await active_client.aclose()
 
-    # Validate standardized RBAC role
-    role = payload.get("role")
-    if role not in VALID_ROLES:
-        return None, ResponseEnvelope.fail(
-            code=ErrorCode.FORBIDDEN.value,
-            message=f"Invalid or deprecated role '{role}'. Valid roles are: {', '.join(sorted(VALID_ROLES))}",
-        )
+        if resp.status_code == 200:
+            data = resp.json()
+            claims = data.get("data")
+            return claims, None, 200
 
-    return payload, None
+        try:
+            err_json = resp.json()
+            err_envelope = ResponseEnvelope.model_validate(err_json)
+        except Exception:
+            err_envelope = ResponseEnvelope.fail(
+                code=ErrorCode.UNAUTHORIZED.value if resp.status_code < 500 else ErrorCode.UPSTREAM_UNAVAILABLE.value,
+                message=resp.text or "Authentication verification failed.",
+                request_id=req_id,
+            )
+        return None, err_envelope, resp.status_code
+
+    except (httpx.ConnectError, httpx.TimeoutException, Exception) as exc:
+        err_envelope = ResponseEnvelope.fail(
+            code=ErrorCode.UPSTREAM_UNAVAILABLE.value,
+            message=f"Authentication service temporarily unavailable: {str(exc)}",
+            request_id=req_id,
+        )
+        return None, err_envelope, 503

@@ -37,14 +37,22 @@ async def revoke_refresh_token(user_id: str) -> None:
     await r.delete(key)
 
 
-async def blacklist_token(token: str, ttl_seconds: int = 900) -> None:
+async def blacklist_token(token: str, ttl_seconds: int = 900, jti: Optional[str] = None) -> None:
     r = get_redis_client()
     key = f"blacklist:token:{token}"
     await r.set(key, "revoked", ex=ttl_seconds)
+    if jti:
+        await r.set(f"blacklist:jti:{jti}", "revoked", ex=ttl_seconds)
 
 
-async def is_token_blacklisted(token: str) -> bool:
+async def is_token_blacklisted(token: str, jti: Optional[str] = None) -> bool:
     r = get_redis_client()
     key = f"blacklist:token:{token}"
     res = await r.get(key)
-    return res is not None
+    if res is not None:
+        return True
+    if jti:
+        res_jti = await r.get(f"blacklist:jti:{jti}")
+        if res_jti is not None:
+            return True
+    return False
