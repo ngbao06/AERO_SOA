@@ -14,9 +14,9 @@ export function filterFlights(flights, filters) {
     ));
     if (!matchesTime) return false;
 
-    const price = flight.prices?.economy ?? flight.priceEconomy;
+    const price = flight.prices?.economy ?? flight.priceEconomy ?? flight.economyPrice;
     if (price == null || (filters.maxPrice && price > filters.maxPrice)) return false;
-    return filters.cabinClass !== 'BUSINESS' || flight.prices?.business != null;
+    return filters.cabinClass !== 'BUSINESS' || (flight.prices?.business != null || flight.businessPrice != null);
   });
 }
 

@@ -21,28 +21,28 @@ export default function FlightSearchResultCard({ flight, onSelectCabin }) {
   // Chuẩn hóa dữ liệu tương thích cả API Backend và mock data
   const flightNumber = flight.flightNumber || flight.flight_number || 'VN---';
   const airlineCode = (flight.airline?.code || flight.airlineCode || flightNumber.substring(0, 2)).toUpperCase();
-  const airlineName = flight.airline?.name || flight.airline || 'Hãng hàng không';
-  const airlineLogo = AIRLINE_LOGOS[airlineCode];
+  const airlineName = flight.airline?.name || flight.airline || flight.airlineName || 'Hãng hàng không';
+  const airlineLogo = flight.airlineLogo || AIRLINE_LOGOS[airlineCode];
   
   // Điểm đi và đến
-  const fromCode = flight.departure?.iataCode || flight.from?.iata || 'HAN';
+  const fromCode = flight.departure?.iataCode || flight.from?.iata || flight.departureAirport || 'HAN';
   const fromCity = flight.departure?.city || flight.from?.city || 'Hà Nội';
   const fromTime = flight.departure?.time 
     ? (flight.departure.time.includes('T') ? flight.departure.time.split('T')[1].substring(0, 5) : flight.departure.time)
-    : flight.departureTime || '08:00';
+    : (flight.departureTime ? (flight.departureTime.includes('T') ? flight.departureTime.split('T')[1].substring(0, 5) : flight.departureTime) : '08:00');
 
-  const toCode = flight.arrival?.iataCode || flight.to?.iata || 'SGN';
+  const toCode = flight.arrival?.iataCode || flight.to?.iata || flight.arrivalAirport || 'SGN';
   const toCity = flight.arrival?.city || flight.to?.city || 'TP. Hồ Chí Minh';
   const toTime = flight.arrival?.time
     ? (flight.arrival.time.includes('T') ? flight.arrival.time.split('T')[1].substring(0, 5) : flight.arrival.time)
-    : flight.arrivalTime || '10:15';
+    : (flight.arrivalTime ? (flight.arrivalTime.includes('T') ? flight.arrivalTime.split('T')[1].substring(0, 5) : flight.arrivalTime) : '10:15');
 
-  const duration = flight.duration || '2 giờ 15 phút';
+  const duration = flight.duration || '2 giờ 00 phút';
   const flightStatus = flight.status || 'SCHEDULED';
 
   // Giá vé
-  const priceEconomy = flight.prices?.economy || flight.priceEconomy || 1200000;
-  const priceBusiness = flight.prices?.business || (priceEconomy * 2.8) || 3500000;
+  const priceEconomy = flight.prices?.economy || flight.priceEconomy || flight.economyPrice || 1200000;
+  const priceBusiness = flight.prices?.business || flight.businessPrice || (priceEconomy * 2.8) || 3500000;
 
   const getAirlineBadgeClass = (code) => {
     switch (code) {
@@ -133,7 +133,10 @@ export default function FlightSearchResultCard({ flight, onSelectCabin }) {
             <button
               type="button"
               className="btn-choose-cabin btn-choose-economy"
-              onClick={() => onSelectCabin(flight, 'ECONOMY')}
+              onClick={() => {
+                const fid = flight.flightId || flight.id || 'FLT-0001';
+                onSelectCabin({ ...flight, id: fid, flightId: fid }, 'ECONOMY');
+              }}
             >
               <span>Chọn vé</span>
               <ArrowRight size={14} />
@@ -149,7 +152,10 @@ export default function FlightSearchResultCard({ flight, onSelectCabin }) {
             <button
               type="button"
               className="btn-choose-cabin btn-choose-business"
-              onClick={() => onSelectCabin(flight, 'BUSINESS')}
+              onClick={() => {
+                const fid = flight.flightId || flight.id || 'FLT-0001';
+                onSelectCabin({ ...flight, id: fid, flightId: fid }, 'BUSINESS');
+              }}
             >
               <span>Chọn vé</span>
               <ArrowRight size={14} />

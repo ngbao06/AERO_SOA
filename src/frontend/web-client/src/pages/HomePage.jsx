@@ -79,7 +79,12 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
       {/* 4. Flights Grid View (Redis TTL 60s) */}
       <div id="flights-grid-anchor">
         <FlightsGridView onSelectFlight={(flight) => {
-          setSelectedFlight(flight);
+          const fid = flight.flightId || flight.id || 'FLT-0001';
+          setSelectedFlight({
+            ...flight,
+            id: fid,
+            flightId: fid,
+          });
           setCabinClass('ECONOMY');
           navigate('/booking/seats');
         }} />

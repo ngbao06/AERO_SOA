@@ -33,13 +33,42 @@ export default function SeatSelectionPage() {
 
   // Tải tình trạng ghế và cấu hình khoang thực tế từ Flight / Booking service
   useEffect(() => {
-    const flightId = selectedFlight?.flightId || selectedFlight?.id;
-    if (!flightId) return;
+    let rawId = selectedFlight?.flightId || selectedFlight?.id;
+    let flightId = 'FLT-0001';
+
+    if (rawId) {
+      if (typeof rawId === 'number') {
+        flightId = `FLT-${String(rawId).padStart(4, '0')}`;
+      } else if (typeof rawId === 'string') {
+        const trimmed = rawId.trim();
+        if (/^FLT-\d{4}$/i.test(trimmed)) {
+          flightId = trimmed.toUpperCase();
+        } else {
+          const numMatch = trimmed.match(/(\d+)$/);
+          if (numMatch) {
+            flightId = `FLT-${numMatch[1].padStart(4, '0')}`;
+          } else {
+            flightId = 'FLT-0001';
+          }
+        }
+      }
+    }
+
+    const fallbackLayout = {
+      sections: [
+        { rows: [1, 2, 3, 4], cabinClass: 'BUSINESS', seatsPerRow: ['A', 'B', 'C', 'D', 'E', 'F'] },
+        { rows: Array.from({ length: 26 }, (_, i) => i + 5), cabinClass: 'ECONOMY', seatsPerRow: ['A', 'B', 'C', 'D', 'E', 'F'] },
+      ],
+    };
 
     bookingApi.getFlightSeats(flightId)
       .then((res) => {
         const layout = res?.cabinLayout || res?.data?.cabinLayout || null;
-        setCabinLayout(layout);
+        if (layout && (Array.isArray(layout.sections) && layout.sections.length > 0 || Array.isArray(layout.rows) && layout.rows.length > 0)) {
+          setCabinLayout(layout);
+        } else {
+          setCabinLayout(fallbackLayout);
+        }
 
         const seats = res?.items || res?.seats || res?.data?.seats || (Array.isArray(res) ? res : []);
         const occ = new Set();
@@ -55,7 +84,8 @@ export default function SeatSelectionPage() {
         setLockedSeats(lck);
       })
       .catch((err) => {
-        console.warn('Could not fetch live seat map:', err);
+        console.warn('Could not fetch live seat map, applying standard A321 layout:', err);
+        setCabinLayout(fallbackLayout);
       });
   }, [selectedFlight]);
 

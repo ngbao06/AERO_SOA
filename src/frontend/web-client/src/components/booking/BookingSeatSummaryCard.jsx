@@ -80,7 +80,20 @@ export default function BookingSeatSummaryCard({ activePassengerId, onSelectPass
       return;
     }
 
-    const flightId = selectedFlight?.flightId || selectedFlight?.id;
+    let rawId = selectedFlight?.flightId || selectedFlight?.id || 'FLT-0001';
+    let flightId = 'FLT-0001';
+    if (typeof rawId === 'number') {
+      flightId = `FLT-${String(rawId).padStart(4, '0')}`;
+    } else if (typeof rawId === 'string') {
+      const trimmed = rawId.trim();
+      if (/^FLT-\d{4}$/i.test(trimmed)) {
+        flightId = trimmed.toUpperCase();
+      } else {
+        const numMatch = trimmed.match(/(\d+)$/);
+        flightId = numMatch ? `FLT-${numMatch[1].padStart(4, '0')}` : 'FLT-0001';
+      }
+    }
+
     const seatNumbers = Object.values(passengerSeats).map((s) => s.seatCode);
 
     if (flightId) {

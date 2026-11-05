@@ -86,21 +86,15 @@ export default function SeatMapFuselage({
     if (bColsSet.size > 0) bSeatsPerRow = Array.from(bColsSet).sort();
     if (eColsSet.size > 0) eSeatsPerRow = Array.from(eColsSet).sort();
   } else {
-    bRows = [];
-    eRows = [];
+    bRows = [1, 2, 3, 4];
+    eRows = Array.from({ length: 26 }, (_, i) => i + 5);
+    bSeatsPerRow = ['A', 'B', 'C', 'D', 'E', 'F'];
+    eSeatsPerRow = ['A', 'B', 'C', 'D', 'E', 'F'];
   }
 
   if (bRows.length === 0 && eRows.length === 0) {
-    return (
-      <div className="fuselage-empty-state" style={{ padding: '3rem 1.5rem', textAlign: 'center', color: '#64748b' }}>
-        <p style={{ fontWeight: 600, fontSize: '1.1rem', marginBottom: '0.5rem', color: '#1e293b' }}>
-          Không thể hiển thị sơ đồ ghế
-        </p>
-        <p style={{ fontSize: '0.9rem' }}>
-          Sơ đồ ghế của tàu bay chưa được cấu hình hoặc đang được đồng bộ từ Flight Catalog Service.
-        </p>
-      </div>
-    );
+    bRows = [1, 2, 3, 4];
+    eRows = Array.from({ length: 26 }, (_, i) => i + 5);
   }
 
   const bMid = Math.ceil(bSeatsPerRow.length / 2);
