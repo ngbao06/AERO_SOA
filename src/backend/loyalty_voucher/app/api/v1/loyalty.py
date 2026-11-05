@@ -12,27 +12,40 @@ from src.backend.loyalty_voucher.app.schemas.loyalty import (
 )
 from src.backend.loyalty_voucher.app.services.loyalty_service import LoyaltyService
 from src.backend.shared.envelopes.response import ResponseEnvelope
+from src.backend.shared.exceptions.base import AppException, ErrorCode
 
 router = APIRouter(prefix="/loyalty", tags=["Loyalty"])
 
 
 @router.get("/me", response_model=ResponseEnvelope[LoyaltyProfileResponseData])
 async def get_my_loyalty_profile(
-    x_user_id: Optional[str] = Header("00000000-0000-0000-0000-000000000001", alias="X-User-Id"),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     db: AsyncSession = Depends(get_db_session),
 ):
+    if not x_user_id or x_user_id in ("undefined", "null"):
+        raise AppException(
+            code=ErrorCode.UNAUTHORIZED,
+            message="Authentication required.",
+            status_code=401,
+        )
     service = LoyaltyService(db)
-    data = await service.get_profile(x_user_id or "00000000-0000-0000-0000-000000000001")
+    data = await service.get_profile(x_user_id)
     return ResponseEnvelope.success_response(data=data)
 
 
 @router.get("/me/history", response_model=ResponseEnvelope[List[LoyaltyHistoryItemData]])
 async def get_my_loyalty_history(
-    x_user_id: Optional[str] = Header("00000000-0000-0000-0000-000000000001", alias="X-User-Id"),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     db: AsyncSession = Depends(get_db_session),
 ):
+    if not x_user_id or x_user_id in ("undefined", "null"):
+        raise AppException(
+            code=ErrorCode.UNAUTHORIZED,
+            message="Authentication required.",
+            status_code=401,
+        )
     service = LoyaltyService(db)
-    data = await service.get_history(x_user_id or "00000000-0000-0000-0000-000000000001")
+    data = await service.get_history(x_user_id)
     return ResponseEnvelope.success_response(data=data)
 
 
@@ -52,8 +65,15 @@ async def get_user_loyalty_profile(
 async def adjust_user_loyalty_points(
     req: LoyaltyAdjustmentRequest,
     user_id: str = Path(..., alias="userId"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
     db: AsyncSession = Depends(get_db_session),
 ):
+    if x_user_role != "ADMIN":
+        raise AppException(
+            code=ErrorCode.FORBIDDEN,
+            message="Only administrators can adjust loyalty points.",
+            status_code=403,
+        )
     service = LoyaltyService(db)
     data = await service.adjust_points(
         user_id_str=user_id,

@@ -22,11 +22,49 @@ class VoucherRepository:
         result = await self.db.execute(stmt)
         return result.scalars().first()
 
+    async def get_by_code_for_update(self, code: str) -> Optional[VoucherModel]:
+        if not self.db:
+            return None
+        stmt = (
+            select(VoucherModel)
+            .where(
+                VoucherModel.code == code,
+                VoucherModel.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
     async def get_by_id(self, voucher_id: uuid.UUID) -> Optional[VoucherModel]:
         if not self.db:
             return None
         stmt = select(VoucherModel).where(
             VoucherModel.id == voucher_id,
+            VoucherModel.deleted_at.is_(None),
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    async def get_by_id_for_update(self, voucher_id: uuid.UUID) -> Optional[VoucherModel]:
+        if not self.db:
+            return None
+        stmt = (
+            select(VoucherModel)
+            .where(
+                VoucherModel.id == voucher_id,
+                VoucherModel.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    async def get_by_booking_id(self, booking_id: uuid.UUID) -> Optional[VoucherModel]:
+        if not self.db:
+            return None
+        stmt = select(VoucherModel).where(
+            VoucherModel.used_by_booking_id == booking_id,
             VoucherModel.deleted_at.is_(None),
         )
         result = await self.db.execute(stmt)
@@ -51,7 +89,7 @@ class VoucherRepository:
         if not self.db:
             return voucher
         self.db.add(voucher)
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(voucher)
         return voucher
 
@@ -59,6 +97,6 @@ class VoucherRepository:
         if not self.db:
             return voucher
         voucher.updated_at = datetime.now(timezone.utc)
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(voucher)
         return voucher

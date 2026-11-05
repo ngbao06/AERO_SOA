@@ -39,7 +39,7 @@ class LoyaltyRepository:
                 points_balance=0,
             )
             self.db.add(member)
-            await self.db.commit()
+            await self.db.flush()
             await self.db.refresh(member)
         return member
 
@@ -47,7 +47,7 @@ class LoyaltyRepository:
         if not self.db:
             return member
         member.updated_at = datetime.now(timezone.utc)
-        await self.db.commit()
+        await self.db.flush()
         await self.db.refresh(member)
         return member
 

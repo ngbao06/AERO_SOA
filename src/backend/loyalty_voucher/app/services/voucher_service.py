@@ -2,7 +2,7 @@ import random
 import string
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +11,6 @@ from src.backend.loyalty_voucher.app.repositories.loyalty_repository import Loya
 from src.backend.loyalty_voucher.app.repositories.voucher_repository import VoucherRepository
 from src.backend.loyalty_voucher.app.schemas.voucher import (
     ApplyVoucherData,
-    ApplyVoucherRequest,
     BulkCreateVoucherRequest,
     BulkVoucherQueuedData,
     RedeemVoucherData,
@@ -33,12 +32,13 @@ class VoucherService:
         self.loyalty_repo = LoyaltyRepository(db)
 
     async def validate_voucher(self, req: ValidateVoucherRequest) -> ValidateVoucherResponseData:
+        order_amt = float(req.order_amount) if req.order_amount is not None else 0.0
         voucher = await self.repo.get_by_code(req.voucher_code)
         if not voucher:
             return ValidateVoucherResponseData(
                 isValid=False,
                 discountApplied=0.0,
-                finalAmount=req.order_amount,
+                finalAmount=order_amt,
                 message="Voucher code not found",
             )
 
@@ -46,7 +46,7 @@ class VoucherService:
             return ValidateVoucherResponseData(
                 isValid=False,
                 discountApplied=0.0,
-                finalAmount=req.order_amount,
+                finalAmount=order_amt,
                 message=f"Voucher is {voucher.status.lower()}",
             )
 
@@ -54,25 +54,25 @@ class VoucherService:
             return ValidateVoucherResponseData(
                 isValid=False,
                 discountApplied=0.0,
-                finalAmount=req.order_amount,
+                finalAmount=order_amt,
                 message="Voucher has expired",
             )
 
-        if req.order_amount < float(voucher.min_spend):
+        if voucher.min_spend and order_amt < float(voucher.min_spend):
             return ValidateVoucherResponseData(
                 isValid=False,
                 discountApplied=0.0,
-                finalAmount=req.order_amount,
+                finalAmount=order_amt,
                 message=f"Order amount must be at least {voucher.min_spend} to use this voucher",
             )
 
         if voucher.discount_type == "PERCENT":
-            discount = req.order_amount * (float(voucher.discount_value) / 100.0)
+            discount = order_amt * (float(voucher.discount_value) / 100.0)
         else:
             discount = float(voucher.discount_value)
 
-        discount = min(req.order_amount, discount)
-        final_amount = max(0.0, req.order_amount - discount)
+        discount = min(order_amt, discount)
+        final_amount = max(0.0, order_amt - discount)
 
         return ValidateVoucherResponseData(
             isValid=True,
@@ -81,26 +81,131 @@ class VoucherService:
             message="Voucher applied successfully",
         )
 
-    async def apply_voucher(self, req: ApplyVoucherRequest) -> ApplyVoucherData:
-        voucher = await self.repo.get_by_code(req.code)
+    async def apply_voucher(
+        self,
+        code_or_req: Any,
+        booking_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        amount: Optional[float] = None,
+    ) -> ApplyVoucherData:
+        if hasattr(code_or_req, "voucher_code"):
+            code = getattr(code_or_req, "voucher_code", "")
+            booking_id = getattr(code_or_req, "booking_id", None) or getattr(code_or_req, "bookingId", None) or booking_id
+            user_id = getattr(code_or_req, "user_id", None) or getattr(code_or_req, "userId", None) or user_id
+            amount = getattr(code_or_req, "amount", None) if amount is None else amount
+        elif hasattr(code_or_req, "code"):
+            code = getattr(code_or_req, "code", "")
+            booking_id = getattr(code_or_req, "booking_id", None) or getattr(code_or_req, "bookingId", None) or booking_id
+            user_id = getattr(code_or_req, "user_id", None) or getattr(code_or_req, "userId", None) or user_id
+            amount = getattr(code_or_req, "amount", None) if amount is None else amount
+        else:
+            code = str(code_or_req)
+
+        code = (code or "").strip().upper()
+        if not booking_id:
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="Booking ID is required to apply a voucher.",
+                status_code=400,
+            )
+        voucher = await self.repo.get_by_code_for_update(code)
+        if not voucher:
+            voucher = await self.repo.get_by_code(code)
         if not voucher:
             raise AppException(
                 code=ErrorCode.NOT_FOUND,
-                message=f"Voucher code '{req.code}' not found.",
+                message=f"Voucher code '{code}' not found.",
                 status_code=404,
             )
 
-        b_id = uuid.UUID(req.booking_id) if "-" in req.booking_id else uuid.uuid4()
-        voucher.status = "USED"
+        disc_val_str = str(voucher.discount_value)
+        disc_amt_str = (
+            str(voucher.discount_value)
+            if voucher.discount_type == "FIXED"
+            else (str(round(float(amount or 0) * float(voucher.discount_value) / 100.0, 2)) if amount is not None else None)
+        )
+        final_amt_str = (
+            str(round(max(0.0, float(amount) - float(disc_amt_str)), 2))
+            if amount is not None and disc_amt_str is not None
+            else None
+        )
+
+        # Idempotent retry: if this booking already applied this voucher, return existing application
+        b_id = uuid.UUID(booking_id) if "-" in booking_id else uuid.uuid4()
+        if voucher.used_by_booking_id and str(voucher.used_by_booking_id) == str(b_id):
+            return ApplyVoucherData(
+                voucherId=str(voucher.id),
+                code=code,
+                discountType=voucher.discount_type or "FIXED",
+                discountValue=disc_val_str,
+                discountAmount=disc_amt_str,
+                finalAmount=final_amt_str,
+                status=voucher.status,
+                bookingId=booking_id,
+            )
+
+        # Check owner if voucher is assigned to specific user
+        if voucher.owner_user_id and user_id:
+            if str(voucher.owner_user_id) != str(user_id):
+                raise AppException(
+                    code=ErrorCode.FORBIDDEN,
+                    message=f"Voucher '{code}' belongs to another passenger.",
+                    status_code=403,
+                )
+
+        if voucher.status not in ["ACTIVE", "AVAILABLE"]:
+            raise AppException(
+                code=ErrorCode.CONFLICT,
+                message=f"Voucher cannot be applied: status is {voucher.status}.",
+                status_code=409,
+            )
+
+        if voucher.expires_at and voucher.expires_at < datetime.now(timezone.utc):
+            raise AppException(
+                code=ErrorCode.CONFLICT,
+                message="Voucher cannot be applied: voucher has expired.",
+                status_code=409,
+            )
+
+        if amount is not None and voucher.min_spend and float(amount) < float(voucher.min_spend):
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message=f"Order amount ({amount}) is below minimum spend ({voucher.min_spend}) for voucher '{code}'.",
+                status_code=400,
+            )
+
+        usage = voucher.usage_count or 0
+        max_u = voucher.max_usage or 1
+        if usage >= max_u:
+            raise AppException(
+                code=ErrorCode.CONFLICT,
+                message=f"Voucher cannot be applied: max usage reached ({usage}/{max_u}).",
+                status_code=409,
+            )
+
+        voucher.usage_count = usage + 1
+        if voucher.usage_count >= max_u:
+            voucher.status = "USED"
         voucher.used_by_booking_id = b_id
         voucher.used_at = datetime.now(timezone.utc)
-        await self.repo.update_voucher(voucher)
+        try:
+            await self.repo.update_voucher(voucher)
+            if self.db:
+                await self.db.commit()
+        except Exception:
+            if self.db:
+                await self.db.rollback()
+            raise
 
         return ApplyVoucherData(
             voucherId=str(voucher.id),
-            code=req.code,
-            discountApplied=float(voucher.discount_value),
-            bookingId=req.booking_id,
+            code=code,
+            discountType=voucher.discount_type or "FIXED",
+            discountValue=disc_val_str,
+            discountAmount=disc_amt_str,
+            finalAmount=final_amt_str,
+            status=voucher.status,
+            bookingId=booking_id,
         )
 
     async def redeem_voucher(self, user_id_str: str, req: RedeemVoucherRequest) -> RedeemVoucherData:
@@ -114,22 +219,29 @@ class VoucherService:
                 status_code=400,
             )
 
-        member.points_balance -= req.points
-        await self.loyalty_repo.update_member(member)
+        try:
+            member.points_balance -= req.points
+            await self.loyalty_repo.update_member(member)
 
-        # Generate a new voucher code for user valid for 90 days
-        suffix = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
-        code = f"REW_{suffix}"
-        valid_until = datetime.now(timezone.utc) + timedelta(days=90)
-        voucher = VoucherModel(
-            code=code,
-            discount_type="FIXED",
-            discount_value=req.points * 1000,
-            status="AVAILABLE",
-            expires_at=valid_until,
-            owner_user_id=u_id,
-        )
-        await self.repo.create_voucher(voucher)
+            # Generate a new voucher code for user valid for 90 days
+            suffix = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+            code = f"REW_{suffix}"
+            valid_until = datetime.now(timezone.utc) + timedelta(days=90)
+            voucher = VoucherModel(
+                code=code,
+                discount_type="FIXED",
+                discount_value=req.points * 1000,
+                status="AVAILABLE",
+                expires_at=valid_until,
+                owner_user_id=u_id,
+            )
+            await self.repo.create_voucher(voucher)
+            if self.db:
+                await self.db.commit()
+        except Exception:
+            if self.db:
+                await self.db.rollback()
+            raise
 
         return RedeemVoucherData(
             voucherId=str(voucher.id),
@@ -138,22 +250,57 @@ class VoucherService:
             remainingPoints=member.points_balance,
         )
 
-    async def restore_voucher(self, booking_id_str: str) -> None:
-        try:
-            b_id = uuid.UUID(booking_id_str)
-        except (ValueError, TypeError):
+    async def restore_voucher(
+        self,
+        target_id: Optional[str] = None,
+        voucher_id: Optional[str] = None,
+        booking_id_str: Optional[str] = None,
+        voucher_code: Optional[str] = None,
+        saga_id: Optional[str] = None,
+        reason: Optional[str] = None,
+    ) -> VoucherModel:
+        v_id_to_check = voucher_id or target_id
+        b_id_to_check = booking_id_str or (target_id if not voucher_id else None)
+        voucher: Optional[VoucherModel] = None
+
+        if v_id_to_check:
+            try:
+                v_uuid = uuid.UUID(v_id_to_check)
+                voucher = await self.repo.get_by_id_for_update(v_uuid)
+            except (ValueError, TypeError):
+                pass
+
+        if not voucher and b_id_to_check:
+            try:
+                b_uuid = uuid.UUID(b_id_to_check)
+                voucher = await self.repo.get_by_booking_id(b_uuid)
+            except (ValueError, TypeError):
+                pass
+
+        if not voucher and voucher_code:
+            voucher = await self.repo.get_by_code_for_update(voucher_code)
+
+        if not voucher:
             raise AppException(
-                code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid booking ID format: '{booking_id_str}'. Must be a valid UUID.",
-                status_code=400,
+                code=ErrorCode.VOUCHER_NOT_FOUND,
+                message=f"Voucher not found for restoration (voucherId={v_id_to_check}, bookingId={b_id_to_check}).",
+                status_code=404,
             )
-        vouchers = await self.repo.list_vouchers()
-        for v in vouchers:
-            if v.used_by_booking_id == b_id:
-                v.status = "AVAILABLE"
-                v.used_by_booking_id = None
-                v.used_at = None
-                await self.repo.update_voucher(v)
+
+        # Restore status, clear usage booking, and decrement usage_count atomically
+        voucher.status = "AVAILABLE"
+        voucher.used_by_booking_id = None
+        voucher.used_at = None
+        if voucher.usage_count and voucher.usage_count > 0:
+            voucher.usage_count -= 1
+        elif voucher.usage_count is None:
+            voucher.usage_count = 0
+
+        await self.repo.update_voucher(voucher)
+        if self.db:
+            await self.db.commit()
+
+        return voucher
 
     async def create_voucher(self, req: VoucherCreateRequest) -> VoucherResponseData:
         v_id = uuid.uuid4()
@@ -182,7 +329,14 @@ class VoucherService:
             status="AVAILABLE",
             expires_at=exp_dt,
         )
-        await self.repo.create_voucher(voucher)
+        try:
+            await self.repo.create_voucher(voucher)
+            if self.db:
+                await self.db.commit()
+        except Exception:
+            if self.db:
+                await self.db.rollback()
+            raise
 
         return VoucherResponseData(
             voucherId=str(voucher.id),
@@ -224,7 +378,14 @@ class VoucherService:
             )
 
         v.status = req.status.upper()
-        await self.repo.update_voucher(v)
+        try:
+            await self.repo.update_voucher(v)
+            if self.db:
+                await self.db.commit()
+        except Exception:
+            if self.db:
+                await self.db.rollback()
+            raise
 
         return VoucherStatusUpdatedData(
             voucherId=str(v.id),
@@ -285,3 +446,23 @@ class VoucherService:
             )
             for v in vouchers
         ]
+
+    async def delete_voucher(self, voucher_id_str: str) -> None:
+        try:
+            v_id = uuid.UUID(voucher_id_str)
+        except (ValueError, TypeError):
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message=f"Invalid voucher ID format: '{voucher_id_str}'. Must be a valid UUID.",
+                status_code=400,
+            )
+        voucher = await self.repo.get_by_id(v_id)
+        if not voucher:
+            raise AppException(
+                code=ErrorCode.NOT_FOUND,
+                message=f"Voucher {voucher_id_str} not found.",
+                status_code=404,
+            )
+        voucher.deleted_at = datetime.now(timezone.utc)
+        voucher.status = "INACTIVE"
+        await self.repo.update_voucher(voucher)

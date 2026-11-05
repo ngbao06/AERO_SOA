@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -40,7 +41,10 @@ class LoyaltyAdjustmentData(BaseModel):
     points: int
     balance_after: int = Field(..., alias="balanceAfter")
     reference_id: Optional[str] = Field(None, alias="referenceId")
-    timestamp: str
+    timestamp: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(),
+        example="2026-11-04T12:00:00Z",
+    )
 
 
 class TierRuleCreateRequest(BaseModel):

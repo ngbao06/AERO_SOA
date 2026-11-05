@@ -13,6 +13,7 @@ from src.backend.analytics_reporting.app.schemas.report import (
 )
 from src.backend.analytics_reporting.app.services.report_service import ReportService
 from src.backend.shared.envelopes.response import ResponseEnvelope
+from src.backend.shared.exceptions.base import AppException, ErrorCode
 
 router = APIRouter(prefix="/reports", tags=["Reports & Analytics"])
 
@@ -62,10 +63,17 @@ async def get_load_factor_report(
 @router.get("/snapshots", response_model=ResponseEnvelope[List[ReportSnapshotItem]])
 async def list_report_snapshots(
     snapshot_type: Optional[str] = Query(None, alias="snapshotType"),
+    from_date: Optional[str] = Query(None, alias="from"),
+    to_date: Optional[str] = Query(None, alias="to"),
     limit: int = Query(20, ge=1, le=100),
 ):
     service = ReportService()
-    data = await service.list_snapshots(snapshot_type=snapshot_type, limit=limit)
+    data = await service.list_snapshots(
+        snapshot_type=snapshot_type,
+        from_date=from_date,
+        to_date=to_date,
+        limit=limit,
+    )
     return ResponseEnvelope.success_response(data=data)
 
 
@@ -75,6 +83,8 @@ async def list_report_snapshots(
     response_model=ResponseEnvelope[RebuildSnapshotQueuedData],
 )
 async def rebuild_report_snapshots(req: RebuildSnapshotRequest):
-    service = ReportService()
-    data = await service.rebuild_snapshots(req)
-    return ResponseEnvelope.success_response(data=data)
+    raise AppException(
+        code=ErrorCode.NOT_IMPLEMENTED,
+        message="Rebuilding report snapshots is not implemented in Sprint 3.",
+        status_code=501,
+    )

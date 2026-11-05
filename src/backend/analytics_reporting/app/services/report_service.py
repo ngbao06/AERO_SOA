@@ -18,6 +18,14 @@ from src.backend.analytics_reporting.app.schemas.report import (
 )
 
 
+def _parse_iso_to_utc(iso_str: str) -> datetime:
+    try:
+        return datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
+    except Exception:
+        d_part = iso_str[:10]
+        return datetime.strptime(d_part, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+
+
 class ReportService:
     def __init__(self, db: Optional[AsyncIOMotorDatabase] = None):
         self.db = db if db is not None else get_analytics_db()
@@ -28,9 +36,12 @@ class ReportService:
         sold_seats = 0
         total_seats = 0
 
+        d_from = from_date[:10]
+        d_to = to_date[:10]
+
         if self.db is not None:
             pipeline: List[dict[str, Any]] = [
-                {"$match": {"date": {"$gte": from_date[:10], "$lte": to_date[:10]}}},
+                {"$match": {"date": {"$gte": d_from, "$lte": d_to}}},
                 {"$group": {
                     "_id": None,
                     "total_revenue": {"$sum": "$total_revenue"},
@@ -46,6 +57,17 @@ class ReportService:
                 bookings = int(res[0].get("successful_bookings", 0))
                 sold_seats = int(res[0].get("sold_seats", 0))
                 total_seats = int(res[0].get("total_seats", 0))
+
+            if total_seats == 0:
+                dt_from = _parse_iso_to_utc(from_date)
+                dt_to = _parse_iso_to_utc(to_date)
+                occ_cursor = self.db.flight_occupancy.find(
+                    {"departure_time": {"$gte": dt_from, "$lte": dt_to}}
+                )
+                occs = await occ_cursor.to_list(length=500)
+                if occs:
+                    sold_seats = sum(o.get("sold_seats", 0) for o in occs)
+                    total_seats = sum(o.get("total_seats", 0) for o in occs)
 
         lf = round(sold_seats / total_seats, 2) if total_seats > 0 else 0.0
 
@@ -67,17 +89,60 @@ class ReportService:
         to_date: str,
     ) -> RevenueReportData:
         items: List[RevenueItem] = []
+        gb = group_by.lower()
+        d_from = from_date[:10]
+        d_to = to_date[:10]
+        dt_from = _parse_iso_to_utc(from_date)
+        dt_to = _parse_iso_to_utc(to_date)
+
         if self.db is not None:
-            cursor = self.db.route_popularity.find({})
-            routes = await cursor.to_list(length=100)
-            for r in routes:
-                items.append(
-                    RevenueItem(
-                        key=r.get("route_key", ""),
-                        revenue=f"{float(r.get('total_revenue', 0.0)):.2f}",
-                        bookingCount=int(r.get("bookings_count", 0)),
+            if gb == "day":
+                cursor = self.db.daily_revenue.find(
+                    {"date": {"$gte": d_from, "$lte": d_to}}
+                ).sort("date", 1)
+                days = await cursor.to_list(length=100)
+                for d in days:
+                    items.append(
+                        RevenueItem(
+                            key=d.get("date", ""),
+                            revenue=f"{float(d.get('total_revenue', 0.0)):.2f}",
+                            bookingCount=int(d.get("successful_bookings", 0)),
+                        )
                     )
-                )
+            elif gb == "airline":
+                query = {
+                    "$or": [
+                        {"date": {"$gte": d_from, "$lte": d_to}},
+                        {"updated_at": {"$gte": dt_from, "$lte": dt_to}},
+                    ]
+                }
+                cursor = self.db.airline_revenue.find(query)
+                airlines = await cursor.to_list(length=100)
+                for a in airlines:
+                    items.append(
+                        RevenueItem(
+                            key=a.get("airline_name") or a.get("key") or "",
+                            revenue=f"{float(a.get('total_revenue') or a.get('revenue', 0.0)):.2f}",
+                            bookingCount=int(a.get("bookings_count") or a.get("bookingCount", 0)),
+                        )
+                    )
+            elif gb == "route":
+                query = {
+                    "$or": [
+                        {"updated_at": {"$gte": dt_from, "$lte": dt_to}},
+                        {"date": {"$gte": d_from, "$lte": d_to}},
+                    ]
+                }
+                cursor = self.db.route_popularity.find(query)
+                routes = await cursor.to_list(length=100)
+                for r in routes:
+                    items.append(
+                        RevenueItem(
+                            key=r.get("route_key", ""),
+                            revenue=f"{float(r.get('total_revenue', 0.0)):.2f}",
+                            bookingCount=int(r.get("bookings_count", 0)),
+                        )
+                    )
 
         return RevenueReportData(
             groupBy=group_by,
@@ -95,11 +160,16 @@ class ReportService:
         sold = 0
         total = 0
         if self.db is not None:
-            query = {}
+            query: dict[str, Any] = {}
             if flight_id:
                 query["flight_id"] = flight_id
+            dt_from = _parse_iso_to_utc(from_date)
+            dt_to = _parse_iso_to_utc(to_date)
+            query["departure_time"] = {"$gte": dt_from, "$lte": dt_to}
+
             cursor = self.db.flight_occupancy.find(query)
-            occupancies = await cursor.to_list(length=200)
+            occupancies = await cursor.to_list(length=500)
+
             if occupancies:
                 sold = sum(o.get("sold_seats", 0) for o in occupancies)
                 total = sum(o.get("total_seats", 0) for o in occupancies)
@@ -117,13 +187,19 @@ class ReportService:
     async def list_snapshots(
         self,
         snapshot_type: Optional[str] = None,
+        from_date: Optional[str] = None,
+        to_date: Optional[str] = None,
         limit: int = 20,
     ) -> List[ReportSnapshotItem]:
         items: List[ReportSnapshotItem] = []
         if self.db is not None:
-            query = {}
+            query: dict[str, Any] = {}
             if snapshot_type:
                 query["snapshot_type"] = snapshot_type
+            if from_date and to_date:
+                dt_from = _parse_iso_to_utc(from_date)
+                dt_to = _parse_iso_to_utc(to_date)
+                query["period_start"] = {"$gte": dt_from, "$lte": dt_to}
             cursor = self.db.report_snapshots.find(query).limit(limit)
             docs = await cursor.to_list(length=limit)
             for d in docs:
