@@ -37,12 +37,37 @@ class PaymentService:
         self.vnpay_gateway = VNPayGateway()
         self.momo_gateway = MoMoGateway()
 
+    async def verify_payment_ownership(
+        self,
+        payment: PaymentModel,
+        client_user_id: Optional[str] = None,
+        client_role: Optional[str] = None,
+    ) -> None:
+        if client_role == "ADMIN":
+            return
+        if not client_user_id:
+            raise AppException(
+                code=ErrorCode.UNAUTHORIZED,
+                message="Authentication required. Missing user identity header.",
+                status_code=401,
+            )
+        booking = await self.booking_client.get_booking(str(payment.booking_id))
+        booking_user_id = booking.get("userId")
+        if not booking_user_id or str(booking_user_id) != str(client_user_id):
+            raise AppException(
+                code=ErrorCode.FORBIDDEN,
+                message=f"Access forbidden. Payment {payment.id} does not belong to you.",
+                status_code=403,
+            )
+
     async def create_payment_url(
         self,
         booking_id_str: str,
         provider: str = "VNPAY",
         return_url: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        client_user_id: Optional[str] = None,
+        client_role: Optional[str] = None,
     ) -> CreatePaymentUrlResponseData:
         # Validate booking_id format strictly
         try:
@@ -54,8 +79,23 @@ class PaymentService:
                 status_code=400,
             )
 
-        # Check idempotency key first via atomic Redis claim (SET NX)
-        idem_key = idempotency_key or str(uuid.uuid4())
+        # Enforce authentication upfront: fail-closed before any idempotency cache or DB replay
+        if client_role != "ADMIN":
+            if not client_user_id or str(client_user_id).strip() in ("", "undefined", "null"):
+                raise AppException(
+                    code=ErrorCode.UNAUTHORIZED,
+                    message="Authentication required to create or query payment transactions.",
+                    status_code=401,
+                )
+
+        # Validate Idempotency-Key header strictly (16-100 characters)
+        if not idempotency_key or not isinstance(idempotency_key, str) or not (16 <= len(idempotency_key.strip()) <= 100):
+            raise AppException(
+                code=ErrorCode.IDEMPOTENCY_KEY_REQUIRED,
+                message="Idempotency-Key header is required and must be between 16 and 100 characters.",
+                status_code=400,
+            )
+        idem_key = idempotency_key.strip()
         claimed, cached_raw = await claim_idempotency_key(idem_key, ttl=86400)
 
         if not claimed:
@@ -70,22 +110,65 @@ class PaymentService:
             if cached_raw:
                 try:
                     cached_data = json.loads(cached_raw)
+                    fp = cached_data.get("fingerprint", {})
+                    fp_user = fp.get("userId")
+                    fp_booking = fp.get("bookingId")
+                    fp_method = fp.get("method")
+
+                    # Ownership check: another user cannot access this idempotency result
+                    if fp_user and client_role != "ADMIN" and str(fp_user) != str(client_user_id):
+                        raise AppException(
+                            code=ErrorCode.FORBIDDEN,
+                            message="Access forbidden. Idempotency key belongs to another user transaction.",
+                            status_code=403,
+                        )
+
+                    # Fingerprint mismatch check: same key with different booking or payment method
+                    if (fp_booking and str(fp_booking) != str(b_uuid)) or (
+                        fp_method and str(fp_method).upper() != str(provider).upper()
+                    ):
+                        raise AppException(
+                            code=ErrorCode.IDEMPOTENCY_CONFLICT,
+                            message=f"Idempotency conflict: key '{idem_key}' was previously used with different booking or payment method.",
+                            status_code=409,
+                        )
+
+                    p_info = cached_data.get("payment", cached_data)
                     return CreatePaymentUrlResponseData(
-                        paymentId=cached_data["paymentId"],
-                        bookingId=cached_data.get("bookingId", booking_id_str),
-                        paymentUrl=cached_data["paymentUrl"],
-                        checkoutUrl=cached_data.get("checkoutUrl", cached_data["paymentUrl"]),
-                        method=cached_data.get("method", cached_data.get("provider", "VNPAY")),
-                        provider=cached_data.get("provider", "VNPAY"),
+                        id=p_info.get("id", p_info["paymentId"]),
+                        paymentId=p_info["paymentId"],
+                        bookingId=p_info.get("bookingId", booking_id_str),
+                        paymentUrl=p_info["paymentUrl"],
+                        checkoutUrl=p_info.get("checkoutUrl", p_info["paymentUrl"]),
+                        method=p_info.get("method", p_info.get("provider", "VNPAY")),
+                        provider=p_info.get("provider", "VNPAY"),
                         status="PROCESSING",
-                        amount=float(cached_data["amount"]),
-                        expiresAt=cached_data.get("expiresAt"),
+                        amount=float(p_info["amount"]),
+                        expiresAt=p_info.get("expiresAt"),
                     )
+                except AppException:
+                    raise
                 except Exception:
                     pass
 
             existing_payment = await self.payment_repo.get_by_idempotency_key(idem_key)
             if existing_payment:
+                # DB fallback ownership check
+                booking = await self.booking_client.get_booking(str(existing_payment.booking_id))
+                booking_user_id = booking.get("userId")
+                if client_role != "ADMIN" and booking_user_id and str(booking_user_id) != str(client_user_id):
+                    raise AppException(
+                        code=ErrorCode.FORBIDDEN,
+                        message="Access forbidden. Idempotency key belongs to another user transaction.",
+                        status_code=403,
+                    )
+                if str(existing_payment.booking_id) != str(b_uuid) or str(existing_payment.method).upper() != str(provider).upper():
+                    raise AppException(
+                        code=ErrorCode.IDEMPOTENCY_CONFLICT,
+                        message=f"Idempotency conflict: key '{idem_key}' was previously used with different booking or payment method.",
+                        status_code=409,
+                    )
+
                 tx = await self.payment_repo.get_transaction_by_payment_id(existing_payment.id)
                 pay_url = None
                 if tx and tx.raw_response and isinstance(tx.raw_response, dict):
@@ -119,7 +202,7 @@ class PaymentService:
                 )
 
         try:
-            # Authoritative booking check
+            # Authoritative booking check and ownership verification
             booking = await self.booking_client.get_booking(str(b_uuid))
             raw_amount = booking.get("totalAmount")
             if raw_amount is None:
@@ -130,8 +213,23 @@ class PaymentService:
                 )
             authoritative_amount = float(raw_amount)
 
+            if client_role != "ADMIN":
+                if not client_user_id:
+                    raise AppException(
+                        code=ErrorCode.UNAUTHORIZED,
+                        message="Authentication required to create a payment.",
+                        status_code=401,
+                    )
+                booking_user_id = booking.get("userId")
+                if not booking_user_id or str(booking_user_id) != str(client_user_id):
+                    raise AppException(
+                        code=ErrorCode.FORBIDDEN,
+                        message="Access forbidden. You do not own this booking.",
+                        status_code=403,
+                    )
+
             payment_id = uuid.uuid4()
-            expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+            expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
             callback_url = return_url or "http://localhost:3000/payment/callback"
 
             # Build provider payment URL
@@ -151,7 +249,7 @@ class PaymentService:
             else:
                 pay_url = f"http://localhost:8083/api/v1/payments/mock-checkout?paymentId={payment_id}"
 
-            # Persist payment
+            # Persist payment and transaction atomically
             payment = PaymentModel(
                 id=payment_id,
                 booking_id=b_uuid,
@@ -161,20 +259,30 @@ class PaymentService:
                 status="PROCESSING",
                 expires_at=expires_at,
             )
-            await self.payment_repo.create_payment(payment)
+            try:
+                payment = await self.payment_repo.create_payment(payment)
+                tx = PaymentTransactionModel(
+                    payment_id=payment_id,
+                    type="PAYMENT",
+                    amount=authoritative_amount,
+                    status="PENDING",
+                    raw_response={"paymentUrl": pay_url, "provider": prov},
+                )
+                await self.payment_repo.create_transaction(tx)
+                if self.db:
+                    await self.db.commit()
+            except Exception:
+                if self.db:
+                    await self.db.rollback()
+                raise
 
-            # Record transaction with paymentUrl and provider for retrieval
-            tx = PaymentTransactionModel(
-                payment_id=payment_id,
-                type="PAYMENT",
-                amount=authoritative_amount,
-                status="PENDING",
-                raw_response={"paymentUrl": pay_url, "provider": prov},
-            )
-            await self.payment_repo.create_transaction(tx)
-
-            # Cache exact response data in Redis under idempotency key atomically
+            # Cache exact response data in Redis under idempotency key atomically with fingerprint
             idem_data = {
+                "fingerprint": {
+                    "userId": client_user_id,
+                    "bookingId": str(b_uuid),
+                    "method": prov,
+                },
                 "id": str(payment_id),
                 "paymentId": str(payment_id),
                 "bookingId": str(b_uuid),
@@ -205,7 +313,12 @@ class PaymentService:
             await release_idempotency_claim(idem_key)
             raise
 
-    async def get_payment_detail(self, payment_id_str: str) -> PaymentDetailResponseData:
+    async def get_payment_detail(
+        self,
+        payment_id_str: str,
+        client_user_id: Optional[str] = None,
+        client_role: Optional[str] = None,
+    ) -> PaymentDetailResponseData:
         try:
             p_id = uuid.UUID(payment_id_str)
         except (ValueError, TypeError):
@@ -223,6 +336,8 @@ class PaymentService:
                 status_code=404,
             )
 
+        await self.verify_payment_ownership(payment, client_user_id, client_role)
+
         return PaymentDetailResponseData(
             paymentId=str(payment.id),
             bookingId=str(payment.booking_id),
@@ -234,7 +349,12 @@ class PaymentService:
             paidAt=payment.updated_at.isoformat() if payment.status == "COMPLETED" else None,
         )
 
-    async def get_booking_payment(self, booking_id_str: str) -> PaymentDetailResponseData:
+    async def get_booking_payment(
+        self,
+        booking_id_str: str,
+        client_user_id: Optional[str] = None,
+        client_role: Optional[str] = None,
+    ) -> PaymentDetailResponseData:
         try:
             b_id = uuid.UUID(booking_id_str)
         except (ValueError, TypeError):
@@ -252,6 +372,8 @@ class PaymentService:
                 status_code=404,
             )
 
+        await self.verify_payment_ownership(payment, client_user_id, client_role)
+
         return PaymentDetailResponseData(
             paymentId=str(payment.id),
             bookingId=str(payment.booking_id),
@@ -263,7 +385,13 @@ class PaymentService:
             paidAt=payment.updated_at.isoformat() if payment.status == "COMPLETED" else None,
         )
 
-    async def cancel_payment(self, payment_id_str: str, reason: str = "") -> CancelPaymentResponseData:
+    async def cancel_payment(
+        self,
+        payment_id_str: str,
+        reason: str = "",
+        client_user_id: Optional[str] = None,
+        client_role: Optional[str] = None,
+    ) -> CancelPaymentResponseData:
         try:
             p_id = uuid.UUID(payment_id_str)
         except (ValueError, TypeError):
@@ -281,8 +409,26 @@ class PaymentService:
                 status_code=404,
             )
 
-        payment.status = "CANCELLED"
-        await self.payment_repo.update_payment(payment)
+        await self.verify_payment_ownership(payment, client_user_id, client_role)
+
+        try:
+            payment.status = "CANCELLED"
+            await self.payment_repo.update_payment(payment)
+            tx = PaymentTransactionModel(
+                payment_id=payment.id,
+                type="PAYMENT",
+                amount=payment.amount,
+                status="FAILED",
+                provider_transaction_id=payment.provider_transaction_id,
+                raw_response={"action": "CANCEL_PAYMENT", "reason": reason},
+            )
+            await self.payment_repo.create_transaction(tx)
+            if self.db:
+                await self.db.commit()
+        except Exception:
+            if self.db:
+                await self.db.rollback()
+            raise
 
         return CancelPaymentResponseData(
             paymentId=str(payment.id),
@@ -325,7 +471,12 @@ class PaymentService:
             status="REFUNDED",
         )
 
-    async def mock_checkout(self, req: MockCheckoutRequest) -> PaymentDetailResponseData:
+    async def mock_checkout(
+        self,
+        req: MockCheckoutRequest,
+        client_user_id: Optional[str] = None,
+        client_role: Optional[str] = None,
+    ) -> PaymentDetailResponseData:
         try:
             p_id = uuid.UUID(req.payment_id)
         except (ValueError, TypeError):
@@ -343,9 +494,33 @@ class PaymentService:
                 status_code=404,
             )
 
-        payment.status = req.status
-        payment.provider_transaction_id = f"MOCK_TX_{uuid.uuid4().hex[:8].upper()}"
-        await self.payment_repo.update_payment(payment)
+        await self.verify_payment_ownership(payment, client_user_id, client_role)
+
+        target_status = req.status.upper() if req.status else "COMPLETED"
+        if target_status in ("SUCCESS", "PAID"):
+            target_status = "COMPLETED"
+        elif target_status in ("FAIL", "ERROR"):
+            target_status = "FAILED"
+
+        try:
+            payment.status = target_status
+            payment.provider_transaction_id = f"MOCK_TX_{uuid.uuid4().hex[:8].upper()}"
+            await self.payment_repo.update_payment(payment)
+            tx = PaymentTransactionModel(
+                payment_id=payment.id,
+                type="PAYMENT",
+                amount=payment.amount,
+                status="SUCCESS" if target_status == "COMPLETED" else "FAILED",
+                provider_transaction_id=payment.provider_transaction_id,
+                raw_response={"mock_status": req.status, "target_status": target_status},
+            )
+            await self.payment_repo.create_transaction(tx)
+            if self.db:
+                await self.db.commit()
+        except Exception:
+            if self.db:
+                await self.db.rollback()
+            raise
 
         return PaymentDetailResponseData(
             paymentId=str(payment.id),

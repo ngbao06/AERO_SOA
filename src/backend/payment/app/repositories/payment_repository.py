@@ -20,8 +20,7 @@ class PaymentRepository:
         if not self.db:
             return payment
         self.db.add(payment)
-        await self.db.commit()
-        await self.db.refresh(payment)
+        await self.db.flush()
         return payment
 
     async def get_by_id(self, payment_id: uuid.UUID) -> Optional[PaymentModel]:
@@ -62,16 +61,14 @@ class PaymentRepository:
         if not self.db:
             return payment
         payment.updated_at = datetime.now(timezone.utc)
-        await self.db.commit()
-        await self.db.refresh(payment)
+        await self.db.flush()
         return payment
 
     async def create_transaction(self, tx: PaymentTransactionModel) -> PaymentTransactionModel:
         if not self.db:
             return tx
         self.db.add(tx)
-        await self.db.commit()
-        await self.db.refresh(tx)
+        await self.db.flush()
         return tx
 
     async def get_transaction_by_payment_id(
@@ -91,8 +88,7 @@ class PaymentRepository:
         if not self.db:
             return refund
         self.db.add(refund)
-        await self.db.commit()
-        await self.db.refresh(refund)
+        await self.db.flush()
         return refund
 
     async def get_refund_by_payment_id(self, payment_id: uuid.UUID) -> Optional[RefundModel]:

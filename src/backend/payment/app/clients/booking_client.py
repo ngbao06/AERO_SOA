@@ -10,11 +10,21 @@ class BookingClient:
     def __init__(self, base_url: Optional[str] = None):
         self.base_url = base_url or settings.BOOKING_SERVICE_URL
 
-    async def get_booking(self, booking_id: str) -> Dict[str, Any]:
-        url = f"{self.base_url}/api/v1/bookings/{booking_id}"
+    async def get_booking(
+        self,
+        booking_id: str,
+        user_id: Optional[str] = None,
+        role: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        url = f"{self.base_url}/internal/bookings/{booking_id}/price"
+        headers = {
+            "X-Internal-Service": "payment_service",
+            "X-Internal-Secret": settings.INTERNAL_SERVICE_SECRET,
+        }
+
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
-                resp = await client.get(url)
+                resp = await client.get(url, headers=headers)
                 if resp.status_code == 200:
                     return resp.json().get("data", {})
                 if resp.status_code == 404:
@@ -22,6 +32,12 @@ class BookingClient:
                         code=ErrorCode.BOOKING_NOT_FOUND,
                         message=f"Booking {booking_id} not found.",
                         status_code=404,
+                    )
+                if resp.status_code in (401, 403):
+                    raise AppException(
+                        code=ErrorCode.FORBIDDEN,
+                        message="Internal communication with Booking Service failed: invalid credentials.",
+                        status_code=403,
                     )
                 raise AppException(
                     code=ErrorCode.SERVICE_UNAVAILABLE,

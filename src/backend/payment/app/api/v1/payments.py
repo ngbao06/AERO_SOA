@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Header, Path, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +17,7 @@ from src.backend.payment.app.schemas.payment import (
 )
 from src.backend.payment.app.services.payment_service import PaymentService
 from src.backend.shared.envelopes.response import ResponseEnvelope
+from src.backend.shared.exceptions.base import AppException, ErrorCode
 
 router = APIRouter(tags=["Payments"])
 
@@ -29,6 +30,8 @@ router = APIRouter(tags=["Payments"])
 async def create_payment(
     req: CreatePaymentRequest,
     idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+    client_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    client_role: Optional[str] = Header(None, alias="X-User-Role"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = PaymentService(db)
@@ -37,6 +40,8 @@ async def create_payment(
         provider=req.effective_method,
         return_url=req.return_url,
         idempotency_key=idempotency_key,
+        client_user_id=client_user_id,
+        client_role=client_role,
     )
     return ResponseEnvelope.success_response(data=data)
 
@@ -49,6 +54,8 @@ async def create_payment(
 async def create_payment_url(
     req: CreatePaymentUrlRequest,
     idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+    client_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    client_role: Optional[str] = Header(None, alias="X-User-Role"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = PaymentService(db)
@@ -57,6 +64,8 @@ async def create_payment_url(
         provider=req.effective_method,
         return_url=req.return_url,
         idempotency_key=idempotency_key,
+        client_user_id=client_user_id,
+        client_role=client_role,
     )
     return ResponseEnvelope.success_response(data=data)
 
@@ -64,10 +73,16 @@ async def create_payment_url(
 @router.get("/payments/{paymentId}", response_model=ResponseEnvelope[PaymentDetailResponseData])
 async def get_payment_detail(
     payment_id: str = Path(..., alias="paymentId"),
+    client_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    client_role: Optional[str] = Header(None, alias="X-User-Role"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = PaymentService(db)
-    data = await service.get_payment_detail(payment_id)
+    data = await service.get_payment_detail(
+        payment_id,
+        client_user_id=client_user_id,
+        client_role=client_role,
+    )
     return ResponseEnvelope.success_response(data=data)
 
 
@@ -76,10 +91,16 @@ async def get_payment_detail(
 )
 async def get_booking_payment(
     booking_id: str = Path(..., alias="bookingId"),
+    client_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    client_role: Optional[str] = Header(None, alias="X-User-Role"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = PaymentService(db)
-    data = await service.get_booking_payment(booking_id)
+    data = await service.get_booking_payment(
+        booking_id,
+        client_user_id=client_user_id,
+        client_role=client_role,
+    )
     return ResponseEnvelope.success_response(data=data)
 
 
@@ -89,11 +110,18 @@ async def get_booking_payment(
 async def cancel_payment(
     payment_id: str = Path(..., alias="paymentId"),
     req: Optional[CancelPaymentRequest] = None,
+    client_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    client_role: Optional[str] = Header(None, alias="X-User-Role"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = PaymentService(db)
     reason = req.reason if req and req.reason else ""
-    data = await service.cancel_payment(payment_id, reason=reason)
+    data = await service.cancel_payment(
+        payment_id,
+        reason=reason,
+        client_user_id=client_user_id,
+        client_role=client_role,
+    )
     return ResponseEnvelope.success_response(data=data)
 
 
@@ -105,85 +133,83 @@ async def refund_payment(
     req: Optional[RefundRequest] = None,
     db: AsyncSession = Depends(get_db_session),
 ):
-    service = PaymentService(db)
-    reason = req.reason if req else "Customer refund"
-    data = await service.refund_payment(payment_id, reason=reason)
-    return ResponseEnvelope.success_response(data=data)
+    raise AppException(
+        code=ErrorCode.NOT_IMPLEMENTED,
+        message="Refund operations are not implemented in Sprint 3.",
+        status_code=501,
+    )
 
 
 @router.post("/payments/providers/{provider}/callback")
 async def provider_callback(
     request: Request,
     provider: str = Path(..., alias="provider"),
+    payload: Optional[Dict[str, Any]] = None,
     db: AsyncSession = Depends(get_db_session),
 ):
-    service = PaymentService(db)
-    params = dict(request.query_params)
-    try:
-        body = await request.json()
-        if isinstance(body, dict):
-            params.update(body)
-    except Exception:
-        pass
-    return await service.verify_and_process_callback(provider, params)
+    raise AppException(
+        code=ErrorCode.NOT_IMPLEMENTED,
+        message="Payment provider webhooks are not implemented in Sprint 3.",
+        status_code=501,
+    )
 
 
 @router.get("/payments/vnpay-ipn")
 async def vnpay_ipn_get(request: Request, db: AsyncSession = Depends(get_db_session)):
-    service = PaymentService(db)
-    return await service.verify_and_process_callback("VNPAY", dict(request.query_params))
+    raise AppException(
+        code=ErrorCode.NOT_IMPLEMENTED,
+        message="VNPay IPN webhook is not implemented in Sprint 3.",
+        status_code=501,
+    )
 
 
 @router.post("/payments/vnpay-ipn")
 async def vnpay_ipn_post(request: Request, db: AsyncSession = Depends(get_db_session)):
-    service = PaymentService(db)
-    params = dict(request.query_params)
-    try:
-        body = await request.json()
-        if isinstance(body, dict):
-            params.update(body)
-    except Exception:
-        pass
-    return await service.verify_and_process_callback("VNPAY", params)
+    raise AppException(
+        code=ErrorCode.NOT_IMPLEMENTED,
+        message="VNPay IPN webhook is not implemented in Sprint 3.",
+        status_code=501,
+    )
 
 
 @router.get("/payments/momo-ipn")
 async def momo_ipn_get(request: Request, db: AsyncSession = Depends(get_db_session)):
-    service = PaymentService(db)
-    return await service.verify_and_process_callback("MOMO", dict(request.query_params))
+    raise AppException(
+        code=ErrorCode.NOT_IMPLEMENTED,
+        message="MoMo IPN webhook is not implemented in Sprint 3.",
+        status_code=501,
+    )
 
 
 @router.post("/payments/momo-ipn")
 async def momo_ipn_post(request: Request, db: AsyncSession = Depends(get_db_session)):
-    service = PaymentService(db)
-    params = dict(request.query_params)
-    try:
-        body = await request.json()
-        if isinstance(body, dict):
-            params.update(body)
-    except Exception:
-        pass
-    return await service.verify_and_process_callback("MOMO", params)
+    raise AppException(
+        code=ErrorCode.NOT_IMPLEMENTED,
+        message="MoMo IPN webhook is not implemented in Sprint 3.",
+        status_code=501,
+    )
 
 
 @router.post("/payments/webhook/ipn")
 async def generic_webhook_ipn(request: Request, db: AsyncSession = Depends(get_db_session)):
-    service = PaymentService(db)
-    params = dict(request.query_params)
-    try:
-        body = await request.json()
-        if isinstance(body, dict):
-            params.update(body)
-    except Exception:
-        pass
-    return await service.verify_and_process_callback("VNPAY", params)
+    raise AppException(
+        code=ErrorCode.NOT_IMPLEMENTED,
+        message="Payment webhooks are not implemented in Sprint 3.",
+        status_code=501,
+    )
 
 
 @router.post("/payments/mock-checkout", response_model=ResponseEnvelope[PaymentDetailResponseData])
 async def mock_checkout(
     req: MockCheckoutRequest,
+    client_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    client_role: Optional[str] = Header(None, alias="X-User-Role"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = PaymentService(db)
-    data = await service.mock_checkout(req)
+    data = await service.mock_checkout(
+        req,
+        client_user_id=client_user_id,
+        client_role=client_role,
+    )
     return ResponseEnvelope.success_response(data=data)
