@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Header, Path, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.loyalty_voucher.app.core.config import settings
@@ -23,6 +23,7 @@ from src.backend.loyalty_voucher.app.schemas.voucher import (
 from src.backend.loyalty_voucher.app.services.voucher_service import VoucherService
 from src.backend.shared.envelopes.response import ResponseEnvelope
 from src.backend.shared.exceptions.base import AppException, ErrorCode
+from src.backend.shared.public_id import VoucherId, public_id_path
 
 router = APIRouter(prefix="/vouchers", tags=["Vouchers"])
 
@@ -94,7 +95,7 @@ async def apply_voucher(
 
 @router.get("/{voucherId}", response_model=ResponseEnvelope[VoucherResponseData])
 async def get_voucher(
-    voucher_id: str = Path(..., alias="voucherId"),
+    voucher_id: VoucherId = public_id_path("VCH", "voucherId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = VoucherService(db)
@@ -104,7 +105,7 @@ async def get_voucher(
 
 @router.delete("/{voucherId}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_voucher(
-    voucher_id: str = Path(..., alias="voucherId"),
+    voucher_id: VoucherId = public_id_path("VCH", "voucherId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = VoucherService(db)
@@ -115,7 +116,7 @@ async def delete_voucher(
 @router.patch("/{voucherId}/status", response_model=ResponseEnvelope[VoucherStatusUpdatedData])
 async def update_voucher_status(
     req: UpdateVoucherStatusRequest,
-    voucher_id: str = Path(..., alias="voucherId"),
+    voucher_id: VoucherId = public_id_path("VCH", "voucherId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = VoucherService(db)
@@ -130,7 +131,7 @@ async def update_voucher_status(
 )
 async def redeem_voucher(
     req: RedeemVoucherRequest,
-    voucher_id: str = Path(..., alias="voucherId"),
+    voucher_id: VoucherId = public_id_path("VCH", "voucherId"),
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -147,7 +148,7 @@ async def redeem_voucher(
 
 @router.post("/{voucherId}/restore", response_model=ResponseEnvelope[Optional[dict]])
 async def restore_voucher(
-    voucher_id: str = Path(..., alias="voucherId"),
+    voucher_id: VoucherId = public_id_path("VCH", "voucherId"),
     x_internal_service: Optional[str] = Header(None, alias="X-Internal-Service"),
     x_internal_secret: Optional[str] = Header(None, alias="X-Internal-Secret"),
     req: Optional[RestoreVoucherRequest] = None,

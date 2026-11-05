@@ -90,13 +90,29 @@ class VoucherService:
     ) -> ApplyVoucherData:
         if hasattr(code_or_req, "voucher_code"):
             code = getattr(code_or_req, "voucher_code", "")
-            booking_id = getattr(code_or_req, "booking_id", None) or getattr(code_or_req, "bookingId", None) or booking_id
-            user_id = getattr(code_or_req, "user_id", None) or getattr(code_or_req, "userId", None) or user_id
+            booking_id = (
+                getattr(code_or_req, "booking_id", None)
+                or getattr(code_or_req, "bookingId", None)
+                or booking_id
+            )
+            user_id = (
+                getattr(code_or_req, "user_id", None)
+                or getattr(code_or_req, "userId", None)
+                or user_id
+            )
             amount = getattr(code_or_req, "amount", None) if amount is None else amount
         elif hasattr(code_or_req, "code"):
             code = getattr(code_or_req, "code", "")
-            booking_id = getattr(code_or_req, "booking_id", None) or getattr(code_or_req, "bookingId", None) or booking_id
-            user_id = getattr(code_or_req, "user_id", None) or getattr(code_or_req, "userId", None) or user_id
+            booking_id = (
+                getattr(code_or_req, "booking_id", None)
+                or getattr(code_or_req, "bookingId", None)
+                or booking_id
+            )
+            user_id = (
+                getattr(code_or_req, "user_id", None)
+                or getattr(code_or_req, "userId", None)
+                or user_id
+            )
             amount = getattr(code_or_req, "amount", None) if amount is None else amount
         else:
             code = str(code_or_req)
@@ -122,7 +138,11 @@ class VoucherService:
         disc_amt_str = (
             str(voucher.discount_value)
             if voucher.discount_type == "FIXED"
-            else (str(round(float(amount or 0) * float(voucher.discount_value) / 100.0, 2)) if amount is not None else None)
+            else (
+                str(round(float(amount or 0) * float(voucher.discount_value) / 100.0, 2))
+                if amount is not None
+                else None
+            )
         )
         final_amt_str = (
             str(round(max(0.0, float(amount) - float(disc_amt_str)), 2))
@@ -131,7 +151,7 @@ class VoucherService:
         )
 
         # Idempotent retry: if this booking already applied this voucher, return existing application
-        b_id = uuid.UUID(booking_id) if "-" in booking_id else uuid.uuid4()
+        b_id = int(booking_id)
         if voucher.used_by_booking_id and str(voucher.used_by_booking_id) == str(b_id):
             return ApplyVoucherData(
                 voucherId=str(voucher.id),
@@ -208,8 +228,10 @@ class VoucherService:
             bookingId=booking_id,
         )
 
-    async def redeem_voucher(self, user_id_str: str, req: RedeemVoucherRequest) -> RedeemVoucherData:
-        u_id = uuid.UUID(user_id_str)
+    async def redeem_voucher(
+        self, user_id_str: str, req: RedeemVoucherRequest
+    ) -> RedeemVoucherData:
+        u_id = int(user_id_str)
         member = await self.loyalty_repo.get_or_create_member(u_id)
 
         if member.points_balance < req.points:
@@ -265,15 +287,15 @@ class VoucherService:
 
         if v_id_to_check:
             try:
-                v_uuid = uuid.UUID(v_id_to_check)
-                voucher = await self.repo.get_by_id_for_update(v_uuid)
+                voucher_id = int(v_id_to_check)
+                voucher = await self.repo.get_by_id_for_update(voucher_id)
             except (ValueError, TypeError):
                 pass
 
         if not voucher and b_id_to_check:
             try:
-                b_uuid = uuid.UUID(b_id_to_check)
-                voucher = await self.repo.get_by_booking_id(b_uuid)
+                booking_id = int(b_id_to_check)
+                voucher = await self.repo.get_by_booking_id(booking_id)
             except (ValueError, TypeError):
                 pass
 
@@ -287,13 +309,28 @@ class VoucherService:
                 status_code=404,
             )
 
+        if voucher.used_by_booking_id and not booking_id_str:
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="Booking ID is required to restore a used voucher.",
+                status_code=400,
+            )
+
+        if booking_id_str and voucher.used_by_booking_id:
+            if str(voucher.used_by_booking_id) != str(booking_id_str):
+                raise AppException(
+                    code=ErrorCode.FORBIDDEN,
+                    message=f"Cannot restore voucher: booking {booking_id_str} is not the user of this voucher.",
+                    status_code=403,
+                )
+
         # Restore status, clear usage booking, and decrement usage_count atomically
         voucher.status = "AVAILABLE"
         voucher.used_by_booking_id = None
         voucher.used_at = None
         if voucher.usage_count and voucher.usage_count > 0:
             voucher.usage_count -= 1
-        elif voucher.usage_count is None:
+        else:
             voucher.usage_count = 0
 
         await self.repo.update_voucher(voucher)
@@ -303,7 +340,6 @@ class VoucherService:
         return voucher
 
     async def create_voucher(self, req: VoucherCreateRequest) -> VoucherResponseData:
-        v_id = uuid.uuid4()
         disc_val = req.discount_amount
         disc_type = "FIXED"
         if req.discount_percent:
@@ -320,7 +356,6 @@ class VoucherService:
             )
 
         voucher = VoucherModel(
-            id=v_id,
             code=req.code.upper(),
             discount_type=disc_type,
             discount_value=disc_val,
@@ -342,7 +377,9 @@ class VoucherService:
             voucherId=str(voucher.id),
             code=voucher.code,
             discountAmount=float(voucher.discount_value),
-            discountPercent=float(voucher.discount_value) if voucher.discount_type == "PERCENT" else None,
+            discountPercent=float(voucher.discount_value)
+            if voucher.discount_type == "PERCENT"
+            else None,
             minSpend=float(voucher.min_spend),
             usageCount=voucher.usage_count,
             maxUsage=voucher.max_usage,
@@ -359,13 +396,15 @@ class VoucherService:
             status="QUEUED",
         )
 
-    async def update_status(self, voucher_id_str: str, req: UpdateVoucherStatusRequest) -> VoucherStatusUpdatedData:
+    async def update_status(
+        self, voucher_id_str: str, req: UpdateVoucherStatusRequest
+    ) -> VoucherStatusUpdatedData:
         try:
-            v_id = uuid.UUID(voucher_id_str)
+            v_id = int(voucher_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid voucher ID format: '{voucher_id_str}'. Must be a valid UUID.",
+                message=f"Invalid voucher ID format: '{voucher_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         v = await self.repo.get_by_id(v_id)
@@ -394,11 +433,11 @@ class VoucherService:
 
     async def get_voucher_by_id(self, voucher_id_str: str) -> VoucherResponseData:
         try:
-            v_id = uuid.UUID(voucher_id_str)
+            v_id = int(voucher_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid voucher ID format: '{voucher_id_str}'. Must be a valid UUID.",
+                message=f"Invalid voucher ID format: '{voucher_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         v = await self.repo.get_by_id(v_id)
@@ -428,7 +467,7 @@ class VoucherService:
         owner_user_id_str: Optional[str] = None,
         status_filter: Optional[str] = None,
     ) -> List[VoucherResponseData]:
-        u_id = uuid.UUID(owner_user_id_str) if owner_user_id_str else None
+        u_id = int(owner_user_id_str) if owner_user_id_str else None
         vouchers = await self.repo.list_vouchers(owner_user_id=u_id, status=status_filter)
 
         return [
@@ -449,11 +488,11 @@ class VoucherService:
 
     async def delete_voucher(self, voucher_id_str: str) -> None:
         try:
-            v_id = uuid.UUID(voucher_id_str)
+            v_id = int(voucher_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid voucher ID format: '{voucher_id_str}'. Must be a valid UUID.",
+                message=f"Invalid voucher ID format: '{voucher_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         voucher = await self.repo.get_by_id(v_id)

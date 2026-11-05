@@ -1,4 +1,3 @@
-import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 
@@ -36,7 +35,7 @@ class VoucherRepository:
         result = await self.db.execute(stmt)
         return result.scalars().first()
 
-    async def get_by_id(self, voucher_id: uuid.UUID) -> Optional[VoucherModel]:
+    async def get_by_id(self, voucher_id: int) -> Optional[VoucherModel]:
         if not self.db:
             return None
         stmt = select(VoucherModel).where(
@@ -46,7 +45,7 @@ class VoucherRepository:
         result = await self.db.execute(stmt)
         return result.scalars().first()
 
-    async def get_by_id_for_update(self, voucher_id: uuid.UUID) -> Optional[VoucherModel]:
+    async def get_by_id_for_update(self, voucher_id: int) -> Optional[VoucherModel]:
         if not self.db:
             return None
         stmt = (
@@ -60,7 +59,7 @@ class VoucherRepository:
         result = await self.db.execute(stmt)
         return result.scalars().first()
 
-    async def get_by_booking_id(self, booking_id: uuid.UUID) -> Optional[VoucherModel]:
+    async def get_by_booking_id(self, booking_id: int) -> Optional[VoucherModel]:
         if not self.db:
             return None
         stmt = select(VoucherModel).where(
@@ -72,7 +71,7 @@ class VoucherRepository:
 
     async def list_vouchers(
         self,
-        owner_user_id: Optional[uuid.UUID] = None,
+        owner_user_id: Optional[int] = None,
         status: Optional[str] = None,
     ) -> List[VoucherModel]:
         if not self.db:

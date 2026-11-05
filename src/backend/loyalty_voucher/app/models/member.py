@@ -1,13 +1,14 @@
-import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Integer
-from sqlalchemy.dialects.postgresql import ENUM, UUID
+from sqlalchemy import Column, DateTime, Identity, Integer
+from sqlalchemy.dialects.postgresql import ENUM
 
 from src.backend.loyalty_voucher.app.core.database import Base
 
 loyalty_tier_enum = ENUM(
-    "SILVER", "GOLD", "DIAMOND",
+    "SILVER",
+    "GOLD",
+    "DIAMOND",
     name="loyalty_tier",
     create_type=False,
 )
@@ -16,8 +17,8 @@ loyalty_tier_enum = ENUM(
 class LoyaltyMemberModel(Base):
     __tablename__ = "loyalty_members"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), nullable=False, unique=True, index=True)
+    id = Column(Integer, Identity(), primary_key=True)
+    user_id = Column(Integer, nullable=False, unique=True, index=True)
     tier = Column(loyalty_tier_enum, nullable=False, default="SILVER")
     points_balance = Column(Integer, nullable=False, default=0)
     created_at = Column(

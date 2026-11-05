@@ -57,6 +57,7 @@ async def restore_voucher_internal(
     service = VoucherService(db)
     v = await service.restore_voucher(
         voucher_id=req.voucher_id,
+        booking_id_str=req.booking_id,
         saga_id=req.saga_id,
         reason=req.reason,
     )

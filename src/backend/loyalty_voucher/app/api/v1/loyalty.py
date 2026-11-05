@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Header, Path
+from fastapi import APIRouter, Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.loyalty_voucher.app.core.database import get_db_session
@@ -13,6 +13,7 @@ from src.backend.loyalty_voucher.app.schemas.loyalty import (
 from src.backend.loyalty_voucher.app.services.loyalty_service import LoyaltyService
 from src.backend.shared.envelopes.response import ResponseEnvelope
 from src.backend.shared.exceptions.base import AppException, ErrorCode
+from src.backend.shared.public_id import UserId, public_id_path
 
 router = APIRouter(prefix="/loyalty", tags=["Loyalty"])
 
@@ -51,7 +52,7 @@ async def get_my_loyalty_history(
 
 @router.get("/users/{userId}", response_model=ResponseEnvelope[LoyaltyProfileResponseData])
 async def get_user_loyalty_profile(
-    user_id: str = Path(..., alias="userId"),
+    user_id: UserId = public_id_path("USR", "userId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = LoyaltyService(db)
@@ -59,12 +60,10 @@ async def get_user_loyalty_profile(
     return ResponseEnvelope.success_response(data=data)
 
 
-@router.post(
-    "/users/{userId}/adjustments", response_model=ResponseEnvelope[LoyaltyAdjustmentData]
-)
+@router.post("/users/{userId}/adjustments", response_model=ResponseEnvelope[LoyaltyAdjustmentData])
 async def adjust_user_loyalty_points(
     req: LoyaltyAdjustmentRequest,
-    user_id: str = Path(..., alias="userId"),
+    user_id: UserId = public_id_path("USR", "userId"),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
     db: AsyncSession = Depends(get_db_session),
 ):

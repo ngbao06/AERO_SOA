@@ -1,4 +1,3 @@
-import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 
@@ -13,7 +12,7 @@ class LoyaltyRepository:
     def __init__(self, db: Optional[AsyncSession] = None):
         self.db = db
 
-    async def get_member(self, user_id: uuid.UUID) -> Optional[LoyaltyMemberModel]:
+    async def get_member(self, user_id: int) -> Optional[LoyaltyMemberModel]:
         if not self.db:
             return None
         stmt = select(LoyaltyMemberModel).where(
@@ -23,10 +22,9 @@ class LoyaltyRepository:
         result = await self.db.execute(stmt)
         return result.scalars().first()
 
-    async def get_or_create_member(self, user_id: uuid.UUID) -> LoyaltyMemberModel:
+    async def get_or_create_member(self, user_id: int) -> LoyaltyMemberModel:
         if not self.db:
             return LoyaltyMemberModel(
-                id=uuid.uuid4(),
                 user_id=user_id,
                 tier="SILVER",
                 points_balance=0,
@@ -58,7 +56,7 @@ class LoyaltyRepository:
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
-    async def get_tier_rule_by_id(self, rule_id: uuid.UUID) -> Optional[TierRuleModel]:
+    async def get_tier_rule_by_id(self, rule_id: int) -> Optional[TierRuleModel]:
         if not self.db:
             return None
         stmt = select(TierRuleModel).where(

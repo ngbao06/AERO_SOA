@@ -56,17 +56,21 @@ async def ready_check():
         db_ok = False
 
     if not db_ok:
-        return ResponseEnvelope.ok({
-            "status": "DEGRADED",
-            "service": settings.SERVICE_NAME,
-            "database": "DISCONNECTED",
-        })
+        return ResponseEnvelope.ok(
+            {
+                "status": "DEGRADED",
+                "service": settings.SERVICE_NAME,
+                "database": "DISCONNECTED",
+            }
+        )
 
-    return ResponseEnvelope.ok({
-        "status": "READY",
-        "service": settings.SERVICE_NAME,
-        "database": "CONNECTED",
-    })
+    return ResponseEnvelope.ok(
+        {
+            "status": "READY",
+            "service": settings.SERVICE_NAME,
+            "database": "CONNECTED",
+        }
+    )
 
 
 app.include_router(v1_router)

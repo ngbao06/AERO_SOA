@@ -1,19 +1,21 @@
-import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Integer
-from sqlalchemy.dialects.postgresql import ENUM, UUID
+from sqlalchemy import Column, DateTime, Identity, Integer
+from sqlalchemy.dialects.postgresql import ENUM
 
 from src.backend.loyalty_voucher.app.core.database import Base
 
 tier_rule_loyalty_tier_enum = ENUM(
-    "SILVER", "GOLD", "DIAMOND",
+    "SILVER",
+    "GOLD",
+    "DIAMOND",
     name="loyalty_tier",
     create_type=False,
 )
 
 tier_rule_status_enum = ENUM(
-    "ACTIVE", "INACTIVE",
+    "ACTIVE",
+    "INACTIVE",
     name="tier_rule_status",
     create_type=False,
 )
@@ -22,7 +24,7 @@ tier_rule_status_enum = ENUM(
 class TierRuleModel(Base):
     __tablename__ = "tier_rules"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id = Column(Integer, Identity(), primary_key=True)
     tier = Column(tier_rule_loyalty_tier_enum, nullable=False, unique=True)
     minimum_points = Column(Integer, nullable=False, default=0)
     minimum_flight_miles = Column(Integer, nullable=False, default=0)

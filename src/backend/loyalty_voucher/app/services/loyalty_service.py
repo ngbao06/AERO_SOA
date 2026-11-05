@@ -1,4 +1,3 @@
-import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 
@@ -34,11 +33,11 @@ class LoyaltyService:
 
     async def get_profile(self, user_id_str: str) -> LoyaltyProfileResponseData:
         try:
-            u_id = uuid.UUID(user_id_str)
+            u_id = int(user_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid user ID format: '{user_id_str}'. Must be a valid UUID.",
+                message=f"Invalid user ID format: '{user_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
 
@@ -69,7 +68,9 @@ class LoyaltyService:
         """
         rules = await self.repo.list_tier_rules()
         active_rules = [r for r in rules if getattr(r, "status", "ACTIVE") == "ACTIVE"]
-        sorted_rules = sorted(active_rules, key=lambda r: getattr(r, "minimum_points", 0), reverse=True)
+        sorted_rules = sorted(
+            active_rules, key=lambda r: getattr(r, "minimum_points", 0), reverse=True
+        )
         for rule in sorted_rules:
             if member.points_balance >= rule.minimum_points:
                 member.tier = rule.tier
@@ -77,7 +78,7 @@ class LoyaltyService:
 
     async def _log_history(
         self,
-        user_id: uuid.UUID,
+        user_id: int,
         tx_type: str,
         points_change: int,
         balance_after: int,
@@ -103,11 +104,11 @@ class LoyaltyService:
 
     async def get_history(self, user_id_str: str) -> List[LoyaltyHistoryItemData]:
         try:
-            u_id = uuid.UUID(user_id_str)
+            u_id = int(user_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid user ID format: '{user_id_str}'. Must be a valid UUID.",
+                message=f"Invalid user ID format: '{user_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         try:
@@ -140,11 +141,11 @@ class LoyaltyService:
         reference_id: Optional[str] = None,
     ) -> LoyaltyAdjustmentData:
         try:
-            u_id = uuid.UUID(user_id_str)
+            u_id = int(user_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid user ID format: '{user_id_str}'. Must be a valid UUID.",
+                message=f"Invalid user ID format: '{user_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         member = await self.repo.get_or_create_member(u_id)
@@ -204,11 +205,11 @@ class LoyaltyService:
         flight_id: str,
     ) -> LoyaltyAdjustmentData:
         try:
-            u_id = uuid.UUID(user_id_str)
+            u_id = int(user_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid user ID format: '{user_id_str}'. Must be a valid UUID.",
+                message=f"Invalid user ID format: '{user_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         member = await self.repo.get_or_create_member(u_id)
@@ -279,13 +280,15 @@ class LoyaltyService:
         await self.repo.create_tier_rule(rule)
         return self._map_tier_rule(rule)
 
-    async def update_tier_rule(self, rule_id_str: str, req: TierRuleUpdateRequest) -> TierRuleResponseData:
+    async def update_tier_rule(
+        self, rule_id_str: str, req: TierRuleUpdateRequest
+    ) -> TierRuleResponseData:
         try:
-            r_id = uuid.UUID(rule_id_str)
+            r_id = int(rule_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid rule ID format: '{rule_id_str}'. Must be a valid UUID.",
+                message=f"Invalid rule ID format: '{rule_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         rule = await self.repo.get_tier_rule_by_id(r_id)
@@ -311,13 +314,15 @@ class LoyaltyService:
         await self.repo.update_tier_rule(rule)
         return self._map_tier_rule(rule)
 
-    async def update_tier_rule_status(self, rule_id_str: str, req: TierRuleStatusUpdateRequest) -> TierRuleResponseData:
+    async def update_tier_rule_status(
+        self, rule_id_str: str, req: TierRuleStatusUpdateRequest
+    ) -> TierRuleResponseData:
         try:
-            r_id = uuid.UUID(rule_id_str)
+            r_id = int(rule_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid rule ID format: '{rule_id_str}'. Must be a valid UUID.",
+                message=f"Invalid rule ID format: '{rule_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         rule = await self.repo.get_tier_rule_by_id(r_id)
@@ -335,11 +340,11 @@ class LoyaltyService:
 
     async def delete_tier_rule(self, rule_id_str: str) -> None:
         try:
-            r_id = uuid.UUID(rule_id_str)
+            r_id = int(rule_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid rule ID format: '{rule_id_str}'. Must be a valid UUID.",
+                message=f"Invalid rule ID format: '{rule_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         rule = await self.repo.get_tier_rule_by_id(r_id)

@@ -1,7 +1,8 @@
-import uuid
 from typing import Optional
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+
+from src.backend.shared.public_id import BookingId, UserId, VoucherId
 
 
 class VoucherCreateRequest(BaseModel):
@@ -16,11 +17,13 @@ class VoucherCreateRequest(BaseModel):
     )
     discount_value: str = Field(
         ...,
-        validation_alias=AliasChoices("discountValue", "discountAmount", "discount_value", "discount_amount"),
+        validation_alias=AliasChoices(
+            "discountValue", "discountAmount", "discount_value", "discount_amount"
+        ),
         serialization_alias="discountValue",
         example="10.00",
     )
-    owner_user_id: Optional[str] = Field(None, alias="ownerUserId")
+    owner_user_id: Optional[UserId] = Field(None, alias="ownerUserId")
     expires_at: str = Field(
         ...,
         validation_alias=AliasChoices("expiresAt", "validTo", "expires_at", "valid_to"),
@@ -55,7 +58,7 @@ class VoucherCreateRequest(BaseModel):
 class VoucherResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    voucher_id: str = Field(..., alias="voucherId")
+    voucher_id: VoucherId = Field(..., alias="voucherId")
     code: str
     discount_amount: float = Field(..., alias="discountAmount")
     discount_percent: Optional[float] = Field(None, alias="discountPercent")
@@ -74,7 +77,7 @@ class BulkCreateVoucherRequest(BaseModel):
     prefix: str = Field(..., example="SEASON")
     discount_type: str = Field(..., alias="discountType", example="FIXED")
     discount_value: str = Field(..., alias="discountValue", example="100000.00")
-    owner_user_id: Optional[str] = Field(None, alias="ownerUserId")
+    owner_user_id: Optional[UserId] = Field(None, alias="ownerUserId")
     expires_at: str = Field(..., alias="expiresAt", example="2026-12-31T23:59:59Z")
 
 
@@ -96,7 +99,7 @@ class UpdateVoucherStatusRequest(BaseModel):
 class VoucherStatusUpdatedData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    voucher_id: str = Field(..., alias="voucherId")
+    voucher_id: VoucherId = Field(..., alias="voucherId")
     status: str = Field(..., example="DISABLED")
 
 
@@ -111,11 +114,11 @@ class ValidateVoucherRequest(BaseModel):
         max_length=30,
         example="WELCOME10",
     )
-    booking_id: Optional[str] = Field(
-        default_factory=lambda: str(uuid.uuid4()),
+    booking_id: Optional[BookingId] = Field(
+        default=None,
         validation_alias=AliasChoices("bookingId", "booking_id"),
         serialization_alias="bookingId",
-        example="550e8400-e29b-41d4-a716-446655440000",
+        example="BKG-0123",
     )
     order_amount: Optional[float] = Field(
         None,
@@ -143,20 +146,20 @@ class ApplyVoucherRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     code: str = Field(..., min_length=1, max_length=30, example="WELCOME10")
-    booking_id: str = Field(..., alias="bookingId", example="550e8400-e29b-41d4-a716-446655440000")
+    booking_id: BookingId = Field(..., alias="bookingId", example="BKG-0123")
 
 
 class ApplyVoucherData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    voucher_id: str = Field(..., alias="voucherId")
+    voucher_id: VoucherId = Field(..., alias="voucherId")
     code: str
     discount_type: str = Field(..., alias="discountType")
     discount_value: str = Field(..., alias="discountValue")
     discount_amount: Optional[str] = Field(None, alias="discountAmount")
     final_amount: Optional[str] = Field(None, alias="finalAmount")
     status: str
-    booking_id: str = Field(..., alias="bookingId")
+    booking_id: BookingId = Field(..., alias="bookingId")
 
     @property
     def discount_applied(self) -> float:
@@ -174,9 +177,11 @@ class ApplyVoucherData(BaseModel):
 class InternalApplyVoucherRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    voucher_code: str = Field(..., alias="voucherCode", min_length=1, max_length=30, example="WELCOME10")
-    booking_id: str = Field(..., alias="bookingId")
-    user_id: Optional[str] = Field(None, alias="userId")
+    voucher_code: str = Field(
+        ..., alias="voucherCode", min_length=1, max_length=30, example="WELCOME10"
+    )
+    booking_id: BookingId = Field(..., alias="bookingId")
+    user_id: Optional[UserId] = Field(None, alias="userId")
     amount: float = Field(..., ge=0)
 
 
@@ -189,7 +194,7 @@ class RedeemVoucherRequest(BaseModel):
 class RedeemVoucherData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    voucher_id: str = Field(..., alias="voucherId")
+    voucher_id: VoucherId = Field(..., alias="voucherId")
     code: str
     points_deducted: int = Field(..., alias="pointsDeducted", example=500)
     remaining_points: int = Field(..., alias="remainingPoints", example=750)
@@ -198,13 +203,14 @@ class RedeemVoucherData(BaseModel):
 class RestoreVoucherRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    booking_id: Optional[str] = Field(None, alias="bookingId")
+    booking_id: Optional[BookingId] = Field(None, alias="bookingId")
     operation_key: Optional[str] = Field(None, alias="operationKey")
 
 
 class InternalRestoreVoucherRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    voucher_id: str = Field(..., alias="voucherId")
+    voucher_id: VoucherId = Field(..., alias="voucherId")
+    booking_id: BookingId = Field(..., alias="bookingId")
     saga_id: str = Field(..., alias="sagaId")
     reason: str = Field("Saga compensation", example="Saga compensation")

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Path, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.loyalty_voucher.app.core.database import get_db_session
@@ -11,6 +11,7 @@ from src.backend.loyalty_voucher.app.schemas.loyalty import (
 )
 from src.backend.loyalty_voucher.app.services.loyalty_service import LoyaltyService
 from src.backend.shared.envelopes.response import ResponseEnvelope
+from src.backend.shared.public_id import TierRuleId, public_id_path
 
 router = APIRouter(prefix="/tier-rules", tags=["Tier Rules"])
 
@@ -39,7 +40,7 @@ async def create_tier_rule(
 @router.patch("/{ruleId}", response_model=ResponseEnvelope[TierRuleResponseData])
 async def update_tier_rule(
     req: TierRuleUpdateRequest,
-    rule_id: str = Path(..., alias="ruleId"),
+    rule_id: TierRuleId = public_id_path("TIR", "ruleId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = LoyaltyService(db)
@@ -49,7 +50,7 @@ async def update_tier_rule(
 
 @router.delete("/{ruleId}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_tier_rule(
-    rule_id: str = Path(..., alias="ruleId"),
+    rule_id: TierRuleId = public_id_path("TIR", "ruleId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = LoyaltyService(db)
@@ -60,7 +61,7 @@ async def delete_tier_rule(
 @router.patch("/{ruleId}/status", response_model=ResponseEnvelope[TierRuleResponseData])
 async def update_tier_rule_status(
     req: TierRuleStatusUpdateRequest,
-    rule_id: str = Path(..., alias="ruleId"),
+    rule_id: TierRuleId = public_id_path("TIR", "ruleId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = LoyaltyService(db)

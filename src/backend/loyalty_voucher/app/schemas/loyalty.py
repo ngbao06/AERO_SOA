@@ -3,11 +3,13 @@ from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.backend.shared.public_id import TierRuleId, UserId
+
 
 class LoyaltyProfileResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    user_id: str = Field(..., alias="userId")
+    user_id: UserId = Field(..., alias="userId")
     tier_name: str = Field(..., alias="tierName", example="SILVER")
     current_points: int = Field(..., alias="currentPoints", example=1250)
     qualifying_flights: int = Field(default=0, alias="qualifyingFlights", example=4)
@@ -36,7 +38,7 @@ class LoyaltyAdjustmentRequest(BaseModel):
 class LoyaltyAdjustmentData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    user_id: str = Field(..., alias="userId")
+    user_id: UserId = Field(..., alias="userId")
     type: str
     points: int
     balance_after: int = Field(..., alias="balanceAfter")
@@ -102,14 +104,14 @@ class TierRuleStatusUpdateRequest(BaseModel):
 class TierRuleResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    id: str
+    id: TierRuleId
     tier: str
     minimum_points: int = Field(..., alias="minimumPoints")
     minimum_flight_miles: int = Field(default=0, alias="minimumFlightMiles")
     status: str = Field("ACTIVE")
 
     # Backward compatibility aliases
-    rule_id: Optional[str] = Field(None, alias="ruleId")
+    rule_id: Optional[TierRuleId] = Field(None, alias="ruleId")
     tier_name: Optional[str] = Field(None, alias="tierName")
     min_points: Optional[int] = Field(None, alias="minPoints")
     point_multiplier: Optional[float] = Field(1.0, alias="pointMultiplier")
