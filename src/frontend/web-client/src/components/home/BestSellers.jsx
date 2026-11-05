@@ -1,7 +1,46 @@
 import React from 'react';
 import { Compass, ArrowUpRight } from 'lucide-react';
-import { MOCK_BEST_SELLERS } from '../../data/mockData';
 import './BestSellers.css';
+
+// Danh sách các điểm đến phổ biến kết nối trực tiếp với mạng bay nội địa AERO
+const POPULAR_DESTINATIONS = [
+  {
+    id: 'HAN',
+    city: 'Hà Nội',
+    title: 'Thủ đô nghìn năm văn hiến với phố cổ rêu phong và ẩm thực tinh hoa',
+    fromPrice: '1.250.000 ₫',
+    image: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80',
+    badge: 'Văn hóa & Lịch sử',
+    flightCount: '24+ chuyến / ngày',
+  },
+  {
+    id: 'DAD',
+    city: 'Đà Nẵng',
+    title: 'Thành phố đáng sống bên bờ biển Mỹ Khê và cầu Rồng biểu tượng',
+    fromPrice: '980.000 ₫',
+    image: 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=800&q=80',
+    badge: 'Nghỉ dưỡng biển',
+    flightCount: '18+ chuyến / ngày',
+  },
+  {
+    id: 'CXR',
+    city: 'Khánh Hòa',
+    title: 'Vịnh biển Cam Ranh cát trắng mịn cùng những khu resort đẳng cấp',
+    fromPrice: '980.000 ₫',
+    image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80',
+    badge: 'Biển xanh ngọc',
+    flightCount: '12+ chuyến / ngày',
+  },
+  {
+    id: 'PQC',
+    city: 'Kiên Giang',
+    title: 'Đảo ngọc Phú Quốc ngắm hoàng hôn rực rỡ và lặn ngắm san hô tự nhiên',
+    fromPrice: '950.000 ₫',
+    image: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=800&q=80',
+    badge: 'Thiên đường đảo',
+    flightCount: '14+ chuyến / ngày',
+  },
+];
 
 export default function BestSellers({ onSelectDestination }) {
   return (
@@ -19,7 +58,7 @@ export default function BestSellers({ onSelectDestination }) {
         </div>
 
         <div className="bestsellers-grid">
-          {MOCK_BEST_SELLERS.map((item) => (
+          {POPULAR_DESTINATIONS.map((item) => (
             <div 
               key={item.id} 
               className="destination-card"

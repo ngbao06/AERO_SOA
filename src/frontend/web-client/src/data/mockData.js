@@ -1,6 +1,6 @@
 export const MOCK_AIRPORTS = [
   {
-    id: 'b0000000-0000-0000-0000-000000000002',
+    id: 'APT-0002',
     iataCode: 'HAN',
     icaoCode: 'VVNB',
     name: 'Sân bay quốc tế Nội Bài',
@@ -8,7 +8,7 @@ export const MOCK_AIRPORTS = [
     country: 'Việt Nam',
   },
   {
-    id: 'b0000000-0000-0000-0000-000000000001',
+    id: 'APT-0001',
     iataCode: 'SGN',
     icaoCode: 'VVTS',
     name: 'Sân bay quốc tế Tân Sơn Nhất',
@@ -16,7 +16,7 @@ export const MOCK_AIRPORTS = [
     country: 'Việt Nam',
   },
   {
-    id: 'b0000000-0000-0000-0000-000000000003',
+    id: 'APT-0003',
     iataCode: 'DAD',
     icaoCode: 'VVDN',
     name: 'Sân bay quốc tế Đà Nẵng',
@@ -24,7 +24,7 @@ export const MOCK_AIRPORTS = [
     country: 'Việt Nam',
   },
   {
-    id: 'b0000000-0000-0000-0000-000000000004',
+    id: 'APT-0004',
     iataCode: 'CXR',
     icaoCode: 'VVCR',
     name: 'Sân bay quốc tế Cam Ranh',
@@ -32,7 +32,7 @@ export const MOCK_AIRPORTS = [
     country: 'Việt Nam',
   },
   {
-    id: 'b0000000-0000-0000-0000-000000000005',
+    id: 'APT-0005',
     iataCode: 'PQC',
     icaoCode: 'VVPQ',
     name: 'Sân bay quốc tế Phú Quốc',
@@ -43,7 +43,7 @@ export const MOCK_AIRPORTS = [
 
 export const MOCK_AIRLINES = [
   {
-    id: 'a0000000-0000-0000-0000-000000000001',
+    id: 'AIR-0001',
     code: 'VN',
     name: 'Vietnam Airlines',
     logoText: 'VN',
@@ -53,7 +53,7 @@ export const MOCK_AIRLINES = [
     features: ['Hành lý ký gửi', 'Suất ăn trên chuyến bay', 'Mạng bay rộng khắp'],
   },
   {
-    id: 'a0000000-0000-0000-0000-000000000002',
+    id: 'AIR-0002',
     code: 'VJ',
     name: 'VietJet Air',
     logoText: 'VJ',
@@ -63,7 +63,7 @@ export const MOCK_AIRLINES = [
     features: ['Nhiều khung giờ', 'Đường bay nội địa đa dạng', 'Dịch vụ mua thêm linh hoạt'],
   },
   {
-    id: 'a0000000-0000-0000-0000-000000000003',
+    id: 'AIR-0003',
     code: 'QH',
     name: 'Bamboo Airways',
     logoText: 'QH',
@@ -245,7 +245,7 @@ export const MOCK_BEST_SELLERS = [
 ];
 
 export const MOCK_WELCOME_VOUCHER = {
-  id: 'cd1b2c3d-0000-0000-0000-000000000001',
+  id: 'VOU-0001',
   code: 'WELCOME10',
   discountPercent: 10,
   expiry: '30 ngày kể từ khi nhận',

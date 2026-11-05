@@ -1,8 +1,51 @@
 import React from 'react';
 import { Award, Shield, Crown, Check, ArrowRight, Sparkles } from 'lucide-react';
-import { MOCK_LOYALTY_TIERS } from '../../data/mockData';
 import { useAuthStore } from '../../stores/useAuthStore';
 import './LoyaltyOffers.css';
+
+// Các hạng hội viên chính thức theo đặc tả nghiệp vụ SRS.md và loyalty_db
+const LOYALTY_TIERS = [
+  {
+    tier: 'SILVER',
+    name: 'Hội Viên Bạc (Silver)',
+    minPoints: 0,
+    color: '#94a3b8',
+    icon: 'Shield',
+    benefits: [
+      'Tích lũy dặm bay sau mỗi hành trình',
+      'Đổi dặm lấy voucher giảm giá và quà tặng',
+      'Ưu tiên chọn chỗ ngồi tiêu chuẩn miễn phí',
+      'Nhận tin khuyến mãi sớm nhất 24 giờ',
+    ],
+  },
+  {
+    tier: 'GOLD',
+    name: 'Hội Viên Vàng (Gold)',
+    minPoints: 10000,
+    color: '#eab308',
+    icon: 'Award',
+    isPopular: true,
+    benefits: [
+      'Đặc quyền nâng hạng Thương gia tại Gate (Gate Upgrade)',
+      'Thêm 1 kiện hành lý ký gửi 23kg miễn phí',
+      'Ưu tiên làm thủ tục tại quầy SkyPriority',
+      'Tặng 1.000 dặm thưởng vào ngày sinh nhật',
+    ],
+  },
+  {
+    tier: 'DIAMOND',
+    name: 'Hội Viên Kim Cương (Diamond)',
+    minPoints: 50000,
+    color: '#0ea5e9',
+    icon: 'Crown',
+    benefits: [
+      'Sử dụng phòng chờ Thương gia (Lotus Lounge) cao cấp',
+      'Ưu tiên Gate Upgrade cao nhất khi còn ghế trống',
+      'Lối đi an ninh và lên máy bay riêng biệt',
+      'Hỗ trợ đường dây nóng 24/7 chuyên biệt',
+    ],
+  },
+];
 
 export default function LoyaltyOffers() {
   const { openAuthModal, isAuthenticated } = useAuthStore();
@@ -32,7 +75,7 @@ export default function LoyaltyOffers() {
 
         {/* 3 Tier Cards */}
         <div className="loyalty-cards-grid">
-          {MOCK_LOYALTY_TIERS.map((tier) => (
+          {LOYALTY_TIERS.map((tier) => (
             <div 
               key={tier.tier} 
               className={`tier-card ${tier.isPopular ? 'popular-tier' : ''}`}

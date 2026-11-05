@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Search, MapPin } from 'lucide-react';
 import { flightApi } from '../../api/flightApi';
-import { MOCK_AIRPORTS } from '../../data/mockData';
 import './AirportSelectModal.css';
 
 export default function AirportSelectModal({ isOpen, onClose, onSelect, title = "Chọn sân bay" }) {
   const [searchTerm, setSearchTerm] = useState('');
-  const [airports, setAirports] = useState(MOCK_AIRPORTS);
+  const [airports, setAirports] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const dropdownRef = useRef(null);
 

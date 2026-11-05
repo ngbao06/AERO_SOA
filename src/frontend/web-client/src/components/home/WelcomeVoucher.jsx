@@ -1,8 +1,16 @@
 import React, { useState } from 'react';
 import { Gift, Copy, Check, Sparkles, Clock, ArrowRight } from 'lucide-react';
-import { MOCK_WELCOME_VOUCHER } from '../../data/mockData';
 import { useAuthStore } from '../../stores/useAuthStore';
 import './WelcomeVoucher.css';
+
+// Thông tin ưu đãi chào mừng thành viên mới (Khớp với voucher WELCOME10 trong loyalty_db)
+const PROMO_VOUCHER = {
+  code: 'WELCOME10',
+  title: 'Giảm ngay 10% cho thành viên mới',
+  description: 'Nhập mã WELCOME10 khi đặt vé để nhận ưu đãi giảm 10% trực tiếp vào tổng tiền vé của chuyến bay đầu tiên.',
+  discountPercent: 10,
+  expiry: '31/12/2026',
+};
 
 export default function WelcomeVoucher() {
   const [copied, setCopied] = useState(false);
@@ -10,7 +18,7 @@ export default function WelcomeVoucher() {
 
   const handleCopy = () => {
     if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(MOCK_WELCOME_VOUCHER.code);
+      navigator.clipboard.writeText(PROMO_VOUCHER.code);
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
@@ -25,7 +33,7 @@ export default function WelcomeVoucher() {
               <div className="voucher-icon-badge" aria-hidden="true">
                 <Gift />
               </div>
-              <span className="voucher-discount-pill">-{MOCK_WELCOME_VOUCHER.discountPercent}%</span>
+              <span className="voucher-discount-pill">-{PROMO_VOUCHER.discountPercent}%</span>
             </div>
 
             <div className="voucher-text-content">
@@ -36,12 +44,12 @@ export default function WelcomeVoucher() {
                 </span>
                 <span className="voucher-expiry">
                   <Clock data-icon="inline-start" />
-                  Hạn dùng đến {MOCK_WELCOME_VOUCHER.expiry}
+                  Hạn dùng đến {PROMO_VOUCHER.expiry}
                 </span>
               </div>
 
-              <h3 className="voucher-card-title">{MOCK_WELCOME_VOUCHER.title}</h3>
-              <p className="voucher-card-desc">{MOCK_WELCOME_VOUCHER.description}</p>
+              <h3 className="voucher-card-title">{PROMO_VOUCHER.title}</h3>
+              <p className="voucher-card-desc">{PROMO_VOUCHER.description}</p>
 
               <div className="voucher-perks-row">
                 <span className="voucher-perk-chip">Tối đa 200.000₫</span>
@@ -61,7 +69,7 @@ export default function WelcomeVoucher() {
               title="Nhấp để sao chép mã giảm giá"
             >
               <span className="coupon-sub-label">MÃ GIẢM GIÁ</span>
-              <span className="coupon-code-text">{MOCK_WELCOME_VOUCHER.code}</span>
+              <span className="coupon-code-text">{PROMO_VOUCHER.code}</span>
               <span className="coupon-hint">{copied ? 'Đã sao chép vào bộ nhớ!' : 'Chạm để sao chép'}</span>
             </button>
 

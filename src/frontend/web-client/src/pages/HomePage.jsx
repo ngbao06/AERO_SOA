@@ -7,7 +7,6 @@ import BestSellers from '../components/home/BestSellers';
 import LoyaltyOffers from '../components/home/LoyaltyOffers';
 import { X, Ticket, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useSearchStore } from '../stores/useSearchStore';
-import { MOCK_AIRPORTS } from '../data/mockData';
 import { flightApi } from '../api/flightApi';
 import { navigate } from '../utils/navigation';
 import './HomePage.css';
@@ -91,9 +90,18 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
       </div>
 
       {/* 5. Best Sellers (Điểm đến thịnh hành) */}
-      <BestSellers onSelectDestination={(dest) => {
-        const destAirport = MOCK_AIRPORTS.find((a) => a.city === dest.city || a.city.includes(dest.city));
-        if (destAirport) setToAirport(destAirport);
+      <BestSellers onSelectDestination={async (dest) => {
+        try {
+          const airports = await flightApi.getAirports();
+          const destAirport = (airports || []).find((a) => a.city === dest.city || a.city?.includes(dest.city) || a.iataCode === dest.id);
+          if (destAirport) {
+            setToAirport(destAirport);
+          } else {
+            setToAirport({ iataCode: dest.id || 'DAD', city: dest.city || 'Đà Nẵng' });
+          }
+        } catch {
+          setToAirport({ iataCode: dest.id || 'DAD', city: dest.city || 'Đà Nẵng' });
+        }
         navigate('/flights/search/1');
       }} />
 

@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { MOCK_AIRPORTS } from '../data/mockData';
 
 // Helper lấy ngày mai ở định dạng YYYY-MM-DD
 const getDefaultDate = (daysAhead = 1) => {
@@ -10,8 +9,20 @@ const getDefaultDate = (daysAhead = 1) => {
 
 export const useSearchStore = create((set) => ({
   tripType: 'one-way', // Home search currently supports one-way journeys only
-  fromAirport: MOCK_AIRPORTS[0], // HAN - Hà Nội
-  toAirport: MOCK_AIRPORTS[1],   // SGN - TP.HCM
+  fromAirport: {
+    iataCode: 'SGN',
+    icaoCode: 'VVTS',
+    city: 'TP. Hồ Chí Minh',
+    name: 'Sân bay Quốc tế Tân Sơn Nhất',
+    country: 'Vietnam',
+  },
+  toAirport: {
+    iataCode: 'HAN',
+    icaoCode: 'VVNB',
+    city: 'Hà Nội',
+    name: 'Sân bay Quốc tế Nội Bài',
+    country: 'Vietnam',
+  },
   departureDate: getDefaultDate(2),
   returnDate: getDefaultDate(7),
   passengers: {
