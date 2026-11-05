@@ -2,6 +2,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.backend.shared.public_id import FlightId
+
 
 class DashboardPeriod(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -52,7 +54,7 @@ class LoadFactorReportData(BaseModel):
     load_factor: float = Field(..., alias="loadFactor", example=0.75)
     from_date: str = Field(..., alias="from")
     to_date: str = Field(..., alias="to")
-    flight_id: Optional[str] = Field(None, alias="flightId")
+    flight_id: Optional[FlightId] = Field(None, alias="flightId")
 
 
 class ReportSnapshotItem(BaseModel):

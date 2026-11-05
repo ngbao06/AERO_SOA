@@ -42,13 +42,15 @@ class ReportService:
         if self.db is not None:
             pipeline: List[dict[str, Any]] = [
                 {"$match": {"date": {"$gte": d_from, "$lte": d_to}}},
-                {"$group": {
-                    "_id": None,
-                    "total_revenue": {"$sum": "$total_revenue"},
-                    "successful_bookings": {"$sum": "$successful_bookings"},
-                    "sold_seats": {"$sum": "$sold_seats"},
-                    "total_seats": {"$sum": "$total_seats"},
-                }},
+                {
+                    "$group": {
+                        "_id": None,
+                        "total_revenue": {"$sum": "$total_revenue"},
+                        "successful_bookings": {"$sum": "$successful_bookings"},
+                        "sold_seats": {"$sum": "$sold_seats"},
+                        "total_seats": {"$sum": "$total_seats"},
+                    }
+                },
             ]
             cursor = self.db.daily_revenue.aggregate(pipeline)
             res = await cursor.to_list(length=1)
@@ -97,9 +99,9 @@ class ReportService:
 
         if self.db is not None:
             if gb == "day":
-                cursor = self.db.daily_revenue.find(
-                    {"date": {"$gte": d_from, "$lte": d_to}}
-                ).sort("date", 1)
+                cursor = self.db.daily_revenue.find({"date": {"$gte": d_from, "$lte": d_to}}).sort(
+                    "date", 1
+                )
                 days = await cursor.to_list(length=100)
                 for d in days:
                     items.append(
@@ -155,7 +157,7 @@ class ReportService:
         self,
         from_date: str,
         to_date: str,
-        flight_id: Optional[str] = None,
+        flight_id: Optional[int] = None,
     ) -> LoadFactorReportData:
         sold = 0
         total = 0
@@ -209,9 +211,15 @@ class ReportService:
                 items.append(
                     ReportSnapshotItem(
                         snapshotType=str(d.get("snapshot_type", "DAILY")),
-                        periodStart=p_start.isoformat() if hasattr(p_start, "isoformat") else str(p_start or "2026-01-01T00:00:00Z"),
-                        periodEnd=p_end.isoformat() if hasattr(p_end, "isoformat") else str(p_end or "2026-01-02T00:00:00Z"),
-                        generatedAt=gen_at.isoformat() if hasattr(gen_at, "isoformat") else str(gen_at or datetime.now(timezone.utc).isoformat()),
+                        periodStart=p_start.isoformat()
+                        if hasattr(p_start, "isoformat")
+                        else str(p_start or "2026-01-01T00:00:00Z"),
+                        periodEnd=p_end.isoformat()
+                        if hasattr(p_end, "isoformat")
+                        else str(p_end or "2026-01-02T00:00:00Z"),
+                        generatedAt=gen_at.isoformat()
+                        if hasattr(gen_at, "isoformat")
+                        else str(gen_at or datetime.now(timezone.utc).isoformat()),
                         metrics=d.get("metrics", {}),
                     )
                 )

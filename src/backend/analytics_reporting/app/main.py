@@ -54,17 +54,21 @@ async def ready_check():
         mongo_ok = False
 
     if not mongo_ok:
-        return ResponseEnvelope.ok({
-            "status": "DEGRADED",
-            "service": settings.SERVICE_NAME,
-            "mongodb": "DISCONNECTED",
-        })
+        return ResponseEnvelope.ok(
+            {
+                "status": "DEGRADED",
+                "service": settings.SERVICE_NAME,
+                "mongodb": "DISCONNECTED",
+            }
+        )
 
-    return ResponseEnvelope.ok({
-        "status": "READY",
-        "service": settings.SERVICE_NAME,
-        "mongodb": "CONNECTED",
-    })
+    return ResponseEnvelope.ok(
+        {
+            "status": "READY",
+            "service": settings.SERVICE_NAME,
+            "mongodb": "CONNECTED",
+        }
+    )
 
 
 app.include_router(v1_router)

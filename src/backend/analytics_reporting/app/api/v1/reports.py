@@ -14,6 +14,7 @@ from src.backend.analytics_reporting.app.schemas.report import (
 from src.backend.analytics_reporting.app.services.report_service import ReportService
 from src.backend.shared.envelopes.response import ResponseEnvelope
 from src.backend.shared.exceptions.base import AppException, ErrorCode
+from src.backend.shared.public_id import FlightId, public_id_query
 
 router = APIRouter(prefix="/reports", tags=["Reports & Analytics"])
 
@@ -50,7 +51,7 @@ async def get_revenue_report(
 async def get_load_factor_report(
     from_date: Optional[str] = Query(None, alias="from"),
     to_date: Optional[str] = Query(None, alias="to"),
-    flight_id: Optional[str] = Query(None, alias="flightId"),
+    flight_id: Optional[FlightId] = public_id_query("FLT", "flightId"),
 ):
     now = datetime.now(timezone.utc)
     to_dt = to_date or now.isoformat()
