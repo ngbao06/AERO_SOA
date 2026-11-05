@@ -129,6 +129,8 @@ class FlightService:
             status=flight.status,
             economyPrice=float(flight.base_price_economy),
             businessPrice=float(flight.base_price_business),
+            basePriceEconomy=float(flight.base_price_economy),
+            basePriceBusiness=float(flight.base_price_business),
             availableSeats=avail_seats,
         )
 
@@ -248,6 +250,8 @@ class FlightService:
             flightNumber=flight.flight_number,
             airlineId=str(flight.airline_id),
             planeId=str(flight.plane_id),
+            departureAirportId=str(flight.departure_airport_id),
+            arrivalAirportId=str(flight.arrival_airport_id),
             departureAirportCode=dep_airport.iata_code,
             arrivalAirportCode=arr_airport.iata_code,
             departureTime=flight.departure_time.isoformat(),
@@ -255,6 +259,8 @@ class FlightService:
             status=flight.status,
             economyPrice=float(flight.base_price_economy),
             businessPrice=float(flight.base_price_business),
+            basePriceEconomy=float(flight.base_price_economy),
+            basePriceBusiness=float(flight.base_price_business),
             availableSeats=plane.max_seats,
         )
 

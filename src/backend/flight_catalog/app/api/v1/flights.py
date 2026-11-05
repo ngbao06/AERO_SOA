@@ -58,16 +58,18 @@ async def list_flights_admin(
     limit: int = Query(20, ge=1, le=100),
     page_size: Optional[int] = Query(None, alias="pageSize", ge=1, le=100),
     keyword: Optional[str] = Query(None),
+    flight_number: Optional[str] = Query(None, alias="flightNumber"),
     status_filter: Optional[str] = Query(None, alias="status"),
     include_deleted: bool = Query(False, alias="includeDeleted"),
     db: AsyncSession = Depends(get_db_session),
 ):
     eff_limit = page_size if page_size is not None else limit
+    search_kw = flight_number or keyword
     service = FlightService(db)
     flights, total = await service.flight_repo.list_flights(
         page=page,
         limit=eff_limit,
-        keyword=keyword,
+        keyword=search_kw,
         status=status_filter,
         include_deleted=include_deleted,
     )
@@ -87,6 +89,8 @@ async def list_flights_admin(
             status=f.status,
             economyPrice=float(f.base_price_economy),
             businessPrice=float(f.base_price_business),
+            basePriceEconomy=float(f.base_price_economy),
+            basePriceBusiness=float(f.base_price_business),
             availableSeats=f.plane.max_seats if f.plane else 0,
         )
         for f in flights

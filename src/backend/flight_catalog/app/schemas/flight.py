@@ -89,6 +89,8 @@ class FlightDetailResponseData(BaseModel):
     status: str
     economy_price: float = Field(..., alias="economyPrice")
     business_price: float = Field(..., alias="businessPrice")
+    base_price_economy: Optional[float] = Field(None, alias="basePriceEconomy")
+    base_price_business: Optional[float] = Field(None, alias="basePriceBusiness")
     available_seats: Optional[int] = Field(None, alias="availableSeats")
 
 
