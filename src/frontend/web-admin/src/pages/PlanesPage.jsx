@@ -169,7 +169,7 @@ export default function PlanesPage() {
   const columns = [
     {
       header: 'Số hiệu đăng ký',
-      render: (item) => <strong style={{ color: 'var(--navy)', fontSize: '14.5px' }}>{item.registrationCode}</strong>,
+      render: (item) => <strong style={{ color: 'var(--navy)', fontSize: '14.5px' }}>{item.registrationCode || item.model}</strong>,
     },
     {
       header: 'Hãng sở hữu',
@@ -180,7 +180,7 @@ export default function PlanesPage() {
     },
     {
       header: 'Sức chứa ghế',
-      render: (item) => <span><strong>{item.maxSeats}</strong> ghế</span>,
+      render: (item) => <span><strong>{item.maxSeats ?? item.seatCapacity ?? item.totalSeats}</strong> ghế</span>,
     },
     {
       header: 'Trạng thái kỹ thuật',

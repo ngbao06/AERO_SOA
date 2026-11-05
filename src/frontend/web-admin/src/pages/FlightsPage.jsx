@@ -418,7 +418,7 @@ export default function FlightsPage() {
               >
                 <option value="">-- Chọn máy bay --</option>
                 {planes.map((p) => (
-                  <option key={p.id} value={p.id}>{p.registrationCode} ({p.maxSeats} chỗ)</option>
+                  <option key={p.id} value={p.id}>{p.registrationCode || p.model} ({p.maxSeats ?? p.seatCapacity ?? p.totalSeats} chỗ)</option>
                 ))}
               </select>
             </div>

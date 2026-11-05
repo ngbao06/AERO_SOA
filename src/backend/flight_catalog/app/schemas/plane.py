@@ -86,7 +86,19 @@ class PlaneResponseData(BaseModel):
     id: PlaneId = Field(..., alias="id")
     plane_id: PlaneId = Field(..., alias="planeId")
     airline_id: AirlineId = Field(..., alias="airlineId")
+    registration_code: str = Field(
+        ...,
+        validation_alias=AliasChoices("registrationCode", "model"),
+        serialization_alias="registrationCode",
+        alias="registrationCode",
+    )
     model: str
+    max_seats: int = Field(
+        ...,
+        validation_alias=AliasChoices("maxSeats", "totalSeats", "seatCapacity"),
+        serialization_alias="maxSeats",
+        alias="maxSeats",
+    )
     seat_capacity: int = Field(..., alias="seatCapacity")
     total_seats: int = Field(..., alias="totalSeats")
     cabin_layout: Dict[str, Any] = Field(..., alias="cabinLayout")
