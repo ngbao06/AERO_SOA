@@ -14,6 +14,7 @@ class ErrorCode(str, Enum):
     INTERNAL_SERVER_ERROR = "INTERNAL_SERVER_ERROR"
     SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
     UPSTREAM_UNAVAILABLE = "UPSTREAM_UNAVAILABLE"
+    GATEWAY_TIMEOUT = "GATEWAY_TIMEOUT"
     NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
 
     # Identity & Auth
@@ -123,4 +124,3 @@ class NotImplementedException(AppException):
         code: ErrorCode | str = ErrorCode.NOT_IMPLEMENTED,
     ):
         super().__init__(code=code, message=message, status_code=501)
-

@@ -13,7 +13,7 @@ def get_request_id() -> str:
     """Return the current request ID from context or generate one."""
     req_id = _request_id_ctx_var.get()
     if not req_id:
-        req_id = f"req_{uuid.uuid4().hex[:12]}"
+        req_id = f"req_{uuid.uuid4().hex[:8]}"
         _request_id_ctx_var.set(req_id)
     return req_id
 
@@ -22,7 +22,7 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
     """FastAPI middleware to extract or generate X-Request-Id header."""
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        req_id = request.headers.get("X-Request-Id") or f"req_{uuid.uuid4().hex[:12]}"
+        req_id = request.headers.get("X-Request-Id") or f"req_{uuid.uuid4().hex[:8]}"
         token = _request_id_ctx_var.set(req_id)
         try:
             response = await call_next(request)

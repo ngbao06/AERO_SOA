@@ -60,7 +60,9 @@ class ResponseEnvelope(BaseModel, Generic[T]):
 
         resolved_request_id = request_id or get_request_id()
         timestamp = datetime.now(timezone.utc).isoformat()
-        meta = ResponseMeta(timestamp=timestamp, requestId=resolved_request_id, pagination=pagination)
+        meta = ResponseMeta(
+            timestamp=timestamp, requestId=resolved_request_id, pagination=pagination
+        )
         return cls(
             success=True,
             message=message,
