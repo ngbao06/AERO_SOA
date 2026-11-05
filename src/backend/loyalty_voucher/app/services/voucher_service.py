@@ -374,8 +374,11 @@ class VoucherService:
             raise
 
         return VoucherResponseData(
+            id=str(voucher.id),
             voucherId=str(voucher.id),
             code=voucher.code,
+            discountType=voucher.discount_type,
+            discountValue=float(voucher.discount_value),
             discountAmount=float(voucher.discount_value),
             discountPercent=float(voucher.discount_value)
             if voucher.discount_type == "PERCENT"
@@ -383,8 +386,9 @@ class VoucherService:
             minSpend=float(voucher.min_spend),
             usageCount=voucher.usage_count,
             maxUsage=voucher.max_usage,
-            validFrom=req.valid_from,
-            validTo=req.valid_to,
+            validFrom=req.valid_from or "2026-01-01T00:00:00Z",
+            validTo=req.valid_to or "2026-12-31T23:59:59Z",
+            expiresAt=voucher.expires_at.isoformat() if voucher.expires_at else req.valid_to,
             status=voucher.status,
         )
 
@@ -450,8 +454,11 @@ class VoucherService:
             )
 
         return VoucherResponseData(
+            id=str(v.id),
             voucherId=str(v.id),
             code=v.code,
+            discountType=v.discount_type,
+            discountValue=float(v.discount_value),
             discountAmount=float(v.discount_value),
             discountPercent=float(v.discount_value) if v.discount_type == "PERCENT" else None,
             minSpend=float(v.min_spend),
@@ -459,6 +466,7 @@ class VoucherService:
             maxUsage=v.max_usage,
             validFrom=v.created_at.isoformat() if v.created_at else "2026-01-01T00:00:00Z",
             validTo=v.expires_at.isoformat() if v.expires_at else "2026-12-31T23:59:59Z",
+            expiresAt=v.expires_at.isoformat() if v.expires_at else "2026-12-31T23:59:59Z",
             status=v.status,
         )
 
@@ -472,8 +480,11 @@ class VoucherService:
 
         return [
             VoucherResponseData(
+                id=str(v.id),
                 voucherId=str(v.id),
                 code=v.code,
+                discountType=v.discount_type,
+                discountValue=float(v.discount_value),
                 discountAmount=float(v.discount_value),
                 discountPercent=float(v.discount_value) if v.discount_type == "PERCENT" else None,
                 minSpend=float(v.min_spend),
@@ -481,6 +492,7 @@ class VoucherService:
                 maxUsage=v.max_usage,
                 validFrom=v.created_at.isoformat() if v.created_at else "2026-01-01T00:00:00Z",
                 validTo=v.expires_at.isoformat() if v.expires_at else "2026-12-31T23:59:59Z",
+                expiresAt=v.expires_at.isoformat() if v.expires_at else "2026-12-31T23:59:59Z",
                 status=v.status,
             )
             for v in vouchers

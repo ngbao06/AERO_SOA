@@ -58,8 +58,11 @@ class VoucherCreateRequest(BaseModel):
 class VoucherResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
+    id: Optional[VoucherId] = Field(None, alias="id")
     voucher_id: VoucherId = Field(..., alias="voucherId")
     code: str
+    discount_type: Optional[str] = Field(None, alias="discountType")
+    discount_value: Optional[float] = Field(None, alias="discountValue")
     discount_amount: float = Field(..., alias="discountAmount")
     discount_percent: Optional[float] = Field(None, alias="discountPercent")
     min_spend: float = Field(..., alias="minSpend")
@@ -67,6 +70,7 @@ class VoucherResponseData(BaseModel):
     max_usage: int = Field(..., alias="maxUsage")
     valid_from: str = Field(..., alias="validFrom")
     valid_to: str = Field(..., alias="validTo")
+    expires_at: Optional[str] = Field(None, alias="expiresAt")
     status: str = Field(..., example="ACTIVE")
 
 
