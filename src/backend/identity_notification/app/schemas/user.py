@@ -79,6 +79,7 @@ class AdminUpdateStatusData(BaseModel):
 class UserProfile(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
+    id: Optional[UserId] = None
     user_id: UserId = Field(..., alias="userId")
     email: str
     full_name: str = Field(..., alias="fullName")

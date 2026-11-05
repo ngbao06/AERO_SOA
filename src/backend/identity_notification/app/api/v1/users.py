@@ -29,12 +29,17 @@ router = APIRouter(prefix="/users", tags=["User Management"])
 async def list_users(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    page_size: Optional[int] = Query(None, alias="pageSize", ge=1, le=100),
+    email: Optional[str] = Query(None),
+    role: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db_session),
 ):
+    eff_limit = page_size if page_size is not None else limit
     service = UserService(db)
-    users, total = await service.list_users(page, limit)
+    users, total = await service.list_users(page, eff_limit, email=email, role=role, status=status)
     meta = PaginationMeta(
-        page=page, limit=limit, total=total, totalPages=(total + limit - 1) // limit if limit else 1
+        page=page, limit=eff_limit, total=total, totalPages=(total + eff_limit - 1) // eff_limit if eff_limit else 1
     )
     return ResponseEnvelope.ok(data=users, pagination=meta)
 

@@ -35,6 +35,7 @@ class UserService:
             else None
         )
         return UserProfile(
+            id=str(user.id),
             userId=str(user.id),
             email=user.email,
             fullName=user.full_name,
@@ -46,8 +47,17 @@ class UserService:
             createdAt=user.created_at.isoformat() if user.created_at else None,
         )
 
-    async def list_users(self, page: int = 1, limit: int = 20) -> Tuple[List[UserProfile], int]:
-        users, total = await self.user_repo.list_users(page, limit)
+    async def list_users(
+        self,
+        page: int = 1,
+        limit: int = 20,
+        email: Optional[str] = None,
+        role: Optional[str] = None,
+        status: Optional[str] = None,
+    ) -> Tuple[List[UserProfile], int]:
+        users, total = await self.user_repo.list_users(
+            page=page, limit=limit, email=email, role=role, status=status
+        )
         return [self._to_profile(u) for u in users], total
 
     async def get_user_by_id(self, user_id: int) -> UserProfile:

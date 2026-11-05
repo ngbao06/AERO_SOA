@@ -51,14 +51,29 @@ class UserRepository:
         await self.session.refresh(user)
         return user
 
-    async def list_users(self, page: int = 1, limit: int = 20) -> Tuple[List[UserModel], int]:
+    async def list_users(
+        self,
+        page: int = 1,
+        limit: int = 20,
+        email: Optional[str] = None,
+        role: Optional[str] = None,
+        status: Optional[str] = None,
+    ) -> Tuple[List[UserModel], int]:
         offset = (page - 1) * limit
-        count_stmt = select(func.count(UserModel.id)).where(UserModel.deleted_at.is_(None))
+        filters = [UserModel.deleted_at.is_(None)]
+        if email:
+            filters.append(UserModel.email.ilike(f"%{email}%") | UserModel.full_name.ilike(f"%{email}%"))
+        if role:
+            filters.append(UserModel.role == role)
+        if status:
+            filters.append(UserModel.status == status)
+
+        count_stmt = select(func.count(UserModel.id)).where(*filters)
         total = (await self.session.execute(count_stmt)).scalar() or 0
 
         stmt = (
             select(UserModel)
-            .where(UserModel.deleted_at.is_(None))
+            .where(*filters)
             .order_by(UserModel.created_at.desc())
             .offset(offset)
             .limit(limit)
