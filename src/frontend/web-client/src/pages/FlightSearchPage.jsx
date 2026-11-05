@@ -8,6 +8,7 @@ import FlightFilterSidebar from '../components/flights/FlightFilterSidebar';
 import FlightSearchResultCard from '../components/flights/FlightSearchResultCard';
 import FlightPagination from '../components/flights/FlightPagination';
 import FlightDateStrip from '../components/flights/FlightDateStrip';
+import { filterFlights } from '../utils/flightFilters';
 import './FlightSearchPage.css';
 
 export default function FlightSearchPage() {
@@ -86,50 +87,7 @@ export default function FlightSearchPage() {
   }, [allFlights]);
 
   // Lọc chuyến bay theo tiêu chí
-  const filteredFlights = useMemo(() => {
-    return allFlights.filter((flight) => {
-      const code = (flight.airline?.code || flight.airlineCode || flight.flightNumber?.substring(0, 2) || '').toUpperCase();
-
-      // 1. Lọc hãng bay: YÊU CẦU NẾU KHÔNG CHECK Ô NÀO -> TRẢ KẾT QUẢ RỖNG
-      if (!filters.airlines || filters.airlines.length === 0) {
-        return false;
-      }
-      if (!filters.airlines.includes(code)) {
-        return false;
-      }
-
-      // 2. Lọc khung giờ cất cánh
-      const timeStr = flight.departure?.time 
-        ? (flight.departure.time.includes('T') ? flight.departure.time.split('T')[1].substring(0, 5) : flight.departure.time)
-        : flight.departureTime || '08:00';
-      const hour = parseInt(timeStr.split(':')[0], 10);
-
-      const isSlotMatch = (filters.departureTimeSlots || []).some((slot) => {
-        if (slot === 'early') return hour >= 0 && hour < 6;
-        if (slot === 'morning') return hour >= 6 && hour < 12;
-        if (slot === 'afternoon') return hour >= 12 && hour < 18;
-        if (slot === 'evening') return hour >= 18 && hour < 24;
-        return true;
-      });
-
-      if (!isSlotMatch) return false;
-
-      // 3. Lọc khoảng giá
-      const price = flight.prices?.economy || flight.priceEconomy || 1200000;
-      if (filters.maxPrice && price > filters.maxPrice) {
-        return false;
-      }
-
-      // 4. Lọc hạng vé
-      if (filters.cabinClass && filters.cabinClass !== 'ALL') {
-        if (filters.cabinClass === 'BUSINESS' && !flight.prices?.business) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }, [allFlights, filters]);
+  const filteredFlights = useMemo(() => filterFlights(allFlights, filters), [allFlights, filters]);
 
   // Sắp xếp chuyến bay
   const sortedFlights = useMemo(() => {

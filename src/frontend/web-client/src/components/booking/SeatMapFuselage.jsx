@@ -1,6 +1,7 @@
 import React from 'react';
 import { Lock, X, Check, ArrowUp } from 'lucide-react';
 import { useToastStore } from '../../stores/useToastStore';
+import { seatStateClass } from '../../utils/flightFilters';
 import {
   getSeatCategory,
   getSeatPositionDesc,
@@ -342,15 +343,12 @@ function renderSeatButton({
   // Xác định class CSS
   let seatClasses = `fuselage-seat-item ${isBusiness ? 'business-seat' : ''} ${category.colorClass}`;
 
-  if (isOccupied) {
-    seatClasses += ' is-occupied';
-  } else if (isLocked) {
-    seatClasses += ' is-locked';
-  } else if (isSelectedByActive) {
-    seatClasses += ' is-selected-active';
-  } else if (isSelectedByOtherInBooking) {
-    seatClasses += ' is-selected-other-pax';
-  }
+  const stateClass = seatStateClass(
+    { status: isOccupied ? 'SOLD' : isLocked ? 'LOCKED' : 'AVAILABLE' },
+    isSelectedByActive,
+    isSelectedByOtherInBooking,
+  );
+  if (stateClass) seatClasses += ` ${stateClass}`;
 
   // Label phụ phí nhỏ bên dưới mã ghế
   let miniPriceLabel = '0 ₫';
