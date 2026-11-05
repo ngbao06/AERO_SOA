@@ -121,11 +121,19 @@ class ReportService:
                 cursor = self.db.airline_revenue.find(query)
                 airlines = await cursor.to_list(length=100)
                 for a in airlines:
+                    airline_key = a.get("airline_name") or a.get("airline_code") or a.get("key") or ""
+                    # Map code to friendly name if short code
+                    code_to_name = {
+                        "VN": "Vietnam Airlines (VN)",
+                        "VJ": "VietJet Air (VJ)",
+                        "QH": "Bamboo Airways (QH)",
+                    }
+                    display_name = code_to_name.get(airline_key, airline_key)
                     items.append(
                         RevenueItem(
-                            key=a.get("airline_name") or a.get("key") or "",
+                            key=display_name,
                             revenue=f"{float(a.get('total_revenue') or a.get('revenue', 0.0)):.2f}",
-                            bookingCount=int(a.get("bookings_count") or a.get("bookingCount", 0)),
+                            bookingCount=int(a.get("bookings_count") or a.get("booking_count") or a.get("bookingCount", 0)),
                         )
                     )
             elif gb == "route":
