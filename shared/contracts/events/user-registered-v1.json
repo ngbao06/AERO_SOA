@@ -6,18 +6,18 @@
   "type": "object",
   "required": ["eventId", "eventType", "eventVersion", "occurredAt", "producer", "correlationId", "causationId", "payload"],
   "properties": {
-    "eventId": { "type": "string", "format": "uuid" },
+    "eventId": { "type": "string" },
     "eventType": { "const": "UserRegistered" },
     "eventVersion": { "type": "integer", "const": 1 },
     "occurredAt": { "type": "string", "format": "date-time" },
     "producer": { "const": "identity-notification-service" },
-    "correlationId": { "type": "string", "format": "uuid" },
-    "causationId": { "type": "string", "format": "uuid" },
+    "correlationId": { "type": "string" },
+    "causationId": { "type": "string" },
     "payload": {
       "type": "object",
       "required": ["userId"],
       "properties": {
-        "userId": { "type": "string", "format": "uuid" }
+        "userId": { "anyOf": [{ "type": "string" }, { "type": "integer" }] }
       },
       "additionalProperties": false
     }
