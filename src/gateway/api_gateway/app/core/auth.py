@@ -154,7 +154,9 @@ async def verify_and_extract_claims(
             err_envelope = ResponseEnvelope.model_validate(err_json)
         except Exception:
             err_envelope = ResponseEnvelope.fail(
-                code=ErrorCode.UNAUTHORIZED.value if resp.status_code < 500 else ErrorCode.UPSTREAM_UNAVAILABLE.value,
+                code=ErrorCode.UNAUTHORIZED.value
+                if resp.status_code < 500
+                else ErrorCode.UPSTREAM_UNAVAILABLE.value,
                 message=resp.text or "Authentication verification failed.",
                 request_id=req_id,
             )

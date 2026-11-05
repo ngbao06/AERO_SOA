@@ -86,10 +86,7 @@ async def proxy_request(request: Request, client: httpx.AsyncClient) -> Response
         return JSONResponse(status_code=404, content=envelope.model_dump(by_alias=True))
 
     # Strip untrusted identity headers and hop-by-hop transport headers from client
-    headers = {
-        k: v for k, v in request.headers.items()
-        if k.lower() not in STRIP_CLIENT_HEADERS
-    }
+    headers = {k: v for k, v in request.headers.items() if k.lower() not in STRIP_CLIENT_HEADERS}
     headers["x-request-id"] = req_id
 
     # Check Authentication & RBAC
@@ -103,7 +100,9 @@ async def proxy_request(request: Request, client: httpx.AsyncClient) -> Response
         if err_envelope and not is_public_endpoint(method, path):
             if err_envelope.meta:
                 err_envelope.meta.request_id = req_id
-            return JSONResponse(status_code=auth_status, content=err_envelope.model_dump(by_alias=True))
+            return JSONResponse(
+                status_code=auth_status, content=err_envelope.model_dump(by_alias=True)
+            )
     elif not is_public_endpoint(method, path):
         envelope = ResponseEnvelope.fail(
             code=ErrorCode.UNAUTHORIZED.value,
