@@ -1,13 +1,13 @@
-import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, String
-from sqlalchemy.dialects.postgresql import ENUM, UUID
+from sqlalchemy import Column, DateTime, Identity, Integer, String
+from sqlalchemy.dialects.postgresql import ENUM
 
 from src.backend.flight_catalog.app.core.database import Base
 
 airline_status_enum = ENUM(
-    "ACTIVE", "INACTIVE",
+    "ACTIVE",
+    "INACTIVE",
     name="airline_status",
     create_type=False,
 )
@@ -16,7 +16,7 @@ airline_status_enum = ENUM(
 class AirlineModel(Base):
     __tablename__ = "airlines"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id = Column(Integer, Identity(), primary_key=True)
     code = Column(String(10), nullable=False, unique=True, index=True)
     name = Column(String(255), nullable=False)
     country = Column(String(100), nullable=False, default="Vietnam")

@@ -29,12 +29,15 @@ from src.backend.shared.exceptions.base import AppException, ErrorCode
 
 
 class FlightService:
-    def __init__(self, session: AsyncSession):
-        self.session = session
-        self.flight_repo = FlightRepository(session)
-        self.airport_repo = AirportRepository(session)
-        self.airline_repo = AirlineRepository(session)
-        self.plane_repo = PlaneRepository(session)
+    def __init__(self, session: Optional[AsyncSession] = None, db: Optional[AsyncSession] = None):
+        sess = session or db
+        if sess is None:
+            raise ValueError("AsyncSession must be provided to FlightService")
+        self.session = sess
+        self.flight_repo = FlightRepository(sess)
+        self.airport_repo = AirportRepository(sess)
+        self.airline_repo = AirlineRepository(sess)
+        self.plane_repo = PlaneRepository(sess)
 
     async def search_flights(
         self,
@@ -78,8 +81,12 @@ class FlightService:
                     flightNumber=f.flight_number,
                     airlineName=airline_name,
                     airlineLogo=airline_logo,
-                    departureAirport=f.departure_airport.iata_code if f.departure_airport else dep_airport.iata_code,
-                    arrivalAirport=f.arrival_airport.iata_code if f.arrival_airport else arr_airport.iata_code,
+                    departureAirport=f.departure_airport.iata_code
+                    if f.departure_airport
+                    else dep_airport.iata_code,
+                    arrivalAirport=f.arrival_airport.iata_code
+                    if f.arrival_airport
+                    else arr_airport.iata_code,
                     departureTime=f.departure_time.isoformat(),
                     arrivalTime=f.arrival_time.isoformat(),
                     economyPrice=float(f.base_price_economy),
@@ -96,7 +103,7 @@ class FlightService:
         )
         return items, total
 
-    async def get_flight_detail(self, flight_id: str) -> FlightDetailResponseData:
+    async def get_flight_detail(self, flight_id: int) -> FlightDetailResponseData:
         flight = await self.flight_repo.get_by_id(flight_id)
         if not flight:
             raise AppException(
@@ -251,10 +258,18 @@ class FlightService:
             availableSeats=plane.max_seats,
         )
 
-    async def update_flight(self, flight_id: str, req: Optional[FlightUpdateRequest]) -> FlightDetailResponseData:
+    async def update_flight(
+        self, flight_id: int, req: Optional[FlightUpdateRequest]
+    ) -> FlightDetailResponseData:
         if not req or all(
             getattr(req, f) is None
-            for f in ["plane_id", "departure_time", "arrival_time", "economy_price", "business_price"]
+            for f in [
+                "plane_id",
+                "departure_time",
+                "arrival_time",
+                "economy_price",
+                "business_price",
+            ]
         ):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
@@ -323,7 +338,9 @@ class FlightService:
         await invalidate_flight_search_cache()
         return await self.get_flight_detail(flight_id)
 
-    async def update_flight_status(self, flight_id: str, req: Optional[FlightStatusUpdateRequest]) -> FlightDetailResponseData:
+    async def update_flight_status(
+        self, flight_id: int, req: Optional[FlightStatusUpdateRequest]
+    ) -> FlightDetailResponseData:
         flight = await self.flight_repo.get_by_id(flight_id)
         if not flight:
             raise AppException(
@@ -347,7 +364,7 @@ class FlightService:
         await invalidate_flight_search_cache()
         return await self.get_flight_detail(flight_id)
 
-    async def delete_flight(self, flight_id: str) -> None:
+    async def delete_flight(self, flight_id: int) -> None:
         flight = await self.flight_repo.get_by_id(flight_id)
         if not flight:
             raise AppException(
@@ -360,7 +377,7 @@ class FlightService:
         await self.session.flush()
         await invalidate_flight_search_cache()
 
-    async def get_flight_availability(self, flight_id: str) -> FlightAvailabilityData:
+    async def get_flight_availability(self, flight_id: int) -> FlightAvailabilityData:
         flight = await self.flight_repo.get_by_id(flight_id)
         if not flight:
             raise AppException(
@@ -377,11 +394,13 @@ class FlightService:
             status=flight.status,
             totalSeats=total_seats,
             availableSeats=total_seats,
-            economy=CabinAvailability(total=max(0, total_seats - 36), available=max(0, total_seats - 36)),
+            economy=CabinAvailability(
+                total=max(0, total_seats - 36), available=max(0, total_seats - 36)
+            ),
             business=CabinAvailability(total=min(total_seats, 36), available=min(total_seats, 36)),
         )
 
-    async def verify_flight_internal(self, flight_id: str) -> FlightVerifyResponseData:
+    async def verify_flight_internal(self, flight_id: int) -> FlightVerifyResponseData:
         flight = await self.flight_repo.get_by_id(flight_id)
         if not flight:
             raise AppException(
@@ -398,7 +417,7 @@ class FlightService:
             businessPrice=float(flight.base_price_business),
         )
 
-    async def get_seats_source_internal(self, flight_id: str) -> FlightSeatsSourceResponseData:
+    async def get_seats_source_internal(self, flight_id: int) -> FlightSeatsSourceResponseData:
         flight = await self.flight_repo.get_by_id(flight_id)
         if not flight:
             raise AppException(

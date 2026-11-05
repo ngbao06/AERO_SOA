@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Path, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.flight_catalog.app.core.database import get_db_session
@@ -15,6 +15,7 @@ from src.backend.flight_catalog.app.schemas.flight import (
 from src.backend.flight_catalog.app.services.flight_service import FlightService
 from src.backend.shared.envelopes.response import PaginationMeta, ResponseEnvelope
 from src.backend.shared.exceptions.base import AppException, ErrorCode
+from src.backend.shared.public_id import FlightId, public_id_path
 
 router = APIRouter(prefix="/flights", tags=["Flights"])
 
@@ -42,7 +43,12 @@ async def search_flights(
 
     service = FlightService(db)
     items, total = await service.search_flights(dep, arr, d_date, page, p_limit)
-    meta = PaginationMeta(page=page, limit=p_limit, total=total, totalPages=(total + p_limit - 1) // p_limit if p_limit else 1)
+    meta = PaginationMeta(
+        page=page,
+        limit=p_limit,
+        total=total,
+        totalPages=(total + p_limit - 1) // p_limit if p_limit else 1,
+    )
     return ResponseEnvelope.ok(data=items, pagination=meta)
 
 
@@ -85,7 +91,9 @@ async def list_flights_admin(
         )
         for f in flights
     ]
-    meta = PaginationMeta(page=page, limit=limit, total=total, totalPages=(total + limit - 1) // limit if limit else 1)
+    meta = PaginationMeta(
+        page=page, limit=limit, total=total, totalPages=(total + limit - 1) // limit if limit else 1
+    )
     return ResponseEnvelope.ok(data=items, pagination=meta)
 
 
@@ -105,7 +113,7 @@ async def create_flight(
 
 @router.get("/{flightId}", response_model=ResponseEnvelope[FlightDetailResponseData])
 async def get_flight_detail(
-    flight_id: str = Path(..., alias="flightId"),
+    flight_id: FlightId = public_id_path("FLT", "flightId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = FlightService(db)
@@ -115,7 +123,7 @@ async def get_flight_detail(
 
 @router.patch("/{flightId}", response_model=ResponseEnvelope[FlightDetailResponseData])
 async def update_flight(
-    flight_id: str = Path(..., alias="flightId"),
+    flight_id: FlightId = public_id_path("FLT", "flightId"),
     req: FlightUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -138,7 +146,7 @@ async def update_flight(
 
 @router.get("/{flightId}/availability", response_model=ResponseEnvelope[FlightAvailabilityData])
 async def get_flight_availability(
-    flight_id: str = Path(..., alias="flightId"),
+    flight_id: FlightId = public_id_path("FLT", "flightId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = FlightService(db)
@@ -148,7 +156,7 @@ async def get_flight_availability(
 
 @router.patch("/{flightId}/status", response_model=ResponseEnvelope[FlightDetailResponseData])
 async def update_flight_status(
-    flight_id: str = Path(..., alias="flightId"),
+    flight_id: FlightId = public_id_path("FLT", "flightId"),
     req: FlightStatusUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -159,7 +167,7 @@ async def update_flight_status(
 
 @router.delete("/{flightId}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_flight(
-    flight_id: str = Path(..., alias="flightId"),
+    flight_id: FlightId = public_id_path("FLT", "flightId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = FlightService(db)

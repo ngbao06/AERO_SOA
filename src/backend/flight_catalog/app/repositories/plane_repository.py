@@ -1,4 +1,3 @@
-import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy import func, select
@@ -11,21 +10,22 @@ class PlaneRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def get_by_id(self, plane_id: str | uuid.UUID) -> Optional[PlaneModel]:
-        uid = uuid.UUID(str(plane_id)) if isinstance(plane_id, str) else plane_id
-        stmt = select(PlaneModel).where(PlaneModel.id == uid, PlaneModel.deleted_at.is_(None))
+    async def get_by_id(self, plane_id: int) -> Optional[PlaneModel]:
+        stmt = select(PlaneModel).where(
+            PlaneModel.id == int(plane_id), PlaneModel.deleted_at.is_(None)
+        )
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
     async def create(
         self,
-        airline_id: str,
+        airline_id: int,
         registration_code: str,
         max_seats: int,
         cabin_layout: Dict[str, Any],
     ) -> PlaneModel:
         plane = PlaneModel(
-            airline_id=uuid.UUID(str(airline_id)),
+            airline_id=int(airline_id),
             registration_code=registration_code,
             max_seats=max_seats,
             cabin_layout=cabin_layout,
@@ -60,11 +60,6 @@ class PlaneRepository:
         count_stmt = select(func.count(PlaneModel.id)).where(*filters)
         total = (await self.session.execute(count_stmt)).scalar() or 0
 
-        stmt = (
-            select(PlaneModel)
-            .where(*filters)
-            .offset(offset)
-            .limit(limit)
-        )
+        stmt = select(PlaneModel).where(*filters).offset(offset).limit(limit)
         result = await self.session.execute(stmt)
         return list(result.scalars().all()), total

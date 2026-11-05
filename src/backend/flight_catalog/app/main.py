@@ -52,7 +52,9 @@ async def ready_check():
             await conn.execute(text("SELECT 1"))
         return ResponseEnvelope.ok({"status": "READY", "service": settings.SERVICE_NAME})
     except Exception as exc:
-        return ResponseEnvelope.ok({"status": "DEGRADED", "service": settings.SERVICE_NAME, "detail": str(exc)})
+        return ResponseEnvelope.ok(
+            {"status": "DEGRADED", "service": settings.SERVICE_NAME, "detail": str(exc)}
+        )
 
 
 app.include_router(v1_router)

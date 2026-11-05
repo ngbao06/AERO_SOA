@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class FlightVerifyResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    flight_id: str = Field(..., alias="flightId")
+    flight_id: int = Field(..., alias="flightId")
     flight_number: str = Field(..., alias="flightNumber")
     status: str
     departure_time: str = Field(..., alias="departureTime")
@@ -17,7 +17,7 @@ class FlightVerifyResponseData(BaseModel):
 class FlightSeatsSourceResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    flight_id: str = Field(..., alias="flightId")
-    plane_id: str = Field(..., alias="planeId")
+    flight_id: int = Field(..., alias="flightId")
+    plane_id: int = Field(..., alias="planeId")
     total_seats: int = Field(..., alias="totalSeats")
     cabin_layout: Dict[str, Any] = Field(..., alias="cabinLayout")

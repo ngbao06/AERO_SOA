@@ -1,4 +1,3 @@
-import uuid
 from typing import List, Optional, Tuple
 
 from sqlalchemy import func, select
@@ -11,12 +10,14 @@ class AirportRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def get_by_id(self, airport_id: str | uuid.UUID) -> Optional[AirportModel]:
+    async def get_by_id(self, airport_id: int) -> Optional[AirportModel]:
         try:
-            uid = uuid.UUID(str(airport_id))
-        except ValueError:
+            entity_id = int(airport_id)
+        except (TypeError, ValueError):
             return None
-        stmt = select(AirportModel).where(AirportModel.id == uid, AirportModel.deleted_at.is_(None))
+        stmt = select(AirportModel).where(
+            AirportModel.id == entity_id, AirportModel.deleted_at.is_(None)
+        )
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
@@ -29,7 +30,9 @@ class AirportRepository:
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
-    async def create(self, code: str, name: str, city: str, country: str, timezone: str) -> AirportModel:
+    async def create(
+        self, code: str, name: str, city: str, country: str, timezone: str
+    ) -> AirportModel:
         airport = AirportModel(
             iata_code=code.upper(),
             icao_code=f"VV{code.upper()[:2]}",

@@ -1,4 +1,3 @@
-import uuid
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
@@ -12,9 +11,10 @@ class FlightRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def get_by_id(self, flight_id: str | uuid.UUID) -> Optional[FlightModel]:
-        uid = uuid.UUID(str(flight_id)) if isinstance(flight_id, str) else flight_id
-        stmt = select(FlightModel).where(FlightModel.id == uid, FlightModel.deleted_at.is_(None))
+    async def get_by_id(self, flight_id: int) -> Optional[FlightModel]:
+        stmt = select(FlightModel).where(
+            FlightModel.id == int(flight_id), FlightModel.deleted_at.is_(None)
+        )
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
@@ -51,8 +51,8 @@ class FlightRepository:
 
     async def search_flights(
         self,
-        dep_airport_id: uuid.UUID,
-        arr_airport_id: uuid.UUID,
+        dep_airport_id: int,
+        arr_airport_id: int,
         departure_date: str,
         page: int = 1,
         limit: int = 20,
@@ -86,10 +86,10 @@ class FlightRepository:
     async def create(
         self,
         flight_number: str,
-        airline_id: str,
-        plane_id: str,
-        departure_airport_id: str,
-        arrival_airport_id: str,
+        airline_id: int,
+        plane_id: int,
+        departure_airport_id: int,
+        arrival_airport_id: int,
         departure_time: datetime,
         arrival_time: datetime,
         economy_price: float,
@@ -97,10 +97,10 @@ class FlightRepository:
     ) -> FlightModel:
         flight = FlightModel(
             flight_number=flight_number,
-            airline_id=uuid.UUID(airline_id),
-            plane_id=uuid.UUID(plane_id),
-            departure_airport_id=uuid.UUID(departure_airport_id),
-            arrival_airport_id=uuid.UUID(arrival_airport_id),
+            airline_id=int(airline_id),
+            plane_id=int(plane_id),
+            departure_airport_id=int(departure_airport_id),
+            arrival_airport_id=int(arrival_airport_id),
             departure_time=departure_time,
             arrival_time=arrival_time,
             base_price_economy=economy_price,

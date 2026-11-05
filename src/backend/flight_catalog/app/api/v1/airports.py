@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Path, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.flight_catalog.app.core.database import get_db_session
@@ -15,6 +15,7 @@ from src.backend.flight_catalog.app.schemas.airport import (
 )
 from src.backend.shared.envelopes.response import PaginationMeta, ResponseEnvelope
 from src.backend.shared.exceptions.base import AppException, ErrorCode
+from src.backend.shared.public_id import AirportId, public_id_path
 
 router = APIRouter(prefix="/airports", tags=["Airports"])
 
@@ -97,7 +98,7 @@ async def create_airport(
 
 @router.get("/{airportId}", response_model=ResponseEnvelope[AirportResponseData])
 async def get_airport(
-    airport_id: str = Path(..., alias="airportId"),
+    airport_id: AirportId = public_id_path("APT", "airportId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     repo = AirportRepository(db)
@@ -116,7 +117,7 @@ async def get_airport(
 
 @router.patch("/{airportId}", response_model=ResponseEnvelope[AirportResponseData])
 async def update_airport(
-    airport_id: str = Path(..., alias="airportId"),
+    airport_id: AirportId = public_id_path("APT", "airportId"),
     req: AirportUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -151,7 +152,7 @@ async def update_airport(
 
 @router.patch("/{airportId}/status", response_model=ResponseEnvelope[AirportResponseData])
 async def update_airport_status(
-    airport_id: str = Path(..., alias="airportId"),
+    airport_id: AirportId = public_id_path("APT", "airportId"),
     req: AirportStatusUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -174,7 +175,7 @@ async def update_airport_status(
 
 @router.delete("/{airportId}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
 async def delete_airport(
-    airport_id: str = Path(..., alias="airportId"),
+    airport_id: AirportId = public_id_path("APT", "airportId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     repo = AirportRepository(db)

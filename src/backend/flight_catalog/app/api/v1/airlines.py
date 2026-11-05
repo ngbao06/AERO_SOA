@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Path, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.flight_catalog.app.core.database import get_db_session
@@ -15,14 +15,15 @@ from src.backend.flight_catalog.app.schemas.airline import (
 )
 from src.backend.shared.envelopes.response import PaginationMeta, ResponseEnvelope
 from src.backend.shared.exceptions.base import AppException, ErrorCode
+from src.backend.shared.public_id import AirlineId, public_id_path
 
 router = APIRouter(prefix="/airlines", tags=["Airlines"])
 
 
 def to_airline_response(a: AirlineModel) -> AirlineResponseData:
     return AirlineResponseData(
-        id=str(a.id),
-        airlineId=str(a.id),
+        id=a.id,
+        airlineId=a.id,
         code=a.code,
         name=a.name,
         country=a.country or "Vietnam",
@@ -84,11 +85,11 @@ async def create_airline(
 
 @router.get("/{airlineId}", response_model=ResponseEnvelope[AirlineResponseData])
 async def get_airline(
-    airline_id: str = Path(..., alias="airlineId"),
+    airline_id: AirlineId = public_id_path("AIR", "airlineId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     repo = AirlineRepository(db)
-    airline = await repo.get_by_id(airline_id) or await repo.get_by_code(airline_id)
+    airline = await repo.get_by_id(airline_id) or await repo.get_by_code(str(airline_id))
     if not airline:
         raise AppException(
             code=ErrorCode.AIRLINE_NOT_FOUND,
@@ -103,7 +104,7 @@ async def get_airline(
 
 @router.patch("/{airlineId}", response_model=ResponseEnvelope[AirlineResponseData])
 async def update_airline(
-    airline_id: str = Path(..., alias="airlineId"),
+    airline_id: AirlineId = public_id_path("AIR", "airlineId"),
     req: AirlineUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -132,7 +133,7 @@ async def update_airline(
 
 @router.patch("/{airlineId}/status", response_model=ResponseEnvelope[AirlineResponseData])
 async def update_airline_status(
-    airline_id: str = Path(..., alias="airlineId"),
+    airline_id: AirlineId = public_id_path("AIR", "airlineId"),
     req: AirlineStatusUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -155,7 +156,7 @@ async def update_airline_status(
 
 @router.delete("/{airlineId}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
 async def delete_airline(
-    airline_id: str = Path(..., alias="airlineId"),
+    airline_id: AirlineId = public_id_path("AIR", "airlineId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     repo = AirlineRepository(db)

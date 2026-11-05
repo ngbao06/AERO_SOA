@@ -2,6 +2,8 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.backend.shared.public_id import AirlineId
+
 
 class AirlineCreateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -32,8 +34,8 @@ class AirlineStatusUpdateRequest(BaseModel):
 class AirlineResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    id: str = Field(..., alias="id")
-    airline_id: str = Field(..., alias="airlineId")
+    id: AirlineId = Field(..., alias="id")
+    airline_id: AirlineId = Field(..., alias="airlineId")
     code: str
     name: str
     country: Optional[str] = "Vietnam"

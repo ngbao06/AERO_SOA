@@ -2,6 +2,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
+from src.backend.shared.public_id import AirlineId, PlaneId
+
 
 class CabinSectionData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -20,7 +22,7 @@ class CabinLayoutData(BaseModel):
 class PlaneCreateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    airline_id: str = Field(..., alias="airlineId")
+    airline_id: AirlineId = Field(..., alias="airlineId")
     registration_code: str = Field(
         ...,
         validation_alias=AliasChoices("registrationCode", "model"),
@@ -53,7 +55,7 @@ class PlaneUpdateRequest(BaseModel):
         validation_alias=AliasChoices("registrationCode", "model"),
         serialization_alias="registrationCode",
     )
-    airline_id: Optional[str] = Field(None, alias="airlineId")
+    airline_id: Optional[AirlineId] = Field(None, alias="airlineId")
     max_seats: Optional[int] = Field(
         None,
         validation_alias=AliasChoices("maxSeats", "totalSeats"),
@@ -81,9 +83,9 @@ class PlaneStatusUpdateRequest(BaseModel):
 class PlaneResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    id: str = Field(..., alias="id")
-    plane_id: str = Field(..., alias="planeId")
-    airline_id: str = Field(..., alias="airlineId")
+    id: PlaneId = Field(..., alias="id")
+    plane_id: PlaneId = Field(..., alias="planeId")
+    airline_id: AirlineId = Field(..., alias="airlineId")
     model: str
     seat_capacity: int = Field(..., alias="seatCapacity")
     total_seats: int = Field(..., alias="totalSeats")

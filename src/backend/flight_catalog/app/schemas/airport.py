@@ -2,6 +2,8 @@ from typing import Optional
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
+from src.backend.shared.public_id import AirportId
+
 
 class AirportCreateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -51,8 +53,8 @@ class AirportStatusUpdateRequest(BaseModel):
 class AirportResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    id: str = Field(..., alias="id")
-    airport_id: str = Field(..., alias="airportId")
+    id: AirportId = Field(..., alias="id")
+    airport_id: AirportId = Field(..., alias="airportId")
     iata_code: Optional[str] = Field(None, alias="iataCode")
     icao_code: Optional[str] = Field(None, alias="icaoCode")
     code: str
