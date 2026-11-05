@@ -56,7 +56,9 @@ class VNPayGateway:
     def verify_response(self, params: Dict[str, str]) -> bool:
         vnp_secure_hash = params.get("vnp_SecureHash", "")
         # Filter out vnp_SecureHash and vnp_SecureHashType
-        data = {k: v for k, v in params.items() if k not in ("vnp_SecureHash", "vnp_SecureHashType")}
+        data = {
+            k: v for k, v in params.items() if k not in ("vnp_SecureHash", "vnp_SecureHashType")
+        }
         sorted_params = sorted(data.items())
         query_string = urllib.parse.urlencode(sorted_params)
 

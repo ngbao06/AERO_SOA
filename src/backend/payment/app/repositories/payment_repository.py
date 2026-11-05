@@ -1,4 +1,3 @@
-import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -23,7 +22,7 @@ class PaymentRepository:
         await self.db.flush()
         return payment
 
-    async def get_by_id(self, payment_id: uuid.UUID) -> Optional[PaymentModel]:
+    async def get_by_id(self, payment_id: int) -> Optional[PaymentModel]:
         if not self.db:
             return None
         stmt = select(PaymentModel).where(
@@ -33,7 +32,21 @@ class PaymentRepository:
         result = await self.db.execute(stmt)
         return result.scalars().first()
 
-    async def get_by_booking_id(self, booking_id: uuid.UUID) -> Optional[PaymentModel]:
+    async def get_by_id_for_update(self, payment_id: int) -> Optional[PaymentModel]:
+        if not self.db:
+            return None
+        stmt = (
+            select(PaymentModel)
+            .where(
+                PaymentModel.id == payment_id,
+                PaymentModel.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    async def get_by_booking_id(self, booking_id: int) -> Optional[PaymentModel]:
         if not self.db:
             return None
         stmt = (
@@ -71,8 +84,11 @@ class PaymentRepository:
         await self.db.flush()
         return tx
 
+    async def record_transaction(self, tx: PaymentTransactionModel) -> PaymentTransactionModel:
+        return await self.create_transaction(tx)
+
     async def get_transaction_by_payment_id(
-        self, payment_id: uuid.UUID
+        self, payment_id: int
     ) -> Optional[PaymentTransactionModel]:
         if not self.db:
             return None
@@ -91,7 +107,7 @@ class PaymentRepository:
         await self.db.flush()
         return refund
 
-    async def get_refund_by_payment_id(self, payment_id: uuid.UUID) -> Optional[RefundModel]:
+    async def get_refund_by_payment_id(self, payment_id: int) -> Optional[RefundModel]:
         if not self.db:
             return None
         stmt = select(RefundModel).where(

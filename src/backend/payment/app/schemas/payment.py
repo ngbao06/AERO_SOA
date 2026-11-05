@@ -2,11 +2,13 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.backend.shared.public_id import BookingId, PaymentId
+
 
 class CreatePaymentRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    booking_id: str = Field(..., alias="bookingId")
+    booking_id: BookingId = Field(..., alias="bookingId")
     method: Optional[str] = Field(None, example="VNPAY")
     provider: Optional[str] = Field(None, example="VNPAY")
     return_url: Optional[str] = Field(None, alias="returnUrl")
@@ -19,7 +21,7 @@ class CreatePaymentRequest(BaseModel):
 class CreatePaymentUrlRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    booking_id: str = Field(..., alias="bookingId")
+    booking_id: BookingId = Field(..., alias="bookingId")
     method: Optional[str] = Field(None, example="VNPAY")
     provider: Optional[str] = Field(None, example="VNPAY")
     return_url: Optional[str] = Field(None, alias="returnUrl")
@@ -32,9 +34,9 @@ class CreatePaymentUrlRequest(BaseModel):
 class CreatePaymentUrlResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    payment_id: str = Field(..., alias="paymentId")
-    id: Optional[str] = Field(None)
-    booking_id: Optional[str] = Field(None, alias="bookingId")
+    payment_id: PaymentId = Field(..., alias="paymentId")
+    id: Optional[PaymentId] = Field(None)
+    booking_id: Optional[BookingId] = Field(None, alias="bookingId")
     payment_url: str = Field(..., alias="paymentUrl")
     checkout_url: Optional[str] = Field(None, alias="checkoutUrl")
     method: Optional[str] = Field(None, example="VNPAY")
@@ -51,8 +53,8 @@ class CreatePaymentUrlResponseData(BaseModel):
 class PaymentDetailResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    payment_id: str = Field(..., alias="paymentId")
-    booking_id: str = Field(..., alias="bookingId")
+    payment_id: PaymentId = Field(..., alias="paymentId")
+    booking_id: BookingId = Field(..., alias="bookingId")
     amount: float
     provider: str
     status: str = Field(..., example="COMPLETED")  # PENDING, COMPLETED, FAILED, REFUNDED, CANCELLED
@@ -68,7 +70,7 @@ class CancelPaymentRequest(BaseModel):
 class CancelPaymentResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    payment_id: str = Field(..., alias="paymentId")
+    payment_id: PaymentId = Field(..., alias="paymentId")
     status: str = Field("CANCELLED", example="CANCELLED")
 
 
@@ -81,7 +83,7 @@ class RefundRequest(BaseModel):
 class RefundResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    payment_id: str = Field(..., alias="paymentId")
+    payment_id: PaymentId = Field(..., alias="paymentId")
     refund_amount: float = Field(..., alias="refundAmount")
     status: str = Field(..., example="REFUNDED")
 
@@ -89,5 +91,29 @@ class RefundResponseData(BaseModel):
 class MockCheckoutRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    payment_id: str = Field(..., alias="paymentId")
+    payment_id: PaymentId = Field(..., alias="paymentId")
     status: str = Field("COMPLETED", example="COMPLETED")  # COMPLETED or FAILED
+
+
+class CallbackAcceptedData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    accepted: bool = Field(..., example=True)
+    duplicate: bool = Field(..., example=False)
+
+
+class VNPayIpnAck(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    rsp_code: str = Field(..., alias="RspCode", example="00")
+    message: str = Field(..., alias="Message", example="Confirm Success")
+
+
+class MoMoIpnAck(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    partner_code: str = Field(..., alias="partnerCode")
+    order_id: str = Field(..., alias="orderId")
+    result_code: int = Field(..., alias="resultCode", example=0)
+    message: str = Field(..., example="Confirm Success")
+    response_time: int = Field(..., alias="responseTime")

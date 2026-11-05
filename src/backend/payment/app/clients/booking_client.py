@@ -12,7 +12,7 @@ class BookingClient:
 
     async def get_booking(
         self,
-        booking_id: str,
+        booking_id: int,
         user_id: Optional[str] = None,
         role: Optional[str] = None,
     ) -> Dict[str, Any]:

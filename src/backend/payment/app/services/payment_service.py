@@ -1,11 +1,15 @@
+import hashlib
+import hmac
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.payment.app.clients.booking_client import BookingClient
+from src.backend.payment.app.core.config import settings
 from src.backend.payment.app.core.redis_idempotency import (
     claim_idempotency_key,
     release_idempotency_claim,
@@ -27,6 +31,7 @@ from src.backend.payment.app.schemas.payment import (
     RefundResponseData,
 )
 from src.backend.shared.exceptions.base import AppException, ErrorCode
+from src.backend.shared.public_id import parse_public_id
 
 
 class PaymentService:
@@ -71,11 +76,11 @@ class PaymentService:
     ) -> CreatePaymentUrlResponseData:
         # Validate booking_id format strictly
         try:
-            b_uuid = uuid.UUID(booking_id_str)
+            b_uuid = parse_public_id(booking_id_str, "BKG")
         except (ValueError, TypeError, AttributeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid booking ID format: '{booking_id_str}'. Must be a valid UUID.",
+                message=f"Invalid booking ID format: '{booking_id_str}'. Must be a valid BKG ID or positive integer.",
                 status_code=400,
             )
 
@@ -89,7 +94,11 @@ class PaymentService:
                 )
 
         # Validate Idempotency-Key header strictly (16-100 characters)
-        if not idempotency_key or not isinstance(idempotency_key, str) or not (16 <= len(idempotency_key.strip()) <= 100):
+        if (
+            not idempotency_key
+            or not isinstance(idempotency_key, str)
+            or not (16 <= len(idempotency_key.strip()) <= 100)
+        ):
             raise AppException(
                 code=ErrorCode.IDEMPOTENCY_KEY_REQUIRED,
                 message="Idempotency-Key header is required and must be between 16 and 100 characters.",
@@ -156,13 +165,20 @@ class PaymentService:
                 # DB fallback ownership check
                 booking = await self.booking_client.get_booking(str(existing_payment.booking_id))
                 booking_user_id = booking.get("userId")
-                if client_role != "ADMIN" and booking_user_id and str(booking_user_id) != str(client_user_id):
+                if (
+                    client_role != "ADMIN"
+                    and booking_user_id
+                    and str(booking_user_id) != str(client_user_id)
+                ):
                     raise AppException(
                         code=ErrorCode.FORBIDDEN,
                         message="Access forbidden. Idempotency key belongs to another user transaction.",
                         status_code=403,
                     )
-                if str(existing_payment.booking_id) != str(b_uuid) or str(existing_payment.method).upper() != str(provider).upper():
+                if (
+                    str(existing_payment.booking_id) != str(b_uuid)
+                    or str(existing_payment.method).upper() != str(provider).upper()
+                ):
                     raise AppException(
                         code=ErrorCode.IDEMPOTENCY_CONFLICT,
                         message=f"Idempotency conflict: key '{idem_key}' was previously used with different booking or payment method.",
@@ -198,7 +214,9 @@ class PaymentService:
                     provider=existing_payment.method,
                     status=existing_payment.status,
                     amount=float(existing_payment.amount),
-                    expiresAt=existing_payment.expires_at.isoformat() if existing_payment.expires_at else None,
+                    expiresAt=existing_payment.expires_at.isoformat()
+                    if existing_payment.expires_at
+                    else None,
                 )
 
         try:
@@ -228,30 +246,12 @@ class PaymentService:
                         status_code=403,
                     )
 
-            payment_id = uuid.uuid4()
             expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
-            callback_url = return_url or "http://localhost:3000/payment/callback"
+            redirect_url = return_url or "http://localhost:3000/payment/callback"
 
-            # Build provider payment URL
             prov = provider.upper()
-            if prov == "VNPAY":
-                pay_url = self.vnpay_gateway.build_payment_url(
-                    payment_id=str(payment_id),
-                    amount=authoritative_amount,
-                    return_url=callback_url,
-                )
-            elif prov == "MOMO":
-                pay_url = self.momo_gateway.build_payment_url(
-                    payment_id=str(payment_id),
-                    amount=authoritative_amount,
-                    return_url=callback_url,
-                )
-            else:
-                pay_url = f"http://localhost:8083/api/v1/payments/mock-checkout?paymentId={payment_id}"
-
             # Persist payment and transaction atomically
             payment = PaymentModel(
-                id=payment_id,
                 booking_id=b_uuid,
                 idempotency_key=idem_key,
                 amount=authoritative_amount,
@@ -261,6 +261,22 @@ class PaymentService:
             )
             try:
                 payment = await self.payment_repo.create_payment(payment)
+                payment_id = payment.id
+                if prov == "VNPAY":
+                    pay_url = self.vnpay_gateway.build_payment_url(
+                        payment_id=str(payment_id),
+                        amount=authoritative_amount,
+                        return_url=redirect_url,
+                    )
+                elif prov == "MOMO":
+                    pay_url = await self.momo_gateway.create_payment_url(
+                        payment_id=str(payment_id),
+                        amount=authoritative_amount,
+                        redirect_url=return_url or settings.MOMO_REDIRECT_URL,
+                        ipn_url=settings.MOMO_IPN_URL,
+                    )
+                else:
+                    pay_url = f"http://localhost:8083/api/v1/payments/mock-checkout?paymentId={payment_id}"
                 tx = PaymentTransactionModel(
                     payment_id=payment_id,
                     type="PAYMENT",
@@ -320,11 +336,11 @@ class PaymentService:
         client_role: Optional[str] = None,
     ) -> PaymentDetailResponseData:
         try:
-            p_id = uuid.UUID(payment_id_str)
+            p_id = int(payment_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid payment ID format: '{payment_id_str}'. Must be a valid UUID.",
+                message=f"Invalid payment ID format: '{payment_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         payment = await self.payment_repo.get_by_id(p_id)
@@ -356,11 +372,11 @@ class PaymentService:
         client_role: Optional[str] = None,
     ) -> PaymentDetailResponseData:
         try:
-            b_id = uuid.UUID(booking_id_str)
+            b_id = int(booking_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid booking ID format: '{booking_id_str}'. Must be a valid UUID.",
+                message=f"Invalid booking ID format: '{booking_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         payment = await self.payment_repo.get_by_booking_id(b_id)
@@ -393,11 +409,11 @@ class PaymentService:
         client_role: Optional[str] = None,
     ) -> CancelPaymentResponseData:
         try:
-            p_id = uuid.UUID(payment_id_str)
+            p_id = int(payment_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid payment ID format: '{payment_id_str}'. Must be a valid UUID.",
+                message=f"Invalid payment ID format: '{payment_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         payment = await self.payment_repo.get_by_id(p_id)
@@ -437,11 +453,11 @@ class PaymentService:
 
     async def refund_payment(self, payment_id_str: str, reason: str) -> RefundResponseData:
         try:
-            p_id = uuid.UUID(payment_id_str)
+            p_id = int(payment_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid payment ID format: '{payment_id_str}'. Must be a valid UUID.",
+                message=f"Invalid payment ID format: '{payment_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         payment = await self.payment_repo.get_by_id(p_id)
@@ -478,11 +494,11 @@ class PaymentService:
         client_role: Optional[str] = None,
     ) -> PaymentDetailResponseData:
         try:
-            p_id = uuid.UUID(req.payment_id)
+            p_id = int(req.payment_id)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid payment ID format: '{req.payment_id}'. Must be a valid UUID.",
+                message=f"Invalid payment ID format: '{req.payment_id}'. Must be a positive integer.",
                 status_code=400,
             )
         payment = await self.payment_repo.get_by_id(p_id)
@@ -533,44 +549,190 @@ class PaymentService:
             paidAt=payment.updated_at.isoformat() if payment.status == "COMPLETED" else None,
         )
 
-    async def verify_and_process_callback(self, provider: str, params: Dict[str, Any]) -> Dict[str, Any]:
-        prov = provider.upper()
-        if prov == "VNPAY":
-            valid = self.vnpay_gateway.verify_response(params)
-            if not valid:
+    async def process_provider_callback(
+        self,
+        provider: str,
+        params: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        prov = provider.lower()
+        if prov not in ("vnpay", "momo", "bank_transfer", "mock"):
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message=f"Unsupported payment provider: {provider}",
+                status_code=400,
+            )
+
+        # 1. Signature Verification
+        if prov == "vnpay":
+            if not self.vnpay_gateway.verify_response(params):
                 raise AppException(
-                    code=ErrorCode.VALIDATION_ERROR,
+                    code=ErrorCode.INVALID_PAYMENT_SIGNATURE,
                     message="Invalid VNPay signature",
-                    status_code=400,
+                    status_code=401,
                 )
-            txn_ref = params.get("vnp_TxnRef")
-            response_code = params.get("vnp_ResponseCode")
-            is_success = (response_code == "00")
-            if txn_ref:
-                p = await self.payment_repo.get_by_id(uuid.UUID(txn_ref))
-                if p:
-                    p.status = "COMPLETED" if is_success else "FAILED"
-                    p.provider_transaction_id = params.get("vnp_TransactionNo")
-                    await self.payment_repo.update_payment(p)
-            return {"RspCode": "00", "Message": "Confirm Success"}
+            payment_id_str = params.get("vnp_TxnRef")
+            txn_id = params.get("vnp_TransactionNo") or params.get("vnp_BankTranNo")
+            vnp_amount_raw = params.get("vnp_Amount")
+            amount = float(vnp_amount_raw) / 100.0 if vnp_amount_raw is not None else None
+            is_success = params.get("vnp_ResponseCode") == "00"
+        elif prov == "momo":
+            if not self.momo_gateway.verify_response(params):
+                raise AppException(
+                    code=ErrorCode.INVALID_PAYMENT_SIGNATURE,
+                    message="Invalid MoMo signature",
+                    status_code=401,
+                )
+            payment_id_str = params.get("orderId") or params.get("requestId")
+            txn_id = str(params.get("transId", ""))
+            amount_raw = params.get("amount")
+            amount = float(amount_raw) if amount_raw is not None else None
+            is_success = str(params.get("resultCode", "")) in ("0", 0)
+        elif prov == "bank_transfer":
+            txn_id = params.get("transactionReference") or params.get("transactionId")
+            amount_raw = params.get("amount")
+            signature = str(params.get("signature", ""))
+            expected_signature = hmac.new(
+                settings.BANK_TRANSFER_CALLBACK_SECRET.encode("utf-8"),
+                f"{txn_id or ''}|{amount_raw or ''}".encode("utf-8"),
+                hashlib.sha256,
+            ).hexdigest()
+            if not signature or not hmac.compare_digest(
+                signature.lower(), expected_signature.lower()
+            ):
+                raise AppException(
+                    code=ErrorCode.INVALID_PAYMENT_SIGNATURE,
+                    message="Invalid bank transfer callback signature",
+                    status_code=401,
+                )
+            payment_id_str = params.get("paymentId") or params.get("orderId")
+            amount = float(amount_raw) if amount_raw is not None else None
+            is_success = str(params.get("status", "")).upper() in ("SUCCESS", "COMPLETED")
+        else:  # mock
+            signature = str(params.get("_providerSignature", ""))
+            if not signature or not hmac.compare_digest(
+                signature, settings.MOCK_PROVIDER_SIGNATURE
+            ):
+                raise AppException(
+                    code=ErrorCode.INVALID_PAYMENT_SIGNATURE,
+                    message="Invalid mock provider signature",
+                    status_code=401,
+                )
+            payment_id_str = (
+                params.get("paymentId")
+                or params.get("orderId")
+                or params.get("vnp_TxnRef")
+                or params.get("id")
+            )
+            txn_id = params.get("transactionId") or params.get("transId")
+            amount_raw = params.get("amount")
+            amount = float(amount_raw) if amount_raw is not None else None
+            is_success = (
+                str(params.get("status", "")).upper() in ("SUCCESS", "COMPLETED")
+                or str(params.get("resultCode", "")) in ("0", 0)
+                or params.get("vnp_ResponseCode") == "00"
+            )
 
-        elif prov == "MOMO":
-            valid = self.momo_gateway.verify_response(params)
-            if not valid:
+        if not payment_id_str:
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="Missing payment reference ID in callback payload",
+                status_code=400,
+            )
+
+        try:
+            p_uuid = parse_public_id(payment_id_str, "PAY")
+        except (ValueError, TypeError):
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message=f"Invalid payment ID format: {payment_id_str}",
+                status_code=400,
+            )
+
+        payment = await self.payment_repo.get_by_id_for_update(p_uuid)
+        if not payment:
+            raise AppException(
+                code=ErrorCode.PAYMENT_NOT_FOUND,
+                message=f"Payment {payment_id_str} not found",
+                status_code=404,
+            )
+
+        expected_method = {
+            "vnpay": "VNPAY",
+            "momo": "MOMO",
+            "bank_transfer": "BANK_TRANSFER",
+            "mock": "BANK_TRANSFER",
+        }[prov]
+        if str(payment.method).upper() != expected_method:
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message=f"Callback provider {provider} does not match payment method {payment.method}",
+                status_code=422,
+            )
+        if amount is None or abs(float(payment.amount) - float(amount)) > 0.01:
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message=f"Payment amount mismatch: expected {payment.amount}, received {amount}",
+                status_code=422,
+            )
+        if not txn_id:
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="Missing provider transaction ID in callback payload",
+                status_code=422,
+            )
+
+        if payment.status in ("COMPLETED", "FAILED"):
+            if str(payment.provider_transaction_id or "") != str(txn_id):
                 raise AppException(
                     code=ErrorCode.VALIDATION_ERROR,
-                    message="Invalid MoMo signature",
-                    status_code=400,
+                    message="Callback transaction ID does not match the recorded transaction",
+                    status_code=422,
                 )
-            order_id = params.get("orderId")
-            result_code = str(params.get("resultCode", ""))
-            is_success = (result_code == "0")
-            if order_id:
-                p = await self.payment_repo.get_by_id(uuid.UUID(order_id))
-                if p:
-                    p.status = "COMPLETED" if is_success else "FAILED"
-                    p.provider_transaction_id = str(params.get("transId", ""))
-                    await self.payment_repo.update_payment(p)
-            return {"resultCode": 0, "message": "Confirm Success"}
+            return {"accepted": True, "duplicate": True}
+        if payment.status != "PROCESSING":
+            raise AppException(
+                code=ErrorCode.CONFLICT,
+                message=f"Payment in status {payment.status} cannot accept a provider callback",
+                status_code=409,
+            )
 
-        return {"status": "SUCCESS"}
+        # The row lock above serializes provider retries for this payment.
+        if is_success:
+            payment.status = "COMPLETED"
+            if txn_id:
+                payment.provider_transaction_id = str(txn_id)
+            tx_status = "SUCCESS"
+        else:
+            payment.status = "FAILED"
+            if txn_id:
+                payment.provider_transaction_id = str(txn_id)
+            tx_status = "FAILED"
+
+        try:
+            await self.payment_repo.update_payment(payment)
+            tx = PaymentTransactionModel(
+                payment_id=payment.id,
+                type="PAYMENT",
+                amount=payment.amount,
+                status=tx_status,
+                provider_transaction_id=str(txn_id),
+                raw_response=params,
+            )
+            await self.payment_repo.record_transaction(tx)
+            if self.db:
+                await self.db.commit()
+        except IntegrityError as exc:
+            if self.db:
+                await self.db.rollback()
+            raise AppException(
+                code=ErrorCode.CONFLICT,
+                message="Provider transaction ID has already been processed",
+                status_code=409,
+            ) from exc
+
+        return {"accepted": True, "duplicate": False}
+
+    async def verify_and_process_callback(
+        self, provider: str, params: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        return await self.process_provider_callback(provider, params)

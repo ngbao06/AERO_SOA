@@ -1,37 +1,47 @@
-import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, ForeignKey, Numeric, String
-from sqlalchemy.dialects.postgresql import ENUM, JSONB, UUID
+from sqlalchemy import Column, DateTime, ForeignKey, Identity, Integer, Numeric, String
+from sqlalchemy.dialects.postgresql import ENUM, JSONB
 
 from src.backend.payment.app.core.database import Base
 
 payment_method_enum = ENUM(
-    "BANK_TRANSFER", "VNPAY", "MOMO",
+    "BANK_TRANSFER",
+    "VNPAY",
+    "MOMO",
     name="payment_method",
     create_type=False,
 )
 
 payment_status_enum = ENUM(
-    "PROCESSING", "COMPLETED", "FAILED", "CANCELLED", "REFUNDED",
+    "PROCESSING",
+    "COMPLETED",
+    "FAILED",
+    "CANCELLED",
+    "REFUNDED",
     name="payment_status",
     create_type=False,
 )
 
 transaction_type_enum = ENUM(
-    "PAYMENT", "REFUND",
+    "PAYMENT",
+    "REFUND",
     name="transaction_type",
     create_type=False,
 )
 
 transaction_status_enum = ENUM(
-    "PENDING", "SUCCESS", "FAILED",
+    "PENDING",
+    "SUCCESS",
+    "FAILED",
     name="transaction_status",
     create_type=False,
 )
 
 refund_status_enum = ENUM(
-    "PENDING", "COMPLETED", "FAILED",
+    "PENDING",
+    "COMPLETED",
+    "FAILED",
     name="refund_status",
     create_type=False,
 )
@@ -40,8 +50,8 @@ refund_status_enum = ENUM(
 class PaymentModel(Base):
     __tablename__ = "payments"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    booking_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    id = Column(Integer, Identity(), primary_key=True)
+    booking_id = Column(Integer, nullable=False, index=True)
     idempotency_key = Column(String(100), nullable=False, unique=True, index=True)
     amount = Column(Numeric(12, 2), nullable=False)
     method = Column(payment_method_enum, nullable=False, default="VNPAY")
@@ -65,8 +75,8 @@ class PaymentModel(Base):
 class PaymentTransactionModel(Base):
     __tablename__ = "payment_transactions"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    payment_id = Column(UUID(as_uuid=True), ForeignKey("payments.id"), nullable=False, index=True)
+    id = Column(Integer, Identity(), primary_key=True)
+    payment_id = Column(Integer, ForeignKey("payments.id"), nullable=False, index=True)
     type = Column(transaction_type_enum, nullable=False, default="PAYMENT")
     amount = Column(Numeric(12, 2), nullable=False)
     status = Column(transaction_status_enum, nullable=False, default="PENDING")
@@ -82,8 +92,8 @@ class PaymentTransactionModel(Base):
 class RefundModel(Base):
     __tablename__ = "refunds"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    payment_id = Column(UUID(as_uuid=True), ForeignKey("payments.id"), nullable=False, index=True)
+    id = Column(Integer, Identity(), primary_key=True)
+    payment_id = Column(Integer, ForeignKey("payments.id"), nullable=False, index=True)
     amount = Column(Numeric(12, 2), nullable=False)
     reason = Column(String(255), nullable=False)
     status = Column(refund_status_enum, nullable=False, default="PENDING")
