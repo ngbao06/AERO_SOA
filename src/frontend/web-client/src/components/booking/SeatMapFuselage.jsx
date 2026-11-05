@@ -2,11 +2,8 @@ import React from 'react';
 import { Lock, X, Check, ArrowUp } from 'lucide-react';
 import { useToastStore } from '../../stores/useToastStore';
 import {
-  OCCUPIED_SEATS,
-  LOCKED_SEATS,
   getSeatCategory,
   getSeatPositionDesc,
-  A321_CABIN_ROWS,
 } from '../../data/seatLayoutData';
 import './SeatMapFuselage.css';
 
@@ -26,12 +23,12 @@ export default function SeatMapFuselage({
   // Helper kiểm tra ghế đã bán hoặc bị khóa
   const isSeatOccupied = (code) => {
     if (occupiedSeats && occupiedSeats instanceof Set) return occupiedSeats.has(code);
-    return OCCUPIED_SEATS.has(code);
+    return false;
   };
 
   const isSeatLocked = (code) => {
     if (lockedSeats && lockedSeats instanceof Set) return lockedSeats.has(code);
-    return LOCKED_SEATS.has(code);
+    return false;
   };
 
   // Tạo map tra cứu nhanh: seatCode -> { passengerId, passengerName, passengerNumber }
@@ -48,29 +45,71 @@ export default function SeatMapFuselage({
     }
   });
 
-  // Tách cấu hình khoang động từ cabinLayout (nếu backend cung cấp)
+  // Tách cấu hình khoang động từ cabinLayout (sections hoặc rows)
   const sections = cabinLayout?.sections;
-  const hasDynamicLayout = Array.isArray(sections) && sections.length > 0;
+  const layoutRows = cabinLayout?.rows;
 
-  const businessSection = hasDynamicLayout
-    ? sections.find((s) => s.cabinClass?.toUpperCase() === 'BUSINESS')
-    : null;
-  const economySection = hasDynamicLayout
-    ? sections.find((s) => s.cabinClass?.toUpperCase() === 'ECONOMY')
-    : null;
+  let bRows = [];
+  let eRows = [];
+  let bSeatsPerRow = ['A', 'C', 'D', 'G'];
+  let eSeatsPerRow = ['A', 'B', 'C', 'D', 'E', 'F'];
 
-  const bSeatsPerRow = businessSection?.seatsPerRow || ['A', 'C', 'D', 'G'];
+  if (Array.isArray(sections) && sections.length > 0) {
+    const businessSection = sections.find((s) => s.cabinClass?.toUpperCase() === 'BUSINESS');
+    const economySection = sections.find((s) => s.cabinClass?.toUpperCase() === 'ECONOMY');
+    if (businessSection?.seatsPerRow) bSeatsPerRow = businessSection.seatsPerRow;
+    if (businessSection?.rows) bRows = businessSection.rows;
+    if (economySection?.seatsPerRow) eSeatsPerRow = economySection.seatsPerRow;
+    if (economySection?.rows) eRows = economySection.rows;
+  } else if (Array.isArray(layoutRows) && layoutRows.length > 0) {
+    const bColsSet = new Set();
+    const eColsSet = new Set();
+    layoutRows.forEach((r) => {
+      const rNum = r.row || r.rowNumber;
+      const rSeats = r.seats || [];
+      const isBiz = rSeats.some((s) => (s.cabinClass || s.cabin_class || '').toUpperCase() === 'BUSINESS');
+      if (isBiz) {
+        bRows.push(rNum);
+        rSeats.forEach((s) => {
+          const letter = s.number ? s.number.replace(/\d+/g, '') : null;
+          if (letter) bColsSet.add(letter);
+        });
+      } else {
+        eRows.push(rNum);
+        rSeats.forEach((s) => {
+          const letter = s.number ? s.number.replace(/\d+/g, '') : null;
+          if (letter) eColsSet.add(letter);
+        });
+      }
+    });
+    if (bColsSet.size > 0) bSeatsPerRow = Array.from(bColsSet).sort();
+    if (eColsSet.size > 0) eSeatsPerRow = Array.from(eColsSet).sort();
+  } else {
+    bRows = [];
+    eRows = [];
+  }
+
+  if (bRows.length === 0 && eRows.length === 0) {
+    return (
+      <div className="fuselage-empty-state" style={{ padding: '3rem 1.5rem', textAlign: 'center', color: '#64748b' }}>
+        <p style={{ fontWeight: 600, fontSize: '1.1rem', marginBottom: '0.5rem', color: '#1e293b' }}>
+          Không thể hiển thị sơ đồ ghế
+        </p>
+        <p style={{ fontSize: '0.9rem' }}>
+          Sơ đồ ghế của tàu bay chưa được cấu hình hoặc đang được đồng bộ từ Flight Catalog Service.
+        </p>
+      </div>
+    );
+  }
+
   const bMid = Math.ceil(bSeatsPerRow.length / 2);
   const bLeftCols = bSeatsPerRow.slice(0, bMid);
   const bRightCols = bSeatsPerRow.slice(bMid);
-  const bRows = businessSection?.rows || A321_CABIN_ROWS.filter((r) => r.cabin === 'BUSINESS').map((r) => r.row);
 
-  const eSeatsPerRow = economySection?.seatsPerRow || ['A', 'B', 'C', 'D', 'E', 'F'];
   const eMid = Math.ceil(eSeatsPerRow.length / 2);
   const eLeftCols = eSeatsPerRow.slice(0, eMid);
   const eRightCols = eSeatsPerRow.slice(eMid);
-  const eRows = economySection?.rows || A321_CABIN_ROWS.filter((r) => r.cabin === 'ECONOMY').map((r) => r.row);
-  const exitRowsSet = new Set([12, 27]); // Exit rows tiêu chuẩn A321 / cấu hình thương mại
+  const exitRowsSet = new Set([12, 27]);
 
   const handleSeatClick = (seatCode, rowNum, colLetter, isBusiness) => {
     // 1. Kiểm tra nếu ghế đã bán

@@ -2,7 +2,6 @@ import React, { useMemo } from 'react';
 import { Shield, LogIn } from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useCurrentRoute, navigate } from '../utils/navigation';
-import { MOCK_USER_PROFILE, MOCK_LOYALTY_DATA } from '../data/accountMockData';
 import './ProfilePage.css';
 
 // Profile Modules
@@ -43,9 +42,9 @@ export default function ProfilePage() {
     return { activeSection: 'account', subMenu: 'account', subTab: null };
   }, [pathname, searchParams]);
 
-  // Fallback to rich mock data if user is authenticated or demoing
-  const effectiveUser = user || MOCK_USER_PROFILE;
-  const effectiveLoyalty = loyalty?.points ? loyalty : MOCK_LOYALTY_DATA;
+  // Use real authenticated user and loyalty data
+  const effectiveUser = user;
+  const effectiveLoyalty = loyalty || { tier: 'SILVER', points: 0 };
 
   return (
     <div className="profile-page-wrapper">

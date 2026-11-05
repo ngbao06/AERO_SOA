@@ -1,29 +1,22 @@
 import axiosClient from './axiosClient';
-import { MOCK_WELCOME_VOUCHER, MOCK_LOYALTY_TIERS } from '../data/mockData';
 
 export const loyaltyApi = {
   // Lấy danh sách voucher công khai
   getVouchers: async () => {
-    try {
-      const data = await axiosClient.get('/vouchers');
-      return data?.items || [MOCK_WELCOME_VOUCHER];
-    } catch (err) {
-      return [MOCK_WELCOME_VOUCHER];
-    }
+    const data = await axiosClient.get('/vouchers');
+    return Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
   },
 
   // Lấy danh sách quy tắc hạng thẻ (Silver, Gold, Diamond)
   getTierRules: async () => {
-    try {
-      const data = await axiosClient.get('/tier-rules');
-      return data?.items || MOCK_LOYALTY_TIERS;
-    } catch (err) {
-      return MOCK_LOYALTY_TIERS;
-    }
+    const data = await axiosClient.get('/tier-rules');
+    return Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
   },
 
   // Lấy thông tin điểm và hạng thẻ của thành viên hiện tại
   getMyLoyaltyProfile: async () => {
     return axiosClient.get('/loyalty/me');
-  }
+  },
 };
+
+export default loyaltyApi;

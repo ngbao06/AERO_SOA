@@ -29,6 +29,11 @@ export const bookingApi = {
     return axiosClient.get(`/bookings/${bookingId}`);
   },
 
+  // Lấy danh sách booking của người dùng hiện tại: GET /api/v1/bookings
+  getMyBookings: async (params = {}) => {
+    return axiosClient.get('/bookings', { params });
+  },
+
   // Hủy đơn đặt vé: POST /api/v1/bookings/{bookingId}/cancel
   cancelBooking: async (bookingId, reason = 'Passenger cancellation') => {
     return axiosClient.post(`/bookings/${bookingId}/cancel`, { reason });

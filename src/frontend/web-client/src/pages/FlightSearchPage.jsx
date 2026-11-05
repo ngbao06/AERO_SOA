@@ -10,114 +10,6 @@ import FlightPagination from '../components/flights/FlightPagination';
 import FlightDateStrip from '../components/flights/FlightDateStrip';
 import './FlightSearchPage.css';
 
-// Helper sinh dữ liệu chuyến bay giả lập phong phú theo chặng bay
-const generateMockFlightsForRoute = (fromIata, toIata) => {
-  const airportFrom = { iataCode: fromIata || 'HAN', city: fromIata === 'SGN' ? 'TP. Hồ Chí Minh' : 'Hà Nội' };
-  const airportTo = { iataCode: toIata || 'SGN', city: toIata === 'HAN' ? 'Hà Nội' : 'TP. Hồ Chí Minh' };
-
-  return [
-    {
-      id: 'flight-vn-01',
-      flightNumber: 'VN123',
-      airline: { code: 'VN', name: 'Vietnam Airlines' },
-      departure: { iataCode: airportFrom.iataCode, city: airportFrom.city, time: '06:00' },
-      arrival: { iataCode: airportTo.iataCode, city: airportTo.city, time: '08:15' },
-      duration: '2 giờ 15 phút',
-      durationMinutes: 135,
-      status: 'SCHEDULED',
-      prices: { economy: 1250000, business: 3500000 },
-    },
-    {
-      id: 'flight-vj-01',
-      flightNumber: 'VJ130',
-      airline: { code: 'VJ', name: 'Vietjet Air' },
-      departure: { iataCode: airportFrom.iataCode, city: airportFrom.city, time: '07:30' },
-      arrival: { iataCode: airportTo.iataCode, city: airportTo.city, time: '09:40' },
-      duration: '2 giờ 10 phút',
-      durationMinutes: 130,
-      status: 'SCHEDULED',
-      prices: { economy: 1100000, business: 3100000 },
-    },
-    {
-      id: 'flight-qh-01',
-      flightNumber: 'QH201',
-      airline: { code: 'QH', name: 'Bamboo Airways' },
-      departure: { iataCode: airportFrom.iataCode, city: airportFrom.city, time: '09:15' },
-      arrival: { iataCode: airportTo.iataCode, city: airportTo.city, time: '11:25' },
-      duration: '2 giờ 10 phút',
-      durationMinutes: 130,
-      status: 'SCHEDULED',
-      prices: { economy: 1320000, business: 3600000 },
-    },
-    {
-      id: 'flight-vn-02',
-      flightNumber: 'VN125',
-      airline: { code: 'VN', name: 'Vietnam Airlines' },
-      departure: { iataCode: airportFrom.iataCode, city: airportFrom.city, time: '11:45' },
-      arrival: { iataCode: airportTo.iataCode, city: airportTo.city, time: '14:00' },
-      duration: '2 giờ 15 phút',
-      durationMinutes: 135,
-      status: 'SCHEDULED',
-      prices: { economy: 1450000, business: 3800000 },
-    },
-    {
-      id: 'flight-vj-02',
-      flightNumber: 'VJ138',
-      airline: { code: 'VJ', name: 'Vietjet Air' },
-      departure: { iataCode: airportFrom.iataCode, city: airportFrom.city, time: '13:20' },
-      arrival: { iataCode: airportTo.iataCode, city: airportTo.city, time: '15:35' },
-      duration: '2 giờ 15 phút',
-      durationMinutes: 135,
-      status: 'SCHEDULED',
-      prices: { economy: 980000, business: 2950000 },
-    },
-    {
-      id: 'flight-qh-02',
-      flightNumber: 'QH205',
-      airline: { code: 'QH', name: 'Bamboo Airways' },
-      departure: { iataCode: airportFrom.iataCode, city: airportFrom.city, time: '15:30' },
-      arrival: { iataCode: airportTo.iataCode, city: airportTo.city, time: '17:40' },
-      duration: '2 giờ 10 phút',
-      durationMinutes: 130,
-      status: 'SCHEDULED',
-      prices: { economy: 1390000, business: 3700000 },
-    },
-    {
-      id: 'flight-vn-03',
-      flightNumber: 'VN129',
-      airline: { code: 'VN', name: 'Vietnam Airlines' },
-      departure: { iataCode: airportFrom.iataCode, city: airportFrom.city, time: '18:10' },
-      arrival: { iataCode: airportTo.iataCode, city: airportTo.city, time: '20:25' },
-      duration: '2 giờ 15 phút',
-      durationMinutes: 135,
-      status: 'SCHEDULED',
-      prices: { economy: 1550000, business: 3950000 },
-    },
-    {
-      id: 'flight-vj-03',
-      flightNumber: 'VJ142',
-      airline: { code: 'VJ', name: 'Vietjet Air' },
-      departure: { iataCode: airportFrom.iataCode, city: airportFrom.city, time: '20:45' },
-      arrival: { iataCode: airportTo.iataCode, city: airportTo.city, time: '22:55' },
-      duration: '2 giờ 10 phút',
-      durationMinutes: 130,
-      status: 'SCHEDULED',
-      prices: { economy: 1050000, business: 3100000 },
-    },
-    {
-      id: 'flight-qh-03',
-      flightNumber: 'QH209',
-      airline: { code: 'QH', name: 'Bamboo Airways' },
-      departure: { iataCode: airportFrom.iataCode, city: airportFrom.city, time: '22:00' },
-      arrival: { iataCode: airportTo.iataCode, city: airportTo.city, time: '00:10' },
-      duration: '2 giờ 10 phút',
-      durationMinutes: 130,
-      status: 'SCHEDULED',
-      prices: { economy: 1220000, business: 3400000 },
-    },
-  ];
-};
-
 export default function FlightSearchPage() {
   const { pathname } = useCurrentRoute();
 
@@ -168,12 +60,10 @@ export default function FlightSearchPage() {
       } else if (result?.items && Array.isArray(result.items) && result.items.length > 0) {
         setAllFlights(result.items);
       } else {
-        const fallback = generateMockFlightsForRoute(fromIata, toIata);
-        setAllFlights(fallback);
+        setAllFlights([]);
       }
     } catch {
-      const fallback = generateMockFlightsForRoute(fromIata, toIata);
-      setAllFlights(fallback);
+      setAllFlights([]);
     } finally {
       setLoading(false);
     }

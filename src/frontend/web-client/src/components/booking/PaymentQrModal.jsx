@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Clock, CheckCircle, ShieldCheck, Copy, Check, Loader2 } from 'lucide-react';
+import { X, Clock, CheckCircle, ShieldCheck, Copy, Check } from 'lucide-react';
 import { useBookingStore } from '../../stores/useBookingStore';
 import { useToastStore } from '../../stores/useToastStore';
 import bookingApi from '../../api/bookingApi';
