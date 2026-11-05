@@ -521,8 +521,16 @@ async def test_authoritative_booking_service_pricing():
         }
     )
 
+    from src.backend.booking_seat.app.core.redis_lock import acquire_seat_locks
+    lock_id = await acquire_seat_locks(
+        flight_id=flight_id,
+        seat_numbers=["1A", "10B"],
+        user_id=user_id,
+    )
+
     req = BookingCreateRequest(
         flightId=flight_id,
+        seatLockId=lock_id,
         passengers=[
             PassengerInfoData(fullName="Passenger Business", seatNumber="1A"),
             PassengerInfoData(fullName="Passenger Economy", seatNumber="10B"),
@@ -537,12 +545,19 @@ async def test_authoritative_booking_service_pricing():
 
 # 12. Gateway ADMIN route access and Spoofed Header Stripping
 @pytest.mark.asyncio
-async def test_gateway_admin_success_and_spoofed_headers_stripped():
+async def test_gateway_admin_success_and_spoofed_headers_stripped(monkeypatch):
+    from src.gateway.api_gateway.app.core import reverse_proxy as gw_proxy
+
     transport = ASGITransport(app=gateway_app)
     admin_id = str(uuid.uuid4())
     admin_token = create_access_token(
         user_id=admin_id, email="admin@aero.vn", role="ADMIN"
     )
+
+    async def mock_claims(auth_header, req_id=None, client=None):
+        return {"userId": admin_id, "email": "admin@aero.vn", "role": "ADMIN"}, None, 200
+
+    monkeypatch.setattr(gw_proxy, "verify_and_extract_claims", mock_claims)
 
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         # Admin token is permitted past the RBAC barrier (does not return 401 or 403)

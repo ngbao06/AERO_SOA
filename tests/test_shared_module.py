@@ -32,6 +32,14 @@ def test_response_envelope_pagination():
     assert envelope.meta.pagination.total_pages == 5
 
 
+def test_response_envelope_matches_required_contract_fields():
+    schema = ResponseEnvelope[dict].model_json_schema()
+    required = {"success", "message", "data", "error", "timestamp", "requestId"}
+
+    assert required <= set(schema["required"])
+    assert ResponseEnvelope.ok(data={}).request_id
+
+
 def test_app_exceptions():
     exc = NotFoundException("Item missing")
     assert exc.status_code == 404

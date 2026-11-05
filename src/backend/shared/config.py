@@ -6,6 +6,7 @@ class BaseServiceSettings(BaseSettings):
     """Base settings for all FastAPI services in AERO_SOA with robust env parsing."""
 
     DEBUG: bool = False
+    INTERNAL_SERVICE_SECRET: str
 
     @field_validator("DEBUG", mode="before")
     @classmethod

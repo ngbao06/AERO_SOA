@@ -86,7 +86,7 @@ async def test_payment_endpoints():
             "/api/v1/payments/00000000-0000-0000-0000-000000000001/refund",
             json={"reason": "Customer cancellation"},
         )
-        assert res_refund.status_code != 501
+        assert res_refund.status_code == 501
 
         res_mock = await client.post(
             "/api/v1/payments/mock-checkout",

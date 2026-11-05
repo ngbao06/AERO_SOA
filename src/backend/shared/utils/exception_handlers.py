@@ -77,6 +77,10 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        import logging
+        logging.getLogger("uvicorn.error").exception(
+            f"Unhandled exception on {request.method} {request.url.path}: {exc}"
+        )
         req_id = get_request_id()
         envelope = ResponseEnvelope.fail(
             code=ErrorCode.INTERNAL_SERVER_ERROR.value,

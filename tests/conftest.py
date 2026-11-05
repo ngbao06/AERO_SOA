@@ -1,8 +1,11 @@
+import os
 import time
 from typing import Any, Dict, List, Optional
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+
+os.environ.setdefault("INTERNAL_SERVICE_SECRET", "dev-internal-service-secret-aero-2026")
 
 from src.backend.booking_seat.app.core.database import get_db_session as booking_get_db
 from src.backend.booking_seat.app.main import app as booking_app
@@ -119,6 +122,20 @@ class MockMongoDatabase:
                 "total_seats": 6840,
             }
         ])
+        self.airline_revenue = MockMongoCollection([
+            {
+                "airline_name": "Vietnam Airlines",
+                "total_revenue": 12500000000.0,
+                "bookings_count": 1250,
+                "date": "2026-09-05",
+            },
+            {
+                "airline_name": "VietJet Air",
+                "total_revenue": 8200000000.0,
+                "bookings_count": 910,
+                "date": "2026-09-06",
+            },
+        ])
         self.route_popularity = MockMongoCollection([
             {"route_key": "SGN-HAN", "total_revenue": 8500000000.0, "bookings_count": 850},
             {"route_key": "HAN-DAD", "total_revenue": 4200000000.0, "bookings_count": 450},
@@ -135,6 +152,11 @@ class MockMongoDatabase:
                 "metrics": {"revenue": 1195000000, "bookings": 112, "loadFactor": 0.88},
             }
         ])
+
+    def __getattr__(self, name: str) -> MockMongoCollection:
+        coll = MockMongoCollection([])
+        setattr(self, name, coll)
+        return coll
 
 
 class MockConnectionContext:
@@ -180,10 +202,18 @@ class DummyAsyncSession:
 
         param_values = list(params.values())
 
+        target_entity = None
+        if hasattr(stmt, "column_descriptions") and stmt.column_descriptions:
+            target_entity = stmt.column_descriptions[0].get("entity")
+
         matched = []
         for obj in DummyAsyncSession._store:
+            if target_entity is not None and not isinstance(obj, target_entity):
+                continue
             if param_values:
                 for pv in param_values:
+                    if pv is None:
+                        continue
                     if getattr(obj, "email", None) == pv:
                         matched.append(obj)
                         break
@@ -256,6 +286,7 @@ def mock_redis_globally(monkeypatch):
         "src.backend.identity_notification.app.services.auth_service",
         "src.backend.booking_seat.app.core.redis_lock",
         "src.backend.booking_seat.app.services.seat_service",
+        "src.backend.booking_seat.app.services.booking_service",
         "src.backend.payment.app.core.redis_idempotency",
         "src.backend.flight_catalog.app.core.cache",
     ]:
