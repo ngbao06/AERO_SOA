@@ -74,7 +74,8 @@ VALUES (1, '1A', 'BUSINESS', 'SOLD'),
         '3E',
         'ECONOMY',
         'AVAILABLE'
-    );
+    )
+ON CONFLICT (flight_id, seat_number) WHERE deleted_at IS NULL DO NOTHING;
 
 INSERT INTO
     bookings (
@@ -96,7 +97,8 @@ VALUES (
         3500000,
         'SGA-A1B2C3D4',
         now() + interval '1 day'
-    );
+    )
+ON CONFLICT (saga_id) WHERE deleted_at IS NULL DO NOTHING;
 
 INSERT INTO
     tickets (
@@ -114,6 +116,9 @@ VALUES (
         'AERO0001',
         'ISSUED',
         'BUSINESS',
-        'Passenger One',
+        'Nguyễn Văn An',
         now()
-    );
+    )
+ON CONFLICT (pnr_code) WHERE deleted_at IS NULL DO UPDATE SET
+    passenger_full_name = EXCLUDED.passenger_full_name,
+    updated_at = NOW();

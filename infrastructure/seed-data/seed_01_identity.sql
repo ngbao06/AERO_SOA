@@ -33,9 +33,42 @@ VALUES (
     (
         'passenger1@aero.test',
         '$2a$12$QyKnhwJAa7.mab2nhJBCQ.gYcQK.jEnRXf645EURY57Eky6nD8Kci',
-        'Passenger One',
+        'Nguyễn Văn An',
         '+84900000003',
         'PASSENGER',
         'ACTIVE',
         now()
-    );
+    ),
+    (
+        'passenger2@aero.test',
+        '$2a$12$QyKnhwJAa7.mab2nhJBCQ.gYcQK.jEnRXf645EURY57Eky6nD8Kci',
+        'Trần Thị Bình',
+        '+84900000004',
+        'PASSENGER',
+        'ACTIVE',
+        now()
+    ),
+    (
+        'passenger3@aero.test',
+        '$2a$12$QyKnhwJAa7.mab2nhJBCQ.gYcQK.jEnRXf645EURY57Eky6nD8Kci',
+        'Lê Hoàng Long',
+        '+84900000005',
+        'PASSENGER',
+        'ACTIVE',
+        now()
+    ),
+    (
+        'pending@aero.test',
+        '$2a$12$QyKnhwJAa7.mab2nhJBCQ.gYcQK.jEnRXf645EURY57Eky6nD8Kci',
+        'Phạm Minh Tuấn',
+        '+84900000006',
+        'PASSENGER',
+        'PENDING_VERIFICATION',
+        NULL
+    )
+ON CONFLICT (email) WHERE deleted_at IS NULL DO UPDATE SET
+    full_name = EXCLUDED.full_name,
+    phone = EXCLUDED.phone,
+    role = EXCLUDED.role,
+    status = EXCLUDED.status,
+    updated_at = NOW();

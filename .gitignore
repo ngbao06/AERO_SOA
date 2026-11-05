@@ -262,3 +262,6 @@ publish/
 
 /docs/
 !shared/docs/
+
+# Local dev port overrides
+docker-compose.override.yml

@@ -20,11 +20,13 @@ VALUES ('SILVER', 0, 0, 'ACTIVE'),
         50000,
         50000,
         'ACTIVE'
-    );
+    )
+ON CONFLICT (tier) WHERE deleted_at IS NULL DO NOTHING;
 
 INSERT INTO
     loyalty_members (user_id, tier, points_balance)
-VALUES (3, 'SILVER', 1500);
+VALUES (3, 'SILVER', 1500)
+ON CONFLICT (user_id) WHERE deleted_at IS NULL DO NOTHING;
 
 INSERT INTO
     vouchers (
@@ -42,4 +44,5 @@ VALUES (
         'AVAILABLE',
         now() + interval '1 year',
         3
-    );
+    )
+ON CONFLICT (code) WHERE deleted_at IS NULL DO NOTHING;

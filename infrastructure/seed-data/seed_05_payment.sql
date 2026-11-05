@@ -11,18 +11,28 @@ INSERT INTO
         provider_transaction_id,
         expires_at
     )
-VALUES (
-        1,
-        'seed-payment-1',
-        3500000,
-        'VNPAY',
-        'COMPLETED',
-        'VNPAY-SEED-1',
-        now() + interval '1 day'
-    );
+SELECT
+    1,
+    'seed-payment-1',
+    3500000,
+    'VNPAY'::payment_method,
+    'COMPLETED'::payment_status,
+    'VNPAY-SEED-1',
+    now() + interval '1 day'
+WHERE NOT EXISTS (
+    SELECT 1 FROM payments WHERE idempotency_key = 'seed-payment-1' OR provider_transaction_id = 'VNPAY-SEED-1'
+);
 
 INSERT INTO payment_transactions (
     payment_id, type, amount, status, provider_transaction_id, raw_response
-) VALUES (
-    1, 'PAYMENT', 3500000, 'SUCCESS', 'VNPAY-SEED-1', '{"seed":true}'::jsonb
+)
+SELECT
+    1,
+    'PAYMENT'::transaction_type,
+    3500000,
+    'SUCCESS'::transaction_status,
+    'VNPAY-SEED-1',
+    '{"seed":true}'::jsonb
+WHERE NOT EXISTS (
+    SELECT 1 FROM payment_transactions WHERE provider_transaction_id = 'VNPAY-SEED-1'
 );
