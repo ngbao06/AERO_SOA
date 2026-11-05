@@ -1,6 +1,6 @@
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class CabinSectionData(BaseModel):
@@ -21,17 +21,54 @@ class PlaneCreateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     airline_id: str = Field(..., alias="airlineId")
-    model: str = Field(..., example="Airbus A350-900")
-    total_seats: int = Field(..., alias="totalSeats", ge=1, example=305)
+    registration_code: str = Field(
+        ...,
+        validation_alias=AliasChoices("registrationCode", "model"),
+        serialization_alias="registrationCode",
+        example="VN-A123",
+    )
+    max_seats: int = Field(
+        ...,
+        validation_alias=AliasChoices("maxSeats", "totalSeats"),
+        serialization_alias="maxSeats",
+        ge=1,
+        example=180,
+    )
     cabin_layout: Dict[str, Any] = Field(..., alias="cabinLayout")
+
+    @property
+    def model(self) -> str:
+        return self.registration_code
+
+    @property
+    def total_seats(self) -> int:
+        return self.max_seats
 
 
 class PlaneUpdateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    model: Optional[str] = None
-    total_seats: Optional[int] = Field(None, alias="totalSeats", ge=1)
+    registration_code: Optional[str] = Field(
+        None,
+        validation_alias=AliasChoices("registrationCode", "model"),
+        serialization_alias="registrationCode",
+    )
+    airline_id: Optional[str] = Field(None, alias="airlineId")
+    max_seats: Optional[int] = Field(
+        None,
+        validation_alias=AliasChoices("maxSeats", "totalSeats"),
+        serialization_alias="maxSeats",
+        ge=1,
+    )
     cabin_layout: Optional[Dict[str, Any]] = Field(None, alias="cabinLayout")
+
+    @property
+    def model(self) -> Optional[str]:
+        return self.registration_code
+
+    @property
+    def total_seats(self) -> Optional[int]:
+        return self.max_seats
 
 
 class PlaneStatusUpdateRequest(BaseModel):

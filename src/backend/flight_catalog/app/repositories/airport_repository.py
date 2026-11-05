@@ -44,14 +44,35 @@ class AirportRepository:
         await self.session.refresh(airport)
         return airport
 
-    async def list_airports(self, page: int = 1, limit: int = 20) -> Tuple[List[AirportModel], int]:
+    async def list_airports(
+        self,
+        page: int = 1,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        status: Optional[str] = None,
+        include_deleted: bool = False,
+    ) -> Tuple[List[AirportModel], int]:
         offset = (page - 1) * limit
-        count_stmt = select(func.count(AirportModel.id)).where(AirportModel.deleted_at.is_(None))
+        filters = []
+        if not include_deleted:
+            filters.append(AirportModel.deleted_at.is_(None))
+        if status:
+            filters.append(AirportModel.status == status.upper())
+        if keyword:
+            kw = f"%{keyword.strip().lower()}%"
+            filters.append(
+                func.lower(AirportModel.name).like(kw)
+                | func.lower(AirportModel.iata_code).like(kw)
+                | func.lower(AirportModel.icao_code).like(kw)
+                | func.lower(AirportModel.city).like(kw)
+            )
+
+        count_stmt = select(func.count(AirportModel.id)).where(*filters)
         total = (await self.session.execute(count_stmt)).scalar() or 0
 
         stmt = (
             select(AirportModel)
-            .where(AirportModel.deleted_at.is_(None))
+            .where(*filters)
             .order_by(AirportModel.name.asc())
             .offset(offset)
             .limit(limit)

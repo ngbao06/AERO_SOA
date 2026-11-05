@@ -1,16 +1,34 @@
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class AirportCreateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    code: str = Field(..., min_length=3, max_length=3, example="SGN")
+    iata_code: str = Field(
+        ...,
+        validation_alias=AliasChoices("iataCode", "code"),
+        serialization_alias="iataCode",
+        min_length=3,
+        max_length=3,
+        example="SGN",
+    )
+    icao_code: str = Field(
+        default="VVTS",
+        alias="icaoCode",
+        min_length=4,
+        max_length=4,
+        example="VVTS",
+    )
     name: str = Field(..., example="Tan Son Nhat International Airport")
     city: str = Field(..., example="Ho Chi Minh City")
     country: str = Field(..., example="Vietnam")
     timezone: str = Field(default="Asia/Ho_Chi_Minh", example="Asia/Ho_Chi_Minh")
+
+    @property
+    def effective_code(self) -> str:
+        return self.iata_code.upper()
 
 
 class AirportUpdateRequest(BaseModel):
@@ -20,6 +38,7 @@ class AirportUpdateRequest(BaseModel):
     city: Optional[str] = None
     country: Optional[str] = None
     timezone: Optional[str] = None
+    icao_code: Optional[str] = Field(None, alias="icaoCode")
 
 
 class AirportStatusUpdateRequest(BaseModel):

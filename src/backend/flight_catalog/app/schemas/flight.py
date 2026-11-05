@@ -1,6 +1,6 @@
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class FlightCreateRequest(BaseModel):
@@ -13,8 +13,20 @@ class FlightCreateRequest(BaseModel):
     arrival_airport_id: str = Field(..., alias="arrivalAirportId")
     departure_time: str = Field(..., alias="departureTime", example="2026-10-24T06:00:00Z")
     arrival_time: str = Field(..., alias="arrivalTime", example="2026-10-24T08:15:00Z")
-    economy_price: float = Field(..., alias="economyPrice", ge=0, example=1500000)
-    business_price: float = Field(..., alias="businessPrice", ge=0, example=3500000)
+    economy_price: float = Field(
+        ...,
+        validation_alias=AliasChoices("basePriceEconomy", "economyPrice"),
+        serialization_alias="basePriceEconomy",
+        ge=0,
+        example=1500000,
+    )
+    business_price: float = Field(
+        ...,
+        validation_alias=AliasChoices("basePriceBusiness", "businessPrice"),
+        serialization_alias="basePriceBusiness",
+        ge=0,
+        example=3500000,
+    )
 
 
 class FlightUpdateRequest(BaseModel):
@@ -23,8 +35,16 @@ class FlightUpdateRequest(BaseModel):
     plane_id: Optional[str] = Field(None, alias="planeId")
     departure_time: Optional[str] = Field(None, alias="departureTime")
     arrival_time: Optional[str] = Field(None, alias="arrivalTime")
-    economy_price: Optional[float] = Field(None, alias="economyPrice")
-    business_price: Optional[float] = Field(None, alias="businessPrice")
+    economy_price: Optional[float] = Field(
+        None,
+        validation_alias=AliasChoices("basePriceEconomy", "economyPrice"),
+        serialization_alias="basePriceEconomy",
+    )
+    business_price: Optional[float] = Field(
+        None,
+        validation_alias=AliasChoices("basePriceBusiness", "businessPrice"),
+        serialization_alias="basePriceBusiness",
+    )
 
 
 class FlightStatusUpdateRequest(BaseModel):

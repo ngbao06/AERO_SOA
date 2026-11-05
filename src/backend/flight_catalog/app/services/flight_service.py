@@ -125,7 +125,23 @@ class FlightService:
             availableSeats=avail_seats,
         )
 
+    VALID_STATUS_TRANSITIONS = {
+        "SCHEDULED": {"DELAYED", "BOARDING", "CANCELLED"},
+        "DELAYED": {"SCHEDULED", "BOARDING", "CANCELLED"},
+        "BOARDING": {"DEPARTED", "CANCELLED"},
+        "DEPARTED": {"ARRIVED", "CANCELLED"},
+        "ARRIVED": set(),
+        "CANCELLED": set(),
+    }
+
     async def create_flight(self, req: FlightCreateRequest) -> FlightDetailResponseData:
+        if str(req.departure_airport_id) == str(req.arrival_airport_id):
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message="Departure airport must be different from arrival airport.",
+                status_code=400,
+            )
+
         # Validate existence of airports
         dep_airport = await self.airport_repo.get_by_id(req.departure_airport_id)
         if not dep_airport:
@@ -134,6 +150,13 @@ class FlightService:
                 message=f"Departure airport {req.departure_airport_id} not found.",
                 status_code=404,
             )
+        if dep_airport.status != "ACTIVE":
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message=f"Departure airport {dep_airport.iata_code} is not active (status: {dep_airport.status}).",
+                status_code=400,
+            )
+
         arr_airport = await self.airport_repo.get_by_id(req.arrival_airport_id)
         if not arr_airport:
             raise AppException(
@@ -141,6 +164,13 @@ class FlightService:
                 message=f"Arrival airport {req.arrival_airport_id} not found.",
                 status_code=404,
             )
+        if arr_airport.status != "ACTIVE":
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message=f"Arrival airport {arr_airport.iata_code} is not active (status: {arr_airport.status}).",
+                status_code=400,
+            )
+
         # Validate existence of plane
         plane = await self.plane_repo.get_by_id(req.plane_id)
         if not plane:
@@ -149,6 +179,19 @@ class FlightService:
                 message=f"Plane {req.plane_id} not found.",
                 status_code=404,
             )
+        if plane.status != "ACTIVE":
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message=f"Plane {plane.registration_code} is not active (status: {plane.status}).",
+                status_code=400,
+            )
+        if not plane.cabin_layout or not isinstance(plane.cabin_layout, dict):
+            raise AppException(
+                code=ErrorCode.CABIN_LAYOUT_INVALID,
+                message=f"Plane {plane.registration_code} has invalid or missing cabin layout.",
+                status_code=400,
+            )
+
         # Validate existence of airline
         airline = await self.airline_repo.get_by_id(req.airline_id)
         if not airline:
@@ -156,6 +199,12 @@ class FlightService:
                 code=ErrorCode.NOT_FOUND,
                 message=f"Airline {req.airline_id} not found.",
                 status_code=404,
+            )
+        if airline.status != "ACTIVE":
+            raise AppException(
+                code=ErrorCode.VALIDATION_ERROR,
+                message=f"Airline {airline.code} is not active (status: {airline.status}).",
+                status_code=400,
             )
 
         dep_dt = datetime.fromisoformat(req.departure_time.replace("Z", "+00:00"))
@@ -283,7 +332,17 @@ class FlightService:
                 status_code=404,
             )
         if req and req.status:
-            flight.status = req.status
+            new_status = req.status.upper()
+            curr_status = str(flight.status).upper()
+            if new_status != curr_status:
+                allowed = self.VALID_STATUS_TRANSITIONS.get(curr_status, set())
+                if new_status not in allowed:
+                    raise AppException(
+                        code=ErrorCode.INVALID_STATUS_TRANSITION,
+                        message=f"Cannot transition flight from {curr_status} to {new_status}.",
+                        status_code=409,
+                    )
+                flight.status = new_status
         await self.session.flush()
         await invalidate_flight_search_cache()
         return await self.get_flight_detail(flight_id)
@@ -348,15 +407,15 @@ class FlightService:
                 status_code=404,
             )
         plane = flight.plane or await self.plane_repo.get_by_id(flight.plane_id)
-        default_layout = {
-            "sections": [
-                {"cabinClass": "BUSINESS", "rows": [1, 2, 3], "seatsPerRow": ["A", "C", "D", "G"]},
-                {"cabinClass": "ECONOMY", "rows": list(range(10, 35)), "seatsPerRow": ["A", "B", "C", "D", "E", "F"]},
-            ]
-        }
+        if not plane or not plane.cabin_layout:
+            raise AppException(
+                code=ErrorCode.CABIN_LAYOUT_INVALID,
+                message=f"Cabin layout for flight {flight_id} (plane {flight.plane_id}) is missing or invalid.",
+                status_code=400,
+            )
         return FlightSeatsSourceResponseData(
             flightId=flight_id,
-            planeId=str(plane.id) if plane else "plane_default",
-            totalSeats=plane.max_seats if plane else 180,
-            cabinLayout=plane.cabin_layout if plane and plane.cabin_layout else default_layout,
+            planeId=str(plane.id),
+            totalSeats=plane.max_seats,
+            cabinLayout=plane.cabin_layout,
         )

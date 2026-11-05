@@ -13,6 +13,7 @@ from src.backend.flight_catalog.app.schemas.plane import (
     PlaneStatusUpdateRequest,
     PlaneUpdateRequest,
 )
+from src.backend.flight_catalog.app.utils.cabin_layout import validate_cabin_layout
 from src.backend.shared.envelopes.response import PaginationMeta, ResponseEnvelope
 from src.backend.shared.exceptions.base import AppException, ErrorCode
 
@@ -41,11 +42,20 @@ async def list_planes(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     page_size: Optional[int] = Query(None, alias="pageSize", ge=1, le=100),
+    keyword: Optional[str] = Query(None),
+    status_filter: Optional[str] = Query(None, alias="status"),
+    include_deleted: bool = Query(False, alias="includeDeleted"),
     db: AsyncSession = Depends(get_db_session),
 ):
     eff_limit = page_size if page_size is not None else limit
     repo = PlaneRepository(db)
-    planes, total = await repo.list_planes(page, eff_limit)
+    planes, total = await repo.list_planes(
+        page=page,
+        limit=eff_limit,
+        keyword=keyword,
+        status=status_filter,
+        include_deleted=include_deleted,
+    )
     items = [to_plane_response(p) for p in planes]
 
     meta = PaginationMeta(
@@ -70,6 +80,8 @@ async def create_plane(
     req: PlaneCreateRequest,
     db: AsyncSession = Depends(get_db_session),
 ):
+    validate_cabin_layout(req.cabin_layout, expected_total_seats=req.total_seats)
+
     repo = PlaneRepository(db)
     plane = await repo.create(
         airline_id=req.airline_id,
@@ -106,7 +118,7 @@ async def update_plane(
     req: PlaneUpdateRequest = ...,
     db: AsyncSession = Depends(get_db_session),
 ):
-    if not (req.model or req.total_seats or req.cabin_layout):
+    if not (req.model or req.total_seats or req.cabin_layout or req.airline_id):
         raise AppException(
             code=ErrorCode.VALIDATION_ERROR,
             message="At least one field must be provided to update plane.",
@@ -120,11 +132,19 @@ async def update_plane(
             message=f"Plane {plane_id} not found",
             status_code=404,
         )
+
+    # Determine effective total seats and effective cabin layout
+    eff_total_seats = req.total_seats if req.total_seats is not None else plane.max_seats
+    eff_cabin_layout = req.cabin_layout if req.cabin_layout is not None else plane.cabin_layout
+
+    # Validate layout and seat count consistency before mutating
+    validate_cabin_layout(eff_cabin_layout, expected_total_seats=eff_total_seats)
+
     if req.model:
         plane.registration_code = req.model
-    if req.total_seats:
+    if req.total_seats is not None:
         plane.max_seats = req.total_seats
-    if req.cabin_layout:
+    if req.cabin_layout is not None:
         plane.cabin_layout = req.cabin_layout
     await db.flush()
     return ResponseEnvelope.ok(

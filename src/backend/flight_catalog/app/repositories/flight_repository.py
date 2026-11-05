@@ -22,16 +22,26 @@ class FlightRepository:
         self,
         page: int = 1,
         limit: int = 20,
+        keyword: Optional[str] = None,
+        status: Optional[str] = None,
+        include_deleted: bool = False,
     ) -> Tuple[List[FlightModel], int]:
         offset = (page - 1) * limit
-        base_filter = [FlightModel.deleted_at.is_(None)]
+        filters = []
+        if not include_deleted:
+            filters.append(FlightModel.deleted_at.is_(None))
+        if status:
+            filters.append(cast(FlightModel.status, String) == status.upper())
+        if keyword:
+            kw = f"%{keyword.strip().lower()}%"
+            filters.append(func.lower(FlightModel.flight_number).like(kw))
 
-        count_stmt = select(func.count(FlightModel.id)).where(*base_filter)
+        count_stmt = select(func.count(FlightModel.id)).where(*filters)
         total = (await self.session.execute(count_stmt)).scalar() or 0
 
         stmt = (
             select(FlightModel)
-            .where(*base_filter)
+            .where(*filters)
             .order_by(FlightModel.departure_time.asc())
             .offset(offset)
             .limit(limit)

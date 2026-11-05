@@ -50,10 +50,21 @@ async def search_flights(
 async def list_flights_admin(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    page_size: Optional[int] = Query(None, alias="pageSize", ge=1, le=100),
+    keyword: Optional[str] = Query(None),
+    status_filter: Optional[str] = Query(None, alias="status"),
+    include_deleted: bool = Query(False, alias="includeDeleted"),
     db: AsyncSession = Depends(get_db_session),
 ):
+    eff_limit = page_size if page_size is not None else limit
     service = FlightService(db)
-    flights, total = await service.flight_repo.list_flights(page, limit)
+    flights, total = await service.flight_repo.list_flights(
+        page=page,
+        limit=eff_limit,
+        keyword=keyword,
+        status=status_filter,
+        include_deleted=include_deleted,
+    )
     items = [
         FlightDetailResponseData(
             id=str(f.id),

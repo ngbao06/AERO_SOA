@@ -48,7 +48,13 @@ async def list_airports(
 ):
     eff_limit = page_size if page_size is not None else limit
     repo = AirportRepository(db)
-    airports, total = await repo.list_airports(page, eff_limit)
+    airports, total = await repo.list_airports(
+        page=page,
+        limit=eff_limit,
+        keyword=keyword,
+        status=status_filter,
+        include_deleted=include_deleted,
+    )
     items = [to_airport_response(a) for a in airports]
 
     meta = PaginationMeta(

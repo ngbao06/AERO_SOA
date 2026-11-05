@@ -36,14 +36,33 @@ class PlaneRepository:
         await self.session.refresh(plane)
         return plane
 
-    async def list_planes(self, page: int = 1, limit: int = 20) -> Tuple[List[PlaneModel], int]:
+    async def list_planes(
+        self,
+        page: int = 1,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        status: Optional[str] = None,
+        include_deleted: bool = False,
+    ) -> Tuple[List[PlaneModel], int]:
         offset = (page - 1) * limit
-        count_stmt = select(func.count(PlaneModel.id)).where(PlaneModel.deleted_at.is_(None))
+        filters = []
+        if not include_deleted:
+            filters.append(PlaneModel.deleted_at.is_(None))
+        if status:
+            filters.append(PlaneModel.status == status.upper())
+        if keyword:
+            kw = f"%{keyword.strip().lower()}%"
+            filters.append(
+                func.lower(PlaneModel.registration_code).like(kw)
+                | func.lower(PlaneModel.model).like(kw)
+            )
+
+        count_stmt = select(func.count(PlaneModel.id)).where(*filters)
         total = (await self.session.execute(count_stmt)).scalar() or 0
 
         stmt = (
             select(PlaneModel)
-            .where(PlaneModel.deleted_at.is_(None))
+            .where(*filters)
             .offset(offset)
             .limit(limit)
         )

@@ -45,7 +45,13 @@ async def list_airlines(
 ):
     eff_limit = page_size if page_size is not None else limit
     repo = AirlineRepository(db)
-    airlines, total = await repo.list_airlines(page, eff_limit)
+    airlines, total = await repo.list_airlines(
+        page=page,
+        limit=eff_limit,
+        keyword=keyword,
+        status=status_filter,
+        include_deleted=include_deleted,
+    )
     items = [to_airline_response(a) for a in airlines]
 
     meta = PaginationMeta(
