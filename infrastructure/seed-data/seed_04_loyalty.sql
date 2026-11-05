@@ -44,5 +44,29 @@ VALUES (
         'AVAILABLE',
         now() + interval '1 year',
         3
+    ),
+    (
+        'FLYNOW200K',
+        'FIXED',
+        200000,
+        'AVAILABLE',
+        now() + interval '1 year',
+        3
+    ),
+    (
+        'SUMMER2026',
+        'PERCENT',
+        15,
+        'AVAILABLE',
+        now() + interval '1 year',
+        3
+    ),
+    (
+        'AEROVIP',
+        'PERCENT',
+        20,
+        'AVAILABLE',
+        now() + interval '1 year',
+        3
     )
 ON CONFLICT (code) WHERE deleted_at IS NULL DO NOTHING;

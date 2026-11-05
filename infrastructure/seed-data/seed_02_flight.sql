@@ -73,12 +73,36 @@ SELECT
     f.eco_price,
     f.bus_price
 FROM (VALUES
-    ('VN201', 'VN', 'VN-A001', 'SGN', 'HAN', NOW() + INTERVAL '1 day', NOW() + INTERVAL '1 day 2 hours', 'SCHEDULED', 1500000.00, 3500000.00),
-    ('VN202', 'VN', 'VN-A001', 'HAN', 'SGN', NOW() + INTERVAL '2 days', NOW() + INTERVAL '2 days 2 hours', 'SCHEDULED', 1500000.00, 3500000.00),
-    ('QH152', 'QH', 'VN-A588', 'DAD', 'HAN', NOW() + INTERVAL '1 day 4 hours', NOW() + INTERVAL '1 day 5 hours 30 mins', 'SCHEDULED', 1200000.00, 2800000.00),
-    ('BL510', 'BL', 'VN-A561', 'HAN', 'CXR', NOW() + INTERVAL '1 day 6 hours', NOW() + INTERVAL '1 day 8 hours', 'SCHEDULED', 1350000.00, 3100000.00),
-    ('VJ134', 'VJ', 'VN-A650', 'SGN', 'DAD', NOW() + INTERVAL '2 days 3 hours', NOW() + INTERVAL '2 days 4 hours 30 mins', 'SCHEDULED', 1100000.00, 2600000.00),
-    ('VU302', 'VU', 'VN-A268', 'SGN', 'PQC', NOW() + INTERVAL '3 days 1 hour', NOW() + INTERVAL '3 days 2 hours', 'DELAYED', 950000.00, 2200000.00)
+    -- Tuyến xuất phát từ TP.HCM (SGN)
+    ('VN201', 'VN', 'VN-A001', 'SGN', 'HAN', NOW() + INTERVAL '1 day', NOW() + INTERVAL '1 day 2 hours 10 mins', 'SCHEDULED', 1500000.00, 3500000.00),
+    ('VJ130', 'VJ', 'VN-A650', 'SGN', 'HAN', NOW() + INTERVAL '1 day 3 hours', NOW() + INTERVAL '1 day 5 hours 10 mins', 'SCHEDULED', 1250000.00, 2900000.00),
+    ('QH204', 'QH', 'VN-A588', 'SGN', 'HAN', NOW() + INTERVAL '1 day 6 hours', NOW() + INTERVAL '1 day 8 hours 15 mins', 'SCHEDULED', 1350000.00, 3100000.00),
+    ('BL512', 'BL', 'VN-A561', 'SGN', 'HAN', NOW() + INTERVAL '2 days 1 hour', NOW() + INTERVAL '2 days 3 hours 15 mins', 'SCHEDULED', 1150000.00, 2700000.00),
+    ('VN124', 'VN', 'VN-A001', 'SGN', 'DAD', NOW() + INTERVAL '1 day 1 hour', NOW() + INTERVAL '1 day 2 hours 20 mins', 'SCHEDULED', 1200000.00, 2800000.00),
+    ('VJ134', 'VJ', 'VN-A650', 'SGN', 'DAD', NOW() + INTERVAL '2 days 3 hours', NOW() + INTERVAL '2 days 4 hours 20 mins', 'SCHEDULED', 1100000.00, 2600000.00),
+    ('BL510', 'BL', 'VN-A561', 'SGN', 'CXR', NOW() + INTERVAL '1 day 2 hours', NOW() + INTERVAL '1 day 3 hours 10 mins', 'SCHEDULED', 980000.00, 2300000.00),
+    ('VU302', 'VU', 'VN-A268', 'SGN', 'PQC', NOW() + INTERVAL '1 day 5 hours', NOW() + INTERVAL '1 day 6 hours 05 mins', 'SCHEDULED', 950000.00, 2200000.00),
+    ('VN1821', 'VN', 'VN-A001', 'SGN', 'PQC', NOW() + INTERVAL '2 days 2 hours', NOW() + INTERVAL '2 days 3 hours 05 mins', 'SCHEDULED', 1350000.00, 3200000.00),
+
+    -- Tuyến xuất phát từ Hà Nội (HAN)
+    ('VN202', 'VN', 'VN-A001', 'HAN', 'SGN', NOW() + INTERVAL '2 days', NOW() + INTERVAL '2 days 2 hours 10 mins', 'SCHEDULED', 1500000.00, 3500000.00),
+    ('VJ131', 'VJ', 'VN-A650', 'HAN', 'SGN', NOW() + INTERVAL '1 day 2 hours', NOW() + INTERVAL '1 day 4 hours 10 mins', 'SCHEDULED', 1250000.00, 2900000.00),
+    ('QH205', 'QH', 'VN-A588', 'HAN', 'SGN', NOW() + INTERVAL '1 day 7 hours', NOW() + INTERVAL '1 day 9 hours 15 mins', 'SCHEDULED', 1400000.00, 3200000.00),
+    ('BL513', 'BL', 'VN-A561', 'HAN', 'SGN', NOW() + INTERVAL '2 days 4 hours', NOW() + INTERVAL '2 days 6 hours 15 mins', 'SCHEDULED', 1150000.00, 2700000.00),
+    ('VN160', 'VN', 'VN-A001', 'HAN', 'DAD', NOW() + INTERVAL '1 day 3 hours', NOW() + INTERVAL '1 day 4 hours 20 mins', 'SCHEDULED', 1180000.00, 2750000.00),
+    ('VJ505', 'VJ', 'VN-A650', 'HAN', 'DAD', NOW() + INTERVAL '1 day 5 hours', NOW() + INTERVAL '1 day 6 hours 20 mins', 'SCHEDULED', 980000.00, 2400000.00),
+    ('VN1557', 'VN', 'VN-A001', 'HAN', 'CXR', NOW() + INTERVAL '2 days 2 hours', NOW() + INTERVAL '2 days 3 hours 55 mins', 'SCHEDULED', 1450000.00, 3300000.00),
+    ('VJ288', 'VJ', 'VN-A650', 'HAN', 'CXR', NOW() + INTERVAL '2 days 5 hours', NOW() + INTERVAL '2 days 6 hours 50 mins', 'SCHEDULED', 1280000.00, 2950000.00),
+
+    -- Tuyến xuất phát từ Đà Nẵng (DAD)
+    ('QH152', 'QH', 'VN-A588', 'DAD', 'HAN', NOW() + INTERVAL '1 day 4 hours', NOW() + INTERVAL '1 day 5 hours 25 mins', 'SCHEDULED', 1200000.00, 2800000.00),
+    ('VJ506', 'VJ', 'VN-A650', 'DAD', 'HAN', NOW() + INTERVAL '2 days 1 hour', NOW() + INTERVAL '2 days 2 hours 25 mins', 'SCHEDULED', 1050000.00, 2500000.00),
+    ('VN125', 'VN', 'VN-A001', 'DAD', 'SGN', NOW() + INTERVAL '1 day 8 hours', NOW() + INTERVAL '1 day 9 hours 25 mins', 'SCHEDULED', 1220000.00, 2850000.00),
+    ('QH151', 'QH', 'VN-A588', 'DAD', 'SGN', NOW() + INTERVAL '2 days 2 hours', NOW() + INTERVAL '2 days 3 hours 25 mins', 'SCHEDULED', 1150000.00, 2700000.00),
+
+    -- Tuyến đảo & duyên hải về SGN
+    ('VU303', 'VU', 'VN-A268', 'PQC', 'SGN', NOW() + INTERVAL '2 days 6 hours', NOW() + INTERVAL '2 days 7 hours 05 mins', 'SCHEDULED', 950000.00, 2200000.00),
+    ('BL511', 'BL', 'VN-A561', 'CXR', 'SGN', NOW() + INTERVAL '1 day 9 hours', NOW() + INTERVAL '1 day 10 hours 10 mins', 'SCHEDULED', 980000.00, 2300000.00)
 ) AS f(flight_number, airline_code, plane_reg, dep_iata, arr_iata, dep_time, arr_time, status, eco_price, bus_price)
 JOIN airlines al ON al.code = f.airline_code AND al.deleted_at IS NULL
 JOIN planes pl ON pl.registration_code = f.plane_reg AND pl.deleted_at IS NULL
