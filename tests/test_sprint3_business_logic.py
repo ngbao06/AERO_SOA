@@ -65,9 +65,7 @@ async def test_jwt_issuance_refresh_rotation_and_blacklist():
     assert verify_password(pw_hash, "WrongPassword!123") is False
 
     # Issue access token
-    access_token = create_access_token(
-        user_id=user_id, email="test@example.com", role="CUSTOMER"
-    )
+    access_token = create_access_token(user_id=user_id, email="test@example.com", role="CUSTOMER")
     payload = decode_token(access_token)
     assert payload["sub"] == user_id
     assert payload["role"] == "CUSTOMER"
@@ -85,7 +83,14 @@ async def test_jwt_issuance_refresh_rotation_and_blacklist():
 
 
 @pytest.mark.asyncio
-async def test_gateway_rbac_protection():
+async def test_gateway_rbac_protection(monkeypatch):
+    from src.gateway.api_gateway.app.core import reverse_proxy as gw_proxy
+
+    async def mock_claims(auth_header, req_id=None, client=None):
+        return {"userId": "101", "email": "cust@test.com", "role": "PASSENGER"}, None, 200
+
+    monkeypatch.setattr(gw_proxy, "verify_and_extract_claims", mock_claims)
+
     transport = ASGITransport(app=gateway_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         # Admin mutation route without token -> 401 UNAUTHORIZED
@@ -98,9 +103,7 @@ async def test_gateway_rbac_protection():
         assert res_unauth.json()["error"]["code"] == "UNAUTHORIZED"
 
         # Customer token accessing Admin mutation route -> 403 FORBIDDEN
-        customer_token = create_access_token(
-            user_id=str(uuid.uuid4()), email="cust@test.com", role="CUSTOMER"
-        )
+        customer_token = create_access_token(user_id="101", email="cust@test.com", role="CUSTOMER")
         res_forbidden = await client.post(
             "/api/v1/planes",
             headers={"Authorization": f"Bearer {customer_token}"},
@@ -174,7 +177,7 @@ async def test_flight_search_cache_ttl_and_invalidation():
 # 5. Concurrent seat locking and release semantics
 @pytest.mark.asyncio
 async def test_concurrent_seat_locking_and_release():
-    flight_id = f"flig_{uuid.uuid4().hex[:8]}"
+    flight_id = 201
     seat_num = "12A"
 
     # Run 2 concurrent lock requests
@@ -207,11 +210,11 @@ async def test_concurrent_seat_locking_and_release():
 @pytest.mark.asyncio
 async def test_authoritative_price_and_payment_idempotency():
     flight = FlightModel(
-        id=uuid.uuid4(),
-        airline_id=uuid.uuid4(),
-        plane_id=uuid.uuid4(),
-        departure_airport_id=uuid.uuid4(),
-        arrival_airport_id=uuid.uuid4(),
+        id=201,
+        airline_id=301,
+        plane_id=401,
+        departure_airport_id=501,
+        arrival_airport_id=502,
         departure_time=datetime.now(timezone.utc),
         arrival_time=datetime.now(timezone.utc) + timedelta(hours=2),
         flight_number="VN202",
@@ -223,7 +226,7 @@ async def test_authoritative_price_and_payment_idempotency():
 
     # Payment Idempotency
     idempotency_key = f"idem_{uuid.uuid4().hex}"
-    payment_id_1 = str(uuid.uuid4())
+    payment_id_1 = "601"
 
     # First check: returns None and sets key
     res1 = await check_and_set_idempotency(idempotency_key, payment_id_1)
@@ -290,7 +293,10 @@ def test_vnpay_and_momo_signature_verification():
     )
     import hashlib
     import hmac
-    sig = hmac.new(momo.secret_key.encode("utf-8"), raw_sig.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    sig = hmac.new(
+        momo.secret_key.encode("utf-8"), raw_sig.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
     momo_callback_params["signature"] = sig
 
     # Valid signature
@@ -389,9 +395,7 @@ async def test_voucher_validation_constraints_and_redemption():
 
     # Insufficient points -> raises 400
     with pytest.raises(AppException) as exc_info:
-        await service.redeem_voucher(
-            str(uuid.uuid4()), RedeemVoucherRequest(points=100)
-        )
+        await service.redeem_voucher("101", RedeemVoucherRequest(points=100))
     assert exc_info.value.status_code == 400
 
 
@@ -499,8 +503,8 @@ async def test_authoritative_booking_service_pricing():
     dummy_session = DummyAsyncSession()
     service = BookingService(session=dummy_session)
 
-    flight_id = str(uuid.uuid4())
-    user_id = str(uuid.uuid4())
+    flight_id = "201"
+    user_id = "101"
 
     # Mock authoritative prices from Flight Catalog: Economy=2,250,000, Business=5,500,000
     service.flight_client.verify_flight = AsyncMock(
@@ -508,6 +512,7 @@ async def test_authoritative_booking_service_pricing():
             "economyPrice": 2250000.0,
             "businessPrice": 5500000.0,
             "flightNumber": "VN123",
+            "status": "SCHEDULED",
         }
     )
     service.flight_client.get_seats_source = AsyncMock(
@@ -522,6 +527,7 @@ async def test_authoritative_booking_service_pricing():
     )
 
     from src.backend.booking_seat.app.core.redis_lock import acquire_seat_locks
+
     lock_id = await acquire_seat_locks(
         flight_id=flight_id,
         seat_numbers=["1A", "10B"],
@@ -549,10 +555,8 @@ async def test_gateway_admin_success_and_spoofed_headers_stripped(monkeypatch):
     from src.gateway.api_gateway.app.core import reverse_proxy as gw_proxy
 
     transport = ASGITransport(app=gateway_app)
-    admin_id = str(uuid.uuid4())
-    admin_token = create_access_token(
-        user_id=admin_id, email="admin@aero.vn", role="ADMIN"
-    )
+    admin_id = "102"
+    admin_token = create_access_token(user_id=admin_id, email="admin@aero.vn", role="ADMIN")
 
     async def mock_claims(auth_header, req_id=None, client=None):
         return {"userId": admin_id, "email": "admin@aero.vn", "role": "ADMIN"}, None, 200
@@ -585,10 +589,10 @@ async def test_gateway_admin_success_and_spoofed_headers_stripped(monkeypatch):
 def test_crud_and_soft_delete():
     flight = FlightModel(
         flight_number="VN999",
-        airline_id=uuid.uuid4(),
-        plane_id=uuid.uuid4(),
-        departure_airport_id=uuid.uuid4(),
-        arrival_airport_id=uuid.uuid4(),
+        airline_id=301,
+        plane_id=401,
+        departure_airport_id=501,
+        arrival_airport_id=502,
         departure_time=datetime.now(timezone.utc),
         arrival_time=datetime.now(timezone.utc) + timedelta(hours=2),
         base_price_economy=1200000.0,
@@ -617,26 +621,35 @@ async def test_strict_contract_delete_204_and_patch_body_enforcement():
             "/api/v1/planes/{planeId}",
         ]:
             if "DELETE" in getattr(route, "methods", set()):
-                assert route.status_code == 204, f"Route {route.path} DELETE must return 204, got {route.status_code}"
+                assert route.status_code == 204, (
+                    f"Route {route.path} DELETE must return 204, got {route.status_code}"
+                )
 
     for route in booking_seat_app.routes:
         if getattr(route, "path", "") == "/api/v1/seats/locks/{lockId}":
             if "DELETE" in getattr(route, "methods", set()):
-                assert route.status_code == 204, f"Route {route.path} DELETE must return 204, got {route.status_code}"
+                assert route.status_code == 204, (
+                    f"Route {route.path} DELETE must return 204, got {route.status_code}"
+                )
 
     # Verify PATCH with empty body is rejected with 422 Unprocessable Content
     transport = ASGITransport(app=flight_catalog_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        test_id = str(uuid.uuid4())
         # Empty body {} should be rejected
-        res_ap = await client.patch(f"/api/v1/airports/{test_id}", json={})
-        assert res_ap.status_code == 422, f"Expected 422 on empty PATCH body, got {res_ap.status_code}"
+        res_ap = await client.patch("/api/v1/airports/APT-0001", json={})
+        assert res_ap.status_code == 422, (
+            f"Expected 422 on empty PATCH body, got {res_ap.status_code}"
+        )
 
-        res_al = await client.patch(f"/api/v1/airlines/{test_id}", json={})
-        assert res_al.status_code == 422, f"Expected 422 on empty PATCH body, got {res_al.status_code}"
+        res_al = await client.patch("/api/v1/airlines/AIR-0001", json={})
+        assert res_al.status_code == 422, (
+            f"Expected 422 on empty PATCH body, got {res_al.status_code}"
+        )
 
-        res_pl = await client.patch(f"/api/v1/planes/{test_id}", json={})
-        assert res_pl.status_code == 422, f"Expected 422 on empty PATCH body, got {res_pl.status_code}"
+        res_pl = await client.patch("/api/v1/planes/PLN-0001", json={})
+        assert res_pl.status_code == 422, (
+            f"Expected 422 on empty PATCH body, got {res_pl.status_code}"
+        )
 
 
 # 15. Payment Idempotency Atomic Claim via Redis SET NX
@@ -650,6 +663,7 @@ async def test_payment_atomic_idempotency_claim_prevents_race_condition():
     from src.backend.payment.app.core.redis_idempotency import (
         get_redis_client as get_payment_redis,
     )
+
     r = get_payment_redis()
     test_key = f"idemp-test-{uuid.uuid4()}"
 
@@ -729,5 +743,3 @@ def test_postgresql_enum_column_mappings():
 
     assert isinstance(PaymentModel.__table__.c.status.type, ENUM)
     assert PaymentModel.__table__.c.status.type.name == "payment_status"
-
-

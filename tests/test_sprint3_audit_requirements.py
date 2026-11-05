@@ -58,9 +58,13 @@ async def _fake_apply_voucher(
     user_id=None,
     amount=None,
 ):
-    code = getattr(code_or_req, "voucher_code", None) or getattr(code_or_req, "code", None) or str(code_or_req)
+    code = (
+        getattr(code_or_req, "voucher_code", None)
+        or getattr(code_or_req, "code", None)
+        or str(code_or_req)
+    )
     return ApplyVoucherData(
-        voucherId=str(uuid.uuid4()),
+        voucherId=601,
         code=code,
         discountType="FIXED",
         discountValue="50000",
@@ -79,8 +83,8 @@ async def test_public_apply_voucher_route_calls_service_with_supported_signature
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.post(
             "/api/v1/vouchers/apply",
-            json={"code": "SAVE50K", "bookingId": str(uuid.uuid4())},
-            headers={"X-User-Id": str(uuid.uuid4())},
+            json={"code": "SAVE50K", "bookingId": "BKG-0701"},
+            headers={"X-User-Id": "101"},
         )
 
     assert response.status_code == 200
@@ -97,8 +101,8 @@ async def test_internal_apply_voucher_route_calls_service_with_supported_signatu
             "/internal/vouchers/apply",
             json={
                 "voucherCode": "SAVE50K",
-                "bookingId": str(uuid.uuid4()),
-                "userId": str(uuid.uuid4()),
+                "bookingId": 701,
+                "userId": 101,
                 "amount": 600000,
             },
             headers={
@@ -117,24 +121,28 @@ async def test_gateway_removes_from_public():
     transport = ASGITransport(app=gateway_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         # POST /seats/locks requires auth
-        res_lock = await client.post("/api/v1/seats/locks", json={"flightId": str(uuid.uuid4()), "seatNumbers": ["1A"]})
+        res_lock = await client.post(
+            "/api/v1/seats/locks", json={"flightId": "FLT-0201", "seatNumbers": ["1A"]}
+        )
         assert res_lock.status_code == 401
 
         # POST /bookings requires auth
-        res_booking = await client.post("/api/v1/bookings", json={"flightId": str(uuid.uuid4())})
+        res_booking = await client.post("/api/v1/bookings", json={"flightId": "FLT-0201"})
         assert res_booking.status_code == 401
 
         # POST /payments requires auth
-        res_payment = await client.post("/api/v1/payments", json={"bookingId": str(uuid.uuid4()), "method": "VNPAY"})
+        res_payment = await client.post(
+            "/api/v1/payments", json={"bookingId": "BKG-0701", "method": "VNPAY"}
+        )
         assert res_payment.status_code == 401
 
 
 @pytest.mark.asyncio
 async def test_gateway_user_me_allowed_for_passenger(monkeypatch):
     """Ensure /api/v1/users/me returns HTTP 200 and exact user profile envelope for passenger."""
-    user_id = str(uuid.uuid4())
+    user_id = "101"
     user_email = "passenger@aero.test"
-    u_uuid = uuid.UUID(user_id)
+    u_uuid = int(user_id)
     test_user = UserModel(
         id=u_uuid,
         email=user_email,
@@ -152,7 +160,7 @@ async def test_gateway_user_me_allowed_for_passenger(monkeypatch):
         res_id = await id_client.get("/api/v1/users/me", headers={"X-User-Id": user_id})
         assert res_id.status_code == 200
         data = res_id.json()["data"]
-        assert data["userId"] == user_id
+        assert data["userId"] == "USR-0101"
         assert data["email"] == user_email
         assert data["role"] == "PASSENGER"
 
@@ -165,7 +173,7 @@ async def test_gateway_user_me_allowed_for_passenger(monkeypatch):
             "success": True,
             "message": "Success",
             "data": {
-                "userId": user_id,
+                "userId": "USR-0101",
                 "email": user_email,
                 "fullName": "Passenger Test",
                 "role": "PASSENGER",
@@ -183,7 +191,7 @@ async def test_gateway_user_me_allowed_for_passenger(monkeypatch):
         assert res.status_code == 200
         body = res.json()
         assert body["success"] is True
-        assert body["data"]["userId"] == user_id
+        assert body["data"]["userId"] == "USR-0101"
         assert body["data"]["email"] == user_email
         assert body["data"]["role"] == "PASSENGER"
 
@@ -194,29 +202,35 @@ async def test_flight_status_transition_validation():
     session = AsyncMock()
     service = FlightService(session=session)
 
-    f_id = uuid.uuid4()
+    f_id = 201
     flight = FlightModel(
         id=f_id,
         flight_number="VN123",
-        airline_id=uuid.uuid4(),
-        plane_id=uuid.uuid4(),
-        departure_airport_id=uuid.uuid4(),
-        arrival_airport_id=uuid.uuid4(),
+        airline_id=301,
+        plane_id=401,
+        departure_airport_id=501,
+        arrival_airport_id=502,
         departure_time=datetime.now(timezone.utc),
         arrival_time=datetime.now(timezone.utc),
         base_price_economy=1000000.0,
         base_price_business=3000000.0,
         status="SCHEDULED",
     )
-    flight.departure_airport = AirportModel(iata_code="SGN", name="Tan Son Nhat", city="HCMC", country="VN", timezone="UTC")
-    flight.arrival_airport = AirportModel(iata_code="HAN", name="Noi Bai", city="Hanoi", country="VN", timezone="UTC")
+    flight.departure_airport = AirportModel(
+        iata_code="SGN", name="Tan Son Nhat", city="HCMC", country="VN", timezone="UTC"
+    )
+    flight.arrival_airport = AirportModel(
+        iata_code="HAN", name="Noi Bai", city="Hanoi", country="VN", timezone="UTC"
+    )
     flight.plane = PlaneModel(registration_code="VN-A321", max_seats=180, cabin_layout={"rows": []})
     service.flight_repo.get_by_id = AsyncMock(return_value=flight)
     service.flight_repo.update = AsyncMock(return_value=flight)
     flight.airline = AirlineModel(code="VN", name="Vietnam Airlines")
 
     # Valid transition: SCHEDULED -> BOARDING
-    res = await service.update_flight_status(str(f_id), FlightStatusUpdateRequest(status="BOARDING"))
+    res = await service.update_flight_status(
+        str(f_id), FlightStatusUpdateRequest(status="BOARDING")
+    )
     assert res.status == "BOARDING"
 
     # Invalid transition: BOARDING -> ARRIVED (must depart first)
@@ -235,7 +249,7 @@ async def test_plane_creation_requires_valid_cabin_layout():
         res_bad = await client.post(
             "/api/v1/planes",
             json={
-                "airlineId": str(uuid.uuid4()),
+                "airlineId": "AIR-0301",
                 "model": "A321",
                 "totalSeats": 180,
                 "cabinLayout": {"something": "else"},
@@ -250,11 +264,11 @@ async def test_payment_idempotency_key_validation():
     """Verify that payment creation requires Idempotency-Key of 16-100 characters."""
     transport = ASGITransport(app=payment_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        user_id = str(uuid.uuid4())
+        user_id = "101"
         # Missing Idempotency-Key
         res_missing = await client.post(
             "/api/v1/payments",
-            json={"bookingId": str(uuid.uuid4()), "method": "VNPAY"},
+            json={"bookingId": "BKG-0701", "method": "VNPAY"},
             headers={"X-User-Id": user_id},
         )
         assert res_missing.status_code == 400
@@ -263,7 +277,7 @@ async def test_payment_idempotency_key_validation():
         # Too short Idempotency-Key (< 16 chars)
         res_short = await client.post(
             "/api/v1/payments",
-            json={"bookingId": str(uuid.uuid4()), "method": "VNPAY"},
+            json={"bookingId": "BKG-0702", "method": "VNPAY"},
             headers={"Idempotency-Key": "short-key", "X-User-Id": user_id},
         )
         assert res_short.status_code == 400
@@ -274,7 +288,7 @@ async def test_payment_idempotency_key_validation():
 async def test_loyalty_adjustment_requires_admin_role():
     """Verify that adjusting loyalty points requires ADMIN role header from Gateway."""
     transport = ASGITransport(app=loyalty_app)
-    user_id = str(uuid.uuid4())
+    user_id = "USR-0101"
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         # Passenger role -> 403 Forbidden
         res_pax = await client.post(
@@ -290,10 +304,21 @@ async def test_loyalty_adjustment_requires_admin_role():
 async def test_voucher_and_tier_rule_delete_returns_204(monkeypatch):
     """Verify that deleting vouchers and tier rules returns HTTP 204 No Content."""
     transport = ASGITransport(app=loyalty_app)
-    r_uuid = uuid.uuid4()
-    v_uuid = uuid.uuid4()
-    rule = TierRuleModel(id=r_uuid, tier="GOLD", minimum_points=10000, minimum_flight_miles=15000, status="ACTIVE")
-    voucher = VoucherModel(id=v_uuid, code="DISCOUNT10", discount_type="FIXED", discount_value=100000, min_spend=500000, max_usage=100, usage_count=0, status="ACTIVE")
+    r_uuid = 501
+    v_uuid = 601
+    rule = TierRuleModel(
+        id=r_uuid, tier="GOLD", minimum_points=10000, minimum_flight_miles=15000, status="ACTIVE"
+    )
+    voucher = VoucherModel(
+        id=v_uuid,
+        code="DISCOUNT10",
+        discount_type="FIXED",
+        discount_value=100000,
+        min_spend=500000,
+        max_usage=100,
+        usage_count=0,
+        status="ACTIVE",
+    )
 
     monkeypatch.setattr(LoyaltyRepository, "get_tier_rule_by_id", AsyncMock(return_value=rule))
     monkeypatch.setattr(LoyaltyRepository, "update_tier_rule", AsyncMock(return_value=rule))
@@ -302,23 +327,23 @@ async def test_voucher_and_tier_rule_delete_returns_204(monkeypatch):
 
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         # Delete tier rule
-        res_rule = await client.delete(f"/api/v1/tier-rules/{r_uuid}")
+        res_rule = await client.delete(f"/api/v1/tier-rules/TIR-{r_uuid:04d}")
         assert res_rule.status_code == 204
 
         # Delete voucher
-        res_voucher = await client.delete(f"/api/v1/vouchers/{v_uuid}")
+        res_voucher = await client.delete(f"/api/v1/vouchers/VCH-{v_uuid:04d}")
         assert res_voucher.status_code == 204
 
 
 @pytest.mark.asyncio
 async def test_booking_ownership_fail_closed():
     """Verify that booking detail access fails closed when identity is missing or mismatched."""
-    b_id = uuid.uuid4()
-    owner_id = uuid.uuid4()
+    b_id = 701
+    owner_id = 101
     booking = BookingModel(
         id=b_id,
         user_id=owner_id,
-        flight_id=uuid.uuid4(),
+        flight_id=201,
         status="CONFIRMED",
         total_amount=1500000.0,
     )
@@ -334,27 +359,33 @@ async def test_booking_ownership_fail_closed():
     assert exc_401.value.code == ErrorCode.UNAUTHORIZED.value
 
     # 2. Mismatched identity (different passenger) -> 403 FORBIDDEN
-    other_user_id = str(uuid.uuid4())
+    other_user_id = "102"
     with pytest.raises(AppException) as exc_403:
-        await service.get_booking_detail(str(b_id), client_user_id=other_user_id, client_role="PASSENGER")
+        await service.get_booking_detail(
+            str(b_id), client_user_id=other_user_id, client_role="PASSENGER"
+        )
     assert exc_403.value.status_code == 403
     assert exc_403.value.code == ErrorCode.FORBIDDEN.value
 
     # 3. Owner passenger -> OK
-    res_owner = await service.get_booking_detail(str(b_id), client_user_id=str(owner_id), client_role="PASSENGER")
-    assert res_owner.booking_id == str(b_id)
+    res_owner = await service.get_booking_detail(
+        str(b_id), client_user_id=str(owner_id), client_role="PASSENGER"
+    )
+    assert res_owner.booking_id == b_id
 
     # 4. Admin -> OK without user identity
-    res_admin = await service.get_booking_detail(str(b_id), client_user_id=None, client_role="ADMIN")
-    assert res_admin.booking_id == str(b_id)
+    res_admin = await service.get_booking_detail(
+        str(b_id), client_user_id=None, client_role="ADMIN"
+    )
+    assert res_admin.booking_id == b_id
 
 
 @pytest.mark.asyncio
 async def test_payment_ownership_cross_user_rejected():
     """Verify payment ownership checks: missing identity (401), cross-user (403), admin (200)."""
-    p_id = uuid.uuid4()
-    b_id = uuid.uuid4()
-    owner_user_id = str(uuid.uuid4())
+    p_id = 801
+    b_id = 701
+    owner_user_id = "101"
     payment = PaymentModel(
         id=p_id,
         booking_id=b_id,
@@ -363,23 +394,31 @@ async def test_payment_ownership_cross_user_rejected():
     )
 
     service = PaymentService(db=AsyncMock())
-    service.booking_client.get_booking = AsyncMock(return_value={"bookingId": str(b_id), "userId": owner_user_id})
+    service.booking_client.get_booking = AsyncMock(
+        return_value={"bookingId": str(b_id), "userId": owner_user_id}
+    )
 
     # 1. Missing identity when not ADMIN -> 401 UNAUTHORIZED
     with pytest.raises(AppException) as exc_401:
-        await service.verify_payment_ownership(payment, client_user_id=None, client_role="PASSENGER")
+        await service.verify_payment_ownership(
+            payment, client_user_id=None, client_role="PASSENGER"
+        )
     assert exc_401.value.status_code == 401
     assert exc_401.value.code == ErrorCode.UNAUTHORIZED.value
 
     # 2. Cross-user mismatch -> 403 FORBIDDEN
-    attacker_id = str(uuid.uuid4())
+    attacker_id = "102"
     with pytest.raises(AppException) as exc_403:
-        await service.verify_payment_ownership(payment, client_user_id=attacker_id, client_role="PASSENGER")
+        await service.verify_payment_ownership(
+            payment, client_user_id=attacker_id, client_role="PASSENGER"
+        )
     assert exc_403.value.status_code == 403
     assert exc_403.value.code == ErrorCode.FORBIDDEN.value
 
     # 3. Owner -> Passes without exception
-    await service.verify_payment_ownership(payment, client_user_id=owner_user_id, client_role="PASSENGER")
+    await service.verify_payment_ownership(
+        payment, client_user_id=owner_user_id, client_role="PASSENGER"
+    )
 
     # 4. Admin -> Passes without exception
     await service.verify_payment_ownership(payment, client_user_id=None, client_role="ADMIN")
@@ -389,7 +428,7 @@ async def test_payment_ownership_cross_user_rejected():
 async def test_voucher_min_spend_validation():
     """Verify voucher min_spend validation: order below minimum spend raises 400 VALIDATION_ERROR."""
     voucher = VoucherModel(
-        id=uuid.uuid4(),
+        id=601,
         code="SAVE100K",
         discount_type="FIXED",
         discount_value=100000,
@@ -404,7 +443,7 @@ async def test_voucher_min_spend_validation():
     service.repo.get_by_code_for_update = AsyncMock(return_value=voucher)
 
     # Order amount 1,000,000 < min_spend 1,500,000 -> 400 VALIDATION_ERROR
-    req_below = InternalApplyVoucherRequest(voucherCode="SAVE100K", bookingId=str(uuid.uuid4()), amount=1000000)
+    req_below = InternalApplyVoucherRequest(voucherCode="SAVE100K", bookingId=701, amount=1000000)
     with pytest.raises(AppException) as exc_info:
         await service.apply_voucher(req_below)
     assert exc_info.value.status_code == 400
@@ -419,25 +458,25 @@ async def test_dynamic_tier_rules_and_flight_miles():
 
     service = LoyaltyService(db=AsyncMock())
     rules = [
-        TierRuleModel(id=uuid.uuid4(), tier="SILVER", minimum_points=0, status="ACTIVE"),
-        TierRuleModel(id=uuid.uuid4(), tier="GOLD", minimum_points=5000, status="ACTIVE"),
-        TierRuleModel(id=uuid.uuid4(), tier="DIAMOND", minimum_points=10000, status="ACTIVE"),
+        TierRuleModel(id=501, tier="SILVER", minimum_points=0, status="ACTIVE"),
+        TierRuleModel(id=502, tier="GOLD", minimum_points=5000, status="ACTIVE"),
+        TierRuleModel(id=503, tier="DIAMOND", minimum_points=10000, status="ACTIVE"),
     ]
     service.repo.list_tier_rules = AsyncMock(return_value=rules)
 
-    u_id = uuid.uuid4()
-    member = LoyaltyMemberModel(id=uuid.uuid4(), user_id=u_id, tier="SILVER", points_balance=0)
+    u_id = 101
+    member = LoyaltyMemberModel(id=401, user_id=u_id, tier="SILVER", points_balance=0)
     service.repo.get_or_create_member = AsyncMock(return_value=member)
     service.repo.update_member = AsyncMock(return_value=member)
     service._log_history = AsyncMock()
 
     # 1. Economy flight (1000 miles) -> 1000 points
-    await service.record_flight(str(u_id), miles=1000, seat_class="ECONOMY", flight_id=str(uuid.uuid4()))
+    await service.record_flight(str(u_id), miles=1000, seat_class="ECONOMY", flight_id="201")
     assert member.points_balance == 1000
     assert member.tier == "SILVER"
 
     # 2. Business flight (2500 miles * 2 = 5000 points) -> Total 6000 points -> Promoted to GOLD!
-    await service.record_flight(str(u_id), miles=2500, seat_class="BUSINESS", flight_id=str(uuid.uuid4()))
+    await service.record_flight(str(u_id), miles=2500, seat_class="BUSINESS", flight_id="202")
     assert member.points_balance == 6000
     assert member.tier == "GOLD"
 
@@ -449,11 +488,15 @@ async def test_gateway_identity_down_returns_503(monkeypatch):
     token = create_access_token(user_id=str(uuid.uuid4()), email="test@aero.test", role="PASSENGER")
 
     async def mock_identity_fail(auth_header, req_id=None, client=None):
-        return None, ResponseEnvelope.fail(
-            code=ErrorCode.UPSTREAM_UNAVAILABLE.value,
-            message="Identity service unreachable",
-            request_id=req_id,
-        ), 503
+        return (
+            None,
+            ResponseEnvelope.fail(
+                code=ErrorCode.UPSTREAM_UNAVAILABLE.value,
+                message="Identity service unreachable",
+                request_id=req_id,
+            ),
+            503,
+        )
 
     monkeypatch.setattr(gw_proxy, "verify_and_extract_claims", mock_identity_fail)
 
@@ -468,8 +511,8 @@ async def test_gateway_identity_down_returns_503(monkeypatch):
 async def test_booking_initiate_success_and_failure_releases_lock():
     """Verify /bookings/initiate creates PENDING_PAYMENT booking and failure releases Redis lock."""
     service = BookingService(session=AsyncMock())
-    f_id = str(uuid.uuid4())
-    u_id = str(uuid.uuid4())
+    f_id = "201"
+    u_id = "101"
     lock_token = str(uuid.uuid4())
 
     mock_lock_res = SeatLockResponseData(
@@ -477,15 +520,17 @@ async def test_booking_initiate_success_and_failure_releases_lock():
         flight_id=f_id,
         seat_numbers=["12A"],
         expires_at="2026-11-05T00:00:00Z",
-        locked_seats=[LockedSeatInfo(seatNumber="12A", lockToken=lock_token, expiresAt="2026-11-05T00:00:00Z")],
+        locked_seats=[
+            LockedSeatInfo(seatNumber="12A", lockToken=lock_token, expiresAt="2026-11-05T00:00:00Z")
+        ],
     )
     service.seat_service.lock_seats = AsyncMock(return_value=mock_lock_res)
-    b_uuid = uuid.uuid4()
+    b_uuid = 701
     mock_booking = BookingCreateResponseData(
-        id=str(b_uuid),
-        bookingId=str(b_uuid),
-        userId=u_id,
-        flightId=f_id,
+        id=b_uuid,
+        bookingId=b_uuid,
+        userId=int(u_id),
+        flightId=int(f_id),
         pnr="AERO789",
         status="PENDING_PAYMENT",
         totalAmount=1500000.0,
@@ -496,7 +541,11 @@ async def test_booking_initiate_success_and_failure_releases_lock():
     req = BookingInitiateRequest(
         flightId=f_id,
         seatNumbers=["12A"],
-        passengers=[PassengerInfoData(fullName="Nguyen Van A", identityDocument="079095001234", seatNumber="12A")],
+        passengers=[
+            PassengerInfoData(
+                fullName="Nguyen Van A", identityDocument="079095001234", seatNumber="12A"
+            )
+        ],
         voucherCode=None,
     )
 
@@ -507,7 +556,9 @@ async def test_booking_initiate_success_and_failure_releases_lock():
 
     # Failure case: create_booking raises error -> releases Redis lock immediately
     service.seat_service.release_lock_by_id = AsyncMock()
-    service.create_booking = AsyncMock(side_effect=RuntimeError("Database error during booking creation"))
+    service.create_booking = AsyncMock(
+        side_effect=RuntimeError("Database error during booking creation")
+    )
 
     with pytest.raises(RuntimeError):
         await service.initiate_booking(req, user_id=u_id)
@@ -517,12 +568,12 @@ async def test_booking_initiate_success_and_failure_releases_lock():
 @pytest.mark.asyncio
 async def test_booking_status_ownership_fail_closed():
     """Verify GET /bookings/{id}/status fails closed on missing identity (401), cross-user (403), admin (200)."""
-    b_id = uuid.uuid4()
-    owner_id = uuid.uuid4()
+    b_id = 701
+    owner_id = 101
     booking = BookingModel(
         id=b_id,
         user_id=owner_id,
-        flight_id=uuid.uuid4(),
+        flight_id=201,
         status="PENDING_PAYMENT",
         total_amount=1000000.0,
     )
@@ -536,32 +587,40 @@ async def test_booking_status_ownership_fail_closed():
     assert exc_401.value.status_code == 401
 
     # 2. Attacker user ID -> 403 FORBIDDEN
-    attacker_id = str(uuid.uuid4())
+    attacker_id = "102"
     with pytest.raises(AppException) as exc_403:
-        await service.get_booking_status(str(b_id), client_user_id=attacker_id, client_role="PASSENGER")
+        await service.get_booking_status(
+            str(b_id), client_user_id=attacker_id, client_role="PASSENGER"
+        )
     assert exc_403.value.status_code == 403
 
     # 3. Owner user ID -> 200 OK
-    res_owner = await service.get_booking_status(str(b_id), client_user_id=str(owner_id), client_role="PASSENGER")
-    assert res_owner.booking_id == str(b_id)
+    res_owner = await service.get_booking_status(
+        str(b_id), client_user_id=str(owner_id), client_role="PASSENGER"
+    )
+    assert res_owner.booking_id == b_id
     assert res_owner.booking_status == "PENDING_PAYMENT"
 
     # 4. Admin -> 200 OK without client_user_id
-    res_admin = await service.get_booking_status(str(b_id), client_user_id=None, client_role="ADMIN")
-    assert res_admin.booking_id == str(b_id)
+    res_admin = await service.get_booking_status(
+        str(b_id), client_user_id=None, client_role="ADMIN"
+    )
+    assert res_admin.booking_id == b_id
 
 
 @pytest.mark.asyncio
 async def test_payment_idempotency_fingerprint_behavior(monkeypatch):
     """Verify payment idempotency: replay on same fingerprint, 409 on different booking/method, 403 on different user."""
     service = PaymentService(db=AsyncMock())
-    user_1 = str(uuid.uuid4())
-    user_2 = str(uuid.uuid4())
-    booking_1 = str(uuid.uuid4())
-    booking_2 = str(uuid.uuid4())
+    user_1 = "101"
+    user_2 = "102"
+    booking_1 = "701"
+    booking_2 = "702"
     idemp_key = "test-idemp-fingerprint-key-12345678"
 
-    service.booking_client.get_booking = AsyncMock(return_value={"bookingId": booking_1, "userId": user_1, "totalAmount": 1500000})
+    service.booking_client.get_booking = AsyncMock(
+        return_value={"bookingId": booking_1, "userId": user_1, "totalAmount": 1500000}
+    )
 
     cached_store = {}
 
@@ -574,10 +633,16 @@ async def test_payment_idempotency_fingerprint_behavior(monkeypatch):
     async def mock_save(key, val, ttl=86400):
         cached_store[key] = val
 
-    monkeypatch.setattr("src.backend.payment.app.services.payment_service.claim_idempotency_key", mock_claim)
-    monkeypatch.setattr("src.backend.payment.app.services.payment_service.save_idempotency_result", mock_save)
+    monkeypatch.setattr(
+        "src.backend.payment.app.services.payment_service.claim_idempotency_key", mock_claim
+    )
+    monkeypatch.setattr(
+        "src.backend.payment.app.services.payment_service.save_idempotency_result", mock_save
+    )
 
-    created_payment = PaymentModel(id=uuid.uuid4(), booking_id=uuid.UUID(booking_1), amount=1500000.0, status="PROCESSING")
+    created_payment = PaymentModel(
+        id=801, booking_id=int(booking_1), amount=1500000.0, status="PROCESSING"
+    )
     service.payment_repo.create_payment = AsyncMock(return_value=created_payment)
     service.payment_repo.create_transaction = AsyncMock()
 
@@ -589,7 +654,7 @@ async def test_payment_idempotency_fingerprint_behavior(monkeypatch):
         client_user_id=user_1,
         client_role="PASSENGER",
     )
-    assert res1.booking_id == booking_1
+    assert res1.booking_id == int(booking_1)
     assert res1.provider == "VNPAY"
 
     # 2. Retry with same key and same fingerprint -> cached response
@@ -641,8 +706,8 @@ async def test_payment_idempotency_fingerprint_behavior(monkeypatch):
 async def test_cached_payment_without_identity_rejected(monkeypatch):
     """Verify payment idempotency cache hit without authenticated identity is rejected with 401 fail-closed."""
     service = PaymentService(db=AsyncMock())
-    user_1 = str(uuid.uuid4())
-    booking_1 = str(uuid.uuid4())
+    user_1 = "101"
+    booking_1 = "701"
     idemp_key = "test-cached-unauth-key-12345678"
 
     cached_payload = {
@@ -651,8 +716,8 @@ async def test_cached_payment_without_identity_rejected(monkeypatch):
             "bookingId": booking_1,
             "method": "VNPAY",
         },
-        "id": str(uuid.uuid4()),
-        "paymentId": str(uuid.uuid4()),
+        "id": "801",
+        "paymentId": "801",
         "bookingId": booking_1,
         "paymentUrl": "http://vnpay.vn/test",
         "checkoutUrl": "http://vnpay.vn/test",
@@ -665,9 +730,12 @@ async def test_cached_payment_without_identity_rejected(monkeypatch):
     async def mock_claim(key, ttl=86400):
         # Key already claimed/exists in cache
         import json
+
         return False, json.dumps(cached_payload)
 
-    monkeypatch.setattr("src.backend.payment.app.services.payment_service.claim_idempotency_key", mock_claim)
+    monkeypatch.setattr(
+        "src.backend.payment.app.services.payment_service.claim_idempotency_key", mock_claim
+    )
 
     # 1. Missing client_user_id on cache hit -> raises 401 UNAUTHORIZED
     with pytest.raises(AppException) as exc_unauth:
@@ -698,12 +766,12 @@ async def test_internal_service_secret_enforced(monkeypatch):
     """Verify internal service endpoints enforce secret on Booking and Loyalty services."""
     from src.backend.booking_seat.app.repositories.booking_repository import BookingRepository
 
-    b_uuid = uuid.uuid4()
-    u_uuid = uuid.uuid4()
+    b_uuid = 701
+    u_uuid = 101
     booking = BookingModel(
         id=b_uuid,
         user_id=u_uuid,
-        flight_id=uuid.uuid4(),
+        flight_id=201,
         status="PENDING_PAYMENT",
         total_amount=2500000.0,
     )
@@ -713,27 +781,29 @@ async def test_internal_service_secret_enforced(monkeypatch):
     async with httpx.AsyncClient(transport=transport_booking, base_url="http://test") as b_client:
         # Missing secret -> 403 Forbidden
         res_no_sec = await b_client.get(
-            f"/internal/bookings/{b_uuid}/price",
-            headers={"X-Internal-Service": "payment-service"}
+            f"/internal/bookings/{b_uuid}/price", headers={"X-Internal-Service": "payment-service"}
         )
         assert res_no_sec.status_code == 403
 
         # Invalid secret -> 403 Forbidden
         res_bad_sec = await b_client.get(
             f"/internal/bookings/{b_uuid}/price",
-            headers={"X-Internal-Service": "payment-service", "X-Internal-Secret": "wrong_secret"}
+            headers={"X-Internal-Service": "payment-service", "X-Internal-Secret": "wrong_secret"},
         )
         assert res_bad_sec.status_code == 403
 
         # Correct secret -> 200 OK with authoritative price and owner
         res_ok = await b_client.get(
             f"/internal/bookings/{b_uuid}/price",
-            headers={"X-Internal-Service": "payment-service", "X-Internal-Secret": booking_settings.INTERNAL_SERVICE_SECRET}
+            headers={
+                "X-Internal-Service": "payment-service",
+                "X-Internal-Secret": booking_settings.INTERNAL_SERVICE_SECRET,
+            },
         )
         assert res_ok.status_code == 200
         data = res_ok.json()["data"]
-        assert data["bookingId"] == str(b_uuid)
-        assert data["userId"] == str(u_uuid)
+        assert data["bookingId"] == b_uuid
+        assert data["userId"] == u_uuid
         assert float(data["totalAmount"]) == 2500000.0
 
     # Test Loyalty Service internal endpoints and restore API
@@ -761,7 +831,7 @@ async def test_internal_service_secret_enforced(monkeypatch):
         assert res_apply_bad_sec.status_code == 403
 
         restore_payload = {
-            "voucherId": str(uuid.uuid4()),
+            "voucherId": 601,
             "sagaId": str(uuid.uuid4()),
             "reason": "Saga compensation",
         }
@@ -774,7 +844,7 @@ async def test_internal_service_secret_enforced(monkeypatch):
         assert res_restore_no_sec.status_code == 403
 
         # 4. /api/v1/vouchers/{voucherId}/restore without secret -> 403 Forbidden
-        v_dummy = str(uuid.uuid4())
+        v_dummy = "601"
         res_v1_restore_no_sec = await l_client.post(
             f"/api/v1/vouchers/{v_dummy}/restore",
             json=restore_payload,
@@ -786,9 +856,9 @@ async def test_internal_service_secret_enforced(monkeypatch):
 @pytest.mark.asyncio
 async def test_voucher_restore_contract_and_reusable_after_compensation():
     """Verify voucher restore with APIs.md contract schema {voucherId, sagaId, reason} decrements usage and allows reuse."""
-    v_uuid = uuid.uuid4()
-    b_id1 = uuid.uuid4()
-    b_id2 = uuid.uuid4()
+    v_uuid = 601
+    b_id1 = 701
+    b_id2 = 702
 
     voucher = VoucherModel(
         id=v_uuid,
@@ -808,22 +878,23 @@ async def test_voucher_restore_contract_and_reusable_after_compensation():
     service.repo.update_voucher = AsyncMock(return_value=voucher)
 
     # 1. First apply -> usage_count increments to 1
-    req1 = InternalApplyVoucherRequest(voucherCode="SAVE50K", bookingId=str(b_id1), amount=600000)
+    req1 = InternalApplyVoucherRequest(voucherCode="SAVE50K", bookingId=b_id1, amount=600000)
     res1 = await service.apply_voucher(req1)
     assert res1.discount_applied == 50000
     assert voucher.usage_count == 1
     assert voucher.used_by_booking_id == b_id1
 
     # 2. Second apply before restore -> max_usage=1 exceeded -> raises 409 CONFLICT
-    req2 = InternalApplyVoucherRequest(voucherCode="SAVE50K", bookingId=str(b_id2), amount=600000)
+    req2 = InternalApplyVoucherRequest(voucherCode="SAVE50K", bookingId=b_id2, amount=600000)
     with pytest.raises(AppException) as exc_max:
         await service.apply_voucher(req2)
     assert exc_max.value.status_code == 409
     assert exc_max.value.code == ErrorCode.CONFLICT.value
 
-    # 3. Restore voucher according to APIs.md schema: {voucherId, sagaId, reason}
+    # 3. Restore voucher with the booking owner required by the internal contract.
     restored = await service.restore_voucher(
         voucher_id=str(v_uuid),
+        booking_id_str=str(b_id1),
         saga_id=str(uuid.uuid4()),
         reason="Payment failed during checkout",
     )
@@ -846,9 +917,9 @@ async def test_booking_create_rolls_back_on_voucher_failure():
     from src.backend.booking_seat.app.core.redis_lock import get_redis_client
 
     service = BookingService(session=AsyncMock())
-    b_id = uuid.uuid4()
-    u_id = uuid.uuid4()
-    f_id = uuid.uuid4()
+    b_id = 701
+    u_id = 101
+    f_id = 201
     lock_id = str(uuid.uuid4())
 
     r = get_redis_client()
@@ -868,19 +939,37 @@ async def test_booking_create_rolls_back_on_voucher_failure():
     service.booking_repo.get_by_id = AsyncMock(return_value=None)
     service.booking_repo.update_status = AsyncMock()
 
-    mock_seat = MagicMock(id=uuid.uuid4(), seat_number="12A")
+    mock_seat = MagicMock(id=301, seat_number="12A")
     service.seat_repo.get_or_create_seat = AsyncMock(return_value=mock_seat)
     service.seat_repo.get_by_flight_and_number = AsyncMock(return_value=mock_seat)
-    mock_ticket = MagicMock(id=uuid.uuid4(), booking_id=b_id, status="ISSUED")
+    mock_ticket = MagicMock(id=401, booking_id=b_id, status="ISSUED")
     service.ticket_repo.create_ticket = AsyncMock(return_value=mock_ticket)
     service.ticket_repo.get_active_by_seat_id = AsyncMock(return_value=mock_ticket)
     service.ticket_repo.update_ticket = AsyncMock()
 
     service.flight_client.verify_flight = AsyncMock(
-        return_value={"flightId": str(f_id), "status": "SCHEDULED", "economyPrice": 1500000.0, "businessPrice": 3000000.0}
+        return_value={
+            "flightId": str(f_id),
+            "status": "SCHEDULED",
+            "economyPrice": 1500000.0,
+            "businessPrice": 3000000.0,
+        }
     )
     service.flight_client.get_seats_source = AsyncMock(
-        return_value={"flightId": str(f_id), "cabinLayout": {"rows": [{"row": 12, "seats": [{"number": "12A", "cabinClass": "ECONOMY"}]}]}}
+        return_value={
+            "flightId": str(f_id),
+            "cabinLayout": {
+                "rows": [{"row": 12, "seats": [{"number": "12A", "cabinClass": "ECONOMY"}]}]
+            },
+        }
+    )
+
+    service.loyalty_client.validate_voucher = AsyncMock(
+        return_value={
+            "voucherCode": "INVALID_OR_EXHAUSTED",
+            "discountAmount": 100000.0,
+            "finalAmount": 1400000.0,
+        }
     )
 
     # Simulate Loyalty Service rejecting the voucher
@@ -895,7 +984,11 @@ async def test_booking_create_rolls_back_on_voucher_failure():
     req = BookingCreateRequest(
         flightId=str(f_id),
         seatLockId=lock_id,
-        passengers=[PassengerInfoData(fullName="Tran Van B", identityDocument="079200001234", seatNumber="12A")],
+        passengers=[
+            PassengerInfoData(
+                fullName="Tran Van B", identityDocument="079200001234", seatNumber="12A"
+            )
+        ],
         voucherCode="INVALID_OR_EXHAUSTED",
     )
 
@@ -938,13 +1031,19 @@ async def test_cabin_layout_sections_and_rows_parsing():
             {
                 "row": 1,
                 "cabinClass": "BUSINESS",
-                "seats": [{"number": "1A", "cabinClass": "BUSINESS"}, {"number": "1B", "cabinClass": "BUSINESS"}]
+                "seats": [
+                    {"number": "1A", "cabinClass": "BUSINESS"},
+                    {"number": "1B", "cabinClass": "BUSINESS"},
+                ],
             },
             {
                 "row": 2,
                 "cabinClass": "ECONOMY",
-                "seats": [{"number": "2A", "cabinClass": "ECONOMY"}, {"number": "2B", "cabinClass": "ECONOMY"}]
-            }
+                "seats": [
+                    {"number": "2A", "cabinClass": "ECONOMY"},
+                    {"number": "2B", "cabinClass": "ECONOMY"},
+                ],
+            },
         ]
     }
     seat_map_rows = parse_cabin_layout(rows_layout)
@@ -960,11 +1059,7 @@ async def test_cabin_layout_sections_and_rows_parsing():
     assert exc_empty.value.code == ErrorCode.CABIN_LAYOUT_INVALID.value
 
     # 4. Duplicate seat codes in rows -> raises CABIN_LAYOUT_INVALID
-    dup_layout = {
-        "rows": [
-            {"row": 1, "seats": [{"number": "1A"}, {"number": "1A"}]}
-        ]
-    }
+    dup_layout = {"rows": [{"row": 1, "seats": [{"number": "1A"}, {"number": "1A"}]}]}
     with pytest.raises(AppException) as exc_dup:
         parse_cabin_layout(dup_layout)
     assert exc_dup.value.status_code == 400
@@ -974,10 +1069,10 @@ async def test_cabin_layout_sections_and_rows_parsing():
 @pytest.mark.asyncio
 async def test_plane_update_seat_count_consistency(monkeypatch):
     """Verify PATCH /planes/{planeId} enforces seat count consistency against effective cabin layout."""
-    plane_id = uuid.uuid4()
+    plane_id = 401
     plane = PlaneModel(
         id=plane_id,
-        airline_id=uuid.uuid4(),
+        airline_id=301,
         registration_code="VN-TEST1",
         max_seats=4,
         cabin_layout={
@@ -994,15 +1089,14 @@ async def test_plane_update_seat_count_consistency(monkeypatch):
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         # Update totalSeats to 10 without changing cabin_layout (4 seats) -> 400 CABIN_LAYOUT_INVALID
         res_mismatch = await client.patch(
-            f"/api/v1/planes/{plane_id}",
-            json={"totalSeats": 10}
+            f"/api/v1/planes/PLN-{plane_id:04d}", json={"totalSeats": 10}
         )
         assert res_mismatch.status_code == 400
         assert res_mismatch.json()["error"]["code"] == "CABIN_LAYOUT_INVALID"
 
         # Update cabinLayout with 6 seats while max_seats is 4 -> 400 CABIN_LAYOUT_INVALID
         res_mismatch_layout = await client.patch(
-            f"/api/v1/planes/{plane_id}",
+            f"/api/v1/planes/PLN-{plane_id:04d}",
             json={
                 "cabinLayout": {
                     "sections": [
@@ -1010,14 +1104,14 @@ async def test_plane_update_seat_count_consistency(monkeypatch):
                         {"cabinClass": "ECONOMY", "rows": [2], "seatsPerRow": ["A", "B", "C"]},
                     ]
                 }
-            }
+            },
         )
         assert res_mismatch_layout.status_code == 400
         assert res_mismatch_layout.json()["error"]["code"] == "CABIN_LAYOUT_INVALID"
 
         # Valid update: totalSeats=6 matching new layout with 6 seats -> 200 OK
         res_valid = await client.patch(
-            f"/api/v1/planes/{plane_id}",
+            f"/api/v1/planes/PLN-{plane_id:04d}",
             json={
                 "totalSeats": 6,
                 "cabinLayout": {
@@ -1025,8 +1119,8 @@ async def test_plane_update_seat_count_consistency(monkeypatch):
                         {"cabinClass": "BUSINESS", "rows": [1], "seatsPerRow": ["A", "B", "C"]},
                         {"cabinClass": "ECONOMY", "rows": [2], "seatsPerRow": ["A", "B", "C"]},
                     ]
-                }
-            }
+                },
+            },
         )
         assert res_valid.status_code == 200
         assert res_valid.json()["data"]["totalSeats"] == 6
@@ -1062,13 +1156,17 @@ async def test_analytics_date_range_and_group_by():
     service = ReportService(db=mock_db)
 
     # 1. Out of range date window -> 0 metrics
-    dash_metrics = await service.get_dashboard_metrics("2020-01-01T00:00:00Z", "2020-01-02T00:00:00Z")
+    dash_metrics = await service.get_dashboard_metrics(
+        "2020-01-01T00:00:00Z", "2020-01-02T00:00:00Z"
+    )
     assert dash_metrics.metrics.successful_bookings == 0
     assert dash_metrics.metrics.total_revenue == "0.00"
     assert dash_metrics.metrics.sold_seats == 0
 
     # 2. Revenue report with no records -> empty items
-    rev_report = await service.get_revenue_report("day", "2020-01-01T00:00:00Z", "2020-01-02T00:00:00Z")
+    rev_report = await service.get_revenue_report(
+        "day", "2020-01-01T00:00:00Z", "2020-01-02T00:00:00Z"
+    )
     assert len(rev_report.items) == 0
 
     # 3. Load factor report with no records -> 0 load factor
@@ -1093,6 +1191,8 @@ def test_frontend_no_account_mock_data_in_sprint3_components():
                         checked_files.append(full_path)
                         with open(full_path, "r", encoding="utf-8") as file:
                             content = file.read()
-                            assert "accountMockData" not in content, f"Forbidden accountMockData found in {full_path}"
+                            assert "accountMockData" not in content, (
+                                f"Forbidden accountMockData found in {full_path}"
+                            )
 
     assert len(checked_files) > 0

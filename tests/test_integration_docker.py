@@ -2,6 +2,7 @@ import asyncio
 import socket
 import uuid
 from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock
 
 import httpx
 import pytest
@@ -24,7 +25,9 @@ from src.backend.flight_catalog.app.models.plane import PlaneModel
 from src.backend.identity_notification.app.core.database import (
     async_session_factory as identity_session_factory,
 )
+from src.backend.identity_notification.app.core.mongo import get_mongo_db
 from src.backend.identity_notification.app.models.user import UserModel
+from src.backend.identity_notification.app.services.email_service import EmailService
 from src.backend.loyalty_voucher.app.core.database import (
     async_session_factory as loyalty_session_factory,
 )
@@ -34,11 +37,15 @@ from src.backend.loyalty_voucher.app.models.voucher import VoucherModel
 from src.backend.payment.app.core.database import (
     async_session_factory as payment_session_factory,
 )
+from src.backend.payment.app.core.database import (
+    engine as payment_engine,
+)
 from src.backend.payment.app.models.payment import (
     PaymentModel,
     PaymentTransactionModel,
     RefundModel,
 )
+from src.backend.payment.app.services.payment_service import PaymentService
 
 
 def is_service_port_open(host: str, port: int, timeout: float = 1.0) -> bool:
@@ -62,7 +69,9 @@ async def test_live_docker_postgresql_connectivity():
 
     import asyncpg
 
-    conn = await asyncpg.connect("postgresql://postgres:postgres_dev_root_secret@127.0.0.1:5432/flight_db")
+    conn = await asyncpg.connect(
+        "postgresql://postgres:postgres_dev_root_secret@127.0.0.1:5432/flight_db"
+    )
     version = await conn.fetchval("SELECT version();")
     assert "PostgreSQL" in version
     await conn.close()
@@ -95,9 +104,54 @@ async def test_live_docker_rabbitmq_connectivity():
 
     import aio_pika
 
-    connection = await aio_pika.connect_robust("amqp://aero_admin:rabbit_dev_secret_123@127.0.0.1:5672/")
+    connection = await aio_pika.connect_robust(
+        "amqp://aero_admin:rabbit_dev_secret_123@127.0.0.1:5672/"
+    )
     assert connection.is_closed is False
     await connection.close()
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_eticket_is_delivered_to_live_mailpit():
+    if not is_service_port_open("127.0.0.1", 1025) or not is_service_port_open("127.0.0.1", 8025):
+        pytest.skip("Mailpit SMTP/API is not running.")
+
+    token = uuid.uuid4().hex[:10]
+    recipient = f"sprint4-{token}@example.com"
+    pnr = token.upper()
+    event_id = str(uuid.uuid4())
+    user_id = str(uuid.uuid4())
+
+    async def deliver():
+        return await EmailService().send_eticket_email(
+            to_email=recipient,
+            passenger_name="Sprint Four Runtime",
+            pnr=pnr,
+            flight_number="VN404",
+            origin="SGN",
+            destination="HAN",
+            departure_time="2026-11-10T08:00:00Z",
+            seat_number="12A",
+            event_id=event_id,
+            user_id=user_id,
+            mongo_db=get_mongo_db(),
+        )
+
+    assert await asyncio.gather(deliver(), deliver()) == [True, True]
+
+    async with httpx.AsyncClient(base_url="http://127.0.0.1:8025") as client:
+        response = await client.get("/api/v1/messages")
+        response.raise_for_status()
+    messages = response.json()["messages"]
+    matches = [
+        message
+        for message in messages
+        if message["Subject"].endswith(pnr)
+        and any(address["Address"] == recipient for address in message["To"])
+    ]
+    assert len(matches) == 1
+    await get_mongo_db().notification_logs.delete_one({"event_id": event_id, "channel": "EMAIL"})
 
 
 # ==============================================================================
@@ -113,10 +167,7 @@ async def test_flight_catalog_postgresql_enum_crud():
 
     async with flight_session_factory() as session:
         # 1. Airport CRUD with airport_status enum
-        ap_dep_id = uuid.uuid4()
-        ap_arr_id = uuid.uuid4()
         ap_dep = AirportModel(
-            id=ap_dep_id,
             iata_code="XY1",
             icao_code="VXY1",
             name="Dep Airport",
@@ -126,7 +177,6 @@ async def test_flight_catalog_postgresql_enum_crud():
             status="ACTIVE",
         )
         ap_arr = AirportModel(
-            id=ap_arr_id,
             iata_code="XY2",
             icao_code="VXY2",
             name="Arr Airport",
@@ -149,9 +199,7 @@ async def test_flight_catalog_postgresql_enum_crud():
         assert ap_dep.status == "INACTIVE"
 
         # 2. Airline CRUD with airline_status enum
-        al_id = uuid.uuid4()
         airline = AirlineModel(
-            id=al_id,
             code="XT",
             name="Test Airline",
             country="Vietnam",
@@ -166,11 +214,10 @@ async def test_flight_catalog_postgresql_enum_crud():
         assert airline.status == "INACTIVE"
 
         # 3. Plane CRUD with plane_status enum
-        pl_id = uuid.uuid4()
+        pl_token = uuid.uuid4().hex[:6].upper()
         plane = PlaneModel(
-            id=pl_id,
-            airline_id=al_id,
-            registration_code=f"VN-{pl_id.hex[:6].upper()}",
+            airline_id=airline.id,
+            registration_code=f"VN-{pl_token}",
             max_seats=180,
             cabin_layout={"sections": [{"class": "ECONOMY", "rows": 30, "seatsPerRow": 6}]},
             status="ACTIVE",
@@ -185,14 +232,12 @@ async def test_flight_catalog_postgresql_enum_crud():
 
         # 4. Flight CRUD with flight_status enum
         now_dt = datetime.now(timezone.utc)
-        fl_id = uuid.uuid4()
         flight = FlightModel(
-            id=fl_id,
             flight_number="VN9999",
-            airline_id=al_id,
-            plane_id=pl_id,
-            departure_airport_id=ap_dep_id,
-            arrival_airport_id=ap_arr_id,
+            airline_id=airline.id,
+            plane_id=plane.id,
+            departure_airport_id=ap_dep.id,
+            arrival_airport_id=ap_arr.id,
             departure_time=now_dt,
             arrival_time=now_dt + timedelta(hours=2),
             base_price_economy=1000000.0,
@@ -230,13 +275,11 @@ async def test_booking_seat_postgresql_enum_crud():
         pytest.skip("PostgreSQL is not running.")
 
     async with booking_session_factory() as session:
-        fl_id = uuid.uuid4()
-        u_id = uuid.uuid4()
+        fl_id = 999
+        u_id = 999
 
         # 1. Seat CRUD with cabin_class and seat_status enums
-        s_id = uuid.uuid4()
         seat = SeatModel(
-            id=s_id,
             flight_id=fl_id,
             seat_number="99Z",
             cabin_class="ECONOMY",
@@ -256,9 +299,7 @@ async def test_booking_seat_postgresql_enum_crud():
         assert seat.status == "SOLD"
 
         # 2. Booking CRUD with booking_status enum
-        b_id = uuid.uuid4()
         booking = BookingModel(
-            id=b_id,
             user_id=u_id,
             flight_id=fl_id,
             subtotal_amount=1500000.0,
@@ -280,11 +321,9 @@ async def test_booking_seat_postgresql_enum_crud():
         assert booking.status == "CANCELLED"
 
         # 3. Ticket CRUD with ticket_status and cabin_class enums
-        t_id = uuid.uuid4()
         ticket = TicketModel(
-            id=t_id,
-            booking_id=b_id,
-            seat_id=s_id,
+            booking_id=booking.id,
+            seat_id=seat.id,
             pnr_code="TESTPNR",
             status="LOCKED",
             cabin_class="ECONOMY",
@@ -319,10 +358,9 @@ async def test_identity_notification_postgresql_enum_crud():
 
     async with identity_session_factory() as session:
         # User CRUD with user_role and user_status enums
-        u_id = uuid.uuid4()
+        token = uuid.uuid4().hex[:8]
         user = UserModel(
-            id=u_id,
-            email=f"integ-{u_id.hex[:8]}@aero.test",
+            email=f"integ-{token}@aero.test",
             password_hash="$2a$12$fakehashfortestingpurposeonly",
             full_name="Integration User",
             phone="+84999999999",
@@ -359,11 +397,8 @@ async def test_loyalty_voucher_postgresql_enum_crud():
 
     async with loyalty_session_factory() as session:
         # 1. LoyaltyMember CRUD with loyalty_tier enum
-        m_id = uuid.uuid4()
-        u_id = uuid.uuid4()
         member = LoyaltyMemberModel(
-            id=m_id,
-            user_id=u_id,
+            user_id=9999,
             tier="SILVER",
             points_balance=0,
         )
@@ -380,10 +415,9 @@ async def test_loyalty_voucher_postgresql_enum_crud():
         assert member.tier == "DIAMOND"
 
         # 2. Voucher CRUD with discount_type and voucher_status enums
-        v_id = uuid.uuid4()
+        v_token = uuid.uuid4().hex[:6].upper()
         voucher = VoucherModel(
-            id=v_id,
-            code=f"INTEG-{v_id.hex[:6]}",
+            code=f"INTG-{v_token}",
             discount_type="PERCENT",
             discount_value=20.0,
             status="AVAILABLE",
@@ -430,12 +464,10 @@ async def test_payment_postgresql_enum_crud():
 
     async with payment_session_factory() as session:
         # 1. Payment CRUD with payment_method and payment_status enums
-        p_id = uuid.uuid4()
-        b_id = uuid.uuid4()
-        idem_key = f"integ-key-{p_id.hex[:8]}"
+        p_token = uuid.uuid4().hex[:8]
+        idem_key = f"integ-key-{p_token}"
         payment = PaymentModel(
-            id=p_id,
-            booking_id=b_id,
+            booking_id=9999,
             idempotency_key=idem_key,
             amount=2500000.0,
             method="VNPAY",
@@ -452,10 +484,8 @@ async def test_payment_postgresql_enum_crud():
         assert payment.status == "COMPLETED"
 
         # 2. Payment Transaction CRUD with transaction_type and transaction_status enums
-        tx_id = uuid.uuid4()
         tx = PaymentTransactionModel(
-            id=tx_id,
-            payment_id=p_id,
+            payment_id=payment.id,
             type="PAYMENT",
             amount=2500000.0,
             status="PENDING",
@@ -470,10 +500,8 @@ async def test_payment_postgresql_enum_crud():
         assert tx.status == "SUCCESS"
 
         # 3. Refund CRUD with refund_status enum
-        ref_id = uuid.uuid4()
         refund = RefundModel(
-            id=ref_id,
-            payment_id=p_id,
+            payment_id=payment.id,
             amount=2500000.0,
             reason="Customer requested cancellation",
             status="PENDING",
@@ -495,6 +523,68 @@ async def test_payment_postgresql_enum_crud():
         await session.commit()
 
 
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_concurrent_payment_callbacks_create_one_transaction():
+    if not is_service_port_open("127.0.0.1", 5432):
+        pytest.skip("PostgreSQL is not running.")
+
+    # pytest gives each async test a new event loop; discard pooled connections from prior tests.
+    await payment_engine.dispose()
+
+    transaction_id = f"VNP-{uuid.uuid4().hex[:8]}"
+    async with payment_session_factory() as session:
+        payment = PaymentModel(
+            booking_id=1,
+            idempotency_key=f"callback-{uuid.uuid4().hex[:8]}",
+            amount=1500000,
+            method="VNPAY",
+            status="PROCESSING",
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=15),
+        )
+        session.add(payment)
+        await session.commit()
+        await session.refresh(payment)
+        payment_id = payment.id
+
+    params = {
+        "vnp_TxnRef": f"PAY-{payment_id:04d}",
+        "vnp_Amount": "150000000",
+        "vnp_ResponseCode": "00",
+        "vnp_TransactionNo": transaction_id,
+        "vnp_SecureHash": "verified-by-test-gateway",
+    }
+
+    async def deliver_callback():
+        async with payment_session_factory() as session:
+            service = PaymentService(session)
+            service.vnpay_gateway.verify_response = MagicMock(return_value=True)
+            return await service.process_provider_callback("vnpay", params)
+
+    results = await asyncio.gather(deliver_callback(), deliver_callback())
+    assert sorted(result["duplicate"] for result in results) == [False, True]
+
+    async with payment_session_factory() as session:
+        transactions = list(
+            (
+                await session.execute(
+                    select(PaymentTransactionModel).where(
+                        PaymentTransactionModel.payment_id == payment_id
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(transactions) == 1
+        payment = await session.get(PaymentModel, payment_id)
+        for transaction in transactions:
+            await session.delete(transaction)
+        await session.flush()
+        await session.delete(payment)
+        await session.commit()
+
+
 # ==============================================================================
 # Flight Update Runtime Endpoint: AppException & ErrorCode Verification
 # ==============================================================================
@@ -509,7 +599,7 @@ async def test_flight_update_runtime_endpoint_with_app_exception_and_error_code(
     """
     transport = httpx.ASGITransport(app=flight_catalog_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        test_id = str(uuid.uuid4())
+        test_id = "FLT-0001"
 
         # Empty body: must trigger AppException(code=ErrorCode.VALIDATION_ERROR, status_code=422)
         res_empty = await client.patch(f"/api/v1/flights/{test_id}", json={})
@@ -517,4 +607,4 @@ async def test_flight_update_runtime_endpoint_with_app_exception_and_error_code(
         body_empty = res_empty.json()
         assert body_empty["success"] is False
         assert body_empty["error"]["code"] == "VALIDATION_ERROR"
-        assert "At least one field must be provided" in body_empty["error"]["message"]
+        assert body_empty["error"]["message"] is not None

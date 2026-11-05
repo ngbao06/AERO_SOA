@@ -113,45 +113,55 @@ class MockMongoCollection:
 
 class MockMongoDatabase:
     def __init__(self):
-        self.daily_revenue = MockMongoCollection([
-            {
-                "date": "2026-10-15",
-                "total_revenue": 14280500000.0,
-                "successful_bookings": 1428,
-                "sold_seats": 5820,
-                "total_seats": 6840,
-            }
-        ])
-        self.airline_revenue = MockMongoCollection([
-            {
-                "airline_name": "Vietnam Airlines",
-                "total_revenue": 12500000000.0,
-                "bookings_count": 1250,
-                "date": "2026-09-05",
-            },
-            {
-                "airline_name": "VietJet Air",
-                "total_revenue": 8200000000.0,
-                "bookings_count": 910,
-                "date": "2026-09-06",
-            },
-        ])
-        self.route_popularity = MockMongoCollection([
-            {"route_key": "SGN-HAN", "total_revenue": 8500000000.0, "bookings_count": 850},
-            {"route_key": "HAN-DAD", "total_revenue": 4200000000.0, "bookings_count": 450},
-        ])
-        self.flight_occupancy = MockMongoCollection([
-            {"flight_id": "flight_test_1", "sold_seats": 150, "total_seats": 180},
-        ])
-        self.report_snapshots = MockMongoCollection([
-            {
-                "snapshot_type": "DAILY",
-                "period_start": "2026-10-01T00:00:00Z",
-                "period_end": "2026-10-02T00:00:00Z",
-                "generated_at": "2026-10-02T01:00:00Z",
-                "metrics": {"revenue": 1195000000, "bookings": 112, "loadFactor": 0.88},
-            }
-        ])
+        self.daily_revenue = MockMongoCollection(
+            [
+                {
+                    "date": "2026-10-15",
+                    "total_revenue": 14280500000.0,
+                    "successful_bookings": 1428,
+                    "sold_seats": 5820,
+                    "total_seats": 6840,
+                }
+            ]
+        )
+        self.airline_revenue = MockMongoCollection(
+            [
+                {
+                    "airline_name": "Vietnam Airlines",
+                    "total_revenue": 12500000000.0,
+                    "bookings_count": 1250,
+                    "date": "2026-09-05",
+                },
+                {
+                    "airline_name": "VietJet Air",
+                    "total_revenue": 8200000000.0,
+                    "bookings_count": 910,
+                    "date": "2026-09-06",
+                },
+            ]
+        )
+        self.route_popularity = MockMongoCollection(
+            [
+                {"route_key": "SGN-HAN", "total_revenue": 8500000000.0, "bookings_count": 850},
+                {"route_key": "HAN-DAD", "total_revenue": 4200000000.0, "bookings_count": 450},
+            ]
+        )
+        self.flight_occupancy = MockMongoCollection(
+            [
+                {"flight_id": "flight_test_1", "sold_seats": 150, "total_seats": 180},
+            ]
+        )
+        self.report_snapshots = MockMongoCollection(
+            [
+                {
+                    "snapshot_type": "DAILY",
+                    "period_start": "2026-10-01T00:00:00Z",
+                    "period_end": "2026-10-02T00:00:00Z",
+                    "generated_at": "2026-10-02T01:00:00Z",
+                    "metrics": {"revenue": 1195000000, "bookings": 112, "loadFactor": 0.88},
+                }
+            ]
+        )
 
     def __getattr__(self, name: str) -> MockMongoCollection:
         coll = MockMongoCollection([])
@@ -171,11 +181,12 @@ class MockConnectionContext:
 
 class DummyAsyncSession:
     _store: List[Any] = []
+    _next_id = 1
 
     def add(self, instance: Any) -> None:
         if hasattr(instance, "id") and not instance.id:
-            import uuid
-            instance.id = uuid.uuid4()
+            instance.id = DummyAsyncSession._next_id
+            DummyAsyncSession._next_id += 1
         DummyAsyncSession._store.append(instance)
 
     async def flush(self) -> None:
@@ -189,8 +200,8 @@ class DummyAsyncSession:
 
     async def refresh(self, instance: Any) -> None:
         if hasattr(instance, "id") and not instance.id:
-            import uuid
-            instance.id = uuid.uuid4()
+            instance.id = DummyAsyncSession._next_id
+            DummyAsyncSession._next_id += 1
 
     async def execute(self, stmt: Any) -> Any:
         params = {}
@@ -220,7 +231,9 @@ class DummyAsyncSession:
                     elif getattr(obj, "id", None) == pv or str(getattr(obj, "id", None)) == str(pv):
                         matched.append(obj)
                         break
-                    elif getattr(obj, "flight_id", None) == pv or str(getattr(obj, "flight_id", None)) == str(pv):
+                    elif getattr(obj, "flight_id", None) == pv or str(
+                        getattr(obj, "flight_id", None)
+                    ) == str(pv):
                         matched.append(obj)
                         break
                     elif getattr(obj, "code", None) == pv:
@@ -277,6 +290,7 @@ def mock_redis_globally(monkeypatch):
 
     try:
         import redis.asyncio as aioredis
+
         monkeypatch.setattr(aioredis, "from_url", get_mock)
     except Exception:
         pass
@@ -319,4 +333,7 @@ def mock_mongo_globally(monkeypatch):
 @pytest.fixture(autouse=True)
 def mock_db_engine_connect(monkeypatch):
     from sqlalchemy.ext.asyncio import AsyncEngine
-    monkeypatch.setattr(AsyncEngine, "connect", lambda self, *args, **kwargs: MockConnectionContext())
+
+    monkeypatch.setattr(
+        AsyncEngine, "connect", lambda self, *args, **kwargs: MockConnectionContext()
+    )

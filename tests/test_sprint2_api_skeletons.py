@@ -68,12 +68,12 @@ async def test_flight_catalog_endpoints():
 async def test_booking_and_seat_endpoints():
     transport = ASGITransport(app=booking_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        res_map = await client.get("/api/v1/flights/00000000-0000-0000-0000-000000000001/seats")
+        res_map = await client.get("/api/v1/flights/FLT-0001/seats")
         assert res_map.status_code != 501
 
         res_lock = await client.post(
             "/api/v1/seats/locks",
-            json={"flightId": "00000000-0000-0000-0000-000000000001", "seatNumbers": ["12A"]},
+            json={"flightId": "FLT-0001", "seatNumbers": ["12A"]},
         )
         assert res_lock.status_code != 501
 
@@ -83,14 +83,14 @@ async def test_payment_endpoints():
     transport = ASGITransport(app=payment_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         res_refund = await client.post(
-            "/api/v1/payments/00000000-0000-0000-0000-000000000001/refund",
+            "/api/v1/payments/PAY-0001/refund",
             json={"reason": "Customer cancellation"},
         )
         assert res_refund.status_code == 501
 
         res_mock = await client.post(
             "/api/v1/payments/mock-checkout",
-            json={"paymentId": "00000000-0000-0000-0000-000000000001", "status": "COMPLETED"},
+            json={"paymentId": "PAY-0001", "status": "COMPLETED"},
         )
         assert res_mock.status_code != 501
 
