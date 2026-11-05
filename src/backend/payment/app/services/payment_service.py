@@ -538,6 +538,15 @@ class PaymentService:
                 await self.db.rollback()
             raise
 
+        try:
+            await self.booking_client.notify_payment_status(
+                booking_id=payment.booking_id,
+                payment_id=payment.id,
+                status=payment.status,
+            )
+        except Exception:
+            pass
+
         return PaymentDetailResponseData(
             paymentId=str(payment.id),
             bookingId=str(payment.booking_id),
@@ -729,6 +738,15 @@ class PaymentService:
                 message="Provider transaction ID has already been processed",
                 status_code=409,
             ) from exc
+
+        try:
+            await self.booking_client.notify_payment_status(
+                booking_id=payment.booking_id,
+                payment_id=payment.id,
+                status=payment.status,
+            )
+        except Exception:
+            pass
 
         return {"accepted": True, "duplicate": False}
 

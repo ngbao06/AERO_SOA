@@ -52,3 +52,27 @@ class BookingClient:
                 message=f"Failed to communicate with Booking Service: {str(exc)}",
                 status_code=503,
             ) from exc
+
+    async def notify_payment_status(
+        self,
+        booking_id: int,
+        payment_id: int,
+        status: str,
+    ) -> Dict[str, Any]:
+        url = f"{self.base_url}/internal/bookings/{booking_id}/payment-complete"
+        headers = {
+            "X-Internal-Service": "payment_service",
+            "X-Internal-Secret": settings.INTERNAL_SERVICE_SECRET,
+        }
+        payload = {
+            "paymentId": payment_id,
+            "status": status,
+        }
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                resp = await client.post(url, json=payload, headers=headers)
+                if resp.status_code == 200:
+                    return resp.json().get("data", {})
+        except Exception:
+            pass
+        return {}

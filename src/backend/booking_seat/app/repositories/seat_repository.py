@@ -100,3 +100,14 @@ class SeatRepository:
         stmt_get = select(SeatModel).where(SeatModel.id == seat_id)
         res_get = await self.session.execute(stmt_get)
         return res_get.scalars().first()
+
+    async def get_by_id(self, seat_id: int) -> Optional[SeatModel]:
+        stmt = select(SeatModel).where(SeatModel.id == seat_id, SeatModel.deleted_at.is_(None))
+        result = await self.session.execute(stmt)
+        return result.scalars().first()
+
+    async def update_seat(self, seat: SeatModel) -> SeatModel:
+        seat.updated_at = datetime.now(timezone.utc)
+        self.session.add(seat)
+        await self.session.flush()
+        return seat

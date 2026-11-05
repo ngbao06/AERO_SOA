@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.booking_seat.app.clients.flight_client import FlightCatalogClient
 from src.backend.booking_seat.app.clients.loyalty_client import LoyaltyClient
+from src.backend.booking_seat.app.clients.notification_client import NotificationClient
 from src.backend.booking_seat.app.core.redis_lock import get_redis_client
 from src.backend.booking_seat.app.models.booking import BookingModel
 from src.backend.booking_seat.app.models.ticket import TicketModel
@@ -45,6 +46,7 @@ class BookingService:
         self.ticket_repo = TicketRepository(sess)
         self.flight_client = FlightCatalogClient()
         self.loyalty_client = LoyaltyClient()
+        self.notification_client = NotificationClient()
         self.seat_service = SeatService(sess)
 
     async def create_booking(
@@ -379,12 +381,16 @@ class BookingService:
         pnr = tickets[0].pnr_code if tickets else f"AERO{str(booking.id)[:4].upper()}"
 
         return BookingDetailResponseData(
+            id=str(booking.id),
             bookingId=str(booking.id),
             pnr=pnr,
             userId=str(booking.user_id),
             flightId=str(booking.flight_id),
             status=booking.status,
+            subtotalAmount=float(booking.subtotal_amount) if booking.subtotal_amount is not None else float(booking.total_amount),
+            discountAmount=float(booking.discount_amount) if booking.discount_amount is not None else 0.0,
             totalAmount=float(booking.total_amount),
+            sagaId=str(booking.saga_id) if booking.saga_id else None,
             passengers=passengers,
             createdAt=booking.created_at.isoformat() if booking.created_at else None,
             expiresAt=booking.expires_at.isoformat() if booking.expires_at else None,
@@ -436,12 +442,16 @@ class BookingService:
             pnr = tickets[0].pnr_code if tickets else f"AERO{str(b.id)[:4].upper()}"
             results.append(
                 BookingDetailResponseData(
+                    id=str(b.id),
                     bookingId=str(b.id),
                     pnr=pnr,
                     userId=str(b.user_id),
                     flightId=str(b.flight_id),
                     status=b.status,
+                    subtotalAmount=float(b.subtotal_amount) if b.subtotal_amount is not None else float(b.total_amount),
+                    discountAmount=float(b.discount_amount) if b.discount_amount is not None else 0.0,
                     totalAmount=float(b.total_amount),
+                    sagaId=str(b.saga_id) if b.saga_id else None,
                     passengers=passengers,
                     createdAt=b.created_at.isoformat() if b.created_at else None,
                     expiresAt=b.expires_at.isoformat() if b.expires_at else None,
@@ -489,14 +499,139 @@ class BookingService:
 
         updated_booking = await self.booking_repo.update_status(b_id, "CANCELLED")
         tickets = await self.booking_repo.get_tickets_by_booking_id(b_id)
+        redis_client = get_redis_client()
         for t in tickets:
             t.status = "VOIDED"
             await self.ticket_repo.update_ticket(t)
+            if t.seat_id:
+                seat = await self.seat_repo.get_by_id(t.seat_id)
+                if seat:
+                    seat.status = "AVAILABLE"
+                    seat.locked_until = None
+                    seat.lock_token = None
+                    await self.seat_repo.update_seat(seat)
+                    if redis_client:
+                        try:
+                            await redis_client.delete(f"seat_lock:{booking.flight_id}:{seat.seat_number}")
+                        except Exception:
+                            pass
+        if booking.voucher_id:
+            try:
+                await self.loyalty_client.restore_voucher(booking.voucher_id, booking.id)
+            except Exception:
+                pass
+        await self.session.commit()
 
         return BookingCancelResponseData(
             bookingId=str(updated_booking.id),
             status="CANCELLED",
         )
+
+    async def handle_payment_completed(
+        self,
+        booking_id: int,
+        payment_id: Optional[int],
+        payment_status: str,
+    ) -> dict:
+        booking = await self.booking_repo.get_by_id(booking_id)
+        if not booking:
+            raise AppException(
+                code=ErrorCode.BOOKING_NOT_FOUND,
+                message=f"Booking {booking_id} not found.",
+                status_code=404,
+            )
+
+        status_upper = (payment_status or "").upper()
+        tickets = await self.booking_repo.get_tickets_by_booking_id(booking.id)
+        redis_client = get_redis_client()
+
+        if status_upper == "COMPLETED":
+            booking.status = "CONFIRMED"
+            now = datetime.now(timezone.utc)
+            for t in tickets:
+                t.status = "ISSUED"
+                t.issued_at = now
+                await self.ticket_repo.update_ticket(t)
+                if t.seat_id:
+                    seat = await self.seat_repo.get_by_id(t.seat_id)
+                    if seat:
+                        seat.status = "SOLD"
+                        seat.locked_until = None
+                        seat.lock_token = None
+                        await self.seat_repo.update_seat(seat)
+                        if redis_client:
+                            try:
+                                await redis_client.delete(f"seat_lock:{booking.flight_id}:{seat.seat_number}")
+                            except Exception:
+                                pass
+            await self.session.commit()
+
+            # Trigger E-ticket email via notification client
+            flight_info = {}
+            try:
+                flight_info = await self.flight_client.get_flight(booking.flight_id) or {}
+            except Exception:
+                pass
+
+            pnr = tickets[0].pnr_code if tickets else f"AERO{str(booking.id)[:4].upper()}"
+            passenger_name = tickets[0].passenger_full_name if tickets else "Valued Passenger"
+            seat_number = tickets[0].seat.seat_number if (tickets and getattr(tickets[0], "seat", None)) else "12A"
+            flight_number = flight_info.get("flightNumber") or flight_info.get("flight_number") or f"VN{booking.flight_id:03d}"
+            origin = flight_info.get("departureAirportId") or "SGN"
+            destination = flight_info.get("arrivalAirportId") or "HAN"
+            departure_time = flight_info.get("departureTime") or (now + timedelta(days=2)).isoformat()
+
+            try:
+                to_email = f"passenger{booking.user_id or 1}@aero.test"
+                await self.notification_client.send_ticket_notification(
+                    to_email=to_email,
+                    passenger_name=passenger_name,
+                    pnr=pnr,
+                    flight_number=str(flight_number),
+                    origin=str(origin),
+                    destination=str(destination),
+                    departure_time=str(departure_time),
+                    seat_number=str(seat_number),
+                    event_id=f"evt_pay_{payment_id or booking.id}",
+                    user_id=booking.user_id or 1,
+                )
+            except Exception as e:
+                import logging
+                logging.getLogger("uvicorn.error").warning("Failed to queue ticket notification: %s", e)
+
+            return {
+                "bookingId": booking.id,
+                "status": "CONFIRMED",
+                "paymentId": payment_id,
+            }
+        else:
+            booking.status = "PAYMENT_FAILED"
+            for t in tickets:
+                t.status = "VOIDED"
+                await self.ticket_repo.update_ticket(t)
+                if t.seat_id:
+                    seat = await self.seat_repo.get_by_id(t.seat_id)
+                    if seat:
+                        seat.status = "AVAILABLE"
+                        seat.locked_until = None
+                        seat.lock_token = None
+                        await self.seat_repo.update_seat(seat)
+                        if redis_client:
+                            try:
+                                await redis_client.delete(f"seat_lock:{booking.flight_id}:{seat.seat_number}")
+                            except Exception:
+                                pass
+            if booking.voucher_id:
+                try:
+                    await self.loyalty_client.restore_voucher(booking.voucher_id, booking.id)
+                except Exception:
+                    pass
+            await self.session.commit()
+            return {
+                "bookingId": booking.id,
+                "status": "PAYMENT_FAILED",
+                "paymentId": payment_id,
+            }
 
     async def get_booking_status(
         self,

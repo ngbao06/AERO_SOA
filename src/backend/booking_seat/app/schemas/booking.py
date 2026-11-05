@@ -47,12 +47,16 @@ class BookingCreateResponseData(BaseModel):
 class BookingDetailResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
+    id: Optional[BookingId] = Field(None, alias="id")
     booking_id: BookingId = Field(..., alias="bookingId")
     pnr: str
     user_id: Optional[UserId] = Field(None, alias="userId")
     flight_id: FlightId = Field(..., alias="flightId")
     status: str
+    subtotal_amount: Optional[float] = Field(None, alias="subtotalAmount")
+    discount_amount: Optional[float] = Field(None, alias="discountAmount")
     total_amount: float = Field(..., alias="totalAmount")
+    saga_id: Optional[str] = Field(None, alias="sagaId")
     passengers: List[PassengerInfoData]
     created_at: Optional[str] = Field(None, alias="createdAt")
     expires_at: Optional[str] = Field(None, alias="expiresAt")
