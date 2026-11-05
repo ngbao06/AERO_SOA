@@ -39,7 +39,7 @@ SELECT
     al.id,
     p.reg,
     180,
-    '{"sections": [{"class": "BUSINESS", "rows": 4, "seatsPerRow": 6}, {"class": "ECONOMY", "rows": 26, "seatsPerRow": 6}]}'::jsonb,
+    '{"sections": [{"cabinClass": "BUSINESS", "rows": [1, 2, 3, 4], "seatsPerRow": ["A", "B", "C", "D", "E", "F"]}, {"cabinClass": "ECONOMY", "rows": [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], "seatsPerRow": ["A", "B", "C", "D", "E", "F"]}]}'::jsonb,
     'ACTIVE'::plane_status
 FROM (VALUES
     ('VN', 'VN-A001'),
@@ -52,6 +52,7 @@ FROM (VALUES
 JOIN airlines al ON al.code = p.airline_code AND al.deleted_at IS NULL
 ON CONFLICT (registration_code) WHERE deleted_at IS NULL DO UPDATE SET
     airline_id = EXCLUDED.airline_id,
+    cabin_layout = EXCLUDED.cabin_layout,
     status = EXCLUDED.status,
     updated_at = NOW();
 

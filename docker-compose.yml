@@ -47,6 +47,7 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - MONGO_URL=mongodb://${MONGO_BOOKING_USER:-booking_service_user}:${MONGO_BOOKING_PASSWORD:-booking_mongo_secret_123}@mongo-db:27017/${MONGO_BOOKING_DB:-booking_mongo}?authSource=admin
       - FLIGHT_SERVICE_URL=http://flight-catalog-service:8081
+      - FLIGHT_CATALOG_SERVICE_URL=http://flight-catalog-service:8081
       - LOYALTY_SERVICE_URL=http://loyalty-voucher-service:8084
       - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
     expose:
@@ -105,6 +106,7 @@ services:
       - PORT=8084
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_LOYALTY_USER:-loyalty_user}:${POSTGRES_LOYALTY_PASSWORD:-loyalty_dev_secret_123}@postgres-db:5432/${POSTGRES_LOYALTY_DB:-loyalty_db}
       - REDIS_URL=redis://redis:6379/3
+      - MONGO_URI=mongodb://${MONGO_LOYALTY_USER:-loyalty_service_user}:${MONGO_LOYALTY_PASSWORD:-loyalty_mongo_secret_123}@mongo-db:27017/${MONGO_LOYALTY_DB:-loyalty_mongo}?authSource=admin
       - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
     expose:
       - "8084"
@@ -164,7 +166,7 @@ services:
     command: ["python", "-m", "uvicorn", "src.backend.analytics_reporting.app.main:app", "--host", "0.0.0.0", "--port", "8086"]
     environment:
       - PORT=8086
-      - MONGO_URL=mongodb://${MONGO_ANALYTICS_USER:-analytics_service_user}:${MONGO_ANALYTICS_PASSWORD:-analytics_mongo_secret_123}@mongo-db:27017/${MONGO_ANALYTICS_DB:-reporting_mongo}?authSource=admin
+      - MONGO_URI=mongodb://${MONGO_ANALYTICS_USER:-analytics_service_user}:${MONGO_ANALYTICS_PASSWORD:-analytics_mongo_secret_123}@mongo-db:27017/${MONGO_ANALYTICS_DB:-reporting_mongo}?authSource=admin
       - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
     expose:
       - "8086"

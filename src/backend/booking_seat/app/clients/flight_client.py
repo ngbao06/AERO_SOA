@@ -18,11 +18,15 @@ class FlightCatalogClient:
         base_url: Optional[str] = None,
         http_client: Optional[httpx.AsyncClient] = None,
     ):
-        self.base_url = base_url or getattr(
-            settings,
-            "FLIGHT_CATALOG_SERVICE_URL",
-            getattr(settings, "FLIGHT_SERVICE_URL", "http://127.0.0.1:8081"),
+        self.base_url = (
+            base_url
+            or getattr(settings, "FLIGHT_CATALOG_SERVICE_URL", None)
+            or getattr(settings, "FLIGHT_SERVICE_URL", "http://127.0.0.1:8081")
         )
+        # If FLIGHT_SERVICE_URL was explicitly provided in environment, prefer it over default 127.0.0.1
+        flight_env_url = getattr(settings, "FLIGHT_SERVICE_URL", None)
+        if flight_env_url and flight_env_url != "http://127.0.0.1:8081":
+            self.base_url = base_url or flight_env_url
         self.http_client = http_client
 
     @classmethod

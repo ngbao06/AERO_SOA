@@ -51,13 +51,38 @@ class SeatService:
         # Check Redis active locks
         r = get_redis_client()
         seats_list: List[SeatItemData] = []
-        sections = source.get("cabinLayout", {}).get("sections", [])
+        raw_sections = source.get("cabinLayout", {}).get("sections", [])
+        if isinstance(raw_sections, list):
+            sections = raw_sections
+        else:
+            sections = []
 
+        current_row_offset = 1
         for section in sections:
-            cabin_class = str(section.get("cabinClass", "ECONOMY")).upper()
-            price = business_price if cabin_class == "BUSINESS" else economy_price
-            for row in section.get("rows", []):
-                for letter in section.get("seatsPerRow", []):
+            cabin_class = str(section.get("cabinClass") or section.get("class") or "ECONOMY").upper()
+            price = business_price if cabin_class in ("BUSINESS", "FIRST") else economy_price
+            
+            raw_rows = section.get("rows", [])
+            if isinstance(raw_rows, int):
+                row_list = list(range(current_row_offset, current_row_offset + raw_rows))
+                current_row_offset += raw_rows
+            elif isinstance(raw_rows, list):
+                row_list = raw_rows
+                if row_list and max(row_list) >= current_row_offset:
+                    current_row_offset = max(row_list) + 1
+            else:
+                row_list = []
+
+            raw_cols = section.get("seatsPerRow") or section.get("columns", [])
+            if isinstance(raw_cols, int):
+                col_list = [chr(65 + i) for i in range(raw_cols)]
+            elif isinstance(raw_cols, list):
+                col_list = [str(c).strip().upper() for c in raw_cols]
+            else:
+                col_list = []
+
+            for row in row_list:
+                for letter in col_list:
                     seat_num = f"{row}{letter}"
                     status = "AVAILABLE"
 
