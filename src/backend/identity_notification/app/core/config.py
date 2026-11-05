@@ -12,7 +12,14 @@ def _get_encryption_key() -> str:
     key_path = Path(".keys/doc_encryption.key")
     if key_path.exists():
         return key_path.read_text(encoding="utf-8").strip()
-    return ""
+    try:
+        from cryptography.fernet import Fernet
+        dev_key = Fernet.generate_key().decode("utf-8")
+        key_path.parent.mkdir(parents=True, exist_ok=True)
+        key_path.write_text(dev_key, encoding="utf-8")
+        return dev_key
+    except Exception:
+        return ""
 
 
 class Settings(BaseServiceSettings):

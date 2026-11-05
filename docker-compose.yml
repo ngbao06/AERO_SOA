@@ -137,6 +137,8 @@ services:
       - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
     expose:
       - "8085"
+    volumes:
+      - ./.keys:/app/.keys
     networks:
       - aero-network
     depends_on:
@@ -195,6 +197,8 @@ services:
       - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
     ports:
       - "8080:8080"
+    volumes:
+      - ./.keys:/app/.keys:ro
     networks:
       - aero-network
     depends_on:

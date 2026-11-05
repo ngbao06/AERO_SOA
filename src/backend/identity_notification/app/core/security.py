@@ -20,19 +20,46 @@ _PRIVATE_KEY: Optional[str] = None
 _PUBLIC_KEY: Optional[str] = None
 
 
+def _resolve_and_ensure_keys() -> tuple[Path, Path]:
+    priv_path = Path(settings.JWT_PRIVATE_KEY_PATH)
+    if not priv_path.is_absolute():
+        priv_path = Path(__file__).resolve().parents[5] / settings.JWT_PRIVATE_KEY_PATH
+    pub_path = Path(settings.JWT_PUBLIC_KEY_PATH)
+    if not pub_path.is_absolute():
+        pub_path = Path(__file__).resolve().parents[5] / settings.JWT_PUBLIC_KEY_PATH
+
+    if not priv_path.exists() or not pub_path.exists():
+        try:
+            priv_path.parent.mkdir(parents=True, exist_ok=True)
+            from cryptography.hazmat.primitives import serialization
+            from cryptography.hazmat.primitives.asymmetric import rsa
+
+            private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            priv_bytes = private_key.private_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PrivateFormat.PKCS8,
+                encryption_algorithm=serialization.NoEncryption(),
+            )
+            pub_bytes = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PublicFormat.SubjectPublicKeyInfo,
+            )
+            priv_path.write_bytes(priv_bytes)
+            pub_path.write_bytes(pub_bytes)
+        except Exception as exc:
+            raise RuntimeError(
+                f"RS256 keypair missing and failed to auto-generate at '{priv_path}': {exc}"
+            ) from exc
+
+    return priv_path, pub_path
+
+
 def get_jwt_private_key() -> str:
     global _PRIVATE_KEY
     if _PRIVATE_KEY:
         return _PRIVATE_KEY
-    key_path = Path(settings.JWT_PRIVATE_KEY_PATH)
-    if not key_path.is_absolute():
-        key_path = Path(__file__).resolve().parents[5] / settings.JWT_PRIVATE_KEY_PATH
-    if not key_path.exists():
-        raise RuntimeError(
-            f"RS256 private key file not found at '{key_path}'. "
-            "Identity Service requires a valid RS256 private key to operate."
-        )
-    _PRIVATE_KEY = key_path.read_text(encoding="utf-8")
+    priv_path, _ = _resolve_and_ensure_keys()
+    _PRIVATE_KEY = priv_path.read_text(encoding="utf-8")
     return _PRIVATE_KEY
 
 
@@ -40,15 +67,8 @@ def get_jwt_public_key() -> str:
     global _PUBLIC_KEY
     if _PUBLIC_KEY:
         return _PUBLIC_KEY
-    key_path = Path(settings.JWT_PUBLIC_KEY_PATH)
-    if not key_path.is_absolute():
-        key_path = Path(__file__).resolve().parents[5] / settings.JWT_PUBLIC_KEY_PATH
-    if not key_path.exists():
-        raise RuntimeError(
-            f"RS256 public key file not found at '{key_path}'. "
-            "Identity Service requires a valid RS256 public key to operate."
-        )
-    _PUBLIC_KEY = key_path.read_text(encoding="utf-8")
+    _, pub_path = _resolve_and_ensure_keys()
+    _PUBLIC_KEY = pub_path.read_text(encoding="utf-8")
     return _PUBLIC_KEY
 
 
