@@ -38,7 +38,7 @@ export default function ReportsPage() {
           loadFactor: 0,
         }
       );
-      setSnapshots(Array.isArray(snapRes?.items) ? snapRes.items : []);
+      setSnapshots(Array.isArray(snapRes) ? snapRes : Array.isArray(snapRes?.items) ? snapRes.items : []);
     } catch (err) {
       setRevenueItems([]);
       setLoadFactorData({ soldSeats: 0, totalSeats: 0, loadFactor: 0 });

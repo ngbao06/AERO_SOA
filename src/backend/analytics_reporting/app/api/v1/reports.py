@@ -84,8 +84,6 @@ async def list_report_snapshots(
     response_model=ResponseEnvelope[RebuildSnapshotQueuedData],
 )
 async def rebuild_report_snapshots(req: RebuildSnapshotRequest):
-    raise AppException(
-        code=ErrorCode.NOT_IMPLEMENTED,
-        message="Rebuilding report snapshots is not implemented in Sprint 3.",
-        status_code=501,
-    )
+    service = ReportService()
+    data = await service.rebuild_snapshots(req)
+    return ResponseEnvelope.success_response(data=data)
