@@ -164,6 +164,7 @@ docker compose -f infrastructure/docker-compose.yml ps
 
 > [!TIP]
 > **Khởi chạy nhanh toàn bộ hệ thống:** Bạn có thể sử dụng các script PowerShell tiện ích tại thư mục `scripts/`:
+>
 > - `.\scripts\setup_venv.ps1`: Thiết lập virtual environment & cài đặt thư viện
 > - `.\scripts\generate_keys.ps1`: Tạo cặp khóa RS256 cho JWT
 > - `.\scripts\start_infra.ps1`: Khởi chạy Docker containers

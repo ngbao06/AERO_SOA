@@ -12,5 +12,5 @@ Write-Host "Infrastructure started successfully!" -ForegroundColor Green
 Write-Host "PostgreSQL:  localhost:5432"
 Write-Host "MongoDB:     localhost:27017"
 Write-Host "Redis:       localhost:6379"
-Write-Host "RabbitMQ:    localhost:5672 (Management: http://localhost:15672 guest/guest)"
+Write-Host "RabbitMQ:    localhost:5672 (Management: http://localhost:15672 aero_admin/rabbit_dev_secret_123)"
 Write-Host "Mailpit:     localhost:1025 (Web UI: http://localhost:8025)"

@@ -1,100 +1,91 @@
-# AERO_SOA — Hướng Dẫn Docker & Hạ Tầng Dùng Chung
+# AERO_SOA — Hướng Dẫn Docker & Triển Khai Toàn Diện
 
-Tài liệu này hướng dẫn cách sử dụng Docker để phục vụ việc phát triển và triển khai hệ thống **AERO_SOA**.
-
----
-
-## 1. Kiến Trúc Môi Trường Phát Triển Cục Bộ (Chuẩn Hóa)
-
-Theo quyết định kiến trúc chuẩn hóa:
-- **Hạ tầng cơ sở dữ liệu & Message Broker:** Chạy bên trong Docker container để cô lập môi trường và cấu hình mạng.
-- **API Gateway & 6 Microservices Backend:** Chạy **trực tiếp trên Windows host** (thông qua Python 3.14 và virtual environment `.venv` tại thư mục gốc).
-- **Frontend (Web Client & Web Admin):** Chạy trực tiếp trên Windows host qua Node.js/Vite.
-
-Cơ chế này giúp:
-- Tiết kiệm RAM đáng kể (dưới 1.5 GB RAM cho toàn bộ Docker containers).
-- Hot-reload tức thì khi sửa code qua Uvicorn (`--reload`).
-- Debug trực tiếp qua Visual Studio Code / PyCharm / Windows Terminal mà không bị cản trở bởi container networking.
+Tài liệu này hướng dẫn cách sử dụng Docker để phát triển cục bộ và triển khai toàn bộ hệ sinh thái **AERO_SOA** (FastAPI Microservices + Frontends + Hạ tầng CSDL).
 
 ---
 
-## 2. Khởi Chạy Hạ Tầng Dùng Chung (Infrastructure Only)
+## 1. Hai Chế Độ Vận Hành (Operating Modes)
 
-Hạ tầng dùng chung được định nghĩa tại `infrastructure/docker-compose.yml`, bao gồm:
-1. `postgres-db`: PostgreSQL 15 (Chứa 5 database vật lý: `flight_db`, `booking_db`, `payment_db`, `loyalty_db`, `identity_db`).
-2. `mongo-db`: MongoDB 6 (Chứa các collection audit, `saga_instance_states`, notification logs, `reporting_db`).
-3. `redis`: Redis 7 (Quản lý Distributed Seat Lock, Search Cache, Idempotency, Token Blacklist).
-4. `message-broker`: RabbitMQ 3.12 Management (Điều phối Saga và truyền thông sự kiện).
-5. `mailpit`: Mailpit SMTP Server & Web UI (Giả lập gửi/nhận email e-ticket).
+Dự án hỗ trợ 2 chế độ vận hành linh hoạt tùy theo mục đích:
 
-### Lệnh khởi chạy:
+| Chế độ | Phạm vi | Mục đích sử dụng | Lệnh khởi chạy |
+| :--- | :--- | :--- | :--- |
+| **Full-Stack Containerized** *(Khuyến nghị cho máy khác / Demo)* | Tất cả 14 Containers: 5 Hạ tầng + 7 Backend Services + 2 Web Frontend | Máy mới clone repo, không cần cài đặt Node.js hay Python, chỉ cần Docker là chạy ngay toàn bộ hệ thống. | `docker compose up -d --build` |
+| **Infrastructure-Only** *(Dành cho Lập trình viên đang code)* | 5 Containers Hạ tầng: PostgreSQL, MongoDB, Redis, RabbitMQ, Mailpit | Lập trình viên code trực tiếp trên Windows host với Uvicorn `--reload` để hot-reload code tức thì và tiết kiệm RAM. | `.\scripts\start_infra.ps1` hoặc `docker compose -f infrastructure/docker-compose.yml up -d` |
 
-Từ thư mục gốc dự án:
+---
+
+## 2. Chế Độ 1: Full-Stack Containerized (Toàn Bộ Hệ Thống Trong Docker)
+
+Khi clone dự án về máy mới, bạn chỉ cần thực hiện 2 lệnh:
 
 ```powershell
-# Sao chép file môi trường nếu chưa có
+# 1. Sao chép file môi trường
 Copy-Item .env.example .env
 
-# Khởi chạy toàn bộ hạ tầng ngầm
-docker compose -f infrastructure/docker-compose.yml up -d
-
-# Kiểm tra trạng thái sức khỏe các containers
-docker compose -f infrastructure/docker-compose.yml ps
+# 2. Xây dựng và khởi chạy tất cả 14 dịch vụ
+docker compose up -d --build
 ```
 
-Các cổng kết nối được bind về `127.0.0.1` trên Windows host:
-- PostgreSQL: `127.0.0.1:5432`
-- MongoDB: `127.0.0.1:27017`
-- Redis: `127.0.0.1:6379`
-- RabbitMQ AMQP: `127.0.0.1:5672`
-- RabbitMQ Management Dashboard: `http://127.0.0.1:15672`
-- Mailpit Web UI: `http://127.0.0.1:8025`
+### Danh mục Containers và Cổng truy cập:
 
-### Dừng hạ tầng:
+#### A. Giao diện Web (Frontends):
+- **Web Client (Cổng hành khách):** [http://localhost:3000](http://localhost:3000) (hoặc `http://localhost:5173`)
+- **Web Admin (Cổng quản trị viên):** [http://localhost:3001](http://localhost:3001) (hoặc `http://localhost:5174`)
 
+#### B. API Gateway & Microservices Backend:
+- **API Gateway:** [http://localhost:8080](http://localhost:8080) — Swagger Docs: [http://localhost:8080/docs](http://localhost:8080/docs)
+- **Flight Catalog Service:** Nội bộ `http://flight-catalog-service:8081`
+- **Booking & Seat Service:** Nội bộ `http://booking-seat-service:8082`
+- **Payment Service:** Nội bộ `http://payment-service:8083`
+- **Loyalty & Voucher Service:** Nội bộ `http://loyalty-voucher-service:8084`
+- **Identity & Notification Service:** Nội bộ `http://identity-notification-service:8085`
+- **Analytics & Reporting Service:** Nội bộ `http://analytics-reporting-service:8086`
+
+#### C. Hạ tầng Dữ liệu & Broker:
+- **PostgreSQL 15:** `127.0.0.1:5432` (Gồm 5 CSDL: `flight_db`, `booking_db`, `payment_db`, `loyalty_db`, `identity_db`)
+- **MongoDB 6:** `127.0.0.1:27017` (`reporting_mongo`, `booking_mongo`, `identity_mongo`, `loyalty_mongo`)
+- **Redis 7:** `127.0.0.1:6379`
+- **RabbitMQ Management Dashboard:** [http://localhost:15672](http://localhost:15672) (User: `aero_admin` / Pass: `rabbit_dev_secret_123`)
+- **Mailpit Web UI (Xem Email vé điện tử):** [http://localhost:8025](http://localhost:8025)
+
+### Lệnh dừng hệ thống:
 ```powershell
-# Dừng containers và giữ nguyên volume dữ liệu
-docker compose -f infrastructure/docker-compose.yml down
-
-# Dừng và xóa toàn bộ dữ liệu database để khởi tạo lại từ đầu (Cold-start)
-docker compose -f infrastructure/docker-compose.yml down -v
+docker compose down
 ```
 
 ---
 
-## 3. Khởi Tạo Cơ Sở Dữ Liệu Tự Động (Init-DB Scripts)
+## 3. Chế Độ 2: Infrastructure-Only (Dành Cho Lập Trình Viên)
 
-Khi container PostgreSQL và MongoDB khởi động lần đầu (khi volume trống), Docker sẽ tự động thực thi các script trong `infrastructure/init-db/`:
-- `00_init_roles.sh`: Tạo các user/role riêng cho từng service.
-- `01_flight_db.sql`: Schema `flight_db` (airports, airlines, planes, flights, enums, indexes).
-- `02_booking_db.sql`: Schema `booking_db` (seats, bookings, tickets, enums, indexes).
-- `03_loyalty_db.sql`: Schema `loyalty_db` (loyalty_members, vouchers, tier_rules, enums, indexes).
-- `04_identity_db.sql`: Schema `identity_db` (users, enums, indexes).
-- `05_payment_db.sql`: Schema `payment_db` (payments, payment_transactions, refunds, enums, indexes).
-- `06_init_mongo.js`: Khởi tạo database, user và thiết lập quyền truy cập MongoDB.
-- `99_grant_permissions.sh`: Cấp quyền sở hữu bảng cho user tương ứng theo nguyên tắc Database-per-Service.
-
----
-
-## 4. Quản Lý Hạ Tầng Bằng Scripts Tiện Ích (Khuyến Nghị)
-
-Để chuẩn hóa quy trình và hạn chế nhầm lẫn đường dẫn, toàn bộ thao tác khởi chạy và nạp dữ liệu hạ tầng được tự động hóa qua PowerShell scripts tại `scripts/`:
+Khi lập trình viên muốn sửa code Python hoặc React có hot-reload trực tiếp trên Windows:
 
 ```powershell
-# 1. Khởi động các container hạ tầng Docker:
+# 1. Khởi động 5 containers hạ tầng cơ sở dữ liệu:
 .\scripts\start_infra.ps1
 
-# 2. Nạp dữ liệu mẫu (Seeder) vào PostgreSQL và MongoDB:
+# 2. Nạp dữ liệu mẫu (Seeder) vào CSDL:
 .\scripts\seed_data.ps1
 
-# 3. Chạy toàn bộ 7 tiến trình FastAPI Uvicorn trên Windows:
+# 3. Khởi chạy 7 microservices Python trên Windows host:
 .\scripts\run_all.ps1
 
-# 4. Dừng toàn bộ tiến trình FastAPI khi kết thúc phiên làm việc:
+# 4. Khi kết thúc phiên làm việc:
 .\scripts\stop_all.ps1
 ```
 
-> [!IMPORTANT]
-> **Quy định phạm vi Docker:**
-> - Docker **CHỈ ĐƯỢC PHÉP** chạy 5 containers hạ tầng cơ sở dữ liệu và message broker (`postgres`, `mongo`, `redis`, `rabbitmq`, `mailpit`) từ file duy nhất `infrastructure/docker-compose.yml`.
-> - Tuyệt đối không tạo `docker-compose.yml` tại root để build container cho backend services. Toàn bộ 6 services và API Gateway bắt buộc chạy trực tiếp trên Windows host trong môi trường Python 3.14 (`.venv`).
+---
+
+## 4. Dữ Liệu Mẫu (Seed Data) & Khởi Tạo CSDL
+
+Khi container PostgreSQL và MongoDB khởi động lần đầu với volume mới, Docker tự động thực thi các script trong thư mục `infrastructure/init-db/`:
+1. `00_init_roles.sh`: Phân quyền user cho 5 microservices theo nguyên tắc Database-per-Service.
+2. `01_flight_db.sql`: CSDL Flight Catalog (Khóa chính số nguyên tự tăng, mã `FLT-0001`, `AIR-0001`, `APT-0001`).
+3. `02_booking_db.sql`: CSDL Booking & Seat (Khóa chính số nguyên, mã `BKG-0001`, `TKT-0001`).
+4. `03_loyalty_db.sql`: CSDL Loyalty & Voucher (Mã `VCH-0001`, `TIR-0001`).
+5. `04_identity_db.sql`: CSDL Identity & User (Mã `USR-0001`).
+6. `05_payment_db.sql`: CSDL Payment & Transactions (Mã `PAY-0001`).
+7. `06_init_mongo.js`: Khởi tạo người dùng và collection cho MongoDB.
+8. `10_seed_data.sh`: Nạp 6 mẫu dữ liệu thực tế cho mỗi dịch vụ.
+
+Tất cả các câu lệnh nạp dữ liệu đều hỗ trợ mệnh đề `ON CONFLICT DO UPDATE`, đảm bảo có thể chạy lại file seeder nhiều lần mà không gây lỗi trùng khóa.

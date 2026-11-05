@@ -1,0 +1,244 @@
+name: aero-fastapi
+
+include:
+  - path: ./infrastructure/docker-compose.yml
+
+services:
+  # ============================================================================
+  # 1. Flight Catalog Service (FastAPI)
+  # ============================================================================
+  flight-catalog-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: aero/flight-catalog-service:fastapi
+    container_name: aero-fastapi-flight-catalog
+    restart: unless-stopped
+    command: ["python", "-m", "uvicorn", "src.backend.flight_catalog.app.main:app", "--host", "0.0.0.0", "--port", "8081"]
+    environment:
+      - PORT=8081
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_FLIGHT_USER:-flight_user}:${POSTGRES_FLIGHT_PASSWORD:-flight_dev_secret_123}@postgres-db:5432/${POSTGRES_FLIGHT_DB:-flight_db}
+      - REDIS_URL=redis://redis:6379/1
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
+    expose:
+      - "8081"
+    networks:
+      - aero-network
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ============================================================================
+  # 2. Booking & Seat Service (FastAPI)
+  # ============================================================================
+  booking-seat-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: aero/booking-seat-service:fastapi
+    container_name: aero-fastapi-booking-seat
+    restart: unless-stopped
+    command: ["python", "-m", "uvicorn", "src.backend.booking_seat.app.main:app", "--host", "0.0.0.0", "--port", "8082"]
+    environment:
+      - PORT=8082
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_BOOKING_USER:-booking_user}:${POSTGRES_BOOKING_PASSWORD:-booking_dev_secret_123}@postgres-db:5432/${POSTGRES_BOOKING_DB:-booking_db}
+      - REDIS_URL=redis://redis:6379/0
+      - MONGO_URL=mongodb://${MONGO_BOOKING_USER:-booking_service_user}:${MONGO_BOOKING_PASSWORD:-booking_mongo_secret_123}@mongo-db:27017/${MONGO_BOOKING_DB:-booking_mongo}?authSource=admin
+      - FLIGHT_SERVICE_URL=http://flight-catalog-service:8081
+      - LOYALTY_SERVICE_URL=http://loyalty-voucher-service:8084
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
+    expose:
+      - "8082"
+    networks:
+      - aero-network
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      mongo-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      flight-catalog-service:
+        condition: service_started
+
+  # ============================================================================
+  # 3. Payment Service (FastAPI)
+  # ============================================================================
+  payment-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: aero/payment-service:fastapi
+    container_name: aero-fastapi-payment
+    restart: unless-stopped
+    command: ["python", "-m", "uvicorn", "src.backend.payment.app.main:app", "--host", "0.0.0.0", "--port", "8083"]
+    environment:
+      - PORT=8083
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_PAYMENT_USER:-payment_user}:${POSTGRES_PAYMENT_PASSWORD:-payment_dev_secret_123}@postgres-db:5432/${POSTGRES_PAYMENT_DB:-payment_db}
+      - REDIS_URL=redis://redis:6379/2
+      - BOOKING_SERVICE_URL=http://booking-seat-service:8082
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
+    expose:
+      - "8083"
+    networks:
+      - aero-network
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ============================================================================
+  # 4. Loyalty & Voucher Service (FastAPI)
+  # ============================================================================
+  loyalty-voucher-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: aero/loyalty-voucher-service:fastapi
+    container_name: aero-fastapi-loyalty-voucher
+    restart: unless-stopped
+    command: ["python", "-m", "uvicorn", "src.backend.loyalty_voucher.app.main:app", "--host", "0.0.0.0", "--port", "8084"]
+    environment:
+      - PORT=8084
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_LOYALTY_USER:-loyalty_user}:${POSTGRES_LOYALTY_PASSWORD:-loyalty_dev_secret_123}@postgres-db:5432/${POSTGRES_LOYALTY_DB:-loyalty_db}
+      - REDIS_URL=redis://redis:6379/3
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
+    expose:
+      - "8084"
+    networks:
+      - aero-network
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ============================================================================
+  # 5. Identity & Notification Service (FastAPI)
+  # ============================================================================
+  identity-notification-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: aero/identity-notification-service:fastapi
+    container_name: aero-fastapi-identity-notification
+    restart: unless-stopped
+    command: ["python", "-m", "uvicorn", "src.backend.identity_notification.app.main:app", "--host", "0.0.0.0", "--port", "8085"]
+    environment:
+      - PORT=8085
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_IDENTITY_USER:-identity_user}:${POSTGRES_IDENTITY_PASSWORD:-identity_dev_secret_123}@postgres-db:5432/${POSTGRES_IDENTITY_DB:-identity_db}
+      - REDIS_URL=redis://redis:6379/0
+      - MONGO_URL=mongodb://${MONGO_IDENTITY_USER:-identity_service_user}:${MONGO_IDENTITY_PASSWORD:-identity_mongo_secret_123}@mongo-db:27017/${MONGO_IDENTITY_DB:-identity_mongo}?authSource=admin
+      - SMTP_HOST=mailpit
+      - SMTP_PORT=1025
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
+    expose:
+      - "8085"
+    networks:
+      - aero-network
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      mongo-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+
+  # ============================================================================
+  # 6. Analytics & Reporting Service (FastAPI)
+  # ============================================================================
+  analytics-reporting-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: aero/analytics-reporting-service:fastapi
+    container_name: aero-fastapi-analytics-reporting
+    restart: unless-stopped
+    command: ["python", "-m", "uvicorn", "src.backend.analytics_reporting.app.main:app", "--host", "0.0.0.0", "--port", "8086"]
+    environment:
+      - PORT=8086
+      - MONGO_URL=mongodb://${MONGO_ANALYTICS_USER:-analytics_service_user}:${MONGO_ANALYTICS_PASSWORD:-analytics_mongo_secret_123}@mongo-db:27017/${MONGO_ANALYTICS_DB:-reporting_mongo}?authSource=admin
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
+    expose:
+      - "8086"
+    networks:
+      - aero-network
+    depends_on:
+      mongo-db:
+        condition: service_healthy
+
+  # ============================================================================
+  # 7. API Gateway (FastAPI)
+  # ============================================================================
+  api-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: aero/api-gateway:fastapi
+    container_name: aero-fastapi-api-gateway
+    restart: unless-stopped
+    command: ["python", "-m", "uvicorn", "src.gateway.api_gateway.app.main:app", "--host", "0.0.0.0", "--port", "8080"]
+    environment:
+      - PORT=8080
+      - FLIGHT_SERVICE_URL=http://flight-catalog-service:8081
+      - BOOKING_SERVICE_URL=http://booking-seat-service:8082
+      - PAYMENT_SERVICE_URL=http://payment-service:8083
+      - LOYALTY_SERVICE_URL=http://loyalty-voucher-service:8084
+      - IDENTITY_SERVICE_URL=http://identity-notification-service:8085
+      - ANALYTICS_SERVICE_URL=http://analytics-reporting-service:8086
+      - REDIS_URL=redis://redis:6379/0
+      - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
+    ports:
+      - "8080:8080"
+    networks:
+      - aero-network
+    depends_on:
+      - flight-catalog-service
+      - booking-seat-service
+      - payment-service
+      - loyalty-voucher-service
+      - identity-notification-service
+      - analytics-reporting-service
+
+  # ============================================================================
+  # 8. Web Client (Passenger Portal - React/Vite + Nginx)
+  # ============================================================================
+  web-client:
+    build:
+      context: ./src/frontend/web-client
+      args:
+        VITE_API_URL: /api/v1
+    image: aero/web-client:fastapi
+    container_name: aero-fastapi-web-client
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+      - "5173:80"
+    networks:
+      - aero-network
+    depends_on:
+      - api-gateway
+
+  # ============================================================================
+  # 9. Web Admin (Administration Portal - React/Vite + Nginx)
+  # ============================================================================
+  web-admin:
+    build:
+      context: ./src/frontend/web-admin
+      args:
+        VITE_API_URL: /api/v1
+    image: aero/web-admin:fastapi
+    container_name: aero-fastapi-web-admin
+    restart: unless-stopped
+    ports:
+      - "3001:80"
+      - "5174:80"
+    networks:
+      - aero-network
+    depends_on:
+      - api-gateway

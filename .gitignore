@@ -38,6 +38,7 @@ out/
 # Postman local workspace & cache
 /.postman/
 /postman/
+/.safe_backup_hidden/
 
 # ------------------------------------------------------------------------------
 # 2. File môi trường bí mật & Logs hệ thống chung (Credentials & Root Logs)
@@ -258,3 +259,6 @@ publish/
 *.db
 *.db-shm
 *.db-wal
+
+/docs/
+!shared/docs/
