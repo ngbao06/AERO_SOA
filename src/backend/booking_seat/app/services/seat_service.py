@@ -1,4 +1,3 @@
-import uuid
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
@@ -30,7 +29,7 @@ class SeatService:
         self.seat_repo = SeatRepository(session)
         self.flight_client = FlightCatalogClient()
 
-    async def get_flight_seats(self, flight_id: str) -> SeatMapResponseData:
+    async def get_flight_seats(self, flight_id: int) -> SeatMapResponseData:
         source = await self.flight_client.get_seats_source(flight_id)
         flight_verify = await self.flight_client.verify_flight(flight_id)
 
@@ -45,8 +44,8 @@ class SeatService:
         economy_price = float(raw_economy)
         business_price = float(raw_business)
 
-        f_uuid = uuid.UUID(flight_id)
-        seats_db = await self.seat_repo.get_seats_by_flight(f_uuid)
+        flight_entity_id = int(flight_id)
+        seats_db = await self.seat_repo.get_seats_by_flight(flight_entity_id)
         db_seats = {s.seat_number: s for s in seats_db}
 
         # Check Redis active locks
@@ -67,7 +66,9 @@ class SeatService:
                         if db_seat.status in ("SOLD", "BLOCKED"):
                             status = db_seat.status
                         elif db_seat.status == "LOCKED":
-                            if db_seat.locked_until and db_seat.locked_until > datetime.now(timezone.utc):
+                            if db_seat.locked_until and db_seat.locked_until > datetime.now(
+                                timezone.utc
+                            ):
                                 status = "LOCKED"
 
                     if status == "AVAILABLE":
@@ -94,12 +95,12 @@ class SeatService:
 
     async def lock_seats(
         self,
-        flight_id: str,
+        flight_id: int,
         seat_numbers: List[str],
         user_id: Optional[str] = None,
     ) -> SeatLockResponseData:
         ttl = 300
-        f_uuid = uuid.UUID(flight_id)
+        flight_entity_id = int(flight_id)
 
         source = await self.flight_client.get_seats_source(flight_id)
         cabin_layout = source.get("cabinLayout")
@@ -111,7 +112,7 @@ class SeatService:
 
         # Check DB persistent status: cannot lock if already SOLD or BLOCKED
         for sn in seat_numbers:
-            existing = await self.seat_repo.get_seat_by_number(f_uuid, sn)
+            existing = await self.seat_repo.get_seat_by_number(flight_entity_id, sn)
             if existing and existing.status in ("SOLD", "BLOCKED"):
                 raise AppException(
                     code=ErrorCode.SEAT_ALREADY_LOCKED,
@@ -123,15 +124,16 @@ class SeatService:
         expires_at = (datetime.now(timezone.utc) + timedelta(seconds=ttl)).isoformat()
 
         try:
-            token_uuid = uuid.UUID(lock_token)
             until_dt = datetime.now(timezone.utc) + timedelta(seconds=ttl)
             for sn in seat_numbers:
                 cabin_class = determine_cabin_class(sn, cabin_layout)
-                seat = await self.seat_repo.get_or_create_seat(f_uuid, sn, cabin_class=cabin_class)
+                seat = await self.seat_repo.get_or_create_seat(
+                    flight_entity_id, sn, cabin_class=cabin_class
+                )
                 await self.seat_repo.update_seat_status(
                     seat_id=seat.id,
                     status="LOCKED",
-                    lock_token=token_uuid,
+                    lock_token=lock_token,
                     locked_until=until_dt,
                     expected_version=seat.version,
                     require_available=True,
@@ -165,9 +167,9 @@ class SeatService:
         seat_numbers = released_info.get("seatNumbers", [])
 
         if flight_id_str and seat_numbers:
-            f_uuid = uuid.UUID(flight_id_str)
+            flight_entity_id = int(flight_id_str)
             for sn in seat_numbers:
-                seat = await self.seat_repo.get_seat_by_number(f_uuid, sn)
+                seat = await self.seat_repo.get_seat_by_number(flight_entity_id, sn)
                 if seat:
                     await self.seat_repo.update_seat_status(
                         seat_id=seat.id,
@@ -178,7 +180,7 @@ class SeatService:
                     )
         return True
 
-    async def release_seat(self, flight_id: str, seat_number: str, lock_token: str) -> bool:
+    async def release_seat(self, flight_id: int, seat_number: str, lock_token: str) -> bool:
         released = await release_seat_lock(flight_id, seat_number, lock_token)
         if not released:
             raise AppException(
@@ -187,8 +189,8 @@ class SeatService:
                 status_code=403,
             )
 
-        f_uuid = uuid.UUID(flight_id)
-        seat = await self.seat_repo.get_seat_by_number(f_uuid, seat_number)
+        flight_entity_id = int(flight_id)
+        seat = await self.seat_repo.get_seat_by_number(flight_entity_id, seat_number)
         if seat and str(seat.lock_token) == lock_token:
             await self.seat_repo.update_seat_status(
                 seat_id=seat.id,

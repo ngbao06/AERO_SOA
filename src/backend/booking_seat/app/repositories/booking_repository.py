@@ -1,4 +1,3 @@
-import uuid
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
@@ -19,7 +18,7 @@ class BookingRepository:
         await self.session.refresh(booking)
         return booking
 
-    async def get_by_id(self, booking_id: uuid.UUID) -> Optional[BookingModel]:
+    async def get_by_id(self, booking_id: int) -> Optional[BookingModel]:
         stmt = select(BookingModel).where(
             BookingModel.id == booking_id,
             BookingModel.deleted_at.is_(None),
@@ -27,7 +26,7 @@ class BookingRepository:
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
-    async def get_by_saga_id(self, saga_id: uuid.UUID) -> Optional[BookingModel]:
+    async def get_by_saga_id(self, saga_id: str) -> Optional[BookingModel]:
         stmt = select(BookingModel).where(
             BookingModel.saga_id == saga_id,
             BookingModel.deleted_at.is_(None),
@@ -37,8 +36,8 @@ class BookingRepository:
 
     async def list_bookings(
         self,
-        user_id: Optional[uuid.UUID] = None,
-        flight_id: Optional[uuid.UUID] = None,
+        user_id: Optional[int] = None,
+        flight_id: Optional[int] = None,
         status: Optional[str] = None,
         page: int = 1,
         page_size: int = 20,
@@ -58,7 +57,7 @@ class BookingRepository:
         start = (page - 1) * page_size
         return all_results[start : start + page_size], total
 
-    async def update_status(self, booking_id: uuid.UUID, status: str) -> Optional[BookingModel]:
+    async def update_status(self, booking_id: int, status: str) -> Optional[BookingModel]:
         booking = await self.get_by_id(booking_id)
         if booking:
             booking.status = status
@@ -67,7 +66,7 @@ class BookingRepository:
             await self.session.refresh(booking)
         return booking
 
-    async def get_tickets_by_booking_id(self, booking_id: uuid.UUID) -> List[TicketModel]:
+    async def get_tickets_by_booking_id(self, booking_id: int) -> List[TicketModel]:
         stmt = select(TicketModel).where(
             TicketModel.booking_id == booking_id,
             TicketModel.deleted_at.is_(None),

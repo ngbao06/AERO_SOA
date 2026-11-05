@@ -45,8 +45,8 @@ class LoyaltyClient:
     async def apply_voucher(
         self,
         voucher_code: str,
-        booking_id: str,
-        user_id: str,
+        booking_id: int,
+        user_id: int,
         amount: float,
     ) -> Dict[str, Any]:
         url = f"{self.base_url}/internal/vouchers/apply"
@@ -84,10 +84,10 @@ class LoyaltyClient:
 
     async def restore_voucher(
         self,
-        voucher_id: Optional[str] = None,
+        voucher_id: int,
+        booking_id: int,
         saga_id: Optional[str] = None,
         reason: str = "Saga compensation",
-        booking_id: Optional[str] = None,
         voucher_code: Optional[str] = None,
     ) -> Dict[str, Any]:
         url = f"{self.base_url}/internal/vouchers/restore"
@@ -98,12 +98,10 @@ class LoyaltyClient:
         body: Dict[str, Any] = {
             "reason": reason,
         }
-        if voucher_id:
-            body["voucherId"] = voucher_id
+        body["voucherId"] = voucher_id
+        body["bookingId"] = booking_id
         if saga_id:
             body["sagaId"] = saga_id
-        if booking_id:
-            body["bookingId"] = booking_id
         if voucher_code:
             body["voucherCode"] = voucher_code
 

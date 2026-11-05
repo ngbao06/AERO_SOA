@@ -1,7 +1,6 @@
 import json
 import random
 import string
-import uuid
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
 
@@ -27,6 +26,7 @@ from src.backend.booking_seat.app.schemas.booking import (
 )
 from src.backend.booking_seat.app.services.seat_service import SeatService, determine_cabin_class
 from src.backend.shared.exceptions.base import AppException, ErrorCode
+from src.backend.shared.public_id import generate_saga_id
 
 
 def generate_pnr() -> str:
@@ -35,14 +35,17 @@ def generate_pnr() -> str:
 
 
 class BookingService:
-    def __init__(self, session: AsyncSession):
-        self.session = session
-        self.booking_repo = BookingRepository(session)
-        self.seat_repo = SeatRepository(session)
-        self.ticket_repo = TicketRepository(session)
+    def __init__(self, session: Optional[AsyncSession] = None, db: Optional[AsyncSession] = None):
+        sess = session or db
+        if sess is None:
+            raise ValueError("AsyncSession must be provided to BookingService")
+        self.session = sess
+        self.booking_repo = BookingRepository(sess)
+        self.seat_repo = SeatRepository(sess)
+        self.ticket_repo = TicketRepository(sess)
         self.flight_client = FlightCatalogClient()
         self.loyalty_client = LoyaltyClient()
-        self.seat_service = SeatService(session)
+        self.seat_service = SeatService(sess)
 
     async def create_booking(
         self,
@@ -56,8 +59,8 @@ class BookingService:
                 status_code=401,
             )
 
-        u_id = uuid.UUID(user_id)
-        f_id = uuid.UUID(req.flight_id)
+        u_id = int(user_id)
+        f_id = int(req.flight_id)
 
         # 1. Strictly verify valid and active seat lock token
         lock_id = req.seat_lock_id or (req.lock_tokens[0] if req.lock_tokens else None)
@@ -104,6 +107,20 @@ class BookingService:
 
         # Authoritative price lookup from Flight Catalog
         flight_data = await self.flight_client.verify_flight(req.flight_id)
+        raw_flight_status = flight_data.get("status")
+        if not raw_flight_status:
+            raise AppException(
+                code=ErrorCode.UPSTREAM_UNAVAILABLE,
+                message="Flight Catalog response is missing required field 'status'.",
+                status_code=502,
+            )
+        flight_status = str(raw_flight_status).upper()
+        if flight_status not in ("SCHEDULED", "DELAYED"):
+            raise AppException(
+                code=ErrorCode.CONFLICT,
+                message=f"Cannot book flight {req.flight_id} with status {flight_status}. Only SCHEDULED or DELAYED flights can be booked.",
+                status_code=409,
+            )
         raw_economy = flight_data.get("economyPrice")
         raw_business = flight_data.get("businessPrice")
         if raw_economy is None or raw_business is None:
@@ -139,7 +156,7 @@ class BookingService:
                 discount = float(v_res.get("discountApplied", 0.0))
                 if v_id_str := v_res.get("voucherId"):
                     try:
-                        voucher_id_val = uuid.UUID(v_id_str)
+                        voucher_id_val = int(v_id_str)
                     except (ValueError, TypeError):
                         raise AppException(
                             code=ErrorCode.VALIDATION_ERROR,
@@ -150,8 +167,7 @@ class BookingService:
         total = max(0.0, subtotal - discount)
         pnr = generate_pnr()
         expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
-        booking_id = uuid.uuid4()
-        saga_id = uuid.uuid4()
+        saga_id = generate_saga_id()
 
         # Check seat availability in DB before booking
         for p in req.passengers:
@@ -169,7 +185,6 @@ class BookingService:
                 )
 
         booking = BookingModel(
-            id=booking_id,
             user_id=u_id,
             flight_id=f_id,
             voucher_id=voucher_id_val,
@@ -180,7 +195,8 @@ class BookingService:
             saga_id=saga_id,
             expires_at=expires_at,
         )
-        await self.booking_repo.create_booking(booking)
+        booking = await self.booking_repo.create_booking(booking)
+        booking_id = booking.id
 
         for p in req.passengers:
             seat_num = p.seat_number
@@ -194,7 +210,11 @@ class BookingService:
                 if (
                     not prev_booking
                     or prev_booking.status in ("CANCELLED", "EXPIRED", "PAYMENT_FAILED")
-                    or (prev_booking.expires_at and prev_booking.expires_at < now_utc and prev_booking.status == "PENDING_PAYMENT")
+                    or (
+                        prev_booking.expires_at
+                        and prev_booking.expires_at < now_utc
+                        and prev_booking.status == "PENDING_PAYMENT"
+                    )
                 ):
                     existing_ticket.status = "VOIDED"
                     await self.ticket_repo.update_ticket(existing_ticket)
@@ -293,7 +313,9 @@ class BookingService:
         b_id = str(getattr(created, "booking_id", None) or getattr(created, "id", ""))
         b_pnr = getattr(created, "pnr", "")
         b_status = getattr(created, "status", "PENDING_PAYMENT")
-        b_amount = float(getattr(created, "total_amount", 0.0) or getattr(created, "totalAmount", 0.0))
+        b_amount = float(
+            getattr(created, "total_amount", 0.0) or getattr(created, "totalAmount", 0.0)
+        )
         b_exp = getattr(created, "expires_at", None) or getattr(created, "payment_deadline", None)
 
         return BookingInitiatedData(
@@ -313,11 +335,11 @@ class BookingService:
         client_role: Optional[str] = None,
     ) -> BookingDetailResponseData:
         try:
-            b_id = uuid.UUID(booking_id_str)
+            b_id = int(booking_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid booking ID format: '{booking_id_str}'. Must be a valid UUID.",
+                message=f"Invalid booking ID format: '{booking_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         booking = await self.booking_repo.get_by_id(b_id)
@@ -389,8 +411,8 @@ class BookingService:
                 )
             effective_user_id = client_user_id
 
-        u_id = uuid.UUID(effective_user_id) if effective_user_id else None
-        f_id = uuid.UUID(flight_id_str) if flight_id_str else None
+        u_id = int(effective_user_id) if effective_user_id else None
+        f_id = int(flight_id_str) if flight_id_str else None
 
         bookings, total = await self.booking_repo.list_bookings(
             user_id=u_id,
@@ -435,11 +457,11 @@ class BookingService:
         client_role: Optional[str] = None,
     ) -> BookingCancelResponseData:
         try:
-            b_id = uuid.UUID(booking_id_str)
+            b_id = int(booking_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid booking ID format: '{booking_id_str}'. Must be a valid UUID.",
+                message=f"Invalid booking ID format: '{booking_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         booking = await self.booking_repo.get_by_id(b_id)
@@ -483,11 +505,11 @@ class BookingService:
         client_role: Optional[str] = None,
     ) -> BookingStatusData:
         try:
-            b_id = uuid.UUID(booking_id_str)
+            b_id = int(booking_id_str)
         except (ValueError, TypeError):
             raise AppException(
                 code=ErrorCode.VALIDATION_ERROR,
-                message=f"Invalid booking ID format: '{booking_id_str}'. Must be a valid UUID.",
+                message=f"Invalid booking ID format: '{booking_id_str}'. Must be a positive integer.",
                 status_code=400,
             )
         booking = await self.booking_repo.get_by_id(b_id)

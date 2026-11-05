@@ -118,7 +118,9 @@ def parse_cabin_layout(cabin_layout: Optional[Dict[str, Any]]) -> Dict[str, str]
                 )
             row_num = row_obj.get("row") or row_obj.get("rowNumber")
             row_class = row_obj.get("cabinClass") or row_obj.get("class") or "ECONOMY"
-            norm_row_class = "BUSINESS" if str(row_class).strip().upper() in ("BUSINESS", "FIRST") else "ECONOMY"
+            norm_row_class = (
+                "BUSINESS" if str(row_class).strip().upper() in ("BUSINESS", "FIRST") else "ECONOMY"
+            )
 
             seats = row_obj.get("seats")
             seats_per_row = row_obj.get("seatsPerRow") or row_obj.get("columns")
@@ -128,7 +130,11 @@ def parse_cabin_layout(cabin_layout: Optional[Dict[str, Any]]) -> Dict[str, str]
                     if isinstance(s, dict):
                         s_num = s.get("seatNumber") or s.get("number")
                         s_cls = s.get("cabinClass") or row_class
-                        norm_s_cls = "BUSINESS" if str(s_cls).strip().upper() in ("BUSINESS", "FIRST") else "ECONOMY"
+                        norm_s_cls = (
+                            "BUSINESS"
+                            if str(s_cls).strip().upper() in ("BUSINESS", "FIRST")
+                            else "ECONOMY"
+                        )
                         if s_num:
                             for lk in _get_lookup_keys(str(s_num)):
                                 if lk in seat_map:

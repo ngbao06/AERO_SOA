@@ -1,4 +1,3 @@
-import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 
@@ -13,7 +12,7 @@ class SeatRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def get_seats_by_flight(self, flight_id: uuid.UUID) -> List[SeatModel]:
+    async def get_seats_by_flight(self, flight_id: int) -> List[SeatModel]:
         stmt = select(SeatModel).where(
             SeatModel.flight_id == flight_id,
             SeatModel.deleted_at.is_(None),
@@ -21,9 +20,7 @@ class SeatRepository:
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
-    async def get_seat_by_number(
-        self, flight_id: uuid.UUID, seat_number: str
-    ) -> Optional[SeatModel]:
+    async def get_seat_by_number(self, flight_id: int, seat_number: str) -> Optional[SeatModel]:
         stmt = select(SeatModel).where(
             SeatModel.flight_id == flight_id,
             SeatModel.seat_number == seat_number,
@@ -34,7 +31,7 @@ class SeatRepository:
 
     async def get_or_create_seat(
         self,
-        flight_id: uuid.UUID,
+        flight_id: int,
         seat_number: str,
         cabin_class: str = "ECONOMY",
     ) -> SeatModel:
@@ -54,9 +51,9 @@ class SeatRepository:
 
     async def update_seat_status(
         self,
-        seat_id: uuid.UUID,
+        seat_id: int,
         status: str,
-        lock_token: Optional[uuid.UUID] = None,
+        lock_token: Optional[str] = None,
         locked_until: Optional[datetime] = None,
         expected_version: Optional[int] = None,
         require_available: bool = False,

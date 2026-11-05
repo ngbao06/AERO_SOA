@@ -1,4 +1,3 @@
-import uuid
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
@@ -18,7 +17,7 @@ class TicketRepository:
         await self.session.refresh(ticket)
         return ticket
 
-    async def get_by_id(self, ticket_id: uuid.UUID) -> Optional[TicketModel]:
+    async def get_by_id(self, ticket_id: int) -> Optional[TicketModel]:
         stmt = select(TicketModel).where(
             TicketModel.id == ticket_id,
             TicketModel.deleted_at.is_(None),
@@ -34,7 +33,7 @@ class TicketRepository:
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
-    async def get_active_by_seat_id(self, seat_id: uuid.UUID) -> Optional[TicketModel]:
+    async def get_active_by_seat_id(self, seat_id: int) -> Optional[TicketModel]:
         stmt = select(TicketModel).where(
             TicketModel.seat_id == seat_id,
             TicketModel.deleted_at.is_(None),
@@ -45,8 +44,8 @@ class TicketRepository:
 
     async def list_tickets(
         self,
-        booking_id: Optional[uuid.UUID] = None,
-        flight_id: Optional[uuid.UUID] = None,
+        booking_id: Optional[int] = None,
+        flight_id: Optional[int] = None,
         status: Optional[str] = None,
         page: int = 1,
         page_size: int = 20,

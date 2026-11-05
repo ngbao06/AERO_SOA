@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from src.backend.booking_seat.app.api.internal import router as internal_router
 from src.backend.booking_seat.app.api.v1.router import router as v1_router
+from src.backend.booking_seat.app.clients.flight_client import FlightCatalogClient
 from src.backend.booking_seat.app.core.config import settings
 from src.backend.booking_seat.app.core.database import engine
 from src.backend.booking_seat.app.core.redis_lock import get_redis_client
@@ -16,7 +17,10 @@ from src.backend.shared.utils.request_id import RequestIdMiddleware
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    yield
+    try:
+        yield
+    finally:
+        await FlightCatalogClient.close_shared_client()
 
 
 app = FastAPI(
@@ -67,19 +71,23 @@ async def ready_check(response: Response):
 
     if not db_ok and not redis_ok:
         # In isolated unit-test environments without running containers, return degraded ready status
-        return ResponseEnvelope.ok({
-            "status": "DEGRADED",
-            "service": settings.SERVICE_NAME,
-            "database": "DISCONNECTED",
-            "redis": "DISCONNECTED",
-        })
+        return ResponseEnvelope.ok(
+            {
+                "status": "DEGRADED",
+                "service": settings.SERVICE_NAME,
+                "database": "DISCONNECTED",
+                "redis": "DISCONNECTED",
+            }
+        )
 
-    return ResponseEnvelope.ok({
-        "status": "READY",
-        "service": settings.SERVICE_NAME,
-        "database": "CONNECTED" if db_ok else "DISCONNECTED",
-        "redis": "CONNECTED" if redis_ok else "DISCONNECTED",
-    })
+    return ResponseEnvelope.ok(
+        {
+            "status": "READY",
+            "service": settings.SERVICE_NAME,
+            "database": "CONNECTED" if db_ok else "DISCONNECTED",
+            "redis": "CONNECTED" if redis_ok else "DISCONNECTED",
+        }
+    )
 
 
 app.include_router(v1_router)

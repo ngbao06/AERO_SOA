@@ -1,4 +1,3 @@
-import uuid
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
@@ -33,8 +32,8 @@ class TicketService:
         page: int = 1,
         page_size: int = 20,
     ) -> Tuple[List[TicketDetailResponseData], int]:
-        b_id = uuid.UUID(booking_id_str) if booking_id_str else None
-        f_id = uuid.UUID(flight_id_str) if flight_id_str else None
+        b_id = int(booking_id_str) if booking_id_str else None
+        f_id = int(flight_id_str) if flight_id_str else None
 
         tickets, total = await self.ticket_repo.list_tickets(
             booking_id=b_id,
@@ -52,7 +51,7 @@ class TicketService:
                     ticketNumber=f"TK{str(t.id)[:8].upper()}",
                     bookingId=str(t.booking_id),
                     passengerName=t.passenger_full_name,
-                    flightId=str(f_id or uuid.uuid4()),
+                    flightId=str(f_id or ""),
                     seatNumber="12A",
                     cabinClass=t.cabin_class,
                     status=t.status,
@@ -62,7 +61,7 @@ class TicketService:
         return results, total
 
     async def get_ticket_by_id(self, ticket_id_str: str) -> TicketDetailResponseData:
-        t_id = uuid.UUID(ticket_id_str)
+        t_id = int(ticket_id_str)
         ticket = await self.ticket_repo.get_by_id(t_id)
 
         if not ticket:
@@ -97,7 +96,10 @@ class TicketService:
             ticketId=str(ticket.id),
             pnrCode=ticket.pnr_code,
             flightId=str(ticket.booking_id),
-            passenger={"fullName": ticket.passenger_full_name, "idCard": ticket.passenger_identity_document},
+            passenger={
+                "fullName": ticket.passenger_full_name,
+                "idCard": ticket.passenger_identity_document,
+            },
             cabinClass=ticket.cabin_class,
             seatNumber="12A",
             status=ticket.status,
@@ -129,7 +131,7 @@ class TicketService:
         new_seat_number: Optional[str] = None,
         reason: str = "VIP Member Upgrade",
     ) -> TicketUpgradedData:
-        t_id = uuid.UUID(ticket_id_str)
+        t_id = int(ticket_id_str)
         ticket = await self.ticket_repo.get_by_id(t_id)
         if not ticket:
             raise AppException(
@@ -153,7 +155,7 @@ class TicketService:
         )
 
     async def use_ticket(self, ticket_id_str: str) -> TicketUsedData:
-        t_id = uuid.UUID(ticket_id_str)
+        t_id = int(ticket_id_str)
         ticket = await self.ticket_repo.get_by_id(t_id)
         if not ticket:
             raise AppException(

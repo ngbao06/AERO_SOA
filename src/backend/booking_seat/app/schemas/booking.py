@@ -2,6 +2,8 @@ from typing import Any, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.backend.shared.public_id import BookingId, FlightId, UserId
+
 
 class PassengerInfoData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -17,7 +19,7 @@ class PassengerInfoData(BaseModel):
 class BookingCreateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    flight_id: str = Field(..., alias="flightId")
+    flight_id: FlightId = Field(..., alias="flightId")
     seat_lock_id: Optional[str] = Field(None, alias="seatLockId")
     passengers: List[PassengerInfoData] = Field(..., min_length=1)
     lock_tokens: Optional[List[str]] = Field(None, alias="lockTokens")
@@ -27,10 +29,10 @@ class BookingCreateRequest(BaseModel):
 class BookingCreateResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    id: str = Field(..., alias="id")
-    booking_id: str = Field(..., alias="bookingId")
-    user_id: Optional[str] = Field(None, alias="userId")
-    flight_id: Optional[str] = Field(None, alias="flightId")
+    id: BookingId = Field(..., alias="id")
+    booking_id: BookingId = Field(..., alias="bookingId")
+    user_id: Optional[UserId] = Field(None, alias="userId")
+    flight_id: Optional[FlightId] = Field(None, alias="flightId")
     pnr: str = Field(..., example="AERO789")
     status: str = Field(..., example="PENDING_PAYMENT")
     subtotal_amount: float = Field(0.0, alias="subtotalAmount")
@@ -45,10 +47,10 @@ class BookingCreateResponseData(BaseModel):
 class BookingDetailResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    booking_id: str = Field(..., alias="bookingId")
+    booking_id: BookingId = Field(..., alias="bookingId")
     pnr: str
-    user_id: Optional[str] = Field(None, alias="userId")
-    flight_id: str = Field(..., alias="flightId")
+    user_id: Optional[UserId] = Field(None, alias="userId")
+    flight_id: FlightId = Field(..., alias="flightId")
     status: str
     total_amount: float = Field(..., alias="totalAmount")
     passengers: List[PassengerInfoData]
@@ -65,14 +67,14 @@ class BookingCancelRequest(BaseModel):
 class BookingCancelResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    booking_id: str = Field(..., alias="bookingId")
+    booking_id: BookingId = Field(..., alias="bookingId")
     status: str = Field(..., example="CANCELLED")
 
 
 class BookingInitiateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    flight_id: str = Field(..., alias="flightId")
+    flight_id: FlightId = Field(..., alias="flightId")
     seat_numbers: List[str] = Field(..., alias="seatNumbers")
     passengers: List[PassengerInfoData]
     voucher_code: Optional[str] = Field(None, alias="voucherCode")
@@ -81,7 +83,7 @@ class BookingInitiateRequest(BaseModel):
 class BookingInitiatedData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    booking_id: str = Field(..., alias="bookingId")
+    booking_id: BookingId = Field(..., alias="bookingId")
     pnr: str
     status: str
     total_amount: float = Field(..., alias="totalAmount")
@@ -93,7 +95,7 @@ class BookingInitiatedData(BaseModel):
 class BookingStatusData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    booking_id: str = Field(..., alias="bookingId")
+    booking_id: BookingId = Field(..., alias="bookingId")
     booking_status: str = Field(..., alias="bookingStatus")
     saga_id: str = Field(..., alias="sagaId")
     saga_status: str = Field(..., alias="sagaStatus")

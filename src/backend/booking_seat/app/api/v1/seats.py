@@ -12,6 +12,7 @@ from src.backend.booking_seat.app.schemas.seat import (
 )
 from src.backend.booking_seat.app.services.seat_service import SeatService
 from src.backend.shared.envelopes.response import ResponseEnvelope
+from src.backend.shared.public_id import FlightId, public_id_path
 
 router = APIRouter(tags=["Seats"])
 
@@ -19,14 +20,14 @@ router = APIRouter(tags=["Seats"])
 class LockSeatsPayload(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    flight_id: str = Field(..., alias="flightId")
+    flight_id: FlightId = Field(..., alias="flightId")
     seat_numbers: list[str] = Field(..., alias="seatNumbers")
     session_id: Optional[str] = Field(default_factory=lambda: str(uuid.uuid4()), alias="sessionId")
 
 
 @router.get("/flights/{flightId}/seats", response_model=ResponseEnvelope[SeatMapResponseData])
 async def get_flight_seats(
-    flight_id: str = Path(..., alias="flightId"),
+    flight_id: FlightId = public_id_path("FLT", "flightId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = SeatService(db)

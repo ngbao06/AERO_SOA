@@ -15,14 +15,21 @@ from src.backend.booking_seat.app.schemas.ticket import (
 )
 from src.backend.booking_seat.app.services.ticket_service import TicketService
 from src.backend.shared.envelopes.response import PaginationMeta, ResponseEnvelope
+from src.backend.shared.public_id import (
+    BookingId,
+    FlightId,
+    TicketId,
+    public_id_path,
+    public_id_query,
+)
 
 router = APIRouter(prefix="/tickets", tags=["Tickets & Gate"])
 
 
 @router.get("", response_model=ResponseEnvelope[List[TicketDetailResponseData]])
 async def list_tickets(
-    booking_id: Optional[str] = Query(None, alias="bookingId"),
-    flight_id: Optional[str] = Query(None, alias="flightId"),
+    booking_id: Optional[BookingId] = public_id_query("BKG", "bookingId"),
+    flight_id: Optional[FlightId] = public_id_query("FLT", "flightId"),
     status_filter: Optional[str] = Query(None, alias="status"),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100, alias="pageSize"),
@@ -62,7 +69,7 @@ async def verify_ticket(
 
 @router.get("/{ticketId}", response_model=ResponseEnvelope[TicketDetailResponseData])
 async def get_ticket(
-    ticket_id: str = Path(..., alias="ticketId"),
+    ticket_id: TicketId = public_id_path("TKT", "ticketId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = TicketService(db)
@@ -72,7 +79,7 @@ async def get_ticket(
 
 @router.post("/{ticketId}/upgrade", response_model=ResponseEnvelope[TicketUpgradedData])
 async def upgrade_ticket(
-    ticket_id: str = Path(..., alias="ticketId"),
+    ticket_id: TicketId = public_id_path("TKT", "ticketId"),
     req: Optional[GateUpgradeRequest] = None,
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -91,7 +98,7 @@ async def upgrade_ticket(
 
 @router.post("/{ticketId}/use", response_model=ResponseEnvelope[TicketUsedData])
 async def use_ticket(
-    ticket_id: str = Path(..., alias="ticketId"),
+    ticket_id: TicketId = public_id_path("TKT", "ticketId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = TicketService(db)

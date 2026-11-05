@@ -1,11 +1,11 @@
 import json
-import uuid
 from typing import Any, Dict, List, Optional
 
 import redis.asyncio as aioredis
 
 from src.backend.booking_seat.app.core.config import settings
 from src.backend.shared.exceptions.base import AppException, ErrorCode
+from src.backend.shared.public_id import generate_lock_id
 
 _redis_client: Optional[aioredis.Redis] = None
 
@@ -44,7 +44,7 @@ async def acquire_seat_locks(
     Returns lock_token (lock_id).
     Raises 409 SEAT_ALREADY_LOCKED if any seat is already locked.
     """
-    lock_id = str(uuid.uuid4())
+    lock_id = generate_lock_id()
     r = get_redis_client()
     locked_keys = []
 

@@ -1,13 +1,17 @@
-import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Numeric
-from sqlalchemy.dialects.postgresql import ENUM, UUID
+from sqlalchemy import Column, DateTime, Identity, Integer, Numeric, String
+from sqlalchemy.dialects.postgresql import ENUM
 
 from src.backend.booking_seat.app.core.database import Base
+from src.backend.shared.public_id import generate_saga_id
 
 booking_status_enum = ENUM(
-    "PENDING_PAYMENT", "CONFIRMED", "PAYMENT_FAILED", "EXPIRED", "CANCELLED",
+    "PENDING_PAYMENT",
+    "CONFIRMED",
+    "PAYMENT_FAILED",
+    "EXPIRED",
+    "CANCELLED",
     name="booking_status",
     create_type=False,
 )
@@ -16,15 +20,15 @@ booking_status_enum = ENUM(
 class BookingModel(Base):
     __tablename__ = "bookings"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
-    flight_id = Column(UUID(as_uuid=True), nullable=False, index=True)
-    voucher_id = Column(UUID(as_uuid=True), nullable=True)
+    id = Column(Integer, Identity(), primary_key=True)
+    user_id = Column(Integer, nullable=False, index=True)
+    flight_id = Column(Integer, nullable=False, index=True)
+    voucher_id = Column(Integer, nullable=True)
     status = Column(booking_status_enum, nullable=False, default="PENDING_PAYMENT", index=True)
     subtotal_amount = Column(Numeric(12, 2), nullable=False)
     discount_amount = Column(Numeric(12, 2), nullable=False, default=0)
     total_amount = Column(Numeric(12, 2), nullable=False)
-    saga_id = Column(UUID(as_uuid=True), nullable=False, default=uuid.uuid4, unique=True)
+    saga_id = Column(String(64), nullable=False, default=generate_saga_id, unique=True)
     expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
     created_at = Column(
         DateTime(timezone=True),

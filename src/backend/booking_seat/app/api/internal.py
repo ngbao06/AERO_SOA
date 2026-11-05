@@ -1,4 +1,3 @@
-import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, Path
@@ -15,7 +14,7 @@ router = APIRouter(prefix="/internal", tags=["Internal"])
 
 @router.get("/bookings/{bookingId}/price")
 async def get_booking_price_internal(
-    booking_id: str = Path(..., alias="bookingId"),
+    booking_id: int = Path(..., alias="bookingId", gt=0),
     x_internal_service: Optional[str] = Header(None, alias="X-Internal-Service"),
     x_internal_secret: Optional[str] = Header(None, alias="X-Internal-Secret"),
     db: AsyncSession = Depends(get_db_session),
@@ -31,17 +30,8 @@ async def get_booking_price_internal(
             status_code=403,
         )
 
-    try:
-        b_id = uuid.UUID(booking_id)
-    except (ValueError, TypeError):
-        raise AppException(
-            code=ErrorCode.VALIDATION_ERROR,
-            message=f"Invalid booking ID '{booking_id}'. Must be a valid UUID.",
-            status_code=400,
-        )
-
     repo = BookingRepository(db)
-    booking = await repo.get_by_id(b_id)
+    booking = await repo.get_by_id(booking_id)
     if not booking:
         raise AppException(
             code=ErrorCode.BOOKING_NOT_FOUND,
@@ -51,8 +41,8 @@ async def get_booking_price_internal(
 
     return ResponseEnvelope.ok(
         data={
-            "bookingId": str(booking.id),
-            "userId": str(booking.user_id),
+            "bookingId": booking.id,
+            "userId": booking.user_id,
             "totalAmount": float(booking.total_amount),
             "currency": "VND",
             "status": str(booking.status),
