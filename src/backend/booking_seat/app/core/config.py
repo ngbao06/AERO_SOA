@@ -16,6 +16,7 @@ class Settings(BaseServiceSettings):
     FLIGHT_SERVICE_URL: str = "http://127.0.0.1:8081"
     FLIGHT_CATALOG_SERVICE_URL: str = "http://127.0.0.1:8081"
     LOYALTY_SERVICE_URL: str = "http://127.0.0.1:8084"
+    IDENTITY_SERVICE_URL: str = "http://127.0.0.1:8085"
 
     # Concurrency / Seat Lock
     SEAT_LOCK_TTL_SECONDS: int = 300

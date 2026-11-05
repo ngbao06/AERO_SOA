@@ -49,6 +49,7 @@ services:
       - FLIGHT_SERVICE_URL=http://flight-catalog-service:8081
       - FLIGHT_CATALOG_SERVICE_URL=http://flight-catalog-service:8081
       - LOYALTY_SERVICE_URL=http://loyalty-voucher-service:8084
+      - IDENTITY_SERVICE_URL=http://identity-notification-service:8085
       - INTERNAL_SERVICE_SECRET=${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
     expose:
       - "8082"
