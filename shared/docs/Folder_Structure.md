@@ -22,9 +22,8 @@ AERO_SOA/
 │   ├── seed_data.ps1
 │   ├── run_all.ps1
 │   ├── stop_all.ps1
-│   └── compare_contracts.py
 ├── shared/
-│   ├── contracts/                          # OpenAPI và JSON event schemas
+│   ├── contracts/                          # JSON event schemas cho RabbitMQ
 │   └── docs/                               # SRS, APIs, database, Saga và kế hoạch
 ├── src/
 │   ├── frontend/
@@ -215,7 +214,7 @@ Sprint 3 chỉ đọc MongoDB seed/read-model. CQRS consumers được triển k
 | Laravel payment gateways                                                           | `payment/app/gateways/`                         | Provider-specific signing và URL creation                      |
 | Middleware/filter                                                                  | FastAPI dependency hoặc `app/core/security.py` | JWT/RBAC và request context                                    |
 
-Cấu trúc framework được phép khác bản 5 ngôn ngữ. Endpoint, schema, error code, business rule, TTL, concurrency và database ownership không được khác contracts/SRS.
+Cấu trúc framework được phép khác bản 5 ngôn ngữ. Controller/Pydantic là nguồn duy nhất của REST OpenAPI; error code, business rule, TTL, concurrency và database ownership phải tuân theo SRS/APIs.
 
 ## 5. Trách nhiệm các layer
 

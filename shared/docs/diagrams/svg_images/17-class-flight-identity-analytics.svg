@@ -132,7 +132,7 @@
       <text x="232" y="560" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«sqlalchemy model · table: flights»</text>
       <text x="232" y="578" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">Flight</text>
       <line x1="48" y1="588" x2="416" y2="588" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
-      <text x="60" y="606" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ id: UUID {PK} · code: str {UK}</text>
+      <text x="60" y="606" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ id: int {PK} · code: str {UK}</text>
       <text x="60" y="623" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ airline_id: int · plane_id: int</text>
       <text x="60" y="640" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ origin_id: int · destination_id: int</text>
       <text x="60" y="657" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ departure_time: datetime · arrival_time: datetime</text>

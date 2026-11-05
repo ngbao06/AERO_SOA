@@ -20,7 +20,7 @@
 
 Gateway và các microservice xử lý request theo thứ tự chuẩn hóa qua **FastAPI Middleware & Dependencies**:
 
-1. **Correlation ID & Tracing:** FastAPI Middleware tự động gán hoặc giữ lại `X-Request-Id`; nếu client gửi giá trị không hợp lệ hoặc thiếu, Gateway tạo UUIDv4 mới.
+1. **Correlation ID & Tracing:** FastAPI Middleware tự động gán hoặc giữ lại `X-Request-Id`; nếu client gửi giá trị không hợp lệ hoặc thiếu, Gateway tạo mã ngắn REQ-xxxxxxxx mới.
 2. **Security & Transport:** Middleware kiểm tra HTTPS/TLS, CORS (cho phép Web Client `:3000` và Web Admin `:3001`), giới hạn kích thước request payload và kiểm tra header `Content-Type: application/json`.
 3. **Rate Limiting:** Áp dụng rate limiting bất đồng bộ qua Redis (`redis-py` asyncio) theo IP, user ID và route group.
 4. **JWT Verification Dependency (`Depends(get_current_user)`):** Với các route protected, dependency xác minh chữ ký RSA public key (RS256), `iss`, `aud`, `exp`, `nbf` và kiểm tra blacklist token trên Redis (`jti`).
@@ -48,7 +48,7 @@ Access token có thời hạn 15 phút; refresh token có thời hạn 7 ngày. 
 | `Authorization` | Route protected | `Bearer <JWT>` (RS256) |
 | `Content-Type` | Request có body | `application/json` |
 | `Accept` | Khuyến nghị | `application/json` |
-| `X-Request-Id` | Gateway tự tạo nếu thiếu | UUID, dùng để trace một HTTP request |
+| `X-Request-Id` | Gateway tự tạo nếu thiếu | Mã ngắn REQ-xxxxxxxx, dùng để trace một HTTP request |
 | `X-Correlation-Id` | Khuyến nghị | ID xuyên Saga/request chain |
 | `Idempotency-Key` | API payment | 16–100 ký tự, duy nhất trong phạm vi thao tác |
 | `If-Match` | Update có optimistic locking nếu service yêu cầu | ETag/version của resource hiện tại |
@@ -60,7 +60,8 @@ Response thành công và lỗi phải trả `X-Request-Id`; service không đư
 
 - Base URL public: `/api/v1`.
 - Resource dùng danh từ số nhiều, chữ thường, kebab-case khi cần: `/flight-search`, `/tier-rules`.
-- ID dùng UUID dạng canonical lowercase.
+- Khóa chính nội bộ của thực thể nghiệp vụ là số nguyên tự tăng. API nhận và trả mã có prefix theo loại thực thể để tránh nhầm lẫn: `USR-0001`, `APT-0001`, `AIR-0001`, `PLN-0001`, `FLT-0001`, `SEA-0001`, `BKG-0001`, `TKT-0001`, `PAY-0001`, `VCH-0001`, `TIR-0001`.
+- ID kỹ thuật phân tán (`requestId`, `eventId`, `messageId`, `sagaId`, `lockId`/`lockToken`) dùng mã định danh ngắn có prefix + 8 ký tự hex ngẫu nhiên (`SGA-A1B2C3D4`, `EVT-E5F6A7B8`, `LCK-1A2B3C4D`, `MSG-1A2B3C4D`, `REQ-1A2B3C4D`), loại bỏ hoàn toàn UUID 36 ký tự nhưng vẫn đảm bảo tính duy nhất phân tán.
 - Thời gian dùng ISO-8601 UTC, ví dụ `2026-09-10T08:30:00Z`.
 - Tiền dùng số thập phân dạng chuỗi hoặc number theo schema cụ thể; API không nhận `amount` từ client cho payment.
 - List endpoint dùng `page` bắt đầu từ 1, `pageSize` mặc định 20, tối đa 100, `sort` và `order` nếu endpoint cho phép.
@@ -114,7 +115,7 @@ Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -132,7 +133,7 @@ Response `503` nếu process đang graceful shutdown hoặc không đáp ứng:
     "details": []
   },
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -158,7 +159,7 @@ Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -241,13 +242,13 @@ Response `201`:
   "success": true,
   "message": "Registration successful",
   "data": {
-    "userId": "UUID",
+    "userId": "USR-0001",
     "email": "passenger@example.com",
     "status": "PENDING_VERIFICATION"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -270,13 +271,13 @@ Response `200`:
   "success": true,
   "message": "Email verified successfully",
   "data": {
-    "userId": "UUID",
+    "userId": "USR-0001",
     "status": "ACTIVE",
     "emailVerifiedAt": "ISO-8601"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -306,7 +307,7 @@ Response `200`:
     "refreshToken": "opaque-or-JWT-refresh-token",
     "refreshExpiresIn": 604800,
     "user": {
-      "id": "UUID",
+      "id": "USR-0001",
       "email": "passenger@example.com",
       "fullName": "Nguyen Van A",
       "role": "PASSENGER",
@@ -315,7 +316,7 @@ Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -373,11 +374,11 @@ Response `200` data:
 {
   "items": [
     {
-      "id": "UUID",
+      "id": "FLT-0001",
       "flightNumber": "VN123",
-      "airline": { "id": "UUID", "code": "VN", "name": "Example Airlines" },
-      "departure": { "airportId": "UUID", "iataCode": "HAN", "time": "ISO-8601" },
-      "arrival": { "airportId": "UUID", "iataCode": "SGN", "time": "ISO-8601" },
+      "airline": { "id": "AIR-0001", "code": "VN", "name": "Example Airlines" },
+      "departure": { "airportId": "APT-0001", "iataCode": "HAN", "time": "ISO-8601" },
+      "arrival": { "airportId": "APT-0002", "iataCode": "SGN", "time": "ISO-8601" },
       "status": "SCHEDULED",
       "prices": { "economy": "1200000.00", "business": "3500000.00" }
     }
@@ -411,7 +412,7 @@ Response `200`:
   "data": {
     "items": [
       {
-        "id": "UUID",
+        "id": "APT-0001",
         "iataCode": "HAN",
         "icaoCode": "VVNB",
         "name": "Noi Bai International Airport",
@@ -430,7 +431,7 @@ Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -438,14 +439,14 @@ Errors: `400 VALIDATION_ERROR` nếu query sai.
 
 **GET `/api/v1/airports/{airportId}`** — `ADMIN`
 
-Path: `airportId` là UUID. Response `200`:
+Path: `airportId` dạng `APT-0001`. Response `200`:
 
 ```json
 {
   "success": true,
   "message": "Airport retrieved successfully",
   "data": {
-    "id": "UUID",
+    "id": "APT-0001",
     "iataCode": "HAN",
     "icaoCode": "VVNB",
     "name": "Noi Bai International Airport",
@@ -458,7 +459,7 @@ Path: `airportId` là UUID. Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -486,7 +487,7 @@ Server đặt `status = ACTIVE`. Response `201`:
   "success": true,
   "message": "Airport created successfully",
   "data": {
-    "id": "UUID",
+    "id": "APT-0001",
     "iataCode": "HAN",
     "icaoCode": "VVNB",
     "name": "Noi Bai International Airport",
@@ -499,7 +500,7 @@ Server đặt `status = ACTIVE`. Response `201`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -545,7 +546,7 @@ Query: `page`, `pageSize`, `keyword`, `country`, `status`, `includeDeleted`. Res
 
 ```json
 {
-  "id": "UUID",
+  "id": "AIR-0001",
   "code": "VN",
   "name": "Example Airlines",
   "country": "Vietnam",
@@ -557,14 +558,14 @@ Query: `page`, `pageSize`, `keyword`, `country`, `status`, `includeDeleted`. Res
 
 **GET `/api/v1/airlines/{airlineId}`** — `ADMIN`
 
-Path: `airlineId` UUID. Response `200`:
+Path: `airlineId` dạng `AIR-0001`. Response `200`:
 
 ```json
 {
   "success": true,
   "message": "Airline retrieved successfully",
   "data": {
-    "id": "UUID",
+    "id": "AIR-0001",
     "code": "VN",
     "name": "Example Airlines",
     "country": "Vietnam",
@@ -574,7 +575,7 @@ Path: `airlineId` UUID. Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -632,8 +633,8 @@ Query: `page`, `pageSize`, `airlineId`, `status`, `keyword`, `includeDeleted`. R
 
 ```json
 {
-  "id": "UUID",
-  "airlineId": "UUID",
+  "id": "PLN-0001",
+  "airlineId": "AIR-0001",
   "registrationCode": "VN-A123",
   "maxSeats": 180,
   "cabinLayout": {
@@ -649,15 +650,15 @@ Query: `page`, `pageSize`, `airlineId`, `status`, `keyword`, `includeDeleted`. R
 
 **GET `/api/v1/planes/{planeId}`** — `ADMIN`
 
-Path: `planeId` UUID. Response `200`:
+Path: `planeId` dạng `PLN-0001`. Response `200`:
 
 ```json
 {
   "success": true,
   "message": "Plane retrieved successfully",
   "data": {
-    "id": "UUID",
-    "airlineId": "UUID",
+    "id": "PLN-0001",
+    "airlineId": "AIR-0001",
     "registrationCode": "VN-A123",
     "maxSeats": 180,
     "cabinLayout": {},
@@ -667,7 +668,7 @@ Path: `planeId` UUID. Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -679,7 +680,7 @@ Request:
 
 ```json
 {
-  "airlineId": "UUID",
+  "airlineId": "AIR-0001",
   "registrationCode": "VN-A123",
   "maxSeats": 180,
   "cabinLayout": {
@@ -698,7 +699,7 @@ Request:
 
 ```json
 {
-  "airlineId": "UUID",
+  "airlineId": "AIR-0001",
   "registrationCode": "VN-A123",
   "maxSeats": 180,
   "cabinLayout": {
@@ -741,12 +742,12 @@ Query: `page`, `pageSize`, `flightNumber`, `airlineId`, `planeId`, `departureAir
   "data": {
     "items": [
       {
-        "id": "UUID",
+        "id": "FLT-0001",
         "flightNumber": "VN123",
-        "airlineId": "UUID",
-        "planeId": "UUID",
-        "departureAirportId": "UUID",
-        "arrivalAirportId": "UUID",
+        "airlineId": "AIR-0001",
+        "planeId": "PLN-0001",
+        "departureAirportId": "APT-0001",
+        "arrivalAirportId": "APT-0002",
         "departureTime": "ISO-8601",
         "arrivalTime": "ISO-8601",
         "status": "SCHEDULED",
@@ -761,7 +762,7 @@ Query: `page`, `pageSize`, `flightNumber`, `airlineId`, `planeId`, `departureAir
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -772,10 +773,10 @@ Request:
 ```json
 {
   "flightNumber": "VN123",
-  "airlineId": "UUID",
-  "planeId": "UUID",
-  "departureAirportId": "UUID",
-  "arrivalAirportId": "UUID",
+  "airlineId": "AIR-0001",
+  "planeId": "PLN-0001",
+  "departureAirportId": "APT-0001",
+  "arrivalAirportId": "APT-0002",
   "departureTime": "2026-10-01T08:00:00Z",
   "arrivalTime": "2026-10-01T10:15:00Z",
   "basePriceEconomy": "1200000.00",
@@ -790,7 +791,7 @@ Server đặt `status = SCHEDULED`, sinh flight ID và phát event tạo seat �
   "success": true,
   "message": "Flight created successfully",
   "data": {
-    "id": "UUID",
+    "id": "FLT-0001",
     "flightNumber": "VN123",
     "status": "SCHEDULED",
     "departureTime": "ISO-8601",
@@ -800,7 +801,7 @@ Server đặt `status = SCHEDULED`, sinh flight ID và phát event tạo seat �
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -849,10 +850,10 @@ Response data:
 
 ```json
 {
-  "flightId": "UUID",
+  "flightId": "FLT-0001",
   "items": [
     {
-      "id": "UUID",
+      "id": "SEA-0001",
       "seatNumber": "12A",
       "cabinClass": "ECONOMY",
       "status": "AVAILABLE",
@@ -870,9 +871,9 @@ Request:
 
 ```json
 {
-  "flightId": "UUID",
+  "flightId": "FLT-0001",
   "seatNumbers": ["12A", "12B"],
-  "sessionId": "UUID"
+  "sessionId": "SES-A1B2C3D4"
 }
 ```
 
@@ -885,14 +886,14 @@ Response `201`:
   "success": true,
   "message": "Seats locked successfully",
   "data": {
-    "lockId": "UUID",
-    "flightId": "UUID",
+    "lockId": "LCK-A1B2C3D4",
+    "flightId": "FLT-0001",
     "seatNumbers": ["12A", "12B"],
     "expiresAt": "ISO-8601"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -909,8 +910,8 @@ Request:
 
 ```json
 {
-  "flightId": "UUID",
-  "seatLockId": "UUID",
+  "flightId": "FLT-0001",
+  "seatLockId": "LCK-A1B2C3D4",
   "passengers": [
     {
       "fullName": "Nguyen Van A",
@@ -929,21 +930,21 @@ Response `201`:
   "success": true,
   "message": "Booking created successfully",
   "data": {
-    "id": "UUID",
-    "userId": "UUID",
-    "flightId": "UUID",
+    "id": "BKG-0001",
+    "userId": "USR-0001",
+    "flightId": "FLT-0001",
     "status": "PENDING_PAYMENT",
     "subtotalAmount": "1200000.00",
     "discountAmount": "100000.00",
     "totalAmount": "1100000.00",
-    "sagaId": "UUID",
+    "sagaId": "SGA-A1B2C3D4",
     "expiresAt": "ISO-8601",
     "paymentDeadline": "ISO-8601",
     "tickets": []
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -988,7 +989,7 @@ Request:
 
 ```json
 {
-  "bookingId": "UUID",
+  "bookingId": "BKG-0001",
   "method": "VNPAY"
 }
 ```
@@ -999,8 +1000,8 @@ Response `201`:
 
 ```json
 {
-  "paymentId": "UUID",
-  "bookingId": "UUID",
+  "paymentId": "PAY-0001",
+  "bookingId": "BKG-0001",
   "amount": "1200000.00",
   "method": "VNPAY",
   "status": "PROCESSING",
@@ -1060,7 +1061,7 @@ Adjustment request:
   "type": "EARN",
   "points": 100,
   "reason": "MANUAL_CORRECTION",
-  "referenceId": "UUID"
+  "referenceId": "REF-A1B2C3D4"
 }
 ```
 
@@ -1085,7 +1086,7 @@ Validate request:
 ```json
 {
   "code": "WELCOME10",
-  "bookingId": "UUID"
+  "bookingId": "BKG-0001"
 }
 ```
 
@@ -1180,9 +1181,12 @@ Toàn bộ giao tiếp đồng bộ liên service được thực hiện trực 
 | Booking (`:8082`) | Flight Catalog (`:8081`) | `GET /internal/flights/{flightId}/seats-source` | Path: `flightId` | Lấy sơ đồ cấu hình ghế gốc từ máy bay để khởi tạo ghế |
 | Booking (`:8082`) | Identity (`:8085`) | `GET /internal/users/{userId}` | Path: `userId` | Xác minh thông tin user khi tạo booking |
 | Booking (`:8082`) | Loyalty (`:8084`) | `POST /internal/vouchers/apply` | Body: `voucherCode`, `bookingId`, `userId`, `amount` | Xác thực và áp dụng voucher trong luồng đặt vé |
-| Booking (`:8082`) | Loyalty (`:8084`) | `POST /internal/vouchers/restore` | Body: `voucherId`, `sagaId`, `reason` | Khôi phục voucher khi Saga bồi hoàn |
+| Booking (`:8082`) | Loyalty (`:8084`) | `POST /internal/vouchers/restore` | Body: `voucherId`, `bookingId`, `sagaId`, `reason` | Khôi phục voucher khi Saga bồi hoàn; `bookingId` phải khớp booking đã dùng voucher |
 | Booking (`:8082`) | Payment (`:8083`) | `POST /internal/payments/create` | Body: `bookingId`, `amount`, `idempotencyKey` | Khởi tạo phiên thanh toán từ Saga Orchestrator |
 | Payment (`:8083`) | Booking (`:8082`) | `GET /internal/bookings/{bookingId}/price` | Path: `bookingId` | Xác thực số tiền cố định (Fixed Price) trước khi cho phép thanh toán |
+| Booking (`:8082`) | Identity & Notification (`:8085`) | `POST /internal/notifications/ticket` | Body: thông tin e-ticket, `eventId`, `userId`; headers nội bộ | Gửi e-ticket qua SMTP và ghi notification log idempotent |
+
+`POST /internal/notifications/ticket` trả `202` với `data.accepted=true` và `eventId` sau khi xếp tác vụ nền. Kết quả SMTP cuối cùng được ghi `SENT` hoặc `FAILED` trong `notification_logs`; phản hồi `202` không được hiểu là SMTP đã gửi thành công.
 
 Internal response luôn dùng chuẩn Response Envelope chuẩn (`success`, `data`, `error`, `requestId`), kèm header `X-Correlation-Id`, timeout và xử lý ngoại lệ chặt chẽ.
 
@@ -1207,7 +1211,7 @@ Các resource mutable có thể trả:
 
 ```json
 {
-  "id": "UUID",
+  "id": "USR-0001",
   "createdAt": "ISO-8601",
   "updatedAt": "ISO-8601",
   "status": "ENUM"
@@ -1247,7 +1251,7 @@ Response `200` dùng payload token đầy đủ:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1266,7 +1270,7 @@ Request không có body. Response `200`:
   "success": true,
   "message": "Profile retrieved successfully",
   "data": {
-    "id": "UUID",
+    "id": "USR-0001",
     "email": "passenger@example.com",
     "fullName": "Nguyen Van A",
     "phone": "+84901234567",
@@ -1278,7 +1282,7 @@ Request không có body. Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1333,7 +1337,7 @@ Response `202`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1359,7 +1363,7 @@ Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1391,13 +1395,13 @@ Giá trị role trong endpoint này: `PASSENGER` hoặc `GATE_AGENT`; `PASSENGER
   "success": true,
   "message": "User role updated successfully",
   "data": {
-    "userId": "UUID",
+    "userId": "USR-0001",
     "role": "GATE_AGENT",
     "updatedAt": "ISO-8601"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1435,19 +1439,19 @@ Request không có body. Response `200`:
   "success": true,
   "message": "Booking retrieved successfully",
   "data": {
-    "id": "UUID",
-    "flightId": "UUID",
+    "id": "BKG-0001",
+    "flightId": "FLT-0001",
     "status": "PENDING_PAYMENT",
     "subtotalAmount": "1200000.00",
     "discountAmount": "100000.00",
     "totalAmount": "1100000.00",
     "expiresAt": "ISO-8601",
-    "sagaId": "UUID",
+    "sagaId": "SGA-A1B2C3D4",
     "tickets": []
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1468,14 +1472,14 @@ Response `202`:
   "success": true,
   "message": "Booking cancellation started",
   "data": {
-    "bookingId": "UUID",
+    "bookingId": "BKG-0001",
     "bookingStatus": "PENDING_PAYMENT",
     "operationStatus": "COMPENSATING",
     "compensationStarted": true
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1490,16 +1494,16 @@ Request không có body. Response `200`:
   "success": true,
   "message": "Booking status retrieved successfully",
   "data": {
-    "bookingId": "UUID",
+    "bookingId": "BKG-0001",
     "bookingStatus": "PENDING_PAYMENT",
-    "sagaId": "UUID",
+    "sagaId": "SGA-A1B2C3D4",
     "sagaStatus": "IN_PROGRESS",
     "currentStep": "PAYMENT_PROCESSING",
     "expiresAt": "ISO-8601"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1520,9 +1524,9 @@ Request không có body. Response `200`:
   "success": true,
   "message": "Ticket retrieved successfully",
   "data": {
-    "ticketId": "UUID",
+    "ticketId": "TKT-0001",
     "pnrCode": "ABC123XYZ",
-    "flightId": "UUID",
+    "flightId": "FLT-0001",
     "passenger": {
       "fullName": "Nguyen Van A"
     },
@@ -1532,7 +1536,7 @@ Request không có body. Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1546,7 +1550,7 @@ Request:
 {
   "pnrCode": "ABC123XYZ",
   "qrCode": "signed-qr-payload",
-  "flightId": "UUID"
+  "flightId": "FLT-0001"
 }
 ```
 
@@ -1558,7 +1562,7 @@ Response `200`:
   "message": "Ticket verification completed",
   "data": {
     "valid": true,
-    "ticketId": "UUID",
+    "ticketId": "TKT-0001",
     "pnrCode": "ABC123XYZ",
     "ticketStatus": "ISSUED",
     "passengerName": "Nguyen Van A",
@@ -1567,7 +1571,7 @@ Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1592,7 +1596,7 @@ Response `200`:
   "success": true,
   "message": "Ticket upgraded successfully",
   "data": {
-    "ticketId": "UUID",
+    "ticketId": "TKT-0001",
     "oldSeatNumber": "12A",
     "seatNumber": "2A",
     "cabinClass": "BUSINESS",
@@ -1600,7 +1604,7 @@ Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1615,13 +1619,13 @@ Request không có body. Response `200`:
   "success": true,
   "message": "Ticket marked as used",
   "data": {
-    "ticketId": "UUID",
+    "ticketId": "TKT-0001",
     "status": "USED",
     "usedAt": "ISO-8601"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1636,8 +1640,8 @@ Request không có body. Response `200`:
   "success": true,
   "message": "Payment retrieved successfully",
   "data": {
-    "paymentId": "UUID",
-    "bookingId": "UUID",
+    "paymentId": "PAY-0001",
+    "bookingId": "BKG-0001",
     "amount": "1200000.00",
     "method": "VNPAY",
     "status": "PROCESSING",
@@ -1646,7 +1650,7 @@ Request không có body. Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1661,15 +1665,15 @@ Request không có body. Response `200` trả payment summary trong payload fenc
   "success": true,
   "message": "Booking payment retrieved successfully",
   "data": {
-    "paymentId": "UUID",
-    "bookingId": "UUID",
+    "paymentId": "PAY-0001",
+    "bookingId": "BKG-0001",
     "amount": "1200000.00",
     "status": "PROCESSING",
     "expiresAt": "ISO-8601"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1692,13 +1696,13 @@ Response `200`:
   "success": true,
   "message": "Payment cancelled successfully",
   "data": {
-    "paymentId": "UUID",
+    "paymentId": "PAY-0001",
     "status": "CANCELLED",
     "cancelledAt": "ISO-8601"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1721,13 +1725,13 @@ Response `202`:
   "success": true,
   "message": "Refund request accepted",
   "data": {
-    "paymentId": "UUID",
+    "paymentId": "PAY-0001",
     "status": "REFUNDED",
-    "refundReference": "UUID"
+    "refundReference": "REF-A1B2C3D4"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1747,7 +1751,7 @@ Request body phụ thuộc provider; bắt buộc chữ ký provider và provide
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1764,14 +1768,14 @@ Các GET này không có request body. Response loyalty summary:
   "success": true,
   "message": "Loyalty member retrieved successfully",
   "data": {
-    "userId": "UUID",
+    "userId": "USR-0001",
     "tier": "SILVER",
     "pointsBalance": 1200,
     "updatedAt": "ISO-8601"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1786,16 +1790,16 @@ Request dùng schema adjustment ở mục 7.1. Response `201`:
   "success": true,
   "message": "Loyalty adjustment recorded",
   "data": {
-    "userId": "UUID",
+    "userId": "USR-0001",
     "type": "EARN",
     "points": 100,
     "balanceAfter": 1300,
-    "referenceId": "UUID",
+    "referenceId": "REF-A1B2C3D4",
     "timestamp": "ISO-8601"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1810,17 +1814,17 @@ Không có request body. Response `200`:
   "success": true,
   "message": "Voucher retrieved successfully",
   "data": {
-    "id": "UUID",
+    "id": "VCH-0001",
     "code": "WELCOME10",
     "discountType": "PERCENT",
     "discountValue": "10.00",
     "status": "AVAILABLE",
     "expiresAt": "ISO-8601",
-    "ownerUserId": "UUID"
+    "ownerUserId": "USR-0001"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1835,7 +1839,7 @@ Request dùng schema validate ở mục 7.2. Response `200`:
   "success": true,
   "message": "Voucher is valid",
   "data": {
-    "voucherId": "UUID",
+    "voucherId": "VCH-0001",
     "code": "WELCOME10",
     "discountType": "PERCENT",
     "discountValue": "10.00",
@@ -1843,7 +1847,7 @@ Request dùng schema validate ở mục 7.2. Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1866,17 +1870,17 @@ Response `201`:
   "success": true,
   "message": "Voucher redeemed successfully",
   "data": {
-    "voucherId": "UUID",
+    "voucherId": "VCH-0001",
     "code": "REWARD500",
     "pointsSpent": 500,
     "remainingPoints": 700,
     "status": "AVAILABLE",
     "expiresAt": "ISO-8601",
-    "ledgerReference": "UUID"
+    "ledgerReference": "LED-A1B2C3D4"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1891,7 +1895,7 @@ Request:
   "code": "WELCOME10",
   "discountType": "PERCENT",
   "discountValue": "10.00",
-  "ownerUserId": "UUID",
+  "ownerUserId": "USR-0001",
   "expiresAt": "2026-12-31T23:59:59Z"
 }
 ```
@@ -1903,7 +1907,7 @@ Response `201` trả voucher đầy đủ trong payload fenced:
   "success": true,
   "message": "Voucher created successfully",
   "data": {
-    "id": "UUID",
+    "id": "VCH-0001",
     "code": "WELCOME10",
     "discountType": "PERCENT",
     "discountValue": "10.00",
@@ -1912,7 +1916,7 @@ Response `201` trả voucher đầy đủ trong payload fenced:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1940,13 +1944,13 @@ Response `202`:
   "success": true,
   "message": "Bulk voucher issuance queued",
   "data": {
-    "campaignId": "UUID",
+    "campaignId": "CMP-A1B2C3D4",
     "quantity": 100,
     "status": "PROCESSING"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1970,13 +1974,13 @@ Response `200`:
   "success": true,
   "message": "Voucher status updated successfully",
   "data": {
-    "voucherId": "UUID",
+    "voucherId": "VCH-0001",
     "status": "CANCELLED",
     "updatedAt": "ISO-8601"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -1997,7 +2001,7 @@ Request không có body. Response `200`:
   "data": {
     "items": [
       {
-        "id": "UUID",
+        "id": "TIR-0001",
         "tier": "GOLD",
         "minimumPoints": 10000,
         "minimumFlightMiles": 5000,
@@ -2007,7 +2011,7 @@ Request không có body. Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -2030,7 +2034,7 @@ Response `201`:
   "success": true,
   "message": "Tier rule created successfully",
   "data": {
-    "id": "UUID",
+    "id": "TIR-0001",
     "tier": "GOLD",
     "minimumPoints": 10000,
     "minimumFlightMiles": 5000,
@@ -2038,7 +2042,7 @@ Response `201`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -2083,7 +2087,7 @@ Không có request body. Response `200`:
   "success": true,
   "message": "Notification retrieved successfully",
   "data": {
-    "id": "UUID",
+    "id": "NTF-0001",
     "channel": "EMAIL",
     "template": "TICKET_ISSUED",
     "status": "SENT",
@@ -2091,7 +2095,7 @@ Không có request body. Response `200`:
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -2119,13 +2123,13 @@ Response `201`:
   "success": true,
   "message": "Notification campaign created",
   "data": {
-    "campaignId": "UUID",
+    "campaignId": "CMP-A1B2C3D4",
     "status": "SCHEDULED",
     "scheduledAt": "ISO-8601"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -2138,12 +2142,12 @@ Request không có body. Response `202`:
   "success": true,
   "message": "Notification campaign queued",
   "data": {
-    "campaignId": "UUID",
+    "campaignId": "CMP-A1B2C3D4",
     "status": "QUEUED"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -2178,7 +2182,7 @@ Query bắt buộc `from`, `to`, tùy chọn `groupBy` (`airline`, `route`, `day
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -2196,11 +2200,11 @@ Query `from`, `to`, optional `flightId`. Request không có body. Response `200`
     "loadFactor": 0.75,
     "from": "ISO-8601",
     "to": "ISO-8601",
-    "flightId": "UUID"
+    "flightId": "FLT-0001"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -2226,7 +2230,7 @@ Query `snapshotType`, `from`, `to`, `page`, `pageSize`. Giới hạn khoảng ng
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 
@@ -2251,12 +2255,12 @@ Response `202`:
   "success": true,
   "message": "Report rebuild queued",
   "data": {
-    "jobId": "UUID",
+    "jobId": "JOB-A1B2C3D4",
     "status": "QUEUED"
   },
   "error": null,
   "timestamp": "ISO-8601",
-  "requestId": "UUID"
+  "requestId": "REQ-A1B2C3D4"
 }
 ```
 

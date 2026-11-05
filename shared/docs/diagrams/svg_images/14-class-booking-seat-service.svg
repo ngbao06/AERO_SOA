@@ -174,9 +174,9 @@
       <text x="210" y="448" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«sqlalchemy model · table: bookings»</text>
       <text x="210" y="466" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">Booking</text>
       <line x1="40" y1="476" x2="380" y2="476" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
-      <text x="52" y="494" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- id: UUID {PK}</text>
-      <text x="52" y="511" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- userId: UUID</text>
-      <text x="52" y="528" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- flightId: UUID</text>
+      <text x="52" y="494" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- id: int {PK}</text>
+      <text x="52" y="511" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- userId: int / ShortID</text>
+      <text x="52" y="528" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- flightId: int / ShortID</text>
       <text x="52" y="545" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- status: BookingStatus</text>
       <text x="52" y="562" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- finalAmount: BigDecimal</text>
       <line x1="40" y1="574" x2="380" y2="574" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
@@ -189,7 +189,7 @@
       <text x="660" y="466" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">SagaInstanceState</text>
       <line x1="480" y1="476" x2="840" y2="476" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
       <text x="494" y="494" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- sagaId: String {PK}</text>
-      <text x="494" y="511" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- bookingId: UUID {unique}</text>
+      <text x="494" y="511" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- bookingId: int {unique}</text>
       <text x="494" y="528" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- state: SagaState</text>
       <text x="494" y="545" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- completedSteps: List&lt;String&gt;</text>
       <text x="494" y="562" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- compensationState: CompensationState</text>
@@ -200,7 +200,7 @@
       <text x="660" y="642" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«sqlalchemy model · table: seats»</text>
       <text x="660" y="660" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">Seat</text>
       <line x1="480" y1="670" x2="840" y2="670" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
-      <text x="494" y="688" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- id: UUID {PK} · flightId: UUID · seatNumber: String</text>
+      <text x="494" y="688" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- id: int {PK} · flightId: int / ShortID · seatNumber: String</text>
       <text x="494" y="705" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- seatClass: SeatClass · status: SeatStatus</text>
       <text x="494" y="722" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">- lockToken: String · lockedUntil: Instant</text>
       <text x="494" y="739" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#c8430e">- version: Long {@Version Optimistic Lock}</text>

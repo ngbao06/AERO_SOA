@@ -112,7 +112,7 @@
     <div class="diagram-container">
       <svg viewBox="0 0 1200 760" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="erd1-title erd1-desc">
         <title id="erd1-title">ERD Flight Catalog and Booking Seat Databases</title>
-        <desc id="erd1-desc">Entity-Relationship Diagram showing airports, airlines, planes, flights in flight_db and seats, bookings, tickets in booking_db with physical FKs and cross-service UUID references.</desc>
+        <desc id="erd1-desc">Entity-Relationship Diagram showing airports, airlines, planes, flights in flight_db and seats, bookings, tickets in booking_db with physical FKs and cross-service Short-ID references.</desc>
         <defs>
           <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
             <polygon points="0 0, 8 3, 0 6" fill="#52606d"/>
@@ -164,12 +164,12 @@
         <text x="300" y="412" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">1</text>
         <text x="332" y="412" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="end">0..*</text>
 
-        <!-- FLIGHTS (1) .. (0..N) SEATS (Cross-DB External UUID) -->
+        <!-- FLIGHTS (1) .. (0..N) SEATS (Cross-DB External Reference) -->
         <path d="M 588 380 H 612 Q 620 380 620 372 V 164 Q 620 156 628 156 H 656" fill="none" stroke="#07509e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
         <rect x="576" y="244" width="88" height="14" rx="2" fill="#f7f9fa"/>
         <text x="620" y="254" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">EXT: flight_id</text>
 
-        <!-- FLIGHTS (1) .. (0..N) BOOKINGS (Cross-DB External UUID) -->
+        <!-- FLIGHTS (1) .. (0..N) BOOKINGS (Cross-DB External Reference) -->
         <line x1="588" y1="452" x2="656" y2="452" stroke="#07509e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
 
         <!-- BOOKINGS (1) ── (1..N) TICKETS (Focal Physical FK) -->
@@ -194,7 +194,7 @@
         <text x="74" y="81" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">ENTITY</text>
         <text x="180" y="82" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">airlines</text>
         <line x1="44" y1="92" x2="292" y2="92" stroke="rgba(28,36,48,0.14)" stroke-width="1"/>
-        <text x="56" y="110" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
+        <text x="56" y="110" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
         <text x="56" y="126" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  code : VARCHAR(10) [UK]</text>
         <text x="56" y="142" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  name : VARCHAR(150)</text>
         <text x="56" y="158" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  country : VARCHAR(100)</text>
@@ -210,7 +210,7 @@
         <text x="370" y="81" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">ENTITY</text>
         <text x="476" y="82" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">airports</text>
         <line x1="340" y1="92" x2="588" y2="92" stroke="rgba(28,36,48,0.14)" stroke-width="1"/>
-        <text x="352" y="110" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
+        <text x="352" y="110" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
         <text x="352" y="126" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  iata_code : CHAR(3) [UK]</text>
         <text x="352" y="142" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  icao_code : CHAR(4) [UK]</text>
         <text x="352" y="158" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  name : VARCHAR(200)</text>
@@ -227,8 +227,8 @@
         <text x="74" y="321" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">ENTITY</text>
         <text x="180" y="322" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">planes</text>
         <line x1="44" y1="332" x2="292" y2="332" stroke="rgba(28,36,48,0.14)" stroke-width="1"/>
-        <text x="56" y="350" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
-        <text x="56" y="366" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ airline_id : UUID (FK)</text>
+        <text x="56" y="350" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
+        <text x="56" y="366" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ airline_id : INTEGER (FK)</text>
         <text x="56" y="382" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  registration_code : VARCHAR [UK]</text>
         <text x="56" y="398" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  model : VARCHAR(120)</text>
         <text x="56" y="414" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  max_seats : INTEGER (&gt; 0)</text>
@@ -243,12 +243,12 @@
         <text x="370" y="337" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">ROOT</text>
         <text x="476" y="338" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">flights</text>
         <line x1="340" y1="348" x2="588" y2="348" stroke="rgba(28,36,48,0.14)" stroke-width="1"/>
-        <text x="352" y="366" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
+        <text x="352" y="366" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
         <text x="352" y="382" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  flight_number : VARCHAR(20)</text>
-        <text x="352" y="398" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ airline_id : UUID (FK)</text>
-        <text x="352" y="414" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ plane_id : UUID (FK)</text>
-        <text x="352" y="430" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ departure_airport_id : UUID (FK)</text>
-        <text x="352" y="446" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ arrival_airport_id : UUID (FK)</text>
+        <text x="352" y="398" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ airline_id : INTEGER (FK)</text>
+        <text x="352" y="414" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ plane_id : INTEGER (FK)</text>
+        <text x="352" y="430" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ departure_airport_id : INTEGER (FK)</text>
+        <text x="352" y="446" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ arrival_airport_id : INTEGER (FK)</text>
         <text x="352" y="462" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  departure_time : TIMESTAMPTZ</text>
         <text x="352" y="478" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  arrival_time : TIMESTAMPTZ</text>
         <text x="352" y="494" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  status : flight_status</text>
@@ -263,12 +263,12 @@
         <text x="686" y="81" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">LOCKED</text>
         <text x="792" y="82" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">seats</text>
         <line x1="656" y1="92" x2="904" y2="92" stroke="rgba(200,67,14,0.25)" stroke-width="1"/>
-        <text x="668" y="110" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
-        <text x="668" y="126" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ flight_id : UUID (EXT REF)</text>
+        <text x="668" y="110" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
+        <text x="668" y="126" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ flight_id : INTEGER (EXT REF)</text>
         <text x="668" y="142" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  seat_number : VARCHAR(10)</text>
         <text x="668" y="158" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  cabin_class : cabin_class</text>
         <text x="668" y="174" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  status : seat_status</text>
-        <text x="668" y="190" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  lock_token : UUID (Owner Token)</text>
+        <text x="668" y="190" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  lock_token : VARCHAR(64) (Lock Token)</text>
         <text x="668" y="206" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  locked_until : TIMESTAMPTZ (5m)</text>
         <text x="668" y="222" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  version : BIGINT (@Version)</text>
         <text x="668" y="238" fill="#334e68" font-size="9" font-family="'Geist Mono', monospace">  UQ(flight_id, seat_number)</text>
@@ -281,15 +281,15 @@
         <text x="686" y="353" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">ROOT</text>
         <text x="792" y="354" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">bookings</text>
         <line x1="656" y1="364" x2="904" y2="364" stroke="rgba(200,67,14,0.25)" stroke-width="1"/>
-        <text x="668" y="382" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
-        <text x="668" y="398" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ user_id : UUID (EXT REF)</text>
-        <text x="668" y="414" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ flight_id : UUID (EXT REF)</text>
-        <text x="668" y="430" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ voucher_id : UUID (EXT REF)</text>
+        <text x="668" y="382" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
+        <text x="668" y="398" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ user_id : INTEGER (EXT REF)</text>
+        <text x="668" y="414" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ flight_id : INTEGER (EXT REF)</text>
+        <text x="668" y="430" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ voucher_id : INTEGER (EXT REF)</text>
         <text x="668" y="446" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  status : booking_status</text>
         <text x="668" y="462" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  subtotal_amount : NUMERIC(12,2)</text>
         <text x="668" y="478" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  discount_amount : NUMERIC(12,2)</text>
         <text x="668" y="494" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  total_amount : NUMERIC(12,2)</text>
-        <text x="668" y="510" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  saga_id : UUID [UK]</text>
+        <text x="668" y="510" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  saga_id : VARCHAR(32) [UK]</text>
         <text x="668" y="526" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  expires_at : TIMESTAMPTZ</text>
         <text x="668" y="542" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  created_at : TIMESTAMPTZ</text>
         <text x="668" y="558" fill="#334e68" font-size="9" font-family="'Geist Mono', monospace">  deleted_at : TIMESTAMPTZ</text>
@@ -301,9 +301,9 @@
         <text x="986" y="353" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">ENTITY</text>
         <text x="1068" y="354" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">tickets</text>
         <line x1="956" y1="364" x2="1164" y2="364" stroke="rgba(28,36,48,0.14)" stroke-width="1"/>
-        <text x="968" y="382" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
-        <text x="968" y="398" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ booking_id : UUID (FK)</text>
-        <text x="968" y="414" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ seat_id : UUID (FK)</text>
+        <text x="968" y="382" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
+        <text x="968" y="398" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ booking_id : INTEGER (FK)</text>
+        <text x="968" y="414" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ seat_id : INTEGER (FK)</text>
         <text x="968" y="430" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  pnr_code : VARCHAR(12) [UK]</text>
         <text x="968" y="446" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  status : ticket_status</text>
         <text x="968" y="462" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  cabin_class : cabin_class</text>
@@ -330,7 +330,7 @@
         <text x="552" y="724" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Intra-Database Foreign Key (→)</text>
 
         <line x1="744" y1="720" x2="772" y2="720" stroke="#07509e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
-        <text x="780" y="724" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Cross-Service UUID Reference (⇢, No SQL FK)</text>
+        <text x="780" y="724" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Cross-Service Short-ID Ref (⇢, No SQL FK)</text>
 
         <text x="1044" y="724" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># PK   [UK] Unique</text>
       </svg>

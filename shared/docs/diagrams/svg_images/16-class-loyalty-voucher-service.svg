@@ -168,8 +168,8 @@
       <text x="655" y="378" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«sqlalchemy model · loyalty_members»</text>
       <text x="655" y="396" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">LoyaltyMember</text>
       <line x1="470" y1="406" x2="840" y2="406" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
-      <text x="484" y="426" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ id: UUID {PK}</text>
-      <text x="484" y="444" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ user_id: UUID {UK}</text>
+      <text x="484" y="426" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ id: int {PK}</text>
+      <text x="484" y="444" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ user_id: int {UK}</text>
       <text x="484" y="462" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ tier_name: str {FK → tier_rules.tier_name}</text>
       <text x="484" y="480" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ points_balance: int (&gt;= 0)</text>
       <text x="484" y="498" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ total_flights: int · tier_updated_at: datetime</text>
@@ -194,10 +194,10 @@
       <text x="210" y="598" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«sqlalchemy model · vouchers»</text>
       <text x="210" y="616" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">Voucher</text>
       <line x1="40" y1="626" x2="380" y2="626" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
-      <text x="52" y="644" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ id: UUID {PK} · code: str {UK}</text>
+      <text x="52" y="644" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ id: int {PK} · code: str {UK}</text>
       <text x="52" y="661" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ discount_type: str (PERCENTAGE|FIXED)</text>
       <text x="52" y="678" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ discount_value: Decimal · max_uses: int</text>
-      <text x="52" y="695" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ used_count: int · owner_user_id: UUID</text>
+      <text x="52" y="695" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ used_count: int · owner_user_id: int</text>
       <line x1="40" y1="707" x2="380" y2="707" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
       <text x="52" y="727" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ is_usable_for(user_id, amount): bool</text>
 

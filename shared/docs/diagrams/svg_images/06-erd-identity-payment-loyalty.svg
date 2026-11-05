@@ -71,7 +71,7 @@
         <!-- ===============================================================
              RELATIONSHIP LINES
              =============================================================== -->
-        <!-- USERS (1) .. (0..1) LOYALTY_MEMBERS (Cross-DB UUID) -->
+        <!-- USERS (1) .. (0..1) LOYALTY_MEMBERS (Cross-DB Ref) -->
         <line x1="160" y1="308" x2="160" y2="412" stroke="#07509e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d-06-erd-identity-payment-loyalty-arrow-link)"/>
         <rect x="168" y="344" width="84" height="14" rx="2" fill="#f7f9fa"/>
         <text x="210" y="354" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">EXT: user_id</text>
@@ -111,7 +111,7 @@
         <text x="70" y="77" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">ROOT</text>
         <text x="172" y="78" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">users</text>
         <line x1="40" y1="88" x2="284" y2="88" stroke="#1c2430" stroke-width="1" stroke-opacity="0.14"/>
-        <text x="52" y="106" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
+        <text x="52" y="106" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
         <text x="52" y="122" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  email : VARCHAR(255) [UK]</text>
         <text x="52" y="138" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  password_hash : VARCHAR</text>
         <text x="52" y="154" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  google_id : VARCHAR [UK]</text>
@@ -130,8 +130,8 @@
         <text x="70" y="429" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">ROOT</text>
         <text x="176" y="430" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">loyalty_members</text>
         <line x1="40" y1="440" x2="296" y2="440" stroke="#1c2430" stroke-width="1" stroke-opacity="0.14"/>
-        <text x="52" y="458" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
-        <text x="52" y="474" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ user_id : UUID [UK, EXT]</text>
+        <text x="52" y="458" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
+        <text x="52" y="474" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ user_id : INTEGER [UK, EXT]</text>
         <text x="52" y="490" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  tier : loyalty_tier</text>
         <text x="52" y="506" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  points_balance : INT (&gt;= 0)</text>
         <text x="52" y="522" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  updated_at : TIMESTAMPTZ</text>
@@ -142,7 +142,7 @@
         <rect x="40" y="584" width="256" height="84" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1"/>
         <text x="168" y="602" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">tier_rules (SILVER/GOLD/DIAMOND)</text>
         <line x1="40" y1="608" x2="296" y2="608" stroke="#1c2430" stroke-width="1" stroke-opacity="0.14"/>
-        <text x="52" y="624" fill="#1c2430" font-size="8" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK) · tier : loyalty_tier [UK]</text>
+        <text x="52" y="624" fill="#1c2430" font-size="8" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK) · tier : loyalty_tier [UK]</text>
         <text x="52" y="640" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">  minimum_points : INT · minimum_flight_miles : INT</text>
         <text x="52" y="656" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace">  status : tier_rule_status · deleted_at</text>
 
@@ -153,14 +153,14 @@
         <text x="350" y="429" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">ENTITY</text>
         <text x="452" y="430" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">vouchers</text>
         <line x1="320" y1="440" x2="564" y2="440" stroke="#c8430e" stroke-width="1" stroke-opacity="0.25"/>
-        <text x="332" y="458" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
+        <text x="332" y="458" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
         <text x="332" y="474" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  code : VARCHAR(50) [UK]</text>
         <text x="332" y="490" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  discount_type : discount_type</text>
         <text x="332" y="506" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  discount_value : NUMERIC(12,2)</text>
         <text x="332" y="522" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  status : voucher_status</text>
         <text x="332" y="538" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  expires_at : TIMESTAMPTZ</text>
-        <text x="332" y="554" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ owner_user_id : UUID (EXT)</text>
-        <text x="332" y="570" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ used_by_booking_id : UUID</text>
+        <text x="332" y="554" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ owner_user_id : INTEGER (EXT)</text>
+        <text x="332" y="570" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ used_by_booking_id : INTEGER (EXT)</text>
         <text x="332" y="586" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  used_at : TIMESTAMPTZ</text>
         <text x="332" y="602" fill="#334e68" font-size="9" font-family="'Geist Mono', monospace">  deleted_at : TIMESTAMPTZ</text>
 
@@ -171,8 +171,8 @@
         <text x="662" y="77" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">ROOT</text>
         <text x="764" y="78" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">payments</text>
         <line x1="632" y1="88" x2="880" y2="88" stroke="#c8430e" stroke-width="1" stroke-opacity="0.25"/>
-        <text x="644" y="106" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
-        <text x="644" y="122" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ booking_id : UUID (EXT REF)</text>
+        <text x="644" y="106" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
+        <text x="644" y="122" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ booking_id : INTEGER (EXT REF)</text>
         <text x="644" y="138" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  idempotency_key : VARCHAR [UK]</text>
         <text x="644" y="154" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  amount : NUMERIC(12,2)</text>
         <text x="644" y="170" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  method : payment_method</text>
@@ -189,8 +189,8 @@
         <text x="970" y="77" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">AUDIT</text>
         <text x="1064" y="78" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">payment_transactions</text>
         <line x1="940" y1="88" x2="1160" y2="88" stroke="#1c2430" stroke-width="1" stroke-opacity="0.14"/>
-        <text x="952" y="106" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
-        <text x="952" y="122" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ payment_id : UUID (FK)</text>
+        <text x="952" y="106" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
+        <text x="952" y="122" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ payment_id : INTEGER (FK)</text>
         <text x="952" y="138" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  type : transaction_type</text>
         <text x="952" y="154" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  amount : NUMERIC(12,2)</text>
         <text x="952" y="170" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  status : transaction_status</text>
@@ -205,8 +205,8 @@
         <text x="662" y="429" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">ENTITY</text>
         <text x="764" y="430" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">refunds</text>
         <line x1="632" y1="440" x2="880" y2="440" stroke="#1c2430" stroke-width="1" stroke-opacity="0.14"/>
-        <text x="644" y="458" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
-        <text x="644" y="474" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ payment_id : UUID [FK, UK]</text>
+        <text x="644" y="458" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
+        <text x="644" y="474" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ payment_id : INTEGER [FK, UK]</text>
         <text x="644" y="490" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  amount : NUMERIC(12,2)</text>
         <text x="644" y="506" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  reason : VARCHAR(500)</text>
         <text x="644" y="522" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  status : refund_status</text>
@@ -221,9 +221,9 @@
         <text x="972" y="397" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">OUTBOX</text>
         <text x="1064" y="398" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">outbox_events</text>
         <line x1="940" y1="408" x2="1160" y2="408" stroke="#1c2430" stroke-width="1" stroke-opacity="0.14"/>
-        <text x="952" y="426" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : UUID (PK)</text>
+        <text x="952" y="426" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># id : INTEGER (PK)</text>
         <text x="952" y="442" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  aggregate_type : VARCHAR</text>
-        <text x="952" y="458" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ aggregate_id : UUID</text>
+        <text x="952" y="458" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">→ aggregate_id : VARCHAR(64)</text>
         <text x="952" y="474" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  event_type : VARCHAR</text>
         <text x="952" y="490" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  routing_key : VARCHAR</text>
         <text x="952" y="506" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  payload : JSONB</text>
@@ -247,5 +247,5 @@
         <text x="620" y="724" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">Physical FK (1-N / 1-1)</text>
 
         <line x1="772" y1="720" x2="800" y2="720" stroke="#07509e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#d-06-erd-identity-payment-loyalty-arrow-link)"/>
-        <text x="808" y="724" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">External Cross-Service UUID (⇢)</text>
+        <text x="808" y="724" fill="#52606d" font-size="9" font-family="'Geist', sans-serif">External Cross-Service Short-ID (⇢)</text>
       </svg>

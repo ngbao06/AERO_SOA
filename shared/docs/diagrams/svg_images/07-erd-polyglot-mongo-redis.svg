@@ -91,14 +91,14 @@
         <text x="70" y="77" fill="#c8430e" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle">SAGA</text>
         <text x="176" y="78" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">saga_instance_states</text>
         <line x1="40" y1="88" x2="284" y2="88" stroke="#c8430e" stroke-width="1" stroke-opacity="0.25"/>
-        <text x="52" y="106" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># _id / sagaId : UUID (PK)</text>
-        <text x="52" y="122" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ bookingId : UUID [UK]</text>
-        <text x="52" y="138" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ userId · flightId : UUID</text>
+        <text x="52" y="106" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># _id / sagaId : SGA-XXXX (PK)</text>
+        <text x="52" y="122" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ bookingId : Integer / BKG-XXXX [UK]</text>
+        <text x="52" y="138" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ userId · flightId : Integer / ShortID</text>
         <text x="52" y="154" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  state : String (SEATS_LOCKED...)</text>
         <text x="52" y="170" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  completedSteps : Array&lt;String&gt;</text>
         <text x="52" y="186" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  compensationState : String</text>
-        <text x="52" y="202" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  seatLockOwner : UUID</text>
-        <text x="52" y="218" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  paymentId · voucherId : UUID</text>
+        <text x="52" y="202" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  seatLockOwner : String (Token)</text>
+        <text x="52" y="218" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  paymentId · voucherId : Integer / ShortID</text>
         <text x="52" y="234" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  amountSnapshot : Decimal128</text>
         <text x="52" y="250" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  version : Long (@Version)</text>
         <text x="52" y="266" fill="#334e68" font-size="9" font-family="'Geist Mono', monospace">  attempts · nextRetryAt</text>
@@ -111,12 +111,12 @@
         <text x="184" y="366" fill="#1c2430" font-size="10" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">loyalty_transaction_history</text>
         <line x1="40" y1="376" x2="284" y2="376" stroke="#1c2430" stroke-width="1" stroke-opacity="0.14"/>
         <text x="52" y="394" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># _id : ObjectId (PK)</text>
-        <text x="52" y="410" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ user_id : UUID (Indexed)</text>
+        <text x="52" y="410" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ user_id : Integer / USR-XXXX (Indexed)</text>
         <text x="52" y="426" fill="#c8430e" font-size="9" font-family="'Geist Mono', monospace">  transaction_type : EARN|REDEEM</text>
         <text x="52" y="442" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  points_change : Integer</text>
         <text x="52" y="458" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  balance_after : Integer (&gt;= 0)</text>
-        <text x="52" y="474" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  booking_id : UUID</text>
-        <text x="52" y="490" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  voucher_id : UUID</text>
+        <text x="52" y="474" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  booking_id : Integer / BKG-XXXX</text>
+        <text x="52" y="490" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  voucher_id : Integer / VCH-XXXX</text>
         <text x="52" y="506" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  description : String</text>
         <text x="52" y="522" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  metadata : Object</text>
         <text x="52" y="538" fill="#334e68" font-size="9" font-family="'Geist Mono', monospace">  &lt;&lt;IMMUTABLE APPEND-ONLY&gt;&gt;</text>
@@ -143,9 +143,9 @@
         <text x="456" y="366" fill="#1c2430" font-size="11" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">voucher_audit_trail</text>
         <line x1="320" y1="376" x2="564" y2="376" stroke="#1c2430" stroke-width="1" stroke-opacity="0.14"/>
         <text x="332" y="394" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># _id : ObjectId (PK)</text>
-        <text x="332" y="410" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ voucherId : String (UUID)</text>
-        <text x="332" y="426" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ bookingId : String (UUID)</text>
-        <text x="332" y="442" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  sagaId : String (UUID)</text>
+        <text x="332" y="410" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ voucherId : Integer / VCH-XXXX</text>
+        <text x="332" y="426" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ bookingId : Integer / BKG-XXXX</text>
+        <text x="332" y="442" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  sagaId : String (SGA-XXXX)</text>
         <text x="332" y="458" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  action : APPLIED | RESTORED</text>
         <text x="332" y="474" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  status : USED | AVAILABLE | EXPIRED</text>
         <text x="332" y="490" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  operationKey : String</text>
@@ -178,7 +178,7 @@
         <line x1="912" y1="88" x2="1160" y2="88" stroke="#1c2430" stroke-width="1" stroke-opacity="0.14"/>
         <text x="924" y="106" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace"># _id : ObjectId (PK)</text>
         <text x="924" y="122" fill="#1c2430" font-size="9" font-weight="600" font-family="'Geist Mono', monospace">  event_id + channel [UK]</text>
-        <text x="924" y="138" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ user_id : UUID</text>
+        <text x="924" y="138" fill="#07509e" font-size="9" font-family="'Geist Mono', monospace">⇢ user_id : Integer / USR-XXXX</text>
         <text x="924" y="154" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  channel : EMAIL | WEBSOCKET</text>
         <text x="924" y="170" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  template : ETICKET | OTP | ...</text>
         <text x="924" y="186" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace">  status : SENT | FAILED</text>

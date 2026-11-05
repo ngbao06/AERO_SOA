@@ -9,7 +9,7 @@
 1. `booking-seat-service` sở hữu `saga_id`, trạng thái Saga và quyết định bước tiếp theo.
 2. Mỗi bước gồm một local transaction và một compensating action tương ứng.
 3. PostgreSQL là nguồn sự thật cho Booking, Seat, Ticket và Payment; MongoDB chỉ lưu Saga state/audit; Redis chỉ giữ lock, idempotency hoặc session theo ownership của từng service.
-4. Không service nào truy vấn database của service khác. UUID liên service là external reference.
+4. Không service nào truy vấn database của service khác. ID liên service là external reference (ví dụ BKG-0001, FLT-0001, USR-0001).
 5. Mọi command/event phải có `eventId` hoặc `commandId`, `sagaId`, `correlationId`, `causationId`, `occurredAt` và `eventVersion`.
 6. Consumer phải có Inbox/idempotency guard; publisher phải dùng Outbox hoặc cơ chế tương đương để không mất event sau khi local transaction đã commit.
 7. Retry RabbitMQ dùng exponential backoff. Message không xử lý được sau số lần retry cấu hình được thì vào DLQ; không tự động bỏ qua event nghiệp vụ.
@@ -55,19 +55,19 @@ Collection: `booking_db.saga_instance_states`.
 
 ```json
 {
-  "sagaId": "UUID",
-  "bookingId": "UUID",
-  "userId": "UUID",
-  "flightId": "UUID",
+  "sagaId": "SGA-A1B2C3D4",
+  "bookingId": "BKG-0001",
+  "userId": "USR-0001",
+  "flightId": "FLT-0001",
   "state": "PAYMENT_COMPLETED",
   "completedSteps": ["SEATS_LOCKED", "VOUCHER_APPLIED", "PAYMENT_COMPLETED"],
   "compensationState": null,
-  "seatLockOwner": "UUID",
-  "paymentId": "UUID",
-  "voucherId": "UUID",
+  "seatLockOwner": "sga_lock_a1b2c3d4",
+  "paymentId": "PAY-0001",
+  "voucherId": "VCH-0001",
   "amountSnapshot": "1250000.00",
-  "lastCommandId": "UUID",
-  "lastEventId": "UUID",
+  "lastCommandId": "CMD-C1D2E3F4",
+  "lastEventId": "EVT-E5F6A7B8",
   "attempts": 0,
   "nextRetryAt": "2026-09-11T08:30:00Z",
   "version": 4,
@@ -141,7 +141,7 @@ sequenceDiagram
 
 #### Bước 0 - Khởi tạo Saga và snapshot giá
 1. Passenger gọi `POST /api/v1/bookings` qua Gateway.
-2. API Gateway xác thực JWT và inject Header `X-User-Id` (UUID) xuống Booking Service.
+2. API Gateway xác thực JWT và inject Header `X-User-Id` (USR-0001 / integer ID) xuống Booking Service.
 3. Booking Service gọi Flight Catalog qua REST API nội bộ bằng `httpx.AsyncClient` (`GET /internal/flights/{flightId}/verify`) để xác minh flight tồn tại, trạng thái cho phép đặt (`SCHEDULED` hoặc `DELAYED`) và lấy snapshot giá ghế hiện tại.
 4. Service tạo `sagaId`, lưu price snapshot/tổng tiền vào Booking, tạo Saga state `STARTED` và gửi `LockSeatsCommand`.
 
@@ -264,14 +264,14 @@ Mọi command mutation seat/ticket phải kiểm tra flight status tại thời 
 
 ```json
 {
-  "eventId": "UUID",
+  "eventId": "EVT-E5F6A7B8",
   "eventType": "PaymentCompleted",
   "eventVersion": 1,
   "occurredAt": "2026-09-11T08:30:00Z",
   "producer": "payment-service",
-  "sagaId": "UUID",
-  "correlationId": "UUID",
-  "causationId": "UUID",
+  "sagaId": "SGA-A1B2C3D4",
+  "correlationId": "req_a1b2c3d4",
+  "causationId": "CMD-C1D2E3F4",
   "payload": {}
 }
 ```
