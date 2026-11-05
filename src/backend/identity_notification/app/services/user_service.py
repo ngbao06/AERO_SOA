@@ -50,7 +50,7 @@ class UserService:
         users, total = await self.user_repo.list_users(page, limit)
         return [self._to_profile(u) for u in users], total
 
-    async def get_user_by_id(self, user_id: str) -> UserProfile:
+    async def get_user_by_id(self, user_id: int) -> UserProfile:
         user = await self.user_repo.get_by_id(user_id)
         if not user:
             raise AppException(
@@ -60,7 +60,7 @@ class UserService:
             )
         return self._to_profile(user)
 
-    async def update_profile(self, user_id: str, req: UpdateProfileRequest) -> UserProfile:
+    async def update_profile(self, user_id: int, req: UpdateProfileRequest) -> UserProfile:
         user = await self.user_repo.get_by_id(user_id)
         if not user:
             raise AppException(
@@ -82,7 +82,7 @@ class UserService:
         await self.session.flush()
         return self._to_profile(user)
 
-    async def change_password(self, user_id: str, req: ChangePasswordRequest) -> None:
+    async def change_password(self, user_id: int, req: ChangePasswordRequest) -> None:
         user = await self.user_repo.get_by_id(user_id)
         if not user or not verify_password(user.password_hash or "", req.current_password):
             raise AppException(
@@ -93,7 +93,7 @@ class UserService:
         user.password_hash = hash_password(req.new_password)
         await self.session.flush()
 
-    async def update_role(self, user_id: str, req: AdminUpdateRoleRequest) -> AdminUpdateRoleData:
+    async def update_role(self, user_id: int, req: AdminUpdateRoleRequest) -> AdminUpdateRoleData:
         user = await self.user_repo.get_by_id(user_id)
         if not user:
             raise AppException(
@@ -105,7 +105,9 @@ class UserService:
         await self.session.flush()
         return AdminUpdateRoleData(userId=str(user.id), role=user.role)
 
-    async def update_status(self, user_id: str, req: AdminUpdateStatusRequest) -> AdminUpdateStatusData:
+    async def update_status(
+        self, user_id: int, req: AdminUpdateStatusRequest
+    ) -> AdminUpdateStatusData:
         user = await self.user_repo.get_by_id(user_id)
         if not user:
             raise AppException(
@@ -117,7 +119,7 @@ class UserService:
         await self.session.flush()
         return AdminUpdateStatusData(userId=str(user.id), status=user.status)
 
-    async def delete_user(self, user_id: str) -> None:
+    async def delete_user(self, user_id: int) -> None:
         user = await self.user_repo.get_by_id(user_id)
         if not user:
             raise AppException(

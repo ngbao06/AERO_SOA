@@ -1,4 +1,3 @@
-import uuid
 from typing import Optional
 
 import jwt
@@ -213,7 +212,7 @@ async def verify_token_internal(
     user_id_str = claims.get("userId") or claims.get("sub")
     if user_id_str:
         try:
-            u_id = uuid.UUID(str(user_id_str))
+            u_id = int(user_id_str)
             service = AuthService(db)
             user = await service.user_repo.get_by_id(u_id)
             if not user:

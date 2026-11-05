@@ -88,7 +88,9 @@ class AuthService:
         try:
             await asyncio.to_thread(_send_mail)
         except Exception as exc:
-            logging.getLogger(__name__).error(f"Failed to deliver verification email to {user.email}: {exc}")
+            logging.getLogger(__name__).error(
+                f"Failed to deliver verification email to {user.email}: {exc}"
+            )
             raise AppException(
                 code=ErrorCode.SERVICE_UNAVAILABLE,
                 message="Failed to deliver verification email. Please check your email configuration and try again.",

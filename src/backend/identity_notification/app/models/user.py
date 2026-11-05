@@ -1,19 +1,23 @@
-import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, Date, DateTime, String, Text
-from sqlalchemy.dialects.postgresql import ENUM, UUID
+from sqlalchemy import Column, Date, DateTime, Identity, Integer, String, Text
+from sqlalchemy.dialects.postgresql import ENUM
 
 from src.backend.identity_notification.app.core.database import Base
 
 user_role_enum = ENUM(
-    "PASSENGER", "GATE_AGENT", "ADMIN",
+    "PASSENGER",
+    "GATE_AGENT",
+    "ADMIN",
     name="user_role",
     create_type=False,
 )
 
 user_status_enum = ENUM(
-    "PENDING_VERIFICATION", "ACTIVE", "SUSPENDED", "INACTIVE",
+    "PENDING_VERIFICATION",
+    "ACTIVE",
+    "SUSPENDED",
+    "INACTIVE",
     name="user_status",
     create_type=False,
 )
@@ -22,7 +26,7 @@ user_status_enum = ENUM(
 class UserModel(Base):
     __tablename__ = "users"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id = Column(Integer, Identity(), primary_key=True)
     email = Column(String(255), nullable=False, unique=True, index=True)
     password_hash = Column(String(255), nullable=True)
     full_name = Column(String(255), nullable=False)

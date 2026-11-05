@@ -2,6 +2,8 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from src.backend.shared.public_id import UserId
+
 
 class UpdateProfileRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -56,7 +58,7 @@ class AdminUpdateRoleRequest(BaseModel):
 class AdminUpdateRoleData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    user_id: str = Field(..., alias="userId")
+    user_id: UserId = Field(..., alias="userId")
     role: str
 
 
@@ -70,14 +72,14 @@ class AdminUpdateStatusRequest(BaseModel):
 class AdminUpdateStatusData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    user_id: str = Field(..., alias="userId")
+    user_id: UserId = Field(..., alias="userId")
     status: str
 
 
 class UserProfile(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    user_id: str = Field(..., alias="userId")
+    user_id: UserId = Field(..., alias="userId")
     email: str
     full_name: str = Field(..., alias="fullName")
     role: str

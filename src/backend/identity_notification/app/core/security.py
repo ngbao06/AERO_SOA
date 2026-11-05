@@ -59,11 +59,11 @@ def hash_password(password: str) -> str:
 def verify_password(hashed_password: str, plain_password: str) -> bool:
     if not hashed_password or not plain_password:
         return False
-    if bcrypt is not None and (hashed_password.startswith("$2a$") or hashed_password.startswith("$2b$")):
+    if bcrypt is not None and (
+        hashed_password.startswith("$2a$") or hashed_password.startswith("$2b$")
+    ):
         try:
-            return bcrypt.checkpw(
-                plain_password.encode("utf-8"), hashed_password.encode("utf-8")
-            )
+            return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
         except Exception:
             return False
     try:
@@ -78,9 +78,7 @@ def create_access_token(
     role: str = "PASSENGER",
     expires_minutes: Optional[int] = None,
 ) -> str:
-    expire_delta = timedelta(
-        minutes=expires_minutes or settings.ACCESS_TOKEN_EXPIRE_MINUTES
-    )
+    expire_delta = timedelta(minutes=expires_minutes or settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     now = datetime.now(timezone.utc)
     payload = {
         "userId": str(user_id),
@@ -98,9 +96,7 @@ def create_access_token(
 
 
 def create_refresh_token(user_id: str, expires_days: Optional[int] = None) -> str:
-    expire_delta = timedelta(
-        days=expires_days or settings.REFRESH_TOKEN_EXPIRE_DAYS
-    )
+    expire_delta = timedelta(days=expires_days or settings.REFRESH_TOKEN_EXPIRE_DAYS)
     now = datetime.now(timezone.utc)
     payload = {
         "userId": str(user_id),

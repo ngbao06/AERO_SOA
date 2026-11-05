@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
+from src.backend.identity_notification.app.api.internal import router as internal_router
 from src.backend.identity_notification.app.api.v1.router import router as v1_router
 from src.backend.identity_notification.app.core.config import settings
 from src.backend.identity_notification.app.core.database import engine
@@ -52,10 +53,13 @@ async def ready_check():
             await conn.execute(text("SELECT 1"))
         return ResponseEnvelope.ok({"status": "READY", "service": settings.SERVICE_NAME})
     except Exception as exc:
-        return ResponseEnvelope.ok({"status": "DEGRADED", "service": settings.SERVICE_NAME, "detail": str(exc)})
+        return ResponseEnvelope.ok(
+            {"status": "DEGRADED", "service": settings.SERVICE_NAME, "detail": str(exc)}
+        )
 
 
 app.include_router(v1_router)
+app.include_router(internal_router)
 
 if __name__ == "__main__":
     import uvicorn

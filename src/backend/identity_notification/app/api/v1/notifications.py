@@ -14,7 +14,9 @@ from src.backend.shared.exceptions.base import AppException, ErrorCode
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
 
 
-@router.get("", response_model=ResponseEnvelope[List[NotificationItem]], operation_id="listMyNotifications")
+@router.get(
+    "", response_model=ResponseEnvelope[List[NotificationItem]], operation_id="listMyNotifications"
+)
 async def list_notifications(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),

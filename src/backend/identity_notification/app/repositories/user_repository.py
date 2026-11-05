@@ -1,4 +1,3 @@
-import uuid
 from typing import List, Optional, Tuple
 
 from sqlalchemy import func, select
@@ -12,19 +11,14 @@ class UserRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def get_by_id(self, user_id: str | uuid.UUID) -> Optional[UserModel]:
-        uid = uuid.UUID(str(user_id)) if isinstance(user_id, str) else user_id
-        stmt = (
-            select(UserModel)
-            .where(UserModel.id == uid, UserModel.deleted_at.is_(None))
-        )
+    async def get_by_id(self, user_id: int) -> Optional[UserModel]:
+        stmt = select(UserModel).where(UserModel.id == int(user_id), UserModel.deleted_at.is_(None))
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
     async def get_by_email(self, email: str) -> Optional[UserModel]:
-        stmt = (
-            select(UserModel)
-            .where(UserModel.email == email.lower(), UserModel.deleted_at.is_(None))
+        stmt = select(UserModel).where(
+            UserModel.email == email.lower(), UserModel.deleted_at.is_(None)
         )
         result = await self.session.execute(stmt)
         return result.scalars().first()
@@ -46,7 +40,9 @@ class UserRepository:
             full_name=full_name,
             phone=phone,
             date_of_birth=date_of_birth,
-            identity_document_encrypted=encrypt_document(identity_document) if identity_document else None,
+            identity_document_encrypted=encrypt_document(identity_document)
+            if identity_document
+            else None,
             role=role,
             status=status,
         )
@@ -55,9 +51,7 @@ class UserRepository:
         await self.session.refresh(user)
         return user
 
-    async def list_users(
-        self, page: int = 1, limit: int = 20
-    ) -> Tuple[List[UserModel], int]:
+    async def list_users(self, page: int = 1, limit: int = 20) -> Tuple[List[UserModel], int]:
         offset = (page - 1) * limit
         count_stmt = select(func.count(UserModel.id)).where(UserModel.deleted_at.is_(None))
         total = (await self.session.execute(count_stmt)).scalar() or 0

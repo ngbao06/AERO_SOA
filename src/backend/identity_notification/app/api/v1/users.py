@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Header, Path, Query
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.identity_notification.app.core.database import get_db_session
@@ -20,6 +20,7 @@ from src.backend.identity_notification.app.schemas.user import (
 from src.backend.identity_notification.app.services.user_service import UserService
 from src.backend.shared.envelopes.response import PaginationMeta, ResponseEnvelope
 from src.backend.shared.exceptions.base import NotImplementedException
+from src.backend.shared.public_id import UserId, public_id_path
 
 router = APIRouter(prefix="/users", tags=["User Management"])
 
@@ -32,7 +33,9 @@ async def list_users(
 ):
     service = UserService(db)
     users, total = await service.list_users(page, limit)
-    meta = PaginationMeta(page=page, limit=limit, total=total, totalPages=(total + limit - 1) // limit if limit else 1)
+    meta = PaginationMeta(
+        page=page, limit=limit, total=total, totalPages=(total + limit - 1) // limit if limit else 1
+    )
     return ResponseEnvelope.ok(data=users, pagination=meta)
 
 
@@ -62,13 +65,19 @@ async def update_my_profile(
 
 
 @router.post(
-    "/me/change-email", response_model=ResponseEnvelope[ChangeEmailData], operation_id="requestEmailChange"
+    "/me/change-email",
+    response_model=ResponseEnvelope[ChangeEmailData],
+    operation_id="requestEmailChange",
 )
 async def request_email_change(req: ChangeEmailRequest):
-    raise NotImplementedException("Email change request with OTP verification not implemented yet in Sprint 2.")
+    raise NotImplementedException(
+        "Email change request with OTP verification not implemented yet in Sprint 2."
+    )
 
 
-@router.post("/me/change-password", response_model=ResponseEnvelope[dict], operation_id="changeMyPassword")
+@router.post(
+    "/me/change-password", response_model=ResponseEnvelope[dict], operation_id="changeMyPassword"
+)
 async def change_my_password(
     req: ChangePasswordRequest,
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
@@ -92,7 +101,7 @@ async def verify_email_change(req: VerifyEmailChangeRequest):
 
 @router.get("/{userId}", response_model=ResponseEnvelope[UserProfile], operation_id="getUserById")
 async def get_user_detail(
-    user_id: str = Path(..., alias="userId"),
+    user_id: UserId = public_id_path("USR", "userId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = UserService(db)
@@ -102,7 +111,7 @@ async def get_user_detail(
 
 @router.delete("/{userId}", response_model=ResponseEnvelope[dict], operation_id="deleteUser")
 async def delete_user(
-    user_id: str = Path(..., alias="userId"),
+    user_id: UserId = public_id_path("USR", "userId"),
     db: AsyncSession = Depends(get_db_session),
 ):
     service = UserService(db)
@@ -116,7 +125,7 @@ async def delete_user(
     operation_id="updateUserRole",
 )
 async def update_user_role(
-    user_id: str = Path(..., alias="userId"),
+    user_id: UserId = public_id_path("USR", "userId"),
     req: AdminUpdateRoleRequest = None,
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -131,7 +140,7 @@ async def update_user_role(
     operation_id="updateUserStatus",
 )
 async def update_user_status(
-    user_id: str = Path(..., alias="userId"),
+    user_id: UserId = public_id_path("USR", "userId"),
     req: AdminUpdateStatusRequest = None,
     db: AsyncSession = Depends(get_db_session),
 ):

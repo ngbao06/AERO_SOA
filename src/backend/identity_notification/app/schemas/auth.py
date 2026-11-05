@@ -2,6 +2,8 @@ from typing import Optional
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
+from src.backend.shared.public_id import UserId
+
 
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -16,7 +18,7 @@ class RegisterRequest(BaseModel):
 class RegisterResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    user_id: str = Field(..., alias="userId")
+    user_id: UserId = Field(..., alias="userId")
     email: str
     status: str = Field(..., example="PENDING_VERIFICATION")
 
@@ -40,7 +42,7 @@ class VerifyEmailRequest(BaseModel):
 class VerifyEmailResponseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    user_id: str = Field(..., alias="userId")
+    user_id: UserId = Field(..., alias="userId")
     status: str = Field(..., example="ACTIVE")
 
 
@@ -63,8 +65,8 @@ class TokenData(BaseModel):
 class UserProfileData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    id: Optional[str] = None
-    user_id: str = Field(..., alias="userId")
+    id: Optional[UserId] = None
+    user_id: UserId = Field(..., alias="userId")
     email: str
     full_name: str = Field(..., alias="fullName")
     role: str

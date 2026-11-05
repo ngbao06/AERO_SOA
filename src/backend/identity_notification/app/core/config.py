@@ -36,6 +36,10 @@ class Settings(BaseServiceSettings):
     SMTP_HOST: str = "127.0.0.1"
     SMTP_PORT: int = 1025
 
+    # MongoDB
+    MONGO_URL: str = "mongodb://identity_service_user:identity_mongo_secret_123@127.0.0.1:27017/identity_mongo?authSource=admin"
+    MONGO_DB_NAME: str = "identity_mongo"
+
     # Identity document symmetric encryption (Fernet)
     IDENTITY_DOC_ENCRYPTION_KEY: str = _get_encryption_key()
 

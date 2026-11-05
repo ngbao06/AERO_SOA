@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Aero Airlines - E-Ticket & Boarding Pass</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f4f6f8; margin: 0; padding: 20px; color: #1f2937; }
+    .ticket-card { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border: 1px solid #e5e7eb; }
+    .ticket-header { background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); color: #ffffff; padding: 24px; }
+    .ticket-header h1 { margin: 0; font-size: 22px; letter-spacing: 0.5px; }
+    .ticket-header p { margin: 4px 0 0; font-size: 14px; opacity: 0.85; }
+    .ticket-body { padding: 24px; }
+    .pnr-badge { background: #fef3c7; border: 1px dashed #d97706; border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+    .pnr-title { font-size: 12px; color: #92400e; font-weight: 600; text-transform: uppercase; }
+    .pnr-code { font-size: 24px; font-weight: 700; color: #78350f; font-family: 'Courier New', monospace; letter-spacing: 2px; }
+    .grid-info { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+    .info-label { font-size: 12px; color: #6b7280; margin-bottom: 4px; text-transform: uppercase; font-weight: 500; }
+    .info-value { font-size: 16px; font-weight: 600; color: #111827; }
+    .route-display { background: #f9fafb; border-radius: 8px; padding: 16px; margin-bottom: 24px; text-align: center; }
+    .route-airports { font-size: 28px; font-weight: 800; color: #1e3a8a; letter-spacing: 1px; }
+    .qr-container { text-align: center; padding: 20px; background: #fafafa; border-radius: 8px; border: 1px solid #f3f4f6; }
+    .qr-container img { width: 160px; height: 160px; }
+    .ticket-footer { text-align: center; padding: 16px; font-size: 12px; color: #9ca3af; border-top: 1px solid #f3f4f6; }
+  </style>
+</head>
+<body>
+  <div class="ticket-card">
+    <div class="ticket-header">
+      <h1>AERO AIRLINES</h1>
+      <p>Electronic Ticket &amp; Boarding Confirmation</p>
+    </div>
+    <div class="ticket-body">
+      <div class="pnr-badge">
+        <div>
+          <div class="pnr-title">Booking Reference (PNR)</div>
+          <div class="pnr-code">{{ pnr }}</div>
+        </div>
+      </div>
+
+      <div class="route-display">
+        <div class="info-label">Flight Itinerary</div>
+        <div class="route-airports">{{ origin }} &rarr; {{ destination }}</div>
+      </div>
+
+      <div class="grid-info">
+        <div>
+          <div class="info-label">Passenger Name</div>
+          <div class="info-value">{{ passenger_name }}</div>
+        </div>
+        <div>
+          <div class="info-label">Flight Number</div>
+          <div class="info-value">{{ flight_number }}</div>
+        </div>
+        <div>
+          <div class="info-label">Departure Time</div>
+          <div class="info-value">{{ departure_time }}</div>
+        </div>
+        <div>
+          <div class="info-label">Assigned Seat</div>
+          <div class="info-value" style="color: #2563eb;">{{ seat_number }}</div>
+        </div>
+      </div>
+
+      <div class="qr-container">
+        <div class="info-label" style="margin-bottom: 12px;">Boarding Pass QR Code</div>
+        {{ qr_code | safe }}
+        <div style="margin-top: 8px; font-size: 11px; color: #6b7280; font-family: monospace;">Scan at gate for boarding verification</div>
+      </div>
+    </div>
+    <div class="ticket-footer">
+      Please present this e-ticket along with your valid government-issued ID at airport security and gate boarding.
+    </div>
+  </div>
+</body>
+</html>
