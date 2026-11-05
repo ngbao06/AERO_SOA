@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,24 +18,10 @@ from src.backend.booking_seat.app.schemas.seat import (
     SeatLockResponseData,
     SeatMapResponseData,
 )
+from src.backend.booking_seat.app.utils.cabin_layout import get_seat_cabin_class, parse_cabin_layout
 from src.backend.shared.exceptions.base import AppException, ErrorCode
 
-
-def determine_cabin_class(seat_number: str, cabin_layout: Dict[str, Any]) -> str:
-    """
-    Determines cabin class (BUSINESS or ECONOMY) for a given seat_number based on flight cabinLayout.
-    """
-    if not cabin_layout or not isinstance(cabin_layout, dict):
-        return "ECONOMY"
-    row_str = "".join(ch for ch in seat_number if ch.isdigit())
-    if not row_str:
-        return "ECONOMY"
-    row_num = int(row_str)
-    sections = cabin_layout.get("sections", [])
-    for sec in sections:
-        if row_num in sec.get("rows", []):
-            return str(sec.get("cabinClass", "ECONOMY")).upper()
-    return "ECONOMY"
+determine_cabin_class = get_seat_cabin_class
 
 
 class SeatService:
@@ -85,7 +71,7 @@ class SeatService:
                                 status = "LOCKED"
 
                     if status == "AVAILABLE":
-                        redis_key = f"lock:flight:{flight_id}:seat:{seat_num}"
+                        redis_key = f"lock:seat:{flight_id}:{seat_num}"
                         if await r.get(redis_key):
                             status = "LOCKED"
 
@@ -116,7 +102,12 @@ class SeatService:
         f_uuid = uuid.UUID(flight_id)
 
         source = await self.flight_client.get_seats_source(flight_id)
-        cabin_layout = source.get("cabinLayout", {})
+        cabin_layout = source.get("cabinLayout")
+
+        # Validate that cabin layout exists and each seat_number is in aircraft cabin layout
+        parse_cabin_layout(cabin_layout)
+        for sn in seat_numbers:
+            get_seat_cabin_class(sn, cabin_layout)
 
         # Check DB persistent status: cannot lock if already SOLD or BLOCKED
         for sn in seat_numbers:
@@ -131,18 +122,24 @@ class SeatService:
         lock_token = await acquire_seat_locks(flight_id, seat_numbers, ttl=ttl, user_id=user_id)
         expires_at = (datetime.now(timezone.utc) + timedelta(seconds=ttl)).isoformat()
 
-        token_uuid = uuid.UUID(lock_token)
-        until_dt = datetime.now(timezone.utc) + timedelta(seconds=ttl)
-        for sn in seat_numbers:
-            cabin_class = determine_cabin_class(sn, cabin_layout)
-            seat = await self.seat_repo.get_or_create_seat(f_uuid, sn, cabin_class=cabin_class)
-            await self.seat_repo.update_seat_status(
-                seat_id=seat.id,
-                status="LOCKED",
-                lock_token=token_uuid,
-                locked_until=until_dt,
-                expected_version=seat.version,
-            )
+        try:
+            token_uuid = uuid.UUID(lock_token)
+            until_dt = datetime.now(timezone.utc) + timedelta(seconds=ttl)
+            for sn in seat_numbers:
+                cabin_class = determine_cabin_class(sn, cabin_layout)
+                seat = await self.seat_repo.get_or_create_seat(f_uuid, sn, cabin_class=cabin_class)
+                await self.seat_repo.update_seat_status(
+                    seat_id=seat.id,
+                    status="LOCKED",
+                    lock_token=token_uuid,
+                    locked_until=until_dt,
+                    expected_version=seat.version,
+                    require_available=True,
+                )
+        except Exception as exc:
+            # Compensation: release acquired Redis locks on DB failure
+            await release_lock_by_id(lock_token, user_id=user_id)
+            raise exc
 
         locked_infos = [
             LockedSeatInfo(

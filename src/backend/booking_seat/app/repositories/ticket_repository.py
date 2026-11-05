@@ -34,6 +34,15 @@ class TicketRepository:
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
+    async def get_active_by_seat_id(self, seat_id: uuid.UUID) -> Optional[TicketModel]:
+        stmt = select(TicketModel).where(
+            TicketModel.seat_id == seat_id,
+            TicketModel.deleted_at.is_(None),
+            TicketModel.status != "VOIDED",
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().first()
+
     async def list_tickets(
         self,
         booking_id: Optional[uuid.UUID] = None,

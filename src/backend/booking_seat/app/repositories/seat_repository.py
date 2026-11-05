@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.backend.booking_seat.app.models.seat import SeatModel
@@ -59,14 +59,25 @@ class SeatRepository:
         lock_token: Optional[uuid.UUID] = None,
         locked_until: Optional[datetime] = None,
         expected_version: Optional[int] = None,
+        require_available: bool = False,
     ) -> Optional[SeatModel]:
         """
-        Updates seat status with optimistic concurrency control (version check).
-        Raises 409 CONFLICT if expected_version does not match current DB version.
+        Updates seat status with atomic optimistic concurrency control.
+        Verifies expected_version and availability in a single atomic SQL statement.
+        Raises 409 CONFLICT if rowcount != 1.
         """
         filters = [SeatModel.id == seat_id]
         if expected_version is not None:
             filters.append(SeatModel.version == expected_version)
+
+        if require_available:
+            now = datetime.now(timezone.utc)
+            filters.append(
+                or_(
+                    SeatModel.status == "AVAILABLE",
+                    and_(SeatModel.status == "LOCKED", SeatModel.locked_until <= now),
+                )
+            )
 
         stmt = (
             update(SeatModel)
@@ -80,10 +91,11 @@ class SeatRepository:
             )
         )
         result = await self.session.execute(stmt)
-        if expected_version is not None and getattr(result, "rowcount", 1) == 0:
+        rowcount = getattr(result, "rowcount", 1)
+        if (expected_version is not None or require_available) and rowcount == 0:
             raise AppException(
                 code=ErrorCode.CONFLICT,
-                message=f"Optimistic lock conflict: Seat {seat_id} was modified concurrently.",
+                message=f"Optimistic lock conflict: Seat {seat_id} is no longer available or was modified concurrently.",
                 status_code=409,
             )
 

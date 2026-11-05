@@ -4,6 +4,7 @@ from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
+from src.backend.booking_seat.app.api.internal import router as internal_router
 from src.backend.booking_seat.app.api.v1.router import router as v1_router
 from src.backend.booking_seat.app.core.config import settings
 from src.backend.booking_seat.app.core.database import engine
@@ -82,6 +83,7 @@ async def ready_check(response: Response):
 
 
 app.include_router(v1_router)
+app.include_router(internal_router)
 
 if __name__ == "__main__":
     import uvicorn

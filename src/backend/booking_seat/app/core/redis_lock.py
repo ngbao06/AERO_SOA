@@ -49,11 +49,11 @@ async def acquire_seat_locks(
     locked_keys = []
 
     for seat in seat_numbers:
-        key = f"lock:flight:{flight_id}:seat:{seat}"
+        key = f"lock:seat:{flight_id}:{seat}"
         success = await r.set(key, lock_id, ex=ttl, nx=True)
         if not success:
             for prev_key in locked_keys:
-                await r.delete(prev_key)
+                await r.eval(LUA_RELEASE_LOCK, 1, prev_key, lock_id)
             raise AppException(
                 code=ErrorCode.SEAT_ALREADY_LOCKED,
                 message=f"Seat {seat} on flight {flight_id} is already locked by another customer.",
@@ -75,7 +75,7 @@ async def acquire_seat_locks(
 
 async def release_seat_lock(flight_id: str, seat_number: str, lock_id: str) -> bool:
     r = get_redis_client()
-    key = f"lock:flight:{flight_id}:seat:{seat_number}"
+    key = f"lock:seat:{flight_id}:{seat_number}"
     res = await r.eval(LUA_RELEASE_LOCK, 1, key, lock_id)
     return bool(res)
 
@@ -110,7 +110,7 @@ async def release_lock_by_id(lock_id: str, user_id: Optional[str] = None) -> Dic
     seat_numbers = info_data.get("seatNumbers", [])
 
     for seat in seat_numbers:
-        key = f"lock:flight:{flight_id}:seat:{seat}"
+        key = f"lock:seat:{flight_id}:{seat}"
         await r.eval(LUA_RELEASE_LOCK, 1, key, lock_id)
 
     await r.delete(info_key)

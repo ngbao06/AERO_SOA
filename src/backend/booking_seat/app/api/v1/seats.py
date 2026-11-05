@@ -1,3 +1,4 @@
+import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, Path, Response, status
@@ -20,6 +21,7 @@ class LockSeatsPayload(BaseModel):
 
     flight_id: str = Field(..., alias="flightId")
     seat_numbers: list[str] = Field(..., alias="seatNumbers")
+    session_id: Optional[str] = Field(default_factory=lambda: str(uuid.uuid4()), alias="sessionId")
 
 
 @router.get("/flights/{flightId}/seats", response_model=ResponseEnvelope[SeatMapResponseData])
