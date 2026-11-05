@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
@@ -97,6 +97,7 @@ class FlightDetailResponseData(BaseModel):
 class FlightSearchResultItem(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
+    id: Optional[FlightId] = None
     flight_id: FlightId = Field(..., alias="flightId")
     flight_number: str = Field(..., alias="flightNumber")
     airline_name: str = Field(..., alias="airlineName")
@@ -108,3 +109,7 @@ class FlightSearchResultItem(BaseModel):
     economy_price: float = Field(..., alias="economyPrice")
     business_price: float = Field(..., alias="businessPrice")
     status: str
+    airline: Optional[Dict[str, Any]] = None
+    departure: Optional[Dict[str, Any]] = None
+    arrival: Optional[Dict[str, Any]] = None
+    prices: Optional[Dict[str, Any]] = None

@@ -41,27 +41,29 @@ class FlightService:
 
     async def search_flights(
         self,
-        dep_code: str,
-        arr_code: str,
-        departure_date: str,
+        dep_code: Optional[str] = None,
+        arr_code: Optional[str] = None,
+        departure_date: Optional[str] = None,
         page: int = 1,
         limit: int = 20,
     ) -> Tuple[List[FlightSearchResultItem], int]:
-        cache_key = f"{dep_code}:{arr_code}:{departure_date}:{page}:{limit}"
+        cache_key = f"{dep_code or 'ALL'}:{arr_code or 'ALL'}:{departure_date or 'ALL'}:{page}:{limit}"
         cached = await get_cached_search(cache_key)
         if cached:
             items = [FlightSearchResultItem(**item) for item in cached.get("items", [])]
             return items, cached.get("total", len(items))
 
-        dep_airport = await self.airport_repo.get_by_code(dep_code)
-        arr_airport = await self.airport_repo.get_by_code(arr_code)
+        dep_airport = await self.airport_repo.get_by_code(dep_code) if dep_code else None
+        arr_airport = await self.airport_repo.get_by_code(arr_code) if arr_code else None
 
-        if not dep_airport or not arr_airport:
+        if dep_code and not dep_airport:
+            return [], 0
+        if arr_code and not arr_airport:
             return [], 0
 
         flights, total = await self.flight_repo.search_flights(
-            dep_airport_id=dep_airport.id,
-            arr_airport_id=arr_airport.id,
+            dep_airport_id=dep_airport.id if dep_airport else None,
+            arr_airport_id=arr_airport.id if arr_airport else None,
             departure_date=departure_date,
             page=page,
             limit=limit,
@@ -75,23 +77,43 @@ class FlightService:
                 if f.airline and f.airline.code
                 else "https://cdn.aero.vn/logos/default.png"
             )
+            dep_iata = f.departure_airport.iata_code if f.departure_airport else (dep_airport.iata_code if dep_airport else "")
+            arr_iata = f.arrival_airport.iata_code if f.arrival_airport else (arr_airport.iata_code if arr_airport else "")
             items.append(
                 FlightSearchResultItem(
-                    flightId=str(f.id),
+                    id=f"FLT-{f.id:04d}",
+                    flightId=f"FLT-{f.id:04d}",
                     flightNumber=f.flight_number,
                     airlineName=airline_name,
                     airlineLogo=airline_logo,
-                    departureAirport=f.departure_airport.iata_code
-                    if f.departure_airport
-                    else dep_airport.iata_code,
-                    arrivalAirport=f.arrival_airport.iata_code
-                    if f.arrival_airport
-                    else arr_airport.iata_code,
+                    departureAirport=dep_iata,
+                    arrivalAirport=arr_iata,
                     departureTime=f.departure_time.isoformat(),
                     arrivalTime=f.arrival_time.isoformat(),
                     economyPrice=float(f.base_price_economy),
                     businessPrice=float(f.base_price_business),
                     status=f.status,
+                    airline={
+                        "id": f"AIR-{f.airline.id:04d}" if f.airline else "",
+                        "code": f.airline.code if f.airline else "",
+                        "name": airline_name,
+                    } if f.airline else None,
+                    departure={
+                        "airportId": f"APT-{f.departure_airport.id:04d}" if f.departure_airport else "",
+                        "iataCode": dep_iata,
+                        "city": f.departure_airport.city if f.departure_airport else "",
+                        "time": f.departure_time.isoformat(),
+                    } if f.departure_airport else None,
+                    arrival={
+                        "airportId": f"APT-{f.arrival_airport.id:04d}" if f.arrival_airport else "",
+                        "iataCode": arr_iata,
+                        "city": f.arrival_airport.city if f.arrival_airport else "",
+                        "time": f.arrival_time.isoformat(),
+                    } if f.arrival_airport else None,
+                    prices={
+                        "economy": float(f.base_price_economy),
+                        "business": float(f.base_price_business),
+                    },
                 )
             )
 

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Tuple
 
 from sqlalchemy import String, cast, func, select
@@ -51,24 +51,28 @@ class FlightRepository:
 
     async def search_flights(
         self,
-        dep_airport_id: int,
-        arr_airport_id: int,
-        departure_date: str,
+        dep_airport_id: Optional[int] = None,
+        arr_airport_id: Optional[int] = None,
+        departure_date: Optional[str] = None,
         page: int = 1,
         limit: int = 20,
     ) -> Tuple[List[FlightModel], int]:
         offset = (page - 1) * limit
-        start_dt = datetime.strptime(departure_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-        end_dt = start_dt.replace(hour=23, minute=59, second=59)
-
         base_filter = [
-            FlightModel.departure_airport_id == dep_airport_id,
-            FlightModel.arrival_airport_id == arr_airport_id,
-            FlightModel.departure_time >= start_dt,
-            FlightModel.departure_time <= end_dt,
             cast(FlightModel.status, String).in_(["SCHEDULED", "DELAYED"]),
             FlightModel.deleted_at.is_(None),
         ]
+        if dep_airport_id is not None:
+            base_filter.append(FlightModel.departure_airport_id == dep_airport_id)
+        if arr_airport_id is not None:
+            base_filter.append(FlightModel.arrival_airport_id == arr_airport_id)
+        if departure_date:
+            start_dt = datetime.strptime(departure_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            end_dt = start_dt.replace(hour=23, minute=59, second=59)
+            base_filter.append(FlightModel.departure_time >= start_dt)
+            base_filter.append(FlightModel.departure_time <= end_dt)
+        else:
+            base_filter.append(FlightModel.departure_time >= datetime.now(timezone.utc) - timedelta(hours=2))
 
         count_stmt = select(func.count(FlightModel.id)).where(*base_filter)
         total = (await self.session.execute(count_stmt)).scalar() or 0

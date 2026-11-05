@@ -36,9 +36,9 @@ async def search_flights(
     sort: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db_session),
 ):
-    dep = from_airport or from_alias or "HAN"
-    arr = to_airport or to_alias or "SGN"
-    d_date = departure_date or date or "2026-10-24"
+    dep = from_airport or from_alias
+    arr = to_airport or to_alias
+    d_date = departure_date or date
     p_limit = page_size or limit
 
     service = FlightService(db)
