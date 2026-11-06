@@ -93,6 +93,7 @@ export default function BookingResultPage() {
           passengerSeats={passengerSeats}
           departureDate={departureDate}
           cabinClass={cabinClass}
+          contactInfo={contactInfo}
           paymentDetails={{
             paymentMethod: paidMethod,
             transactionId,

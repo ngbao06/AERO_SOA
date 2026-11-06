@@ -96,42 +96,44 @@
 /* MAIN CARD CONTAINER */
 .boarding-pass-card {
   display: flex;
+  flex-direction: column;
   background: #FFFFFF;
   border-radius: 16px;
   border: 1.5px solid #CBD5E1;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
-  position: relative;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
   overflow: hidden;
   transition: transform 0.2s, box-shadow 0.2s;
 }
 
 .boarding-pass-card:hover {
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
 }
 
-/* === MAIN COUPON (LEFT 72%) === */
-.bp-main-coupon {
-  flex: 1 1 70%;
+/* === UNIFIED CARD HEADER RIBBON === */
+.bp-card-header {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-  background: #FFFFFF;
+  align-items: center;
+  min-height: 52px;
+  color: #FFFFFF;
+  padding: 0;
+  box-sizing: border-box;
 }
 
-.bp-top-ribbon {
+.bp-card-header.economy {
+  background: linear-gradient(135deg, #0194F3 0%, #0072BC 100%);
+}
+
+.bp-card-header.business {
+  background: linear-gradient(135deg, #D97706 0%, #B45309 100%);
+}
+
+.bp-header-main {
+  flex: 1;
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 12px 24px;
-  color: #FFFFFF;
-}
-
-.bp-top-ribbon.economy {
-  background: linear-gradient(135deg, #0194F3 0%, #0072BC 100%);
-}
-
-.bp-top-ribbon.business {
-  background: linear-gradient(135deg, #D97706 0%, #B45309 100%);
+  min-width: 0;
 }
 
 .bp-carrier-brand {
@@ -141,6 +143,7 @@
   font-size: 1rem;
   font-weight: 800;
   letter-spacing: 0.5px;
+  white-space: nowrap;
 }
 
 .bp-carrier-dot {
@@ -149,15 +152,22 @@
   border-radius: 50%;
   background: #FFFFFF;
   box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
+  flex-shrink: 0;
 }
 
 .bp-flight-chip {
   background: rgba(255, 255, 255, 0.2);
-  padding: 2px 8px;
+  padding: 3px 8px;
   border-radius: 4px;
   font-size: 0.82rem;
   font-weight: 800;
   letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.bp-flight-chip.small {
+  font-size: 0.78rem;
+  padding: 2px 6px;
 }
 
 .bp-class-badge {
@@ -168,13 +178,44 @@
   background: rgba(0, 0, 0, 0.15);
   border-radius: 9999px;
   border: 1px solid rgba(255, 255, 255, 0.25);
+  white-space: nowrap;
 }
 
-.bp-body-content {
+.bp-header-divider {
+  width: 1px;
+  align-self: stretch;
+  border-left: 1.5px dashed rgba(255, 255, 255, 0.4);
+  margin: 0;
+}
+
+.bp-header-stub {
+  flex: 0 0 280px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 20px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+/* === CARD BODY ROW (MAIN + DIVIDER + STUB) === */
+.bp-card-body-row {
+  display: flex;
+  flex: 1;
+  background: #FFFFFF;
+}
+
+/* === MAIN COUPON (LEFT) === */
+.bp-main-coupon {
+  flex: 1;
   padding: 20px 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 /* PAX ROW */
@@ -205,6 +246,9 @@
   font-weight: 900;
   color: #0F172A;
   letter-spacing: 0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bp-field-pnr-code {
@@ -220,13 +264,13 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 4px 0;
+  padding: 6px 0;
 }
 
 .bp-airport-block {
   display: flex;
   flex-direction: column;
-  min-width: 110px;
+  flex: 0 0 130px;
 }
 
 .bp-airport-iata {
@@ -242,22 +286,27 @@
   font-weight: 600;
   color: #64748B;
   margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bp-airport-time {
-  font-size: 1.1rem;
-  font-weight: 800;
+  font-size: 1.45rem;
+  font-weight: 900;
   color: #0194F3;
-  margin-top: 2px;
+  margin-top: 4px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
 }
 
 .bp-flight-arrow-block {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   flex: 1;
-  max-width: 200px;
+  max-width: 220px;
   padding: 0 16px;
 }
 
@@ -266,8 +315,9 @@
   font-weight: 700;
   color: #64748B;
   background: #F1F5F9;
-  padding: 2px 8px;
+  padding: 2px 10px;
   border-radius: 9999px;
+  white-space: nowrap;
 }
 
 .bp-arrow-line {
@@ -281,6 +331,7 @@
   height: 6px;
   border-radius: 50%;
   background: #0194F3;
+  flex-shrink: 0;
 }
 
 .bp-arrow-line-dash {
@@ -293,12 +344,14 @@
   color: #0194F3;
   padding: 0 4px;
   background: #FFFFFF;
+  flex-shrink: 0;
 }
 
 .bp-flight-type {
   font-size: 0.7rem;
   font-weight: 700;
   color: #10B981;
+  white-space: nowrap;
 }
 
 /* OPS GRID (GATE, BOARDING, SEAT) */
@@ -323,6 +376,7 @@
   font-weight: 700;
   color: #64748B;
   letter-spacing: 0.5px;
+  white-space: nowrap;
 }
 
 .bp-ops-val {
@@ -331,14 +385,19 @@
   color: #0F172A;
 }
 
+.bp-ops-val.date {
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
 .bp-ops-val.gate {
-  font-size: 1.35rem;
+  font-size: 1.4rem;
   font-weight: 900;
   color: #0F172A;
 }
 
 .bp-ops-val.time {
-  font-size: 1.35rem;
+  font-size: 1.4rem;
   font-weight: 900;
   color: #FF5E1F;
 }
@@ -371,6 +430,7 @@
 
 .bp-barcode-col {
   flex: 1;
+  min-width: 0;
 }
 
 .aviation-barcode-wrap {
@@ -400,6 +460,7 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .bp-qr-frame {
@@ -417,6 +478,7 @@
   font-size: 0.62rem;
   color: #64748B;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .bp-gate-close-warning {
@@ -434,12 +496,13 @@
 /* === PERFORATED DIVIDER === */
 .bp-perforated-divider {
   position: relative;
-  width: 24px;
+  width: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   background: #FFFFFF;
+  flex-shrink: 0;
 }
 
 .bp-dash-line {
@@ -452,26 +515,8 @@
   border-left: 2px dashed #94A3B8;
 }
 
-.bp-notch {
-  position: absolute;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--bg-main, #F4F6F8);
-  border: 1.5px solid #CBD5E1;
-  z-index: 2;
-}
-
-.bp-notch.top {
-  top: -12px;
-}
-
-.bp-notch.bottom {
-  bottom: -12px;
-}
-
 .bp-scissors-icon {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   color: #94A3B8;
   background: #FFFFFF;
   padding: 4px 0;
@@ -479,41 +524,22 @@
   transform: rotate(90deg);
 }
 
-/* === PASSENGER STUB (RIGHT 30%) === */
+/* === PASSENGER STUB (RIGHT) === */
 .bp-passenger-stub {
   flex: 0 0 280px;
   display: flex;
   flex-direction: column;
   background: #F8FAFC;
-  border-left: 1px dashed #CBD5E1;
-}
-
-.stub-top-ribbon {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px 18px;
-  color: #FFFFFF;
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-}
-
-.stub-top-ribbon.economy {
-  background: #0072BC;
-}
-
-.stub-top-ribbon.business {
-  background: #B45309;
+  box-sizing: border-box;
 }
 
 .stub-body {
-  padding: 16px 18px;
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   flex: 1;
-  justify-content: space-between;
+  box-sizing: border-box;
 }
 
 .stub-field {
@@ -548,6 +574,7 @@
   font-size: 0.78rem;
   font-weight: 600;
   color: #334155;
+  white-space: nowrap;
 }
 
 .stub-grid-2 {
@@ -557,7 +584,7 @@
 }
 
 .stub-val-bold {
-  font-size: 1.1rem;
+  font-size: 1.15rem;
   font-weight: 900;
   color: #0F172A;
 }
@@ -600,15 +627,19 @@
 .stub-pnr-row {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   font-size: 0.72rem;
   color: #475569;
   border-top: 1px dashed #CBD5E1;
-  padding-top: 6px;
+  padding-top: 8px;
+  margin-top: 2px;
 }
 
 .stub-pnr-row strong {
   font-family: 'Courier New', Courier, monospace;
   color: #0F172A;
+  font-size: 0.82rem;
+  letter-spacing: 0.5px;
 }
 
 .stub-qr-row {
@@ -616,9 +647,10 @@
   align-items: center;
   gap: 10px;
   background: #FFFFFF;
-  padding: 6px 10px;
+  padding: 8px 10px;
   border-radius: 6px;
   border: 1px solid #E2E8F0;
+  margin-top: auto;
 }
 
 .stub-mini-qr {
@@ -629,7 +661,7 @@
 .stub-keep-hint {
   font-size: 0.62rem;
   color: #64748B;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 /* 3. RULES & ITINERARY FOOTER */
@@ -743,12 +775,22 @@
 
 /* RESPONSIVE LAYOUT FOR SMALL SCREENS */
 @media (max-width: 820px) {
-  .boarding-pass-card {
+  .bp-card-header {
+    flex-direction: column;
+  }
+  .bp-header-divider {
+    display: none;
+  }
+  .bp-header-stub {
+    width: 100%;
+    border-top: 1px dashed rgba(255, 255, 255, 0.4);
+  }
+  .bp-card-body-row {
     flex-direction: column;
   }
   .bp-perforated-divider {
     width: 100%;
-    height: 20px;
+    height: 18px;
   }
   .bp-dash-line {
     top: 50%;
@@ -760,24 +802,11 @@
     border-left: none;
     border-top: 2px dashed #94A3B8;
   }
-  .bp-notch.top {
-    left: -12px;
-    top: 50%;
-    transform: translateY(-50%);
-  }
-  .bp-notch.bottom {
-    right: -12px;
-    left: auto;
-    bottom: auto;
-    top: 50%;
-    transform: translateY(-50%);
-  }
   .bp-scissors-icon {
     transform: rotate(0deg);
   }
   .bp-passenger-stub {
     flex: 1 1 auto;
-    border-left: none;
     border-top: 1px dashed #CBD5E1;
   }
   .rules-grid {
@@ -787,7 +816,6 @@
 
 /* ==========================================================================
    PRINT MEDIA RULES (@media print)
-   Standard A4 Portrait layout without website clutter
    ========================================================================== */
 @page {
   size: A4 portrait;
@@ -795,7 +823,6 @@
 }
 
 @media print {
-  /* Force exact color reproduction for backgrounds & borders */
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
@@ -808,7 +835,6 @@
     padding: 0 !important;
   }
 
-  /* Hide website UI chrome */
   header,
   footer,
   nav,
@@ -823,7 +849,6 @@
     display: none !important;
   }
 
-  /* Reset main wrapper container for direct edge printing */
   .booking-result-page-wrapper {
     background: #FFFFFF !important;
     padding: 0 !important;
@@ -860,26 +885,18 @@
     margin-bottom: 16px !important;
   }
 
-  .bp-top-ribbon.economy,
-  .stub-top-ribbon.economy {
+  .bp-card-header.economy {
     background: #0072BC !important;
     color: #FFFFFF !important;
   }
 
-  .bp-top-ribbon.business,
-  .stub-top-ribbon.business {
+  .bp-card-header.business {
     background: #B45309 !important;
     color: #FFFFFF !important;
   }
 
   .bp-passenger-stub {
     background: #F8FAFC !important;
-    border-left: 1.5px dashed #0F172A !important;
-  }
-
-  .bp-notch {
-    background: #FFFFFF !important;
-    border: 1.5px solid #0F172A !important;
   }
 
   .ticket-rules-and-notice-card {

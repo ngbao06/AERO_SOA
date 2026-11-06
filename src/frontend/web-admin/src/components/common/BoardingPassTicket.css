@@ -95,37 +95,39 @@
 /* MAIN CARD CONTAINER */
 .boarding-pass-card {
   display: flex;
+  flex-direction: column;
   background: #FFFFFF;
   border-radius: 12px;
   border: 1.5px solid #CBD5E1;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
-  position: relative;
   overflow: hidden;
 }
 
-/* === MAIN COUPON === */
-.bp-main-coupon {
-  flex: 1 1 70%;
+/* === UNIFIED CARD HEADER RIBBON === */
+.bp-card-header {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-  background: #FFFFFF;
+  align-items: center;
+  min-height: 52px;
+  color: #FFFFFF;
+  padding: 0;
+  box-sizing: border-box;
 }
 
-.bp-top-ribbon {
+.bp-card-header.economy {
+  background: linear-gradient(135deg, #0194F3 0%, #0072BC 100%);
+}
+
+.bp-card-header.business {
+  background: linear-gradient(135deg, #D97706 0%, #B45309 100%);
+}
+
+.bp-header-main {
+  flex: 1;
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 12px 24px;
-  color: #FFFFFF;
-}
-
-.bp-top-ribbon.economy {
-  background: linear-gradient(135deg, #0194F3 0%, #0072BC 100%);
-}
-
-.bp-top-ribbon.business {
-  background: linear-gradient(135deg, #D97706 0%, #B45309 100%);
+  min-width: 0;
 }
 
 .bp-carrier-brand {
@@ -135,6 +137,7 @@
   font-size: 1rem;
   font-weight: 800;
   letter-spacing: 0.5px;
+  white-space: nowrap;
 }
 
 .bp-carrier-dot {
@@ -143,15 +146,22 @@
   border-radius: 50%;
   background: #FFFFFF;
   box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
+  flex-shrink: 0;
 }
 
 .bp-flight-chip {
   background: rgba(255, 255, 255, 0.2);
-  padding: 2px 8px;
+  padding: 3px 8px;
   border-radius: 4px;
   font-size: 0.82rem;
   font-weight: 800;
   letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.bp-flight-chip.small {
+  font-size: 0.78rem;
+  padding: 2px 6px;
 }
 
 .bp-class-badge {
@@ -162,16 +172,46 @@
   background: rgba(0, 0, 0, 0.15);
   border-radius: 9999px;
   border: 1px solid rgba(255, 255, 255, 0.25);
+  white-space: nowrap;
 }
 
-.bp-body-content {
+.bp-header-divider {
+  width: 1px;
+  align-self: stretch;
+  border-left: 1.5px dashed rgba(255, 255, 255, 0.4);
+  margin: 0;
+}
+
+.bp-header-stub {
+  flex: 0 0 280px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 20px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+/* === CARD BODY ROW === */
+.bp-card-body-row {
+  display: flex;
+  flex: 1;
+  background: #FFFFFF;
+}
+
+/* === MAIN COUPON (LEFT) === */
+.bp-main-coupon {
+  flex: 1;
   padding: 20px 24px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
-/* PAX ROW */
 .bp-pax-row {
   display: flex;
   justify-content: space-between;
@@ -195,10 +235,13 @@
 }
 
 .bp-field-pax-name {
-  font-size: 1.1rem;
+  font-size: 1.15rem;
   font-weight: 900;
   color: #0F172A;
   letter-spacing: 0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bp-field-pnr-code {
@@ -220,11 +263,11 @@
 .bp-airport-block {
   display: flex;
   flex-direction: column;
-  min-width: 100px;
+  flex: 0 0 130px;
 }
 
 .bp-airport-iata {
-  font-size: 2rem;
+  font-size: 2.2rem;
   font-weight: 900;
   color: #0C2340;
   letter-spacing: 1px;
@@ -236,22 +279,27 @@
   font-weight: 600;
   color: #64748B;
   margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bp-airport-time {
-  font-size: 1rem;
-  font-weight: 800;
+  font-size: 1.4rem;
+  font-weight: 900;
   color: #0194F3;
-  margin-top: 2px;
+  margin-top: 3px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
 }
 
 .bp-flight-arrow-block {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   flex: 1;
-  max-width: 180px;
+  max-width: 220px;
   padding: 0 16px;
 }
 
@@ -260,8 +308,9 @@
   font-weight: 700;
   color: #64748B;
   background: #F1F5F9;
-  padding: 2px 8px;
+  padding: 2px 10px;
   border-radius: 9999px;
+  white-space: nowrap;
 }
 
 .bp-arrow-line {
@@ -275,6 +324,7 @@
   height: 6px;
   border-radius: 50%;
   background: #0194F3;
+  flex-shrink: 0;
 }
 
 .bp-arrow-line-dash {
@@ -287,12 +337,14 @@
   color: #0194F3;
   padding: 0 4px;
   background: #FFFFFF;
+  flex-shrink: 0;
 }
 
 .bp-flight-type {
   font-size: 0.68rem;
   font-weight: 700;
   color: #10B981;
+  white-space: nowrap;
 }
 
 /* OPS GRID */
@@ -317,6 +369,7 @@
   font-weight: 700;
   color: #64748B;
   letter-spacing: 0.5px;
+  white-space: nowrap;
 }
 
 .bp-ops-val {
@@ -325,20 +378,25 @@
   color: #0F172A;
 }
 
+.bp-ops-val.date {
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
 .bp-ops-val.gate {
-  font-size: 1.25rem;
+  font-size: 1.35rem;
   font-weight: 900;
   color: #0F172A;
 }
 
 .bp-ops-val.time {
-  font-size: 1.25rem;
+  font-size: 1.35rem;
   font-weight: 900;
   color: #FF5E1F;
 }
 
 .bp-ops-val.seat {
-  font-size: 1.35rem;
+  font-size: 1.45rem;
   font-weight: 900;
   color: #0194F3;
   letter-spacing: 1px;
@@ -365,6 +423,7 @@
 
 .bp-barcode-col {
   flex: 1;
+  min-width: 0;
 }
 
 .aviation-barcode-wrap {
@@ -394,6 +453,7 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .bp-qr-frame {
@@ -411,6 +471,7 @@
   font-size: 0.6rem;
   color: #64748B;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .bp-gate-close-warning {
@@ -428,12 +489,13 @@
 /* === PERFORATED DIVIDER === */
 .bp-perforated-divider {
   position: relative;
-  width: 20px;
+  width: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   background: #FFFFFF;
+  flex-shrink: 0;
 }
 
 .bp-dash-line {
@@ -446,68 +508,31 @@
   border-left: 2px dashed #94A3B8;
 }
 
-.bp-notch {
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--bg-main, #F1F5F9);
-  border: 1.5px solid #CBD5E1;
-  z-index: 2;
-}
-
-.bp-notch.top {
-  top: -10px;
-}
-
-.bp-notch.bottom {
-  bottom: -10px;
-}
-
 .bp-scissors-icon {
   font-size: 0.7rem;
   color: #94A3B8;
   background: #FFFFFF;
-  padding: 2px 0;
+  padding: 4px 0;
   z-index: 1;
   transform: rotate(90deg);
 }
 
 /* === PASSENGER STUB === */
 .bp-passenger-stub {
-  flex: 0 0 250px;
+  flex: 0 0 280px;
   display: flex;
   flex-direction: column;
   background: #F8FAFC;
-  border-left: 1px dashed #CBD5E1;
-}
-
-.stub-top-ribbon {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px 16px;
-  color: #FFFFFF;
-  font-size: 0.75rem;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-}
-
-.stub-top-ribbon.economy {
-  background: #0072BC;
-}
-
-.stub-top-ribbon.business {
-  background: #B45309;
+  box-sizing: border-box;
 }
 
 .stub-body {
-  padding: 14px 16px;
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   flex: 1;
-  justify-content: space-between;
+  box-sizing: border-box;
 }
 
 .stub-field {
@@ -524,7 +549,7 @@
 }
 
 .stub-val-pax {
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   font-weight: 900;
   color: #0F172A;
   white-space: nowrap;
@@ -533,15 +558,16 @@
 }
 
 .stub-val-route {
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 900;
   color: #0194F3;
 }
 
 .stub-val {
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: #334155;
+  white-space: nowrap;
 }
 
 .stub-grid-2 {
@@ -551,7 +577,7 @@
 }
 
 .stub-val-bold {
-  font-size: 1rem;
+  font-size: 1.15rem;
   font-weight: 900;
   color: #0F172A;
 }
@@ -565,25 +591,25 @@
   align-items: center;
   justify-content: space-between;
   background: #FFFFFF;
-  padding: 6px 10px;
-  border-radius: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
   border: 1.5px solid #0194F3;
 }
 
 .stub-seat-label {
-  font-size: 0.62rem;
+  font-size: 0.65rem;
   font-weight: 700;
   color: #64748B;
 }
 
 .stub-seat-val {
-  font-size: 1.25rem;
+  font-size: 1.35rem;
   font-weight: 900;
   color: #0194F3;
 }
 
 .stub-class-label {
-  font-size: 0.6rem;
+  font-size: 0.65rem;
   font-weight: 800;
   background: #E0F2FE;
   color: #0369A1;
@@ -594,25 +620,30 @@
 .stub-pnr-row {
   display: flex;
   justify-content: space-between;
-  font-size: 0.68rem;
+  align-items: center;
+  font-size: 0.72rem;
   color: #475569;
   border-top: 1px dashed #CBD5E1;
-  padding-top: 4px;
+  padding-top: 8px;
+  margin-top: 2px;
 }
 
 .stub-pnr-row strong {
   font-family: 'Courier New', Courier, monospace;
   color: #0F172A;
+  font-size: 0.82rem;
+  letter-spacing: 0.5px;
 }
 
 .stub-qr-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   background: #FFFFFF;
-  padding: 6px 8px;
+  padding: 8px 10px;
   border-radius: 6px;
   border: 1px solid #E2E8F0;
+  margin-top: auto;
 }
 
 .stub-mini-qr {
@@ -621,9 +652,9 @@
 }
 
 .stub-keep-hint {
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   color: #64748B;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 /* 3. RULES & ITINERARY FOOTER */
@@ -753,7 +784,6 @@
     color: #000000 !important;
   }
 
-  /* Hide admin layout elements */
   .admin-sidebar,
   .admin-topbar,
   .page-header,
@@ -788,19 +818,17 @@
     margin-bottom: 14px !important;
   }
 
-  .bp-passenger-stub {
-    border-left: 1.5px dashed #000000 !important;
-  }
-
-  .bp-top-ribbon.economy,
-  .stub-top-ribbon.economy {
+  .bp-card-header.economy {
     background: #0072BC !important;
     color: #FFFFFF !important;
   }
 
-  .bp-top-ribbon.business,
-  .stub-top-ribbon.business {
+  .bp-card-header.business {
     background: #B45309 !important;
     color: #FFFFFF !important;
+  }
+
+  .bp-passenger-stub {
+    background: #F8FAFC !important;
   }
 }

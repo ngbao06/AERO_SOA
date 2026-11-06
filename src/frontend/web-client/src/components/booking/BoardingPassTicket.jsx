@@ -4,7 +4,6 @@ import './BoardingPassTicket.css';
 
 // SVG Barcode mimicking IATA Code 128 / PDF417
 function AviationBarcode({ value }) {
-  // Pattern of widths and gaps for realistic aviation barcode
   const bars = [
     2, 1, 3, 1, 1, 2, 4, 1, 2, 2, 1, 3, 2, 1, 1, 4, 2, 1, 3, 2,
     1, 2, 3, 1, 4, 1, 2, 1, 3, 2, 1, 1, 3, 2, 4, 1, 1, 2, 3, 1,
@@ -17,7 +16,6 @@ function AviationBarcode({ value }) {
   const rects = bars.map((width, idx) => {
     const x = currentX;
     currentX += width + (idx % 2 === 0 ? 1.5 : 2);
-    // Draw bar only on even index
     if (idx % 2 === 0) {
       return (
         <rect
@@ -47,16 +45,87 @@ function AviationBarcode({ value }) {
   );
 }
 
-const calculateBoardingTime = (depTime) => {
-  if (!depTime) return '22:00';
-  const parts = depTime.split(':');
-  if (parts.length < 2) return depTime;
+// Extract standard "HH:mm" from any time format (ISO timestamp, Date string, or HH:mm)
+export const extractFlightTime = (timeVal, fallback = '22:40') => {
+  if (!timeVal) return fallback;
+  const str = String(timeVal).trim();
+  // 1. Matches ISO timestamp with 'T': e.g. "2026-11-06T19:34:20.864803+00:00"
+  const isoMatch = str.match(/T(\d{2}):(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[1]}:${isoMatch[2]}`;
+  }
+  // 2. Matches standard time: "19:34" or "19:34:00"
+  const timeMatch = str.match(/(\d{1,2}):(\d{2})/);
+  if (timeMatch) {
+    return `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}`;
+  }
+  return fallback;
+};
+
+// Remove Vietnamese accents for machine-readable barcode
+const removeVietnameseTones = (str) => {
+  if (!str) return '';
+  return str
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toUpperCase();
+};
+
+// Format passenger full name naturally in uppercase (e.g. "NGUYỄN VĂN AN")
+export const formatPassengerName = (pax, fallbackName = 'NGUYỄN VĂN AN') => {
+  if (!pax) return fallbackName;
+  if (pax.fullName && pax.fullName.trim()) {
+    return pax.fullName.trim().toUpperCase();
+  }
+  const parts = [pax.lastName, pax.firstName].filter(Boolean).map((s) => s.trim());
+  if (parts.length > 0) {
+    return parts.join(' ').toUpperCase();
+  }
+  return fallbackName;
+};
+
+// Calculate boarding time = departure time - 40 minutes
+export const calculateBoardingTime = (depTimeFormatted) => {
+  if (!depTimeFormatted || !depTimeFormatted.includes(':')) return '22:00';
+  const parts = depTimeFormatted.split(':');
   let h = parseInt(parts[0], 10);
   let m = parseInt(parts[1], 10);
-  if (isNaN(h) || isNaN(m)) return depTime;
-  let total = h * 60 + m - 40;
-  if (total < 0) total += 24 * 60;
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  if (isNaN(h) || isNaN(m)) return '22:00';
+  let totalMin = h * 60 + m - 40;
+  if (totalMin < 0) totalMin += 24 * 60;
+  const bHours = Math.floor(totalMin / 60);
+  const bMinutes = totalMin % 60;
+  return `${String(bHours).padStart(2, '0')}:${String(bMinutes).padStart(2, '0')}`;
+};
+
+// Format concise duration e.g. "2 giờ 10 phút" -> "2h 10m"
+export const formatDuration = (dur) => {
+  if (!dur) return '2h 10m';
+  return String(dur)
+    .replace(/giờ/i, 'h')
+    .replace(/phút/i, 'm')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
+
+// Format flight date: weekday, DD/MM/YYYY
+export const extractFlightDate = (depDate, fallbackIso) => {
+  const target = depDate || fallbackIso;
+  if (!target) return 'Thứ Năm, 24/10/2026';
+  try {
+    const d = new Date(target);
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleDateString('vi-VN', {
+        weekday: 'short',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      });
+    }
+  } catch {}
+  return String(target);
 };
 
 export default function BoardingPassTicket({
@@ -67,28 +136,25 @@ export default function BoardingPassTicket({
   departureDate,
   paymentDetails = {},
   cabinClass = 'ECONOMY',
+  contactInfo = {},
 }) {
-  const flightNumber = flight.flightNumber || 'VN-210';
+  const flightNumber = flight.flightNumber || flight.flightId || 'VN-210';
   const airlineName = flight.airline?.name || 'Vietnam Airlines';
   const airlineCode = flight.airline?.code || flightNumber.slice(0, 2) || 'VN';
-  const depIata = flight.departure?.iataCode || 'SGN';
-  const depCity = flight.departure?.city || 'TP. Hồ Chí Minh';
-  const depTime = flight.departure?.time || '22:40';
-  const arrIata = flight.arrival?.iataCode || 'HAN';
-  const arrCity = flight.arrival?.city || 'Hà Nội';
-  const arrTime = flight.arrival?.time || '00:50';
-  const duration = flight.duration || '2h 10m';
+  const depIata = flight.departure?.iataCode || flight.departureAirportCode || 'SGN';
+  const depCity = flight.departure?.city || flight.departureCity || 'TP. Hồ Chí Minh';
+  const arrIata = flight.arrival?.iataCode || flight.arrivalAirportCode || 'HAN';
+  const arrCity = flight.arrival?.city || flight.arrivalCity || 'Hà Nội';
+  const duration = formatDuration(flight.duration);
   const planeModel = flight.planeModel || 'Airbus A321 Neo';
 
+  // Format clean HH:mm times
+  const rawDepTime = flight.departure?.time || flight.departureTime;
+  const rawArrTime = flight.arrival?.time || flight.arrivalTime;
+  const depTime = extractFlightTime(rawDepTime, '22:40');
+  const arrTime = extractFlightTime(rawArrTime, '00:50');
   const boardingTime = calculateBoardingTime(depTime);
-  const formattedDate = departureDate
-    ? new Date(departureDate).toLocaleDateString('vi-VN', {
-        weekday: 'short',
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-      })
-    : 'Thứ Năm, 24/10/2026';
+  const formattedDate = extractFlightDate(departureDate, rawDepTime);
 
   const paxList =
     passengers && passengers.length > 0
@@ -123,25 +189,23 @@ export default function BoardingPassTicket({
         </div>
       </div>
 
-      {/* 2. Danh sách Boarding Passes (Mỗi hành khách 1 thẻ lên tàu bay riêng biệt) */}
+      {/* 2. Danh sách Boarding Passes */}
       <div className="boarding-passes-stack">
         {paxList.map((pax, index) => {
           const seat = passengerSeats[pax.id] || { seatCode: `${12 + index}A` };
-          const paxLastName = (pax.lastName || 'NGUYEN').toUpperCase();
-          const paxFirstName = (pax.firstName || 'VAN AN').toUpperCase();
-          const paxTitle = (pax.title || 'MR').toUpperCase();
-          const paxFullName = `${paxLastName} / ${paxFirstName} ${paxTitle}`;
+          const paxDisplayName = formatPassengerName(pax, contactInfo?.fullName || 'NGUYỄN VĂN AN');
+          const bcbpName = removeVietnameseTones(paxDisplayName).replace(/[^A-Z]/g, '');
           const seqNum = String(index + 38).padStart(3, '0');
-          const gate = index % 2 === 0 ? '08' : '08';
+          const gate = '08';
           const ticketNumber = `738-${String(pnr).replace(/[^0-9A-Z]/gi, '')}0${index + 1}94`;
-          const bcbpCode = `M1${paxFullName.replace(/\s+/g, '')} E${pnr} ${depIata}${arrIata}${airlineCode} ${flightNumber.replace('-', '')} ${seqNum}Y${seat.seatCode}`;
+          const bcbpCode = `M1${bcbpName} E${pnr} ${depIata}${arrIata}${airlineCode} ${flightNumber.replace('-', '')} ${seqNum}Y${seat.seatCode}`;
 
           return (
             <div key={pax.id || index} className="boarding-pass-card">
-              {/* === PHẦN THẺ CHÍNH (MAIN BOARDING PASS COUPON) === */}
-              <div className="bp-main-coupon">
-                {/* Dải đầu thẻ (Airlines Brand & Class) */}
-                <div className={`bp-top-ribbon ${isBusiness ? 'business' : 'economy'}`}>
+              {/* === DẢI HEADER LIỀN MẠCH TOÀN VÉ (UNIFIED TOP HEADER RIBBON) === */}
+              <div className={`bp-card-header ${isBusiness ? 'business' : 'economy'}`}>
+                {/* Header Thẻ chính */}
+                <div className="bp-header-main">
                   <div className="bp-carrier-brand">
                     <span className="bp-carrier-dot" />
                     <strong>{airlineName}</strong>
@@ -152,13 +216,25 @@ export default function BoardingPassTicket({
                   </div>
                 </div>
 
-                {/* Thân thẻ chính */}
-                <div className="bp-body-content">
-                  {/* Tên hành khách & Thông tin vé */}
+                {/* Vạch phân chia Header */}
+                <div className="bp-header-divider" />
+
+                {/* Header Cuống vé */}
+                <div className="bp-header-stub">
+                  <span>CUỐNG VÉ HÀNH KHÁCH</span>
+                  <span className="bp-flight-chip small">{flightNumber}</span>
+                </div>
+              </div>
+
+              {/* === THÂN VÉ (BODY ROW CHỨA THẺ CHÍNH + VẠCH XÉ + CUỐNG VÉ) === */}
+              <div className="bp-card-body-row">
+                {/* 1. THẺ CHÍNH (MAIN COUPON) */}
+                <div className="bp-main-coupon">
+                  {/* Tên hành khách & PNR */}
                   <div className="bp-pax-row">
                     <div className="bp-field-item">
                       <span className="bp-field-label">TÊN HÀNH KHÁCH / PASSENGER NAME</span>
-                      <span className="bp-field-pax-name">{paxFullName}</span>
+                      <span className="bp-field-pax-name">{paxDisplayName}</span>
                     </div>
                     <div className="bp-field-item text-right">
                       <span className="bp-field-label">MÃ ĐẶT CHỖ / PNR</span>
@@ -193,7 +269,7 @@ export default function BoardingPassTicket({
                     </div>
                   </div>
 
-                  {/* Bảng thông số bay trọng yếu: Gate, Boarding Time, Seat, Date */}
+                  {/* Bảng thông số bay trọng yếu: Date, Gate, Boarding Time, Seat */}
                   <div className="bp-ops-grid">
                     <div className="bp-ops-box">
                       <span className="bp-ops-label">NGÀY BAY / DATE</span>
@@ -216,7 +292,7 @@ export default function BoardingPassTicket({
                     </div>
                   </div>
 
-                  {/* Thông số phụ: Zone, Seq, Tàu bay, E-Ticket */}
+                  {/* Thông số phụ: Zone, Seq, Tàu bay, Số vé */}
                   <div className="bp-meta-strip">
                     <span><strong>ZONE:</strong> 2</span>
                     <span>•</span>
@@ -234,7 +310,7 @@ export default function BoardingPassTicket({
                     </div>
                     <div className="bp-qr-col">
                       <div className="bp-qr-frame">
-                        <QrCode size={56} className="bp-qr-icon" />
+                        <QrCode size={52} className="bp-qr-icon" />
                       </div>
                       <span className="bp-qr-label">Quét tại Gate</span>
                     </div>
@@ -242,68 +318,61 @@ export default function BoardingPassTicket({
 
                   {/* Lưu ý đóng cửa */}
                   <div className="bp-gate-close-warning">
-                    <AlertCircle size={13} />
+                    <AlertCircle size={13} style={{ flexShrink: 0 }} />
                     <span>Cửa ra máy bay đóng <strong>15 phút</strong> trước giờ khởi hành. Quý khách vui lòng có mặt đúng giờ.</span>
                   </div>
                 </div>
-              </div>
 
-              {/* === ĐƯỜNG RÃNH ĐỨT XÉ VÉ (PERFORATED TEAR-OFF LINE) === */}
-              <div className="bp-perforated-divider">
-                <div className="bp-notch top" />
-                <div className="bp-dash-line" />
-                <div className="bp-scissors-icon">✂</div>
-                <div className="bp-notch bottom" />
-              </div>
-
-              {/* === CUỐNG VÉ HÀNH KHÁCH (PASSENGER STUB / RECEIPT) === */}
-              <div className="bp-passenger-stub">
-                <div className={`stub-top-ribbon ${isBusiness ? 'business' : 'economy'}`}>
-                  <span>CUỐNG VÉ HÀNH KHÁCH</span>
-                  <strong>{flightNumber}</strong>
+                {/* 2. ĐƯỜNG RÃNH ĐỨT XÉ VÉ (PERFORATED TEAR-OFF LINE) */}
+                <div className="bp-perforated-divider">
+                  <div className="bp-dash-line" />
+                  <div className="bp-scissors-icon">✂</div>
                 </div>
 
-                <div className="stub-body">
-                  <div className="stub-field">
-                    <span className="stub-label">HÀNH KHÁCH / PASSENGER</span>
-                    <span className="stub-val-pax">{paxFullName}</span>
-                  </div>
-
-                  <div className="stub-field">
-                    <span className="stub-label">CHẶNG BAY / ROUTE</span>
-                    <span className="stub-val-route">{depIata} ✈ {arrIata}</span>
-                  </div>
-
-                  <div className="stub-field">
-                    <span className="stub-label">NGÀY BAY / DATE</span>
-                    <span className="stub-val">{formattedDate}</span>
-                  </div>
-
-                  <div className="stub-grid-2">
+                {/* 3. CUỐNG VÉ HÀNH KHÁCH (PASSENGER STUB / RECEIPT) */}
+                <div className="bp-passenger-stub">
+                  <div className="stub-body">
                     <div className="stub-field">
-                      <span className="stub-label">CỬA / GATE</span>
-                      <span className="stub-val-bold">{gate}</span>
+                      <span className="stub-label">HÀNH KHÁCH / PASSENGER</span>
+                      <span className="stub-val-pax">{paxDisplayName}</span>
                     </div>
+
                     <div className="stub-field">
-                      <span className="stub-label">GIỜ LÊN TÀU</span>
-                      <span className="stub-val-bold text-accent">{boardingTime}</span>
+                      <span className="stub-label">CHẶNG BAY / ROUTE</span>
+                      <span className="stub-val-route">{depIata} ✈ {arrIata}</span>
                     </div>
-                  </div>
 
-                  <div className="stub-seat-highlight">
-                    <span className="stub-seat-label">SỐ GHẾ / SEAT</span>
-                    <span className="stub-seat-val">{seat?.seatCode || '12A'}</span>
-                    <span className="stub-class-label">{isBusiness ? 'BUSINESS' : 'ECONOMY'}</span>
-                  </div>
+                    <div className="stub-field">
+                      <span className="stub-label">NGÀY BAY / DATE</span>
+                      <span className="stub-val">{formattedDate}</span>
+                    </div>
 
-                  <div className="stub-pnr-row">
-                    <span>PNR: <strong>{pnr}</strong></span>
-                    <span>SEQ: <strong>{seqNum}</strong></span>
-                  </div>
+                    <div className="stub-grid-2">
+                      <div className="stub-field">
+                        <span className="stub-label">CỬA / GATE</span>
+                        <span className="stub-val-bold">{gate}</span>
+                      </div>
+                      <div className="stub-field">
+                        <span className="stub-label">GIỜ LÊN TÀU</span>
+                        <span className="stub-val-bold text-accent">{boardingTime}</span>
+                      </div>
+                    </div>
 
-                  <div className="stub-qr-row">
-                    <QrCode size={40} className="stub-mini-qr" />
-                    <span className="stub-keep-hint">Giữ cuống vé này trong suốt chuyến bay</span>
+                    <div className="stub-seat-highlight">
+                      <span className="stub-seat-label">SỐ GHẾ / SEAT</span>
+                      <span className="stub-seat-val">{seat?.seatCode || '12A'}</span>
+                      <span className="stub-class-label">{isBusiness ? 'BUSINESS' : 'ECONOMY'}</span>
+                    </div>
+
+                    <div className="stub-pnr-row">
+                      <span>PNR: <strong>{pnr}</strong></span>
+                      <span>SEQ: <strong>{seqNum}</strong></span>
+                    </div>
+
+                    <div className="stub-qr-row">
+                      <QrCode size={36} className="stub-mini-qr" />
+                      <span className="stub-keep-hint">Giữ cuống vé này trong suốt chuyến bay</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -312,7 +381,7 @@ export default function BoardingPassTicket({
         })}
       </div>
 
-      {/* 3. Phần Quy định hành lý & Hướng dẫn làm thủ tục (Printable Footer Info) */}
+      {/* 3. Quy định hành lý & Hướng dẫn làm thủ tục */}
       <div className="ticket-rules-and-notice-card">
         <div className="rules-section-title">
           <Info size={16} />
@@ -345,7 +414,7 @@ export default function BoardingPassTicket({
           </div>
         </div>
 
-        {/* Thông tin biên lai thanh toán (Payment Itinerary Details) */}
+        {/* Thông tin biên nhận thanh toán */}
         {paymentDetails && (
           <div className="ticket-payment-audit-strip">
             <div className="audit-item">
