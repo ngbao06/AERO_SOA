@@ -97,6 +97,14 @@ export default function DataTable({
     return null;
   };
 
+  // Calculate authoritative total pages based on totalItems and pageSize to prevent mismatches
+  const effectiveTotalPages = useMemo(() => {
+    if (totalItems > 0 && pageSize > 0) {
+      return Math.max(1, Math.ceil(totalItems / pageSize));
+    }
+    return Math.max(1, Number(totalPages) || 1);
+  }, [totalItems, pageSize, totalPages]);
+
   // Memoized sorted data for client-side sorting
   const sortedData = useMemo(() => {
     if (!Array.isArray(data) || data.length <= 1) return data;
@@ -249,12 +257,12 @@ export default function DataTable({
               <ChevronLeft size={16} />
             </button>
             <span style={{ padding: '0 8px', fontWeight: 600 }}>
-              {page} / {totalPages || 1}
+              {page} / {effectiveTotalPages}
             </span>
             <button
               type="button"
               className="pagination-btn"
-              disabled={page >= totalPages || isLoading}
+              disabled={page >= effectiveTotalPages || isLoading}
               onClick={() => onPageChange(page + 1)}
               title="Trang sau"
             >

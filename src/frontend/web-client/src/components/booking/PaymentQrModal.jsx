@@ -21,7 +21,7 @@ export default function PaymentQrModal({ isOpen, onClose, onPaymentSuccess, tota
 
   // Mã PNR và Transaction ID thực tế từ hệ thống Backend/APIs.md
   const effectivePnr = createdBooking?.pnr || '';
-  const effectiveTxId = createdPayment?.paymentId || '';
+  const effectiveTxId = createdPayment?.paymentId || createdPayment?.id || createdPayment?.payment_id || '';
 
   const isMoMo = paymentMethod === 'MOMO';
 
@@ -59,7 +59,8 @@ export default function PaymentQrModal({ isOpen, onClose, onPaymentSuccess, tota
   };
 
   const handleSimulatePaymentComplete = async () => {
-    if (!createdPayment?.paymentId) {
+    const paymentId = createdPayment?.paymentId || createdPayment?.id || createdPayment?.payment_id;
+    if (!paymentId) {
       showToast('Không tìm thấy mã phiên thanh toán (paymentId) từ API Gateway.', 'error');
       return;
     }
@@ -68,9 +69,9 @@ export default function PaymentQrModal({ isOpen, onClose, onPaymentSuccess, tota
     showToast('Đang kiểm tra và xác thực giao dịch qua cổng thanh toán...', 'info', 2000);
 
     try {
-      const checkoutRes = await bookingApi.mockCheckout(createdPayment.paymentId, 'COMPLETED');
+      const checkoutRes = await bookingApi.mockCheckout(paymentId, 'COMPLETED');
       const checkoutData = checkoutRes?.data || checkoutRes;
-      const finalTx = checkoutData?.transactionId || checkoutData?.paymentId || createdPayment.paymentId;
+      const finalTx = checkoutData?.transactionId || checkoutData?.paymentId || checkoutData?.id || paymentId;
       const finalPaidAt = checkoutData?.paidAt || new Date().toISOString();
 
       setIsProcessing(false);
@@ -218,10 +219,10 @@ export default function PaymentQrModal({ isOpen, onClose, onPaymentSuccess, tota
             type="button"
             className="btn-sim-paid"
             onClick={handleSimulatePaymentComplete}
-            disabled={isProcessing}
+            disabled={isProcessing || !effectiveTxId}
           >
             <CheckCircle size={18} />
-            <span>{isProcessing ? 'Đang xác thực giao dịch...' : 'Tôi đã hoàn tất thanh toán'}</span>
+            <span>{isProcessing ? 'Đang xác thực giao dịch...' : !effectiveTxId ? 'Đang khởi tạo phiên thanh toán...' : 'Tôi đã hoàn tất thanh toán'}</span>
           </button>
 
           <button

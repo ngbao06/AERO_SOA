@@ -71,7 +71,8 @@ export default function PaymentBookingPage() {
 
     const flightId = selectedFlight?.flightId || selectedFlight?.id;
     if (!flightId) {
-      setIsQrModalOpen(true);
+      showToast('Chưa chọn chuyến bay. Đang chuyển hướng về trang tìm kiếm...', 'warning');
+      navigate('/flight-search');
       return;
     }
 
@@ -99,7 +100,14 @@ export default function PaymentBookingPage() {
       }
 
       const bookingId = currentBooking?.bookingId || currentBooking?.id;
-      if (!createdPayment && bookingId) {
+      if (!bookingId) {
+        throw new Error('Không thể xác định mã đơn đặt chỗ (bookingId) để khởi tạo phiên thanh toán.');
+      }
+
+      const existingPayBookingId = createdPayment?.bookingId || createdPayment?.booking_id;
+      const currentPayId = createdPayment?.paymentId || createdPayment?.id || createdPayment?.payment_id;
+
+      if (!currentPayId || existingPayBookingId !== bookingId) {
         const idemKey = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `idemp-${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
         const payRes = await bookingApi.createPayment({
           bookingId,

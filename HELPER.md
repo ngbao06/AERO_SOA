@@ -1,4 +1,4 @@
-﻿# AERO_SOA — Hướng Dẫn Khởi Chạy & Demo Toàn Hệ Thống
+# AERO_SOA — Hướng Dẫn Khởi Chạy & Demo Toàn Hệ Thống
 
 Tài liệu hướng dẫn khởi chạy hệ thống **AERO_SOA** (FastAPI Microservices + React Frontends + Hạ tầng CSDL Polyglot cô lập).
 
@@ -21,25 +21,6 @@ docker compose up -d --build
 
 - Docker sẽ tự tải image, build production frontend (Nginx proxy), build backend FastAPI, khởi chạy 5 CSDL/Broker và nạp sẵn toàn bộ dữ liệu mẫu (Seed data chuẩn Short-ID).
 - Đủ **14 containers** hoạt động độc lập và cô lập hoàn toàn (`aero-fastapi-*`).
-
-### (Tùy chọn) Chạy service của mình bằng Python để xem `/docs`
-
-Ở phương án này chỉ Gateway `:8080` được mở ra ngoài; các service backend chạy trong mạng Docker nên `http://127.0.0.1:808x/docs` sẽ báo `ERR_CONNECTION_REFUSED`. **Ai phụ trách service nào thì tự chạy thêm service đó bằng Python** trên máy (cần `.venv` từ `.\scripts\setup_venv.ps1`). Hạ tầng (Postgres, Mongo, Redis, RabbitMQ, Mailpit) của Docker đã mở `127.0.0.1` nên service chạy bằng Python kết nối được luôn.
-
-Mở PowerShell tại thư mục gốc dự án và chạy lệnh của service mình:
-
-| Service | Lệnh | Docs |
-| :--- | :--- | :--- |
-| Flight Catalog | `.\.venv\Scripts\python.exe -m uvicorn src.backend.flight_catalog.app.main:app --host 127.0.0.1 --port 8081 --reload` | http://127.0.0.1:8081/docs |
-| Booking & Seat | `.\.venv\Scripts\python.exe -m uvicorn src.backend.booking_seat.app.main:app --host 127.0.0.1 --port 8082 --reload` | http://127.0.0.1:8082/docs |
-| Payment | `.\.venv\Scripts\python.exe -m uvicorn src.backend.payment.app.main:app --host 127.0.0.1 --port 8083 --reload` | http://127.0.0.1:8083/docs |
-| Loyalty & Voucher | `.\.venv\Scripts\python.exe -m uvicorn src.backend.loyalty_voucher.app.main:app --host 127.0.0.1 --port 8084 --reload` | http://127.0.0.1:8084/docs |
-| Identity & Notification | `.\.venv\Scripts\python.exe -m uvicorn src.backend.identity_notification.app.main:app --host 127.0.0.1 --port 8085 --reload` | http://127.0.0.1:8085/docs |
-| Analytics & Reporting | `.\.venv\Scripts\python.exe -m uvicorn src.backend.analytics_reporting.app.main:app --host 127.0.0.1 --port 8086 --reload` | http://127.0.0.1:8086/docs |
-
-Tắt: nhấn `Ctrl + C` trong terminal đó.
-
-> ⚠️ Đây là bản chạy riêng trên máy, Gateway `:8080` và Frontend vẫn gọi bản trong Docker. Gọi thẳng vào service là bỏ qua Gateway (không xác thực JWT), chỉ dùng để xem docs/debug.
 
 ### 2. Dừng hệ thống khi demo xong:
 ```powershell
@@ -99,15 +80,28 @@ docker compose -f infrastructure/docker-compose.yml down
 
 ---
 
-## 3. Bảng điều khiển & URL kiểm tra Demo
+## 3. Bảng điều khiển & URL kiểm tra Demo (Swagger Docs đầy đủ)
 
+### 3.1. Giao diện Người dùng & Hệ thống
 | Thành phần | Địa chỉ (URL) | Tài khoản / Ghi chú |
 | :--- | :--- | :--- |
-| **Web Client** | [http://localhost:3000](http://localhost:3000) *(Docker hoặc dev)* | Tìm kiếm chuyến bay, bộ lọc, sơ đồ chọn ghế, đặt chỗ |
-| **Web Admin** | [http://localhost:3001](http://localhost:3001) *(Docker hoặc dev)* | Quản lý chuyến bay, máy bay, voucher, báo cáo doanh thu |
-| **API Gateway Docs** | [http://localhost:8080/docs](http://localhost:8080/docs) | Swagger UI tương tác trực tiếp hơn 100 API endpoints |
+| **Web Client** | [http://localhost:3000](http://localhost:3000) *(Docker)* / [:5173](http://localhost:5173) | Tìm kiếm chuyến bay, bộ lọc, sơ đồ chọn ghế, đặt chỗ |
+| **Web Admin** | [http://localhost:3001](http://localhost:3001) *(Docker)* / [:5174](http://localhost:5174) | Quản lý chuyến bay, máy bay, voucher, báo cáo doanh thu |
 | **Mailpit (Web Mail)** | [http://localhost:8025](http://localhost:8025) | Hộp thư ảo xem email vé điện tử HTML kèm QR code |
 | **RabbitMQ Dashboard** | [http://localhost:15672](http://localhost:15672) | Quản trị hàng đợi (`aero_admin` / `rabbit_dev_secret_123`) |
+
+### 3.2. Full Interactive Swagger Docs (FastAPI Microservices)
+Toàn bộ tài liệu Swagger UI của từng dịch vụ và Gateway đều mở trực tiếp trên Docker:
+
+| Microservice | Cổng (Port) | Đường dẫn Swagger Docs trực tiếp | Nghiệp vụ chính |
+| :--- | :--- | :--- | :--- |
+| **API Gateway Hub** | `8080` | [http://localhost:8080/](http://localhost:8080/) & [/docs](http://localhost:8080/docs) | Cổng trung tâm điều hướng, kiểm tra sức khỏe hệ thống |
+| **Flight Catalog** | `8081` | [http://localhost:8081/docs](http://localhost:8081/docs) | Chuyến bay, Sân bay, Hãng hàng không, Sơ đồ tàu bay |
+| **Booking & Seat** | `8082` | [http://localhost:8082/docs](http://localhost:8082/docs) | Đặt chỗ, Giữ ghế Redis, Sinh PNR, Quản lý Vé & Gate |
+| **Payment Service** | `8083` | [http://localhost:8083/docs](http://localhost:8083/docs) | Thanh toán, Idempotency key, Webhook & Callback |
+| **Loyalty & Voucher**| `8084` | [http://localhost:8084/docs](http://localhost:8084/docs) | Voucher giảm giá, Điểm thưởng, Cấp thẻ thành viên |
+| **Identity & Notification** | `8085` | [http://localhost:8085/docs](http://localhost:8085/docs) | Auth JWT RS256, Quản lý tài khoản, Email E-ticket |
+| **Analytics & Reporting** | `8086` | [http://localhost:8086/docs](http://localhost:8086/docs) | Báo cáo doanh thu, Tỷ lệ lấp đầy ghế (MongoDB) |
 
 ---
 
