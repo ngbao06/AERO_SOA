@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { Plane, Copy, Check, FileDown, Info, X, Loader2 } from 'lucide-react';
+import { Plane, Copy, Check, FileDown, Info, X, Loader2, Printer } from 'lucide-react';
 import { bookingApi } from '../../api/bookingApi';
 import { useToastStore } from '../../stores/useToastStore';
 import { navigate } from '../../utils/navigation';
+import BoardingPassTicket from '../booking/BoardingPassTicket';
 import './MyBookingSection.css';
 
 export default function MyBookingSection() {
   const { showToast } = useToastStore();
   const [copiedPnr, setCopiedPnr] = useState(null);
   const [selectedBooking, setSelectedBooking] = useState(null);
+  const [ticketModalBooking, setTicketModalBooking] = useState(null);
   const [bookings, setBookings] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -50,8 +52,58 @@ export default function MyBookingSection() {
     setTimeout(() => setCopiedPnr(null), 2000);
   };
 
-  const handleDownloadTicket = (pnr) => {
-    showToast(`Đang tải vé điện tử (E-Ticket PDF) cho mã PNR: ${pnr}...`, 'info', 3000);
+  const buildTicketData = (bkg) => {
+    if (!bkg) return null;
+    const paxList =
+      Array.isArray(bkg.passengers) && bkg.passengers.length > 0
+        ? bkg.passengers.map((p, idx) => ({
+            id: p.id || `pax-${idx}`,
+            firstName: p.fullName ? p.fullName.split(' ').slice(1).join(' ') : 'Văn An',
+            lastName: p.fullName ? p.fullName.split(' ')[0] : 'Nguyễn',
+            title: 'MR',
+          }))
+        : [{ id: 'pax-1', firstName: 'Văn An', lastName: 'Nguyễn', title: 'MR' }];
+
+    const tickets = Array.isArray(bkg.tickets) ? bkg.tickets : [];
+    const paxSeats = {};
+    paxList.forEach((p, idx) => {
+      const ticket = tickets[idx];
+      const seatNum =
+        ticket?.seatNumber ||
+        (Array.isArray(bkg.passengers) && bkg.passengers[idx]?.seatNumber) ||
+        `${12 + idx}A`;
+      paxSeats[p.id] = { seatCode: seatNum, desc: ticket?.cabinClass || 'Tiêu chuẩn' };
+    });
+
+    const flightData = {
+      flightNumber: bkg.flightNumber || bkg.flightId || 'VN-210',
+      airline: {
+        name: bkg.airlineName || 'Vietnam Airlines',
+        code: (bkg.flightNumber || 'VN').slice(0, 2),
+      },
+      departure: {
+        city: bkg.departureCity || 'TP. Hồ Chí Minh',
+        iataCode: bkg.departureAirportCode || 'SGN',
+        time: bkg.departureTime
+          ? new Date(bkg.departureTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+          : '08:00',
+      },
+      arrival: {
+        city: bkg.arrivalCity || 'Hà Nội',
+        iataCode: bkg.arrivalAirportCode || 'HAN',
+        time: bkg.arrivalTime
+          ? new Date(bkg.arrivalTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+          : '10:05',
+      },
+      duration: '2h 05m',
+      planeModel: 'Airbus A321 Neo',
+    };
+
+    return { paxList, paxSeats, flightData };
+  };
+
+  const handleDownloadTicket = (bkg) => {
+    setTicketModalBooking(bkg);
   };
 
   const getStatusBadge = (status) => {
@@ -235,12 +287,12 @@ export default function MyBookingSection() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <button
                         type="button"
-                        onClick={() => handleDownloadTicket(pnr)}
+                        onClick={() => handleDownloadTicket(bkg)}
                         className="btn btn-outline"
                         style={{ padding: '8px 14px', fontSize: '0.78rem' }}
                       >
                         <FileDown size={15} style={{ color: 'var(--primary)' }} />
-                        <span>Tải vé điện tử</span>
+                        <span>Xem &amp; In vé điện tử</span>
                       </button>
                       <button
                         type="button"
@@ -320,6 +372,19 @@ export default function MyBookingSection() {
             <div className="profile-modal-footer">
               <button
                 type="button"
+                onClick={() => {
+                  const bkgToView = selectedBooking;
+                  setSelectedBooking(null);
+                  setTicketModalBooking(bkgToView);
+                }}
+                className="btn btn-outline"
+                style={{ fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              >
+                <Printer size={15} />
+                <span>Xem &amp; In vé điện tử</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setSelectedBooking(null)}
                 className="btn btn-primary"
                 style={{ fontSize: '0.8rem' }}
@@ -330,6 +395,70 @@ export default function MyBookingSection() {
           </div>
         </div>
       )}
+
+      {/* 5. Modal Xem và In Thẻ Lên Tàu Bay (Boarding Pass & E-Ticket) */}
+      {ticketModalBooking && (() => {
+        const ticketData = buildTicketData(ticketModalBooking);
+        return (
+          <div className="profile-modal-overlay">
+            <div className="profile-modal-box ticket-modal-box">
+              <div className="profile-modal-header gradient">
+                <div>
+                  <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: '#E0F2FE', fontWeight: 700 }}>
+                    Thẻ lên tàu bay &amp; Vé điện tử
+                  </span>
+                  <h3 className="profile-modal-title" style={{ marginTop: '2px' }}>
+                    Mã đặt chỗ (PNR): {ticketModalBooking.pnr}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTicketModalBooking(null)}
+                  className="profile-modal-close-btn"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="ticket-modal-body">
+                <BoardingPassTicket
+                  pnr={ticketModalBooking.pnr}
+                  flight={ticketData.flightData}
+                  passengers={ticketData.paxList}
+                  passengerSeats={ticketData.paxSeats}
+                  departureDate={ticketModalBooking.departureTime || ticketModalBooking.createdAt}
+                  cabinClass={ticketModalBooking.cabinClass || 'ECONOMY'}
+                  paymentDetails={{
+                    paymentMethod: ticketModalBooking.paymentMethod || 'VNPAY-QR',
+                    transactionId: ticketModalBooking.paymentId || 'AERO-TX-992144',
+                    totalAmount: ticketModalBooking.totalAmount,
+                  }}
+                />
+              </div>
+
+              <div className="profile-modal-footer">
+                <button
+                  type="button"
+                  onClick={() => setTicketModalBooking(null)}
+                  className="btn btn-outline"
+                  style={{ fontSize: '0.82rem' }}
+                >
+                  Đóng
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="btn btn-primary"
+                  style={{ fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                >
+                  <Printer size={16} />
+                  <span>In vé / Xuất PDF</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

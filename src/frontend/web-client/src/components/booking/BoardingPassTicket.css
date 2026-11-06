@@ -1,0 +1,895 @@
+/* ==========================================================================
+   AERO_SOA BOARDING PASS & E-TICKET PRINTABLE COMPONENT STYLES
+   Conforms to IATA BCBP Standard & Modern Airline Aesthetics
+   ========================================================================== */
+
+.printable-ticket-wrapper {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* 1. OFFICIAL PRINT HEADER */
+.print-official-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 16px 20px;
+  background: linear-gradient(135deg, #0C2340 0%, #1E3A8A 100%);
+  color: #FFFFFF;
+  border-radius: var(--radius-lg, 12px);
+  box-shadow: 0 4px 12px rgba(12, 35, 64, 0.15);
+}
+
+.official-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.official-logo-icon {
+  font-size: 1.4rem;
+  color: #38BDF8;
+}
+
+.official-company-name {
+  font-size: 1.15rem;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  color: #FFFFFF;
+}
+
+.official-doc-title {
+  font-size: 0.78rem;
+  letter-spacing: 0.5px;
+  color: #BAE6FD;
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.official-header-right {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.pnr-summary-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.15);
+  padding: 4px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.pnr-summary-box .lbl {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #E2E8F0;
+  letter-spacing: 0.5px;
+}
+
+.pnr-summary-box .val {
+  font-size: 1.1rem;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  color: #FBBF24;
+  font-family: 'Courier New', Courier, monospace;
+}
+
+.ticket-issue-date {
+  font-size: 0.72rem;
+  color: #CBD5E1;
+}
+
+/* 2. BOARDING PASS STACK */
+.boarding-passes-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* MAIN CARD CONTAINER */
+.boarding-pass-card {
+  display: flex;
+  background: #FFFFFF;
+  border-radius: 16px;
+  border: 1.5px solid #CBD5E1;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.boarding-pass-card:hover {
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
+}
+
+/* === MAIN COUPON (LEFT 72%) === */
+.bp-main-coupon {
+  flex: 1 1 70%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #FFFFFF;
+}
+
+.bp-top-ribbon {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 24px;
+  color: #FFFFFF;
+}
+
+.bp-top-ribbon.economy {
+  background: linear-gradient(135deg, #0194F3 0%, #0072BC 100%);
+}
+
+.bp-top-ribbon.business {
+  background: linear-gradient(135deg, #D97706 0%, #B45309 100%);
+}
+
+.bp-carrier-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.bp-carrier-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
+}
+
+.bp-flight-chip {
+  background: rgba(255, 255, 255, 0.2);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.bp-class-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  padding: 4px 10px;
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.bp-body-content {
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* PAX ROW */
+.bp-pax-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.bp-field-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bp-field-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #64748B;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.bp-field-pax-name {
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #0F172A;
+  letter-spacing: 0.5px;
+}
+
+.bp-field-pnr-code {
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: #0194F3;
+  letter-spacing: 2px;
+  font-family: 'Courier New', Courier, monospace;
+}
+
+/* ROUTE VISUAL ROW */
+.bp-route-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.bp-airport-block {
+  display: flex;
+  flex-direction: column;
+  min-width: 110px;
+}
+
+.bp-airport-iata {
+  font-size: 2.2rem;
+  font-weight: 900;
+  color: #0C2340;
+  letter-spacing: 1px;
+  line-height: 1;
+}
+
+.bp-airport-city {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #64748B;
+  margin-top: 4px;
+}
+
+.bp-airport-time {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: #0194F3;
+  margin-top: 2px;
+}
+
+.bp-flight-arrow-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  max-width: 200px;
+  padding: 0 16px;
+}
+
+.bp-duration-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64748B;
+  background: #F1F5F9;
+  padding: 2px 8px;
+  border-radius: 9999px;
+}
+
+.bp-arrow-line {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.bp-arrow-line-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #0194F3;
+}
+
+.bp-arrow-line-dash {
+  flex: 1;
+  height: 2px;
+  background: #CBD5E1;
+}
+
+.bp-plane-icon {
+  color: #0194F3;
+  padding: 0 4px;
+  background: #FFFFFF;
+}
+
+.bp-flight-type {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #10B981;
+}
+
+/* OPS GRID (GATE, BOARDING, SEAT) */
+.bp-ops-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  background: #F8FAFC;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid #E2E8F0;
+}
+
+.bp-ops-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bp-ops-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #64748B;
+  letter-spacing: 0.5px;
+}
+
+.bp-ops-val {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.bp-ops-val.gate {
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #0F172A;
+}
+
+.bp-ops-val.time {
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #FF5E1F;
+}
+
+.bp-ops-val.seat {
+  font-size: 1.45rem;
+  font-weight: 900;
+  color: #0194F3;
+  letter-spacing: 1px;
+}
+
+.bp-meta-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: #64748B;
+  flex-wrap: wrap;
+}
+
+/* BARCODE & QR FOOTER */
+.bp-barcode-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 10px;
+  border-top: 1px dashed #CBD5E1;
+}
+
+.bp-barcode-col {
+  flex: 1;
+}
+
+.aviation-barcode-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.aviation-barcode-svg {
+  width: 100%;
+  height: 38px;
+}
+
+.aviation-barcode-string {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 0.65rem;
+  letter-spacing: 1px;
+  color: #475569;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bp-qr-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.bp-qr-frame {
+  padding: 4px;
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+}
+
+.bp-qr-icon {
+  color: #0F172A;
+}
+
+.bp-qr-label {
+  font-size: 0.62rem;
+  color: #64748B;
+  font-weight: 700;
+}
+
+.bp-gate-close-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  color: #B45309;
+  background: #FEF3C7;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid #FDE68A;
+}
+
+/* === PERFORATED DIVIDER === */
+.bp-perforated-divider {
+  position: relative;
+  width: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #FFFFFF;
+}
+
+.bp-dash-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  border-left: 2px dashed #94A3B8;
+}
+
+.bp-notch {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-main, #F4F6F8);
+  border: 1.5px solid #CBD5E1;
+  z-index: 2;
+}
+
+.bp-notch.top {
+  top: -12px;
+}
+
+.bp-notch.bottom {
+  bottom: -12px;
+}
+
+.bp-scissors-icon {
+  font-size: 0.75rem;
+  color: #94A3B8;
+  background: #FFFFFF;
+  padding: 4px 0;
+  z-index: 1;
+  transform: rotate(90deg);
+}
+
+/* === PASSENGER STUB (RIGHT 30%) === */
+.bp-passenger-stub {
+  flex: 0 0 280px;
+  display: flex;
+  flex-direction: column;
+  background: #F8FAFC;
+  border-left: 1px dashed #CBD5E1;
+}
+
+.stub-top-ribbon {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 18px;
+  color: #FFFFFF;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.stub-top-ribbon.economy {
+  background: #0072BC;
+}
+
+.stub-top-ribbon.business {
+  background: #B45309;
+}
+
+.stub-body {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  justify-content: space-between;
+}
+
+.stub-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stub-label {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #64748B;
+  letter-spacing: 0.5px;
+}
+
+.stub-val-pax {
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: #0F172A;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stub-val-route {
+  font-size: 1rem;
+  font-weight: 900;
+  color: #0194F3;
+}
+
+.stub-val {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.stub-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.stub-val-bold {
+  font-size: 1.1rem;
+  font-weight: 900;
+  color: #0F172A;
+}
+
+.text-accent {
+  color: #FF5E1F !important;
+}
+
+.stub-seat-highlight {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #FFFFFF;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #0194F3;
+}
+
+.stub-seat-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #64748B;
+}
+
+.stub-seat-val {
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #0194F3;
+}
+
+.stub-class-label {
+  font-size: 0.65rem;
+  font-weight: 800;
+  background: #E0F2FE;
+  color: #0369A1;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.stub-pnr-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: #475569;
+  border-top: 1px dashed #CBD5E1;
+  padding-top: 6px;
+}
+
+.stub-pnr-row strong {
+  font-family: 'Courier New', Courier, monospace;
+  color: #0F172A;
+}
+
+.stub-qr-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #FFFFFF;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #E2E8F0;
+}
+
+.stub-mini-qr {
+  color: #0F172A;
+  flex-shrink: 0;
+}
+
+.stub-keep-hint {
+  font-size: 0.62rem;
+  color: #64748B;
+  line-height: 1.3;
+}
+
+/* 3. RULES & ITINERARY FOOTER */
+.ticket-rules-and-notice-card {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rules-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #0C2340;
+  letter-spacing: 0.5px;
+  padding-bottom: 8px;
+  border-bottom: 1.5px solid #E2E8F0;
+}
+
+.rules-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.rule-box {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-size: 0.78rem;
+  color: #334155;
+}
+
+.rule-box-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #0F172A;
+  font-size: 0.82rem;
+  margin-bottom: 8px;
+}
+
+.rule-icon {
+  color: #0194F3;
+}
+
+.rule-box ul {
+  padding-left: 18px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1.45;
+}
+
+.ticket-payment-audit-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: #F1F5F9;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+}
+
+.audit-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.audit-lbl {
+  color: #64748B;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.audit-val {
+  color: #0F172A;
+  font-weight: 700;
+}
+
+.font-mono {
+  font-family: 'Courier New', Courier, monospace;
+}
+
+.font-bold {
+  font-weight: 800;
+}
+
+.text-success {
+  color: #059669 !important;
+}
+
+.ticket-legal-disclaimer {
+  font-size: 0.68rem;
+  color: #94A3B8;
+  text-align: center;
+  line-height: 1.4;
+  padding-top: 4px;
+}
+
+/* RESPONSIVE LAYOUT FOR SMALL SCREENS */
+@media (max-width: 820px) {
+  .boarding-pass-card {
+    flex-direction: column;
+  }
+  .bp-perforated-divider {
+    width: 100%;
+    height: 20px;
+  }
+  .bp-dash-line {
+    top: 50%;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: 0;
+    transform: translateY(-50%);
+    border-left: none;
+    border-top: 2px dashed #94A3B8;
+  }
+  .bp-notch.top {
+    left: -12px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .bp-notch.bottom {
+    right: -12px;
+    left: auto;
+    bottom: auto;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .bp-scissors-icon {
+    transform: rotate(0deg);
+  }
+  .bp-passenger-stub {
+    flex: 1 1 auto;
+    border-left: none;
+    border-top: 1px dashed #CBD5E1;
+  }
+  .rules-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   PRINT MEDIA RULES (@media print)
+   Standard A4 Portrait layout without website clutter
+   ========================================================================== */
+@page {
+  size: A4 portrait;
+  margin: 8mm 10mm;
+}
+
+@media print {
+  /* Force exact color reproduction for backgrounds & borders */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Hide website UI chrome */
+  header,
+  footer,
+  nav,
+  .site-header,
+  .site-footer,
+  .booking-stepper-header,
+  .result-success-hero-card,
+  .result-actions-strip,
+  .toast-container,
+  .btn,
+  button {
+    display: none !important;
+  }
+
+  /* Reset main wrapper container for direct edge printing */
+  .booking-result-page-wrapper {
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: auto !important;
+  }
+
+  .booking-result-main-container {
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 16px !important;
+  }
+
+  .printable-ticket-wrapper {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-official-header {
+    background: #0C2340 !important;
+    color: #FFFFFF !important;
+    box-shadow: none !important;
+    border: 1px solid #000000 !important;
+    margin-bottom: 12px !important;
+  }
+
+  .boarding-pass-card {
+    border: 1.5px solid #0F172A !important;
+    box-shadow: none !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    margin-bottom: 16px !important;
+  }
+
+  .bp-top-ribbon.economy,
+  .stub-top-ribbon.economy {
+    background: #0072BC !important;
+    color: #FFFFFF !important;
+  }
+
+  .bp-top-ribbon.business,
+  .stub-top-ribbon.business {
+    background: #B45309 !important;
+    color: #FFFFFF !important;
+  }
+
+  .bp-passenger-stub {
+    background: #F8FAFC !important;
+    border-left: 1.5px dashed #0F172A !important;
+  }
+
+  .bp-notch {
+    background: #FFFFFF !important;
+    border: 1.5px solid #0F172A !important;
+  }
+
+  .ticket-rules-and-notice-card {
+    box-shadow: none !important;
+    border: 1px solid #CBD5E1 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .aviation-barcode-svg rect {
+    fill: #000000 !important;
+  }
+}

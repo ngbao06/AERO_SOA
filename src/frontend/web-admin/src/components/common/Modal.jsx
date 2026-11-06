@@ -24,7 +24,7 @@ export default function Modal({
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
-        className={`modal-container ${size === 'lg' ? 'modal-lg' : ''}`}
+        className={`modal-container ${size === 'lg' ? 'modal-lg' : size === 'xl' ? 'modal-xl' : ''}`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"

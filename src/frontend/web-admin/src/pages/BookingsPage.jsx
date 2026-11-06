@@ -8,12 +8,14 @@ import {
   Clock,
   CheckCircle,
   AlertTriangle,
+  Printer,
 } from 'lucide-react';
 import bookingApi from '../api/bookingApi';
 import DataTable from '../components/common/DataTable';
 import Badge from '../components/common/Badge';
 import Modal from '../components/common/Modal';
 import ConfirmModal from '../components/common/ConfirmModal';
+import BoardingPassTicket from '../components/common/BoardingPassTicket';
 import { useToastStore } from '../stores/useToastStore';
 import { formatCurrency, formatDateTime, getBookingStatusMeta } from '../utils/formatters';
 import './CommonPage.css';
@@ -29,6 +31,7 @@ export default function BookingsPage() {
   // Modals state
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [isTicketModalOpen, setIsTicketModalOpen] = useState(false);
   const [isSagaModalOpen, setIsSagaModalOpen] = useState(false);
   const [sagaStatusData, setSagaStatusData] = useState(null);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
@@ -77,6 +80,52 @@ export default function BookingsPage() {
     } catch {
       // Sử dụng dữ liệu từ dòng bảng hiện tại nếu không tải thêm được
     }
+  };
+
+  const handleOpenTicket = async (booking) => {
+    setSelectedBooking(booking);
+    setIsTicketModalOpen(true);
+    try {
+      const detail = await bookingApi.getBooking(booking.id);
+      if (detail) {
+        setSelectedBooking(detail);
+      }
+    } catch {
+      // Sử dụng dữ liệu dòng hiện thời
+    }
+  };
+
+  const buildTicketData = (booking) => {
+    if (!booking) return null;
+    const pnr = booking.pnrCode || booking.pnr || (booking.id ? booking.id.slice(0, 8).toUpperCase() : 'AERO88F9');
+    const paxList =
+      Array.isArray(booking.passengers) && booking.passengers.length > 0
+        ? booking.passengers.map((p, idx) => ({
+            id: `pax-${idx}`,
+            firstName: p.fullName ? p.fullName.split(' ').slice(1).join(' ') : 'Văn An',
+            lastName: p.fullName ? p.fullName.split(' ')[0] : 'Nguyễn',
+            title: 'MR',
+          }))
+        : [{ id: 'pax-1', firstName: 'Văn An', lastName: 'Nguyễn', title: 'MR' }];
+
+    const tickets = Array.isArray(booking.tickets) ? booking.tickets : [];
+    const paxSeats = {};
+    paxList.forEach((p, idx) => {
+      const ticket = tickets[idx];
+      const seatNum = ticket?.seatNumber || `${12 + idx}A`;
+      paxSeats[p.id] = { seatCode: seatNum, desc: ticket?.cabinClass || 'Tiêu chuẩn' };
+    });
+
+    const flightData = {
+      flightNumber: booking.flightId || 'VN-210',
+      airline: { name: 'Vietnam Airlines', code: 'VN' },
+      departure: { city: 'TP. Hồ Chí Minh', iataCode: 'SGN', time: '22:40' },
+      arrival: { city: 'Hà Nội', iataCode: 'HAN', time: '00:50' },
+      duration: '2h 10m',
+      planeModel: 'Airbus A321 Neo',
+    };
+
+    return { pnr, paxList, paxSeats, flightData };
   };
 
   const handleOpenSaga = async (booking) => {
@@ -216,6 +265,14 @@ export default function BookingsPage() {
           <button
             type="button"
             className="action-btn"
+            onClick={() => handleOpenTicket(item)}
+            title="In thẻ lên máy bay / Xem vé điện tử"
+          >
+            <Printer size={15} color="var(--primary)" />
+          </button>
+          <button
+            type="button"
+            className="action-btn"
             onClick={() => handleOpenDetail(item)}
             title="Chi tiết đơn và danh sách hành khách"
           >
@@ -291,9 +348,24 @@ export default function BookingsPage() {
         onClose={() => setIsDetailModalOpen(false)}
         title={`Chi tiết Đơn đặt vé ${selectedBooking?.id}`}
         footer={
-          <button type="button" className="btn btn-secondary" onClick={() => setIsDetailModalOpen(false)}>
-            Đóng
-          </button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                const bkg = selectedBooking;
+                setIsDetailModalOpen(false);
+                handleOpenTicket(bkg);
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            >
+              <Printer size={16} />
+              <span>Xem &amp; In vé điện tử</span>
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => setIsDetailModalOpen(false)}>
+              Đóng
+            </button>
+          </div>
         }
       >
         {selectedBooking && (
@@ -331,6 +403,51 @@ export default function BookingsPage() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Modal In Vé & Thẻ Lên Tàu Bay (Boarding Pass) */}
+      <Modal
+        isOpen={isTicketModalOpen}
+        onClose={() => setIsTicketModalOpen(false)}
+        title="Thẻ Lên Tàu Bay & Vé Điện Tử Chuẩn Hàng Không"
+        size="xl"
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+            <button type="button" className="btn btn-secondary" onClick={() => setIsTicketModalOpen(false)}>
+              Đóng
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => window.print()}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            >
+              <Printer size={16} />
+              <span>In vé / Xuất PDF</span>
+            </button>
+          </div>
+        }
+      >
+        {selectedBooking && (() => {
+          const ticketData = buildTicketData(selectedBooking);
+          return (
+            <div style={{ maxHeight: '76vh', overflowY: 'auto', padding: '8px 4px' }}>
+              <BoardingPassTicket
+                pnr={ticketData.pnr}
+                flight={ticketData.flightData}
+                passengers={ticketData.paxList}
+                passengerSeats={ticketData.paxSeats}
+                departureDate={selectedBooking.createdAt}
+                cabinClass={selectedBooking.tickets?.[0]?.cabinClass || 'ECONOMY'}
+                paymentDetails={{
+                  paymentMethod: 'VNPAY-QR',
+                  transactionId: selectedBooking.id,
+                  totalAmount: selectedBooking.totalAmount,
+                }}
+              />
+            </div>
+          );
+        })()}
       </Modal>
 
       {/* Modal Trạng Thái Chuỗi Saga Phân Tán */}

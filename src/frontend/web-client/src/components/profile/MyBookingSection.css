@@ -382,3 +382,45 @@
   gap: 10px;
 }
 
+
+/* TICKET MODAL STYLES */
+.profile-modal-box.ticket-modal-box {
+  max-width: 960px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.ticket-modal-body {
+  overflow-y: auto;
+  padding: 20px;
+  background: var(--bg-main, #F4F6F8);
+}
+
+@media print {
+  .profile-modal-overlay {
+    position: static !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+  }
+  .profile-modal-box {
+    max-width: 100% !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+  }
+  .profile-modal-header,
+  .profile-modal-footer,
+  .profile-section-card,
+  .booking-card,
+  .btn,
+  button {
+    display: none !important;
+  }
+  .ticket-modal-body {
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+}

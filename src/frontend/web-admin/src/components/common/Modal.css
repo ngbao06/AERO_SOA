@@ -28,6 +28,10 @@
   max-width: 800px;
 }
 
+.modal-container.modal-xl {
+  max-width: 980px;
+}
+
 .modal-header {
   display: flex;
   align-items: center;
@@ -90,3 +94,26 @@
   }
 }
 
+
+@media print {
+  .modal-overlay {
+    position: static !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+  .modal-container {
+    max-width: 100% !important;
+    max-height: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+  }
+  .modal-header,
+  .modal-footer {
+    display: none !important;
+  }
+  .modal-body {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+}
