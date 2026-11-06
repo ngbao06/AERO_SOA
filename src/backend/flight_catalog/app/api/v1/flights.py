@@ -96,7 +96,7 @@ async def list_flights_admin(
         for f in flights
     ]
     meta = PaginationMeta(
-        page=page, limit=limit, total=total, totalPages=(total + limit - 1) // limit if limit else 1
+        page=page, limit=eff_limit, total=total, totalPages=(total + eff_limit - 1) // eff_limit if eff_limit else 1
     )
     return ResponseEnvelope.ok(data=items, pagination=meta)
 

@@ -21,7 +21,7 @@ from src.backend.loyalty_voucher.app.schemas.voucher import (
     VoucherStatusUpdatedData,
 )
 from src.backend.loyalty_voucher.app.services.voucher_service import VoucherService
-from src.backend.shared.envelopes.response import ResponseEnvelope
+from src.backend.shared.envelopes.response import PaginationMeta, ResponseEnvelope
 from src.backend.shared.exceptions.base import AppException, ErrorCode
 from src.backend.shared.public_id import VoucherId, public_id_path
 
@@ -33,11 +33,18 @@ async def list_vouchers(
     status_filter: Optional[str] = Query(None, alias="status"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    page_size: Optional[int] = Query(None, alias="pageSize", ge=1, le=100),
     db: AsyncSession = Depends(get_db_session),
 ):
+    eff_limit = page_size if page_size is not None else limit
     service = VoucherService(db)
     data = await service.list_vouchers(status_filter=status_filter)
-    return ResponseEnvelope.success_response(data=data)
+    total = len(data)
+    start_idx = (page - 1) * eff_limit
+    end_idx = start_idx + eff_limit
+    paged_items = data[start_idx:end_idx]
+    pagination = PaginationMeta(page=page, limit=eff_limit, total=total)
+    return ResponseEnvelope.success_response(data=paged_items, pagination=pagination)
 
 
 @router.post(

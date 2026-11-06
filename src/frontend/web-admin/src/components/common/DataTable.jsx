@@ -233,10 +233,10 @@ export default function DataTable({
         </table>
       </div>
 
-      {totalItems > 0 && onPageChange && (
+      {totalItems > 0 && onPageChange && sortedData.length > 0 && (
         <div className="table-pagination">
           <span>
-            Hiển thị <strong>{Math.min((page - 1) * pageSize + 1, totalItems)}</strong> - <strong>{Math.min(page * pageSize, totalItems)}</strong> trong tổng số <strong>{totalItems}</strong> mục
+            Hiển thị <strong>{Math.min((page - 1) * pageSize + 1, totalItems)}</strong> - <strong>{Math.min((page - 1) * pageSize + sortedData.length, totalItems)}</strong> trong tổng số <strong>{totalItems}</strong> mục
           </span>
           <div className="pagination-controls">
             <button

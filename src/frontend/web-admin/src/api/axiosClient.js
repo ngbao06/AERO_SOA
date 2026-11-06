@@ -35,7 +35,30 @@ axiosClient.interceptors.response.use(
       return true;
     }
     if (response.data && response.data.success !== undefined) {
-      return response.data.data !== undefined ? response.data.data : response.data;
+      const payload = response.data.data !== undefined ? response.data.data : response.data;
+      const pagination = response.data.meta?.pagination;
+      if (pagination) {
+        const totalItems = Number(pagination.totalItems ?? pagination.total ?? (Array.isArray(payload) ? payload.length : 0));
+        const pageSize = Number(pagination.pageSize ?? pagination.limit ?? 10);
+        const totalPages = Number(pagination.totalPages ?? pagination.total_pages ?? Math.max(1, Math.ceil(totalItems / pageSize)));
+        const page = Number(pagination.page ?? 1);
+
+        if (Array.isArray(payload)) {
+          payload.totalItems = totalItems;
+          payload.totalPages = totalPages;
+          payload.pageSize = pageSize;
+          payload.page = page;
+          payload.items = payload;
+          payload.meta = response.data.meta;
+        } else if (payload && typeof payload === 'object') {
+          payload.totalItems = payload.totalItems ?? totalItems;
+          payload.totalPages = payload.totalPages ?? totalPages;
+          payload.pageSize = payload.pageSize ?? pageSize;
+          payload.page = payload.page ?? page;
+          payload.meta = response.data.meta;
+        }
+      }
+      return payload;
     }
     return response.data;
   },

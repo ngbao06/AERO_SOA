@@ -12,7 +12,12 @@ class PaginationMeta(BaseModel):
     page: int = Field(default=1, ge=1, description="Current page number")
     limit: int = Field(default=20, ge=1, alias="pageSize", description="Items per page")
     total: int = Field(default=0, ge=0, alias="totalItems", description="Total items count")
-    total_pages: int = Field(default=1, ge=0, alias="totalPages", description="Total pages")
+    total_pages: Optional[int] = Field(default=None, ge=0, alias="totalPages", description="Total pages")
+
+    def model_post_init(self, __context: Any) -> None:
+        if self.total_pages is None:
+            eff_limit = self.limit if self.limit > 0 else 20
+            self.total_pages = max(1, (self.total + eff_limit - 1) // eff_limit)
 
 
 class ResponseMeta(BaseModel):
