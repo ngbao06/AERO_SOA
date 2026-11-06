@@ -169,10 +169,12 @@ export default function PlanesPage() {
   const columns = [
     {
       header: 'Số hiệu đăng ký',
+      sortKey: 'registrationCode',
       render: (item) => <strong style={{ color: 'var(--navy)', fontSize: '14.5px' }}>{item.registrationCode || item.model}</strong>,
     },
     {
       header: 'Hãng sở hữu',
+      sortKey: 'airlineId',
       render: (item) => {
         const found = airlines.find((a) => a.id === item.airlineId);
         return found ? found.name : item.airlineId;
@@ -180,10 +182,12 @@ export default function PlanesPage() {
     },
     {
       header: 'Sức chứa ghế',
+      sortValue: (item) => Number(item.maxSeats ?? item.seatCapacity ?? item.totalSeats ?? 0),
       render: (item) => <span><strong>{item.maxSeats ?? item.seatCapacity ?? item.totalSeats}</strong> ghế</span>,
     },
     {
       header: 'Trạng thái kỹ thuật',
+      accessor: 'status',
       render: (item) => {
         const variant = item.status === 'ACTIVE' ? 'success' : item.status === 'MAINTENANCE' ? 'warning' : 'neutral';
         const label = item.status === 'ACTIVE' ? 'Sẵn sàng bay' : item.status === 'MAINTENANCE' ? 'Bảo dưỡng' : 'Ngưng bay';
@@ -193,6 +197,7 @@ export default function PlanesPage() {
     {
       header: 'Thao tác',
       align: 'right',
+      sortable: false,
       render: (item) => (
         <div className="table-actions">
           <button

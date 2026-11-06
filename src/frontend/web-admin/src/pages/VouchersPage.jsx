@@ -162,10 +162,12 @@ export default function VouchersPage() {
   const columns = [
     {
       header: 'Mã Voucher',
+      accessor: 'code',
       render: (item) => <strong style={{ color: 'var(--primary-dark)', fontSize: '15px' }}>{item.code}</strong>,
     },
     {
       header: 'Loại & Mức giảm',
+      accessor: 'discountValue',
       render: (item) => (
         <span>
           {item.discountType === 'PERCENT' ? (
@@ -178,10 +180,12 @@ export default function VouchersPage() {
     },
     {
       header: 'Hạn sử dụng',
+      accessor: 'expiresAt',
       render: (item) => formatDateTime(item.expiresAt),
     },
     {
       header: 'Trạng thái',
+      accessor: 'status',
       render: (item) => {
         const variant = item.status === 'AVAILABLE' ? 'success' : item.status === 'USED' ? 'info' : 'danger';
         const label = item.status === 'AVAILABLE' ? 'Khả dụng' : item.status === 'USED' ? 'Đã sử dụng' : 'Đã hủy';
@@ -191,6 +195,7 @@ export default function VouchersPage() {
     {
       header: 'Thao tác',
       align: 'right',
+      sortable: false,
       render: (item) => (
         <div className="table-actions">
           {item.status !== 'USED' && (

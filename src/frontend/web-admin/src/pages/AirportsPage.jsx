@@ -169,6 +169,7 @@ export default function AirportsPage() {
   const columns = [
     {
       header: 'Mã IATA / ICAO',
+      accessor: 'iataCode',
       render: (item) => (
         <div>
           <strong style={{ fontSize: '14.5px', color: 'var(--primary-dark)' }}>{item.iataCode}</strong>
@@ -183,6 +184,7 @@ export default function AirportsPage() {
     },
     {
       header: 'Thành phố & Quốc gia',
+      accessor: 'city',
       render: (item) => `${item.city}, ${item.country}`,
     },
     {
@@ -191,6 +193,7 @@ export default function AirportsPage() {
     },
     {
       header: 'Trạng thái',
+      accessor: 'status',
       render: (item) => {
         const variant = item.status === 'ACTIVE' ? 'success' : item.status === 'UNDER_MAINTENANCE' ? 'warning' : 'neutral';
         const label = item.status === 'ACTIVE' ? 'Hoạt động' : item.status === 'UNDER_MAINTENANCE' ? 'Bảo trì' : 'Ngưng';
@@ -200,6 +203,7 @@ export default function AirportsPage() {
     {
       header: 'Thao tác',
       align: 'right',
+      sortable: false,
       render: (item) => (
         <div className="table-actions">
           <button

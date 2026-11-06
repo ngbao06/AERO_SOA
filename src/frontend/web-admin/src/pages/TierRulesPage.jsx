@@ -149,6 +149,7 @@ export default function TierRulesPage() {
   const columns = [
     {
       header: 'Hạng thành viên (Tier)',
+      accessor: 'tier',
       render: (item) => {
         const isDiamond = item.tier === 'DIAMOND';
         const isGold = item.tier === 'GOLD';
@@ -162,14 +163,17 @@ export default function TierRulesPage() {
     },
     {
       header: 'Điểm tối thiểu tích lũy',
+      accessor: 'minimumPoints',
       render: (item) => <span><strong>{item.minimumPoints.toLocaleString('vi-VN')}</strong> điểm</span>,
     },
     {
       header: 'Dặm bay tối thiểu (Miles)',
+      accessor: 'minimumFlightMiles',
       render: (item) => <span><strong>{item.minimumFlightMiles.toLocaleString('vi-VN')}</strong> dặm</span>,
     },
     {
       header: 'Trạng thái',
+      accessor: 'status',
       render: (item) => (
         <Badge variant={item.status === 'ACTIVE' ? 'success' : 'neutral'} withDot>
           {item.status === 'ACTIVE' ? 'Đang áp dụng' : 'Vô hiệu hóa'}
@@ -179,6 +183,7 @@ export default function TierRulesPage() {
     {
       header: 'Thao tác',
       align: 'right',
+      sortable: false,
       render: (item) => (
         <div className="table-actions">
           <button

@@ -124,6 +124,7 @@ export default function UsersPage() {
   const columns = [
     {
       header: 'Họ tên & Email',
+      sortKey: 'fullName',
       render: (item) => (
         <div>
           <strong style={{ fontSize: '14px', color: 'var(--navy)' }}>{item.fullName || 'Chưa cập nhật tên'}</strong>
@@ -138,6 +139,7 @@ export default function UsersPage() {
     },
     {
       header: 'Vai trò (RBAC)',
+      sortKey: 'role',
       render: (item) => {
         const isAdm = item.role === 'ADMIN';
         const isGate = item.role === 'GATE_AGENT';
@@ -147,6 +149,7 @@ export default function UsersPage() {
     },
     {
       header: 'Trạng thái',
+      sortKey: 'status',
       render: (item) => {
         const meta = getUserStatusMeta(item.status);
         return <Badge variant={meta.variant} withDot>{meta.label}</Badge>;
@@ -154,11 +157,13 @@ export default function UsersPage() {
     },
     {
       header: 'Ngày đăng ký',
+      sortKey: 'createdAt',
       render: (item) => formatDateTime(item.createdAt),
     },
     {
       header: 'Thao tác',
       align: 'right',
+      sortable: false,
       render: (item) => (
         <div className="table-actions">
           <button

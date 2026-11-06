@@ -155,6 +155,7 @@ export default function BookingsPage() {
   const columns = [
     {
       header: 'Mã Booking ID',
+      accessor: 'id',
       render: (item) => (
         <div>
           <strong style={{ color: 'var(--navy)', fontSize: '14px' }}>{item.id}</strong>
@@ -169,6 +170,7 @@ export default function BookingsPage() {
     },
     {
       header: 'Tổng tiền thanh toán',
+      accessor: 'totalAmount',
       render: (item) => (
         <div>
           <strong style={{ color: 'var(--primary-dark)', fontSize: '14px' }}>{formatCurrency(item.totalAmount)}</strong>
@@ -182,6 +184,7 @@ export default function BookingsPage() {
     },
     {
       header: 'Hạn thanh toán',
+      accessor: 'expiresAt',
       render: (item) => (
         <div style={{ fontSize: '12.5px' }}>
           {formatDateTime(item.expiresAt)}
@@ -190,6 +193,7 @@ export default function BookingsPage() {
     },
     {
       header: 'Trạng thái',
+      accessor: 'status',
       render: (item) => {
         const meta = getBookingStatusMeta(item.status);
         return <Badge variant={meta.variant} withDot>{meta.label}</Badge>;
@@ -198,6 +202,7 @@ export default function BookingsPage() {
     {
       header: 'Thao tác',
       align: 'right',
+      sortable: false,
       render: (item) => (
         <div className="table-actions">
           <button

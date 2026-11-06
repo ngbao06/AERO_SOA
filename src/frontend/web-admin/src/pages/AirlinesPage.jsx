@@ -137,6 +137,7 @@ export default function AirlinesPage() {
   const columns = [
     {
       header: 'Mã IATA',
+      accessor: 'code',
       render: (item) => <strong style={{ color: 'var(--primary-dark)', fontSize: '15px' }}>{item.code}</strong>,
     },
     {
@@ -150,6 +151,7 @@ export default function AirlinesPage() {
     },
     {
       header: 'Trạng thái',
+      accessor: 'status',
       render: (item) => (
         <Badge variant={item.status === 'ACTIVE' ? 'success' : 'neutral'} withDot>
           {item.status === 'ACTIVE' ? 'Đang hợp tác' : 'Tạm dừng'}
@@ -159,6 +161,7 @@ export default function AirlinesPage() {
     {
       header: 'Thao tác',
       align: 'right',
+      sortable: false,
       render: (item) => (
         <div className="table-actions">
           <button

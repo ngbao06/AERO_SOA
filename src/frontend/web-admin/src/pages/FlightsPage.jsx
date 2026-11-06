@@ -240,6 +240,7 @@ export default function FlightsPage() {
   const columns = [
     {
       header: 'Số hiệu chuyến bay',
+      accessor: 'flightNumber',
       render: (item) => (
         <div>
           <strong style={{ fontSize: '15px', color: 'var(--primary-dark)' }}>{item.flightNumber}</strong>
@@ -248,6 +249,7 @@ export default function FlightsPage() {
     },
     {
       header: 'Tuyến bay',
+      sortKey: 'departureAirportId',
       render: (item) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
           <span>{getAirportCode(item.departureAirportId, item.departureAirport)}</span>
@@ -258,6 +260,7 @@ export default function FlightsPage() {
     },
     {
       header: 'Lịch trình bay',
+      accessor: 'departureTime',
       render: (item) => (
         <div style={{ fontSize: '12.5px', lineHeight: 1.4 }}>
           <div>Đi: {formatDateTime(item.departureTime)}</div>
@@ -267,6 +270,7 @@ export default function FlightsPage() {
     },
     {
       header: 'Giá vé cơ sở',
+      accessor: 'basePriceEconomy',
       render: (item) => (
         <div style={{ fontSize: '12.5px' }}>
           <div>Eco: <strong>{formatCurrency(item.basePriceEconomy)}</strong></div>
@@ -276,6 +280,7 @@ export default function FlightsPage() {
     },
     {
       header: 'Trạng thái',
+      accessor: 'status',
       render: (item) => {
         const meta = getFlightStatusMeta(item.status);
         return <Badge variant={meta.variant} withDot>{meta.label}</Badge>;
@@ -284,6 +289,7 @@ export default function FlightsPage() {
     {
       header: 'Thao tác',
       align: 'right',
+      sortable: false,
       render: (item) => (
         <div className="table-actions">
           <button

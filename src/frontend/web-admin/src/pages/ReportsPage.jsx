@@ -56,6 +56,7 @@ export default function ReportsPage() {
   const revenueColumns = [
     {
       header: groupBy === 'airline' ? 'Hãng hàng không' : groupBy === 'route' ? 'Tuyến bay' : 'Ngày',
+      accessor: 'key',
       render: (item) => <strong style={{ color: 'var(--navy)' }}>{item.key}</strong>,
     },
     {
@@ -65,6 +66,7 @@ export default function ReportsPage() {
     },
     {
       header: 'Doanh thu thuần',
+      accessor: 'revenue',
       align: 'right',
       render: (item) => (
         <strong style={{ color: 'var(--primary-dark)', fontSize: '14.5px' }}>
@@ -77,14 +79,17 @@ export default function ReportsPage() {
   const snapshotColumns = [
     {
       header: 'Loại Snapshot',
+      accessor: 'snapshotType',
       render: (item) => <Badge variant="info">{item.snapshotType}</Badge>,
     },
     {
       header: 'Khoảng thời gian',
+      accessor: 'periodStart',
       render: (item) => `${formatDateTime(item.periodStart)} — ${formatDateTime(item.periodEnd)}`,
     },
     {
       header: 'Thời điểm sinh Snapshot',
+      accessor: 'generatedAt',
       render: (item) => formatDateTime(item.generatedAt),
     },
   ];
