@@ -30,7 +30,6 @@ import org.springframework.boot.test.context.assertj.AssertableApplicationContex
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
@@ -358,7 +357,7 @@ class BookingSagaPaymentTransactionTest {
     private record Fixture(Booking booking, Seat seat, Ticket ticket, SagaInstanceState saga, ObjectNode event) {
     }
 
-    @Configuration(proxyBeanMethods = false)
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
     @EnableTransactionManagement
     @EntityScan(basePackageClasses = Booking.class)
     @EnableJpaRepositories(basePackageClasses = BookingRepository.class,
