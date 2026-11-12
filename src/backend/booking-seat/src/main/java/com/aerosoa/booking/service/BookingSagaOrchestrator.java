@@ -115,6 +115,8 @@ public class BookingSagaOrchestrator {
         appendHistory(saga, "STARTED", "SUCCESS", Map.of("bookingId", booking.getId()), null, null);
         appendHistory(saga, "SEATS_LOCKED", "SUCCESS", seatPayload, null, null);
         sagaRepository.save(saga);
+        // Register before subsequent Mongo/Outbox writes can fail.
+        deleteSagaIfBookingTransactionRollsBack(booking.getSagaId());
 
         if (voucherCode != null && !voucherCode.isBlank()) {
             UUID commandId = stableMessageId(booking.getSagaId(), "ApplyVoucherCommand");
@@ -143,7 +145,6 @@ public class BookingSagaOrchestrator {
             sagaRepository.save(saga);
         }
 
-        deleteSagaIfBookingTransactionRollsBack(booking.getSagaId());
     }
 
     @Transactional

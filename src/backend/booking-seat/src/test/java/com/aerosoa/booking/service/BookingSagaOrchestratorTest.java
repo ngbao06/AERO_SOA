@@ -87,6 +87,18 @@ class BookingSagaOrchestratorTest {
                 .thenReturn(Optional.of(booking));
     }
 
+    @Test
+    void registersSagaCleanupBeforeOutboxWriteCanFail() {
+        TransactionSynchronizationManager.initSynchronization();
+        org.mockito.Mockito.doThrow(new IllegalStateException("outbox unavailable")).when(outbox).save(any());
+        assertThatThrownBy(() -> orchestrator(PaymentMethod.BANK_TRANSFER)
+                .start(booking, lockOwner, List.of(seat), null))
+                .isInstanceOf(IllegalStateException.class);
+        TransactionSynchronizationManager.getSynchronizations().forEach(
+                synchronization -> synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+        verify(sagas).deleteById(booking.getSagaId());
+    }
+
     @AfterEach
     void clearTransactionSynchronization() {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
