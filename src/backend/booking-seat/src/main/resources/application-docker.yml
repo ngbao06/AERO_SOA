@@ -1,0 +1,37 @@
+# Environment-specific addresses and credentials must be injected by deployment.
+server:
+  shutdown: graceful
+  tomcat:
+    threads:
+      max: ${BOOKING_HTTP_THREADS:50}
+      min-spare: ${BOOKING_HTTP_MIN_THREADS:5}
+
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+  data:
+    mongodb:
+      uri: ${SPRING_DATA_MONGODB_URI}
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST}
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST}
+    username: ${SPRING_RABBITMQ_USERNAME}
+    password: ${SPRING_RABBITMQ_PASSWORD}
+
+booking:
+  payment:
+    base-url: ${PAYMENT_SERVICE_URL}
+  qr:
+    secret: ${TICKET_QR_SECRET}
+  identity:
+    encryption-key: ${BOOKING_IDENTITY_ENCRYPTION_KEY}
+
+grpc:
+  client:
+    flight-catalog:
+      host: ${FLIGHT_GRPC_HOST}

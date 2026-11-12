@@ -27,6 +27,11 @@ booking:
       batch-size: ${BOOKING_EXPIRY_BATCH_SIZE:100}
 
 spring:
+  task:
+    scheduling:
+      # Broker confirms may block the outbox job; expiry must still get a thread.
+      pool:
+        size: 2
   application:
     name: booking-seat-service
 
@@ -39,6 +44,13 @@ spring:
     username: booking_user
     password: ${POSTGRES_BOOKING_PASSWORD:booking_dev_secret_123}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${BOOKING_DB_POOL_MAX:10}
+      minimum-idle: ${BOOKING_DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${BOOKING_DB_CONNECTION_TIMEOUT_MS:3000}
+      validation-timeout: ${BOOKING_DB_VALIDATION_TIMEOUT_MS:1000}
+      idle-timeout: ${BOOKING_DB_IDLE_TIMEOUT_MS:60000}
+      max-lifetime: ${BOOKING_DB_MAX_LIFETIME_MS:1800000}
 
   jpa:
     hibernate:
@@ -62,7 +74,8 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
-      timeout: 2s
+      timeout: ${REDIS_COMMAND_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
 
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
@@ -76,6 +89,9 @@ spring:
     listener:
       simple:
         acknowledge-mode: auto
+        prefetch: ${BOOKING_RABBIT_PREFETCH:10}
+        concurrency: ${BOOKING_RABBIT_CONCURRENCY:1}
+        max-concurrency: ${BOOKING_RABBIT_MAX_CONCURRENCY:2}
         default-requeue-rejected: false
 
 management:
