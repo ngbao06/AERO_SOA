@@ -521,6 +521,9 @@ func aggregateAvailability(flight *model.Flight, seats []bookingClient.Seat) (*A
 
 // MoveDueFlightsToBoarding advances flights whose departure time has passed.
 func (s *Service) MoveDueFlightsToBoarding(ctx context.Context, now time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	ids, err := s.flightRepo.ListDueForBoarding(now, 100)
 	if err != nil {
 		return err
