@@ -7,19 +7,20 @@ use App\Http\Middleware\EnsureRequestIdHeader;
 use App\Console\Commands\ConsumePaymentCommandsCommand;
 use App\Console\Commands\ExpirePaymentsCommand;
 use App\Console\Commands\PublishOutboxCommand;
+use App\Console\Commands\ReconcilePaymentsCommand;
 
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
-        health: '/up',
     )
     ->withCommands([
         __DIR__.'/../app/Console/Commands',
         ConsumePaymentCommandsCommand::class,
         ExpirePaymentsCommand::class,
         PublishOutboxCommand::class,
+        ReconcilePaymentsCommand::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(EnsureRequestIdHeader::class);

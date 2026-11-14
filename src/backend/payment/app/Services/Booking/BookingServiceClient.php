@@ -13,9 +13,9 @@ class BookingServiceClient
 
     public function __construct()
     {
-        $url = config('services.booking.url') ?? env('BOOKING_SERVICE_URL');
+        $url = config('services.booking.url') ?: (getenv('BOOKING_SERVICE_URL') ?: null);
         $this->baseUrl = $url ? rtrim((string) $url, '/') : null;
-        $this->internalSecret = config('services.booking.internal_secret') ?? env('INTERNAL_SERVICE_SECRET');
+        $this->internalSecret = config('services.booking.internal_secret') ?: (getenv('INTERNAL_SERVICE_SECRET') ?: null);
     }
 
     /**
@@ -70,10 +70,12 @@ class BookingServiceClient
                     ];
                 }
             } else {
-                Log::warning("BookingServiceClient: HTTP {$response->status()} from Booking Service for booking {$bookingId}: " . $response->body());
+                $sanitizedBody = \App\Services\Security\SensitiveDataMasker::maskString($response->body());
+                Log::warning("BookingServiceClient: HTTP {$response->status()} from Booking Service for booking {$bookingId}: {$sanitizedBody}");
             }
         } catch (\Throwable $e) {
-            Log::warning("BookingServiceClient: unable to reach Booking Service at {$this->baseUrl}: " . $e->getMessage());
+            $sanitizedMsg = \App\Services\Security\SensitiveDataMasker::maskString($e->getMessage());
+            Log::warning("BookingServiceClient: unable to reach Booking Service at {$this->baseUrl}: {$sanitizedMsg}");
         }
 
         return null;

@@ -1,7 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\V1\PaymentController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return response()->json(['service' => 'Payment Service', 'status' => 'UP']);
-});
+Route::get('/', [PaymentController::class, 'rootStatus']);
+Route::get('/up', [PaymentController::class, 'rootStatus']);
