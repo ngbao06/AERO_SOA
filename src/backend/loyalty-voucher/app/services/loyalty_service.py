@@ -1,3 +1,4 @@
+import json
 from typing import List, Tuple, Optional
 from uuid import UUID
 from fastapi import HTTPException, status
@@ -202,3 +203,61 @@ class LoyaltyService:
         )
 
         return updated_voucher, member
+
+
+async def verify_points(session, db, repair_audit=False):
+    differences, count = [], 0
+    history = LoyaltyHistoryRepository(db)
+    result = await LoyaltyMemberRepository(session).command_receipts()
+    async for receipt in result:
+        count += 1
+        payload, audit = receipt.result_event.get("payload", {}), receipt.audit_payload
+        if (receipt.result_event.get("eventType") != "PointsAwarded"
+                or receipt.result_event.get("causationId") != str(receipt.command_id)
+                or audit.get("identity") != f"award:{receipt.command_id}"
+                or audit.get("transaction_type") != "EARN"
+                or payload.get("points") != audit.get("points_change")
+                or payload.get("balanceAfter") != audit.get("balance_after")
+                or payload.get("userId") != audit.get("user_id")
+                or payload.get("ticketId") != audit.get("metadata", {}).get("ticket_id")
+                or payload.get("flightId") != audit.get("metadata", {}).get("flight_id")
+                or receipt.operation_key != f"AWARD:{payload.get('ticketId')}"):
+            differences.append({"command_id": str(receipt.command_id), "issue": "receipt_payload_mismatch"})
+            continue
+        if repair_audit:
+            await history.log_transaction(**audit)
+        stored = await history.get_by_identity(audit["identity"])
+        fields = ("user_id", "transaction_type", "points_change", "balance_after", "metadata")
+        if stored is None or any(stored.get(field) != audit.get(field) for field in fields):
+            differences.append({"command_id": str(receipt.command_id), "issue": "missing_or_different_audit"})
+    waiting = await history.pending_flight_count()
+    return {"consistent": not differences, "receipts_checked": count, "differences": differences,
+            "complete": not differences and waiting == 0,
+            "flights_awaiting_ticket_data": waiting,
+            "coverage": "award receipts and audit only; flight miles await the ticket/mileage contract"}
+
+
+async def main(args):
+    from app.core.database import (
+        AsyncSessionLocal, postgres_engine, connect_to_mongo, close_mongo_connection, get_mongo_db,
+    )
+
+    try:
+        await connect_to_mongo()
+        async with AsyncSessionLocal() as session:
+            report = await verify_points(session, get_mongo_db(), args.repair_audit)
+        print(json.dumps(report, indent=2))
+        return 0 if report["consistent"] else 1
+    finally:
+        await close_mongo_connection()
+        await postgres_engine.dispose()
+
+
+if __name__ == "__main__":
+    import argparse
+    import asyncio
+    import sys
+
+    parser = argparse.ArgumentParser(description="Verify award receipts against immutable MongoDB audit records")
+    parser.add_argument("--repair-audit", action="store_true", help="Replay missing audit from receipts; never modify point balances")
+    sys.exit(asyncio.run(main(parser.parse_args())))
