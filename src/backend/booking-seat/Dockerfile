@@ -19,7 +19,14 @@ RUN --mount=type=cache,target=/root/.m2 \
     && cp target/booking-seat-service-*.jar application.jar \
     && java -Djarmode=tools -jar application.jar extract --layers --destination extracted
 
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:21-jdk-alpine AS java-runtime
+RUN jlink --add-modules java.base,java.compiler,java.desktop,java.instrument,java.logging,java.management,java.naming,java.net.http,java.security.jgss,java.security.sasl,java.sql,jdk.crypto.ec,jdk.management,jdk.unsupported,jdk.naming.dns,jdk.zipfs \
+    --strip-debug --no-man-pages --no-header-files --compress=2 --output /opt/java-minimal
+
+FROM alpine:3.21 AS runtime
+RUN apk add --no-cache ca-certificates libstdc++ zlib
+COPY --from=java-runtime /opt/java-minimal /opt/java
+ENV PATH="/opt/java/bin:${PATH}"
 
 RUN addgroup -S -g 10001 app \
     && adduser -S -D -H -u 10001 -G app app
@@ -31,7 +38,8 @@ COPY --from=builder --chown=10001:10001 /workspace/extracted/snapshot-dependenci
 COPY --from=builder --chown=10001:10001 /workspace/extracted/application/ ./
 
 ENV SERVER_PORT=8082 \
-    JAVA_TOOL_OPTIONS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+    SPRING_PROFILES_ACTIVE=docker \
+    JAVA_TOOL_OPTIONS="-Xms256m -Xmx512m -XX:+ExitOnOutOfMemoryError"
 EXPOSE 8082
 
 USER 10001:10001
