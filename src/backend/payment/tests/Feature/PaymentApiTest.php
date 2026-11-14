@@ -522,6 +522,12 @@ class PaymentApiTest extends TestCase
 
         $freshPayment = $payment->fresh();
         $this->assertNotNull($freshPayment->updated_at);
+
+        // Verify PaymentFailed event was recorded in outbox_events for Saga Orchestrator ([LỖI 10])
+        $this->assertDatabaseHas('outbox_events', [
+            'aggregate_id' => $payment->id,
+            'event_type' => 'PaymentFailed',
+        ]);
     }
 
     /**
@@ -1291,5 +1297,126 @@ class PaymentApiTest extends TestCase
         $response->assertStatus(201);
         $this->assertTrue($response->json('success'));
         $this->assertNotNull($response->json('data.paymentId'));
+    }
+
+    /**
+     * Test GET /api/v1/payments/vnpay-ipn and GET /api/v1/payments/momo-ipn are not shadowed by GET /api/v1/payments/{paymentId}
+     */
+    public function test_get_ipn_webhooks_are_not_shadowed_by_show_payment_route(): void
+    {
+        $vnpResponse = $this->getJson('/api/v1/payments/vnpay-ipn?vnp_TxnRef=invalid&vnp_SecureHash=invalid');
+        $vnpResponse->assertStatus(200)
+            ->assertJson(['RspCode' => '97', 'Message' => 'Invalid Checksum']);
+
+        $momoResponse = $this->getJson('/api/v1/payments/momo-ipn?orderId=invalid&signature=invalid');
+        $momoResponse->assertStatus(200)
+            ->assertJson(['resultCode' => 99, 'message' => 'Invalid Signature']);
+    }
+
+    /**
+     * Test GET /api/v1/payments/providers/{provider}/callback supports HTTP GET browser redirect and MethodNotAllowed returns JSON envelope
+     */
+    public function test_provider_callback_supports_http_get_redirect_and_405_returns_json_envelope(): void
+    {
+        $getCallback = $this->getJson('/api/v1/payments/providers/vnpay/callback?vnp_TxnRef=' . Str::uuid() . '&vnp_SecureHash=invalid');
+        $getCallback->assertStatus(401)
+            ->assertJson([
+                'success' => false,
+                'error' => [
+                    'code' => 'AUTHENTICATION_REQUIRED',
+                ],
+            ]);
+
+        $notAllowed = $this->putJson('/api/v1/health');
+        $notAllowed->assertStatus(405)
+            ->assertJson([
+                'success' => false,
+                'error' => [
+                    'code' => 'METHOD_NOT_ALLOWED',
+                ],
+            ]);
+    }
+
+    /**
+     * Test [LỖI 08]: Idempotency IN_PROGRESS lock is released when booking verification fails, allowing immediate retry
+     */
+    public function test_idempotency_lock_is_released_when_create_payment_fails_allowing_retry(): void
+    {
+        $bookingId = (string) Str::uuid();
+        $idempotencyKey = 'idem-lock-poison-test-' . Str::random(12);
+
+        $idempotencyRepo = app(\App\Repositories\Contracts\IdempotencyRepositoryInterface::class);
+        $mockBookingClient = $this->createMock(\App\Services\Booking\BookingServiceClient::class);
+        $mockBookingClient->expects($this->exactly(2))
+            ->method('getBooking')
+            ->willReturnOnConsecutiveCalls(
+                null, // 1st call fails (Booking not found / upstream timeout)
+                [     // 2nd call succeeds on retry with the same Idempotency-Key
+                    'id' => $bookingId,
+                    'userId' => '11111111-1111-1111-1111-111111111111',
+                    'status' => 'PENDING_PAYMENT',
+                    'totalAmount' => '1200000.00',
+                    'expiresAt' => now()->addMinutes(10)->toIso8601ZuluString(),
+                ]
+            );
+
+        $service = new \App\Services\Payment\PaymentService(
+            app(\App\Repositories\Contracts\PaymentRepositoryInterface::class),
+            $idempotencyRepo,
+            app(\App\Services\Payment\Gateways\GatewayFactory::class),
+            $mockBookingClient,
+            app(\App\Services\Event\OutboxService::class)
+        );
+
+        // 1st attempt throws ResourceNotFoundException and must release the Redis IN_PROGRESS lock
+        try {
+            $service->createPayment([
+                'bookingId' => $bookingId,
+                'method' => 'BANK_TRANSFER',
+            ], $idempotencyKey, '11111111-1111-1111-1111-111111111111');
+            $this->fail('Expected ResourceNotFoundException on first attempt');
+        } catch (\App\Exceptions\ResourceNotFoundException $e) {
+            $this->assertNull($idempotencyRepo->get($idempotencyKey), 'Idempotency key must be deleted after failed attempt');
+        }
+
+        // 2nd attempt with the exact same Idempotency-Key must succeed without 409 IDEMPOTENCY_CONFLICT
+        $result = $service->createPayment([
+            'bookingId' => $bookingId,
+            'method' => 'BANK_TRANSFER',
+        ], $idempotencyKey, '11111111-1111-1111-1111-111111111111');
+
+        $this->assertEquals($bookingId, $result['bookingId']);
+        $this->assertEquals('PROCESSING', $result['status']);
+    }
+
+    /**
+     * Test [LỖI 11]: BankTransferGateway and MockGateway reject missing secrets / usage in production
+     */
+    public function test_bank_transfer_and_mock_gateways_enforce_production_secret_checks(): void
+    {
+        $originalEnv = $this->app['env'];
+        $originalSecret = config('payment.bank_transfer.webhook_secret');
+
+        try {
+            $this->app['env'] = 'production';
+            config(['payment.bank_transfer.webhook_secret' => '']);
+
+            try {
+                new \App\Services\Payment\Gateways\BankTransferGateway();
+                $this->fail('Expected RuntimeException when BANK_TRANSFER_WEBHOOK_SECRET is empty in production');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('BANK_TRANSFER_WEBHOOK_SECRET', $e->getMessage());
+            }
+
+            try {
+                new \App\Services\Payment\Gateways\MockGateway();
+                $this->fail('Expected RuntimeException when MockGateway is initialized in production');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('MockGateway', $e->getMessage());
+            }
+        } finally {
+            $this->app['env'] = $originalEnv;
+            config(['payment.bank_transfer.webhook_secret' => $originalSecret]);
+        }
     }
 }

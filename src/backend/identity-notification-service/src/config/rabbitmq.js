@@ -17,11 +17,14 @@ const getRabbitUrl = () => {
 };
 
 export const assertNotificationTopology = async (targetChannel) => {
-  const { EVENTS, DLX, NOTIFICATION_RETRY } = env.RABBITMQ.EXCHANGES;
+  const { EVENTS, COMMANDS, DLX, NOTIFICATION_RETRY } = env.RABBITMQ.EXCHANGES;
   const queueName = env.RABBITMQ.QUEUES.NOTIFICATION_EVENTS;
   const routes = env.RABBITMQ.ROUTING_KEYS;
 
   await targetChannel.assertExchange(EVENTS, 'topic', { durable: true });
+  if (COMMANDS) {
+    await targetChannel.assertExchange(COMMANDS, 'topic', { durable: true });
+  }
   await targetChannel.assertExchange(DLX, 'topic', { durable: true });
   await targetChannel.assertExchange(NOTIFICATION_RETRY, 'direct', { durable: true });
   await targetChannel.assertQueue(queueName, {

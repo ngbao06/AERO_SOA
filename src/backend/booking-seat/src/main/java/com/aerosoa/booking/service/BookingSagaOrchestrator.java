@@ -115,6 +115,8 @@ public class BookingSagaOrchestrator {
         appendHistory(saga, "STARTED", "SUCCESS", Map.of("bookingId", booking.getId()), null, null);
         appendHistory(saga, "SEATS_LOCKED", "SUCCESS", seatPayload, null, null);
         sagaRepository.save(saga);
+        // Register before subsequent Mongo/Outbox writes can fail.
+        deleteSagaIfBookingTransactionRollsBack(booking.getSagaId());
 
         if (voucherCode != null && !voucherCode.isBlank()) {
             UUID commandId = stableMessageId(booking.getSagaId(), "ApplyVoucherCommand");
@@ -143,7 +145,6 @@ public class BookingSagaOrchestrator {
             sagaRepository.save(saga);
         }
 
-        deleteSagaIfBookingTransactionRollsBack(booking.getSagaId());
     }
 
     @Transactional
@@ -642,6 +643,8 @@ public class BookingSagaOrchestrator {
     private void releaseRedisLocks(UUID flightId, List<SeatRelease> releases) {
         seatLockManager.release(seatLockManager.handle(flightId,
                 releases.stream().map(SeatRelease::seatNumber).toList(), releases.get(0).owner()));
+        log.info("Seat compensation committed flightId={} seats={} ticketStatus=VOIDED; Redis owner-checked release completed",
+                flightId, releases.stream().map(SeatRelease::seatNumber).toList());
     }
 
     private boolean isCompensating(Booking booking) {
@@ -669,6 +672,8 @@ public class BookingSagaOrchestrator {
         state.setCompensationState(manual ? "MANUAL_REVIEW" : released && (!restoreRequired || restored) && !awaitingVoucher
                 ? "COMPLETED" : "PENDING");
         state.setState(manual ? "MANUAL_REVIEW" : "COMPLETED".equals(state.getCompensationState()) ? "COMPENSATED" : "COMPENSATING");
+        log.info("Booking compensation sagaId={} bookingId={} bookingStatus={} sagaState={} compensationState={}",
+                sagaId, booking.getId(), booking.getStatus(), state.getState(), state.getCompensationState());
     }
 
     private void appendHistoryOnce(SagaInstanceState state, String step, String result, JsonNode payload, UUID eventId) {

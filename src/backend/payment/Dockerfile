@@ -25,15 +25,24 @@ RUN apk add --no-cache libpq oniguruma rabbitmq-c libstdc++ \
 
 WORKDIR /var/www/html
 COPY --from=vendor --chown=10001:10001 /app .
+COPY docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
-    && chown -R 10001:10001 storage bootstrap/cache
+    && chown -R 10001:10001 storage bootstrap/cache \
+    && sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 9000
 USER 10001:10001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD pidof php-fpm >/dev/null || exit 1
 
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["php-fpm", "-F"]
+
+FROM payment-fpm AS payment-worker
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD pgrep -f "payments:consume-commands" >/dev/null || exit 1
+CMD ["php", "artisan", "payments:consume-commands"]
 
 FROM nginxinc/nginx-unprivileged:1.27.5-alpine AS payment-nginx
 

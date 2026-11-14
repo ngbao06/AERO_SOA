@@ -14,13 +14,17 @@ type outboxDrainer interface {
 	ProcessPendingOutbox(ctx context.Context) error
 }
 
-// RunOnce performs one deterministic boarding transition scan and drains pending outbox events.
+// RunOnce performs deterministic boarding transition scans, then drains pending outbox events.
 func RunOnce(ctx context.Context, mover dueFlightMover, now func() time.Time) error {
-	err := mover.MoveDueFlightsToBoarding(ctx, now().UTC())
+	currentTime := now().UTC()
+	var firstErr error
+	if err := mover.MoveDueFlightsToBoarding(ctx, currentTime); err != nil {
+		firstErr = err
+	}
 	if drainer, ok := mover.(outboxDrainer); ok {
 		_ = drainer.ProcessPendingOutbox(ctx)
 	}
-	return err
+	return firstErr
 }
 
 // Run executes boarding scans until ctx is cancelled.

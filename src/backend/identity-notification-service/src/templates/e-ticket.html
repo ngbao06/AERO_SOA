@@ -1,44 +1,130 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>AERO e-ticket</title>
+  <title>Vé điện tử AERO Airlines</title>
 </head>
-<body style="margin:0;background:#f4f7fb;font-family:Arial,Helvetica,sans-serif;color:#172033">
-  <div style="display:none;max-height:0;overflow:hidden;color:transparent">Your AERO e-ticket is ready. Keep the QR code available for verification.</div>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f7fb;padding:24px 12px">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #dfe5ef;border-radius:14px;overflow:hidden">
-        <tr>
-          <td style="background:#155eef;padding:28px 32px;color:#ffffff">
-            <div style="font-size:12px;font-weight:bold;letter-spacing:2px">AERO AIRLINES</div>
-            <h1 style="margin:8px 0 0;font-size:28px;line-height:36px">Electronic ticket</h1>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:28px 32px">
-            <p style="margin:0 0 20px;color:#526078;line-height:24px">Your booking has been ticketed successfully. A printable PDF copy is attached to this email.</p>
-            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7f9fc;border-radius:10px;margin-bottom:24px">
-              <tr>
-                <td style="padding:14px 16px;border-bottom:1px solid #e5e9f0;color:#667085;font-size:12px">BOOKING ID<br><strong style="display:block;margin-top:4px;color:#172033;font-size:14px;word-break:break-all">{{BOOKING_ID}}</strong></td>
-                <td style="padding:14px 16px;border-bottom:1px solid #e5e9f0;color:#667085;font-size:12px">PAYMENT ID<br><strong style="display:block;margin-top:4px;color:#172033;font-size:14px;word-break:break-all">{{PAYMENT_ID}}</strong></td>
-              </tr>
-              <tr>
-                <td style="padding:14px 16px;color:#667085;font-size:12px">ISSUED AT<br><strong style="display:block;margin-top:4px;color:#172033;font-size:14px">{{ISSUED_AT}}</strong></td>
-                <td style="padding:14px 16px;color:#667085;font-size:12px">NUMBER OF TICKETS<br><strong style="display:block;margin-top:4px;color:#172033;font-size:14px">{{TICKET_COUNT}}</strong></td>
-              </tr>
-            </table>
-            {{TICKETS}}
-            <div style="margin-top:24px;padding:16px;background:#fff8e7;border:1px solid #f5d88c;border-radius:10px;color:#604b16;font-size:13px;line-height:20px">
-              <strong>Before you travel</strong><br>
-              Keep this email or the attached PDF available. Present the QR code when requested. Do not share the QR code publicly.
-            </div>
-          </td>
-        </tr>
-        <tr><td style="padding:18px 32px;background:#f7f9fc;color:#667085;font-size:12px;text-align:center">This is an automated transactional email from AERO.</td></tr>
-      </table>
-    </td></tr>
+<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;-webkit-font-smoothing:antialiased">
+  <!-- Preheader text ẩn cho email client -->
+  <div style="display:none;max-height:0;overflow:hidden;color:transparent;opacity:0">
+    Vé điện tử AERO Airlines của Quý khách {{PASSENGER_NAME}} đã được xuất thành công. Mã đặt chỗ: {{BOOKING_ID}}.
+  </div>
+
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f1f5f9;padding:32px 12px">
+    <tr>
+      <td align="center">
+        <!-- Main Email Container -->
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:660px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;box-shadow:0 10px 25px -5px rgba(15,23,42,0.06),0 8px 10px -6px rgba(15,23,42,0.04)">
+          
+          <!-- Header Banner -->
+          <tr>
+            <td style="background:linear-gradient(135deg,#0a2540 0%,#155eef 60%,#0086c9 100%);padding:32px 36px;color:#ffffff">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td valign="top">
+                    <div style="font-size:12px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;color:#93c5fd;margin-bottom:6px">
+                      HÃNG HÀNG KHÔNG AERO
+                    </div>
+                    <h1 style="margin:0;font-size:26px;font-weight:800;letter-spacing:-0.5px;line-height:34px;color:#ffffff">
+                      Vé Điện Tử &amp; Xác Nhận Hành Trình
+                    </h1>
+                    <div style="font-size:13px;color:#e0f2fe;margin-top:4px">
+                      Electronic Ticket &amp; Travel Itinerary Receipt
+                    </div>
+                  </td>
+                  <td align="right" valign="top" style="white-space:nowrap;padding-left:16px">
+                    <span style="display:inline-block;padding:6px 14px;background:rgba(255,255,255,0.18);border:1px solid rgba(255,255,255,0.35);border-radius:20px;font-size:12px;font-weight:700;letter-spacing:1px;color:#ffffff;text-transform:uppercase">
+                      ✓ ĐÃ XUẤT VÉ
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Passenger Greeting & Intro -->
+          <tr>
+            <td style="padding:28px 36px 12px 36px">
+              <p style="margin:0;font-size:16px;line-height:24px;color:#334155">
+                Kính gửi <strong>{{PASSENGER_NAME}}</strong>,
+              </p>
+              <p style="margin:8px 0 0;font-size:14px;line-height:22px;color:#64748b">
+                Giao dịch đặt chỗ của Quý khách đã hoàn tất thành công. Dưới đây là thông tin chi tiết vé điện tử. Quý khách có thể xuất trình mã QR trên điện thoại hoặc sử dụng bản in vé PDF đính kèm để làm thủ tục chuyến bay.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Booking Summary Box -->
+          <tr>
+            <td style="padding:16px 36px">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
+                <tr>
+                  <td width="50%" style="padding:16px 20px;border-bottom:1px solid #e2e8f0;border-right:1px solid #e2e8f0">
+                    <div style="font-size:11px;font-weight:700;color:#64748b;letter-spacing:0.8px;text-transform:uppercase">MÃ ĐẶT CHỖ (BOOKING ID)</div>
+                    <div style="font-size:14px;font-weight:700;color:#0f172a;margin-top:4px;word-break:break-all;font-family:monospace">{{BOOKING_ID}}</div>
+                  </td>
+                  <td width="50%" style="padding:16px 20px;border-bottom:1px solid #e2e8f0">
+                    <div style="font-size:11px;font-weight:700;color:#64748b;letter-spacing:0.8px;text-transform:uppercase">MÃ GIAO DỊCH (PAYMENT ID)</div>
+                    <div style="font-size:14px;font-weight:700;color:#0f172a;margin-top:4px;word-break:break-all;font-family:monospace">{{PAYMENT_ID}}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td width="50%" style="padding:16px 20px;border-right:1px solid #e2e8f0">
+                    <div style="font-size:11px;font-weight:700;color:#64748b;letter-spacing:0.8px;text-transform:uppercase">NGÀY XUẤT VÉ</div>
+                    <div style="font-size:13px;font-weight:600;color:#334155;margin-top:4px">{{ISSUED_AT}}</div>
+                  </td>
+                  <td width="50%" style="padding:16px 20px">
+                    <div style="font-size:11px;font-weight:700;color:#64748b;letter-spacing:0.8px;text-transform:uppercase">SỐ LƯỢNG VÉ</div>
+                    <div style="font-size:13px;font-weight:700;color:#155eef;margin-top:4px">{{TICKET_COUNT}} vé hành khách</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Tickets Container -->
+          <tr>
+            <td style="padding:8px 36px 24px 36px">
+              <div style="font-size:13px;font-weight:700;color:#0f172a;letter-spacing:0.5px;text-transform:uppercase;margin:12px 0 16px 0;border-left:3px solid #155eef;padding-left:10px">
+                Danh Sách Vé Lên Máy Bay (Boarding Passes)
+              </div>
+              {{TICKETS}}
+            </td>
+          </tr>
+
+          <!-- Travel Guidelines / Important Notice -->
+          <tr>
+            <td style="padding:0 36px 28px 36px">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#fffbeb;border:1px solid #fef3c7;border-left:4px solid #f59e0b;border-radius:10px;padding:16px 20px">
+                <tr>
+                  <td>
+                    <div style="font-size:13px;font-weight:700;color:#92400e;margin-bottom:6px">
+                      ✈ Hướng Dẫn &amp; Lưu Ý Trước Chuyến Bay
+                    </div>
+                    <ul style="margin:0;padding-left:18px;font-size:13px;line-height:20px;color:#78350f">
+                      <li style="margin-bottom:4px">Quý khách vui lòng mang theo giấy tờ tùy thân hợp lệ (CCCD/Hộ chiếu) trùng khớp thông tin khi làm thủ tục.</li>
+                      <li style="margin-bottom:4px">Xuất trình mã QR trên điện thoại hoặc bản in PDF đính kèm tại quầy check-in sân bay hoặc cửa lên máy bay (Boarding Gate).</li>
+                      <li>Thời gian có mặt tại sân bay: tối thiểu <strong>120 phút</strong> (chuyến bay nội địa) và <strong>180 phút</strong> (chuyến bay quốc tế) trước giờ khởi hành.</li>
+                    </ul>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:24px 36px;text-align:center;color:#64748b;font-size:12px;line-height:18px">
+              <div style="font-weight:600;color:#334155;margin-bottom:4px">HỆ THỐNG HÀNG KHÔNG AERO SOA</div>
+              <div>Email này được tạo tự động để xác nhận giao dịch. Vui lòng không trả lời trực tiếp email này.</div>
+              <div style="margin-top:8px;color:#94a3b8">Hỗ trợ khách hàng 24/7: <strong>1900-AERO</strong> | Website: <strong>aero.vn</strong></div>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
   </table>
 </body>
 </html>

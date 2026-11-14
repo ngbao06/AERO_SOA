@@ -1,7 +1,6 @@
 package middleware
 
 import (
-	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -9,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RecoveryMiddleware handles panics and formats error envelopes.
+// RecoveryMiddleware handles panics and formats error envelopes without leaking internal details.
 func RecoveryMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		defer func() {
@@ -22,7 +21,7 @@ func RecoveryMiddleware() gin.HandlerFunc {
 					"data":    nil,
 					"error": gin.H{
 						"code":    "INTERNAL_ERROR",
-						"details": []gin.H{{"issue": fmt.Sprintf("%v", r)}},
+						"details": []gin.H{},
 					},
 					"timestamp": time.Now().UTC().Format(time.RFC3339),
 					"requestId": reqID,
