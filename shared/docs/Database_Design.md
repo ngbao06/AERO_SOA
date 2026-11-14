@@ -21,8 +21,8 @@
 | `flight_db` | `airports`, `airlines`, `planes`, `flights` | `flight_status_updates` | flight search cache |
 | `booking_db` | `seats`, `bookings`, `tickets` | `saga_instance_states`, `activity_logs` | seat locks |
 | `payment_db` | `payments`, `payment_transactions`, `refunds` | - | payment idempotency |
-| `loyalty_db` | `loyalty_members`, `vouchers`, `tier_rules`, `loyalty_command_receipts` | `loyalty_transaction_history`, `processed_commands`, `voucher_audit_trail`, `loyalty_flight_events` | - |
-| `reporting_db` | - | `report_snapshots` | - |
+| `loyalty_db` | `loyalty_members`, `vouchers`, `tier_rules` | `loyalty_transaction_history` | - |
+| `reporting_db` | - | `daily_revenue`, `flight_occupancy`, `route_popularity`, `report_snapshots`, `processed_events` | - |
 
 ## 3. PostgreSQL enum catalog
 
@@ -916,90 +916,98 @@ module.exports = {
 };
 ```
 
-### 5.6 Loyalty Saga: `processed_commands` và `voucher_audit_trail`
+### 5.7 Analytics: ý nghĩa thời gian trên read model hiện có
 
-Hai collection thuộc MongoDB của Loyalty (`MONGO_DB`), không nằm trong database
-của Booking. Service khởi tạo các index khi kết nối MongoDB.
+Giữ các chiều báo cáo hiện hữu; review tiếp theo cho phép thêm journal xử lý
+event và metadata phục hồi tối thiểu ở mục 5.8, không tự thêm hãng/tuyến theo
+ngày. Các collection và field nghiệp vụ hiện hữu như sau:
 
-`processed_commands` lưu kết quả bất biến để gửi lại khi command được giao lặp:
+| Collection | Field nghiệp vụ hiện có | Field thời gian dùng cho truy vấn |
+| --- | --- | --- |
+| `daily_revenue` | `date` (chuỗi `YYYY-MM-DD` UTC), `total_revenue`, `successful_bookings`, `updated_at` | `date` |
+| `flight_occupancy` | `flight_id`, `departure_time`, `sold_seats`, `total_seats`, `status`, `updated_at` | `departure_time` |
+| `route_popularity` | `route_key`, `bookings_count`, `total_revenue`, `updated_at` | Không có ngày nghiệp vụ |
+| `report_snapshots` | `snapshot_type`, `period_start`, `period_end`, `data`, `created_at` | Khoảng `period_start`–`period_end` |
 
-```json
-{
-  "_id": "commandId UUID string; fallback operationKey khi không có commandId",
-  "commandId": "UUID string (optional)",
-  "operationKey": "sagaId:voucherId:APPLY hoặc operationKey của RestoreVoucherCommand (optional)",
-  "eventType": "VoucherApplied | VoucherApplyFailed | VoucherRestored | VoucherRestoreFailed",
-  "cachedEvent": "event envelope đầy đủ theo shared/contracts/events/envelope.json",
-  "processedAt": "ISODate UTC"
-}
-```
+- `updated_at`/`created_at` là thời gian xử lý; không được dùng thay ngày doanh
+  thu, giờ khởi hành hoặc khoảng nghiệp vụ của snapshot.
+- Doanh thu ngày có độ phân giải theo ngày UTC: `from`–`to` được quy về các ngày
+  UTC bao phủ khoảng yêu cầu. Ghế được lọc theo timestamp khởi hành thực tế trong
+  khoảng đóng `[from, to]`. Snapshot được tìm theo giao của khoảng nghiệp vụ.
+- Index: `{date: 1}` trên `daily_revenue`, `{departure_time: 1}` trên
+  `flight_occupancy`; unique `{snapshot_type: 1, period_start: 1, period_end: 1}`
+  trên snapshot có đủ ba field đúng kiểu. Partial index giữ nguyên document cũ
+  không có các field này. Rebuild upsert theo khóa nghiệp vụ để không tạo trùng
+  khi một job được giao lại hoặc hai worker chạy đồng thời.
+- Schema hiện tại không có hãng bay và không có doanh thu tuyến theo ngày.
+  Không thể suy ra phân bổ hãng/tuyến theo khoảng ngày từ tổng doanh thu ngày
+  hoặc tổng tuyến tích lũy. API trả lỗi `503` rõ lý do cho hai chiều này thay vì
+  `200` với mảng rỗng hardcode hoặc dùng `updated_at` để tạo kết quả sai.
 
-- `_id` dùng unique index mặc định của MongoDB. Không insert lại một command có
-  cùng identity; khi trùng phải đọc kết quả đã ghi và kiểm tra tính nhất quán.
-- Index `{commandId: 1}` và `{operationKey: 1}` phục vụ lookup; hai index này không
-  thay thế unique `_id` hoặc transaction PostgreSQL.
-- Lookup ưu tiên `commandId`, sau đó mới dùng `operationKey`. Replay phải gửi lại
-  đúng envelope đã lưu, gồm `eventId`, `sagaId`, `correlationId` và payload.
-- Không cập nhật/xóa kết quả qua API. Không đặt TTL vì xóa guard có thể cho phép
-  xử lý lại Saga đã hoàn thành.
+Rebuild dùng RabbitMQ, không tạo bảng/collection job. Queue durable nội bộ
+`analytics.snapshots.rebuild.queue` nhận JSON đúng schema request hiện hữu của
+`POST /api/v1/reports/snapshots/rebuild` (`snapshotType`, `from`, `to`). Đây là
+work item riêng của Analytics, không phải domain event/Saga command mới.
+AMQP `message_id` là UUID `jobId` trả về API. Chỉ trả `202 QUEUED` sau publisher
+confirmation; lỗi enqueue trả `503`. Message persistent được worker xử lý,
+ghi snapshot thật rồi mới ACK; lỗi database retry tối đa ba lần với backoff,
+sau đó giữ message gốc trong DLQ Analytics. Reconnect khôi phục consumer.
 
-`voucher_audit_trail` ghi append-only biến động áp dụng/hoàn voucher:
+Worker chia khoảng yêu cầu theo ngày, tuần bắt đầu thứ Hai hoặc tháng lịch UTC,
+cắt ở biên `from`/`to`, tổng hợp từ read model hiện có và ghi vào `data` của
+`report_snapshots`. Đây là dựng lại snapshot từ read model; không phát lại event
+để dựng lại các collection gốc. Sau review 24/10, projector tối thiểu cho thanh
+toán, vé và trạng thái bay đã được triển khai theo journal tại mục 5.8; các chiều
+CQRS chưa có đủ contract vẫn phải chờ nguồn dữ liệu tương ứng.
 
-```json
-{
-  "_id": "UUIDv5(NAMESPACE_URL, sagaId:voucherId:bookingId:action)",
-  "voucherId": "UUID string | null",
-  "bookingId": "UUID string | null",
-  "action": "APPLIED | RESTORED",
-  "status": "USED | AVAILABLE | EXPIRED",
-  "sagaId": "UUID string | null",
-  "operationKey": "string | null",
-  "details": {},
-  "timestamp": "ISODate UTC"
-}
-```
+Saga dùng `aero.saga.commands` và `aero.saga.events` theo DoD Sprint 5. Broker
+bind các queue Booking, Payment, Loyalty, Notification và Analytics vào các
+exchange Saga tương ứng; giữ binding `aero.commands`/`aero.events` để tương thích
+publisher cũ và domain event ngoài Saga. Không publish hai lần cùng một kết quả
+chỉ để hỗ trợ hai tên exchange; publisher canonical của Loyalty chỉ dùng
+`aero.saga.events`.
 
-- `_id` xác định một audit cho mỗi thao tác Saga; insert lặp không tạo thêm audit.
-- Index `{voucherId: 1, timestamp: -1}` và `{sagaId: 1, timestamp: -1}` phục vụ
-  truy vết. Audit không có TTL và không expose update/delete trong repository.
-- `details` có thể chứa `discountAmount`, `finalAmount` dạng decimal string.
-- PostgreSQL voucher, MongoDB audit/cache và RabbitMQ hiện là các bước commit
-  riêng. Hai collection này chưa phải transactional Inbox/Outbox; không được
-  dùng chúng để tuyên bố bảo đảm atomic delivery giữa ba hệ thống.
+### 5.8 Analytics: journal `processed_events` và phục hồi projection
 
-### 5.9 Loyalty: transaction cộng điểm và event chờ dữ liệu
+MongoDB mặc định chạy standalone. Không dùng thao tác check-then-increment rồi
+đánh dấu event vì process dừng giữa hai bước sẽ cộng trùng hoặc mất dữ liệu.
+Journal lưu bất biến mỗi domain event trước khi chiếu dữ liệu:
 
-Áp dụng migration trong service:
-`src/backend/loyalty-voucher/scripts/migrations/001_command_receipts.sql` trước
-khi chạy phiên bản mới. Bảng `loyalty_command_receipts` gồm:
+- `_id`/`event_id`: UUID string, unique; `event_type`, `business_key`, `payload`,
+  `envelope`, `occurred_at`, `date` UTC, `booking_id`, `flight_id`, `received_at`.
+- `business_key` unique theo paymentId cho PaymentCompleted, bookingId cho
+  BookingCreated/TicketIssued; sự kiện trạng thái dùng eventId. Cùng identity
+  khác payload bị từ chối. Event mới mang cùng nghiệp vụ không được cộng lại.
+- `state: pending | done`, `projected_at`; dữ liệu chưa đến thì đặt
+  `next_attempt_at`/`attempts`, worker thử lại theo batch tối đa 100, concurrency
+  tối đa 5. BookingCreated đánh thức TicketIssued đang chờ cùng booking.
+- Document kỹ thuật `_id: projection_version` cấp sequence tăng nguyên tử.
+  Projector tính tổng tuyệt đối từ journal, chỉ ghi khi version mới hơn bản đã
+  lưu. Worker cũ không ghi đè kết quả mới; retry sau khi process dừng sẽ dựng lại
+  số liệu từ journal. ACK sau projection hoặc sau khi event đã lưu chờ bền vững.
+- `daily_revenue` thêm `baseline_revenue`, `baseline_bookings`, `projection_version`;
+  `flight_occupancy` thêm `baseline_sold_seats`, `projection_version`. Baseline
+  chụp đúng một lần từ dữ liệu lịch sử có sẵn. Tiền mới lưu BSON Decimal128.
+  Không xóa/reset seeder hoặc dữ liệu cũ khi triển khai.
+- Doanh thu lấy ngày UTC của PaymentCompleted. Ghế bán đếm ticketId riêng biệt,
+  liên kết booking qua BookingCreated. Giờ khởi hành/sức chứa lấy read model đã
+  có hoặc REST public của Flight Catalog, không lấy giá trị giả mặc định.
+- Index unique trên `event_id`, `business_key` (partial cho field string),
+  `daily_revenue.date`, `flight_occupancy.flight_id`; index tra cứu event theo
+  `(event_type,date)`, `(event_type,booking_id)`, `(event_type,flight_id)`, và
+  `(state,next_attempt_at,received_at)`. Thêm compound flight index
+  `(flight_id,departure_time)` và unique `route_key`.
+- Không đặt TTL 30 ngày lên journal/guard: xóa guard sẽ cho phép replay sau TTL
+  cộng lại và làm mất nguồn tính tổng. Chỉ được archive sau khi có checkpoint
+  và cơ chế giữ khóa nghiệp vụ lâu dài. Raw envelope chỉ ở MongoDB nội bộ,
+  không expose qua reports API hoặc log.
 
-| Field | Kiểu / ràng buộc |
-| --- | --- |
-| `command_id` | UUID primary key |
-| `operation_key` | VARCHAR(100) unique, `AWARD:ticketId` |
-| `request_hash` | VARCHAR(64), hash của sagaId và payload đã validate |
-| `result_event` | JSONB, envelope PointsAwarded |
-| `audit_payload` | JSONB, audit cần đồng bộ MongoDB sau commit |
-| `created_at` | TIMESTAMPTZ UTC |
+Các unique index không tự gộp/xóa document cũ bị trùng; phải xử lý dữ liệu trùng
+có kiểm soát trước triển khai nếu việc tạo index báo lỗi.
 
-Reservation, thay đổi points_balance và kết quả command commit trong cùng
-transaction PostgreSQL. Cùng ticket/command khác dữ liệu bị từ chối. Retry
-sau lỗi MongoDB hoặc broker đọc lại receipt, ghi audit `_id: award:commandId`
-bất biến rồi phát lại cùng event; không cộng điểm lần nữa. MongoDB
-`processed_commands` cũng cache PointsAwarded. Đây là bảo đảm cho AwardPoints;
-khoảng commit của các thao tác voucher khác chưa được thay bằng full Outbox.
-
-Tạo member trong luồng giữ khóa dùng savepoint và flush, không commit/rollback
-transaction ngoài. Get-or-create độc lập chỉ commit ở service sau khi tạo xong.
-Mọi timestamp Python dùng UTC có timezone; datetime cũ không timezone được hiểu
-là UTC, không strip timezone của giá trị đã có offset.
-
-`FlightCompleted` giữ nguyên payload flightId/completedAt. Collection
-`loyalty_flight_events` lưu `_id: eventId`, `flight_id`, `completed_at`,
-`envelope`, `received_at`, `state: AWAITING_TICKET_DATA`; index theo
-`(flight_id,completed_at)`, không TTL. Event hợp lệ được lưu rồi ACK, replay
-không tạo thêm record. Chưa tự cộng điểm khi thiếu ticketId/dặm/hạng ghế;
-AwardPointsCommand đầy đủ vẫn xử lý độc lập, không sinh UUID hoặc điểm giả.
+Giới hạn Sprint 5: mỗi projection tính lại journal của ngày/chuyến bay liên quan,
+chi phí tăng theo số event. Khi lưu lượng lớn cần checkpoint hoặc MongoDB replica
+set với transaction; phiên bản này chưa chứng minh khả năng xử lý tải lớn.
 
 ## 6. Redis contract
 
