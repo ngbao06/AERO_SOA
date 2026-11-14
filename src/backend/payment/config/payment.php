@@ -21,6 +21,7 @@ return [
         'secret_key' => env('MOMO_SECRET_KEY', ''),
         'endpoint' => env('MOMO_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/create'),
         'refund_endpoint' => env('MOMO_REFUND_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/refund'),
+        'query_endpoint' => env('MOMO_QUERY_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/query'),
         'redirect_url' => env('MOMO_REDIRECT_URL', "{$publicUrl}/api/v1/payments/providers/momo/callback"),
         'ipn_url' => env('MOMO_IPN_URL', "{$publicUrl}/api/v1/payments/providers/momo/callback"),
     ],
@@ -34,6 +35,14 @@ return [
 
     'mock' => [
         'secret_key' => env('MOCK_GATEWAY_SECRET', ''),
+        'provider_signature' => env('MOCK_PROVIDER_SIGNATURE', 'local-test-provider-signature'),
+    ],
+
+    'jwt' => [
+        'secret' => env('JWT_SECRET', ''),
+        'public_key' => env('JWT_PUBLIC_KEY', ''),
+        'issuer' => env('JWT_ISSUER', 'aero-identity-service'),
+        'audience' => env('JWT_AUDIENCE', 'aero-soa'),
     ],
 
     'rabbitmq' => [

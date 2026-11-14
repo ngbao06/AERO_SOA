@@ -53,6 +53,10 @@ class PaymentRepository implements PaymentRepositoryInterface
 
     public function logTransaction(array $data): PaymentTransaction
     {
+        if (isset($data['raw_response']) && is_array($data['raw_response'])) {
+            $data['raw_response'] = \App\Services\Security\SensitiveDataMasker::maskArray($data['raw_response']);
+        }
+
         return PaymentTransaction::create($data);
     }
 }

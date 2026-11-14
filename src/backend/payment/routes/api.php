@@ -5,7 +5,6 @@ use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Middleware\EnsureIdempotency;
 use App\Http\Middleware\VerifyJwtToken;
 use App\Http\Middleware\RequireAdminRole;
-use Illuminate\Support\Str;
 
 Route::prefix('v1')->group(function () {
     // 1. Health check (Public)
@@ -31,20 +30,16 @@ Route::prefix('v1')->group(function () {
 
     // 4. Authenticated Endpoints (Bearer token required)
     Route::middleware([VerifyJwtToken::class])->group(function () {
-        // Fallback for missing paymentId in path
-        Route::get('/payments', function () {
-            return response()->json([
-                'success' => false,
-                'message' => 'Payment ID is required in URL path',
-                'data' => null,
-                'error' => [
-                    'code' => 'VALIDATION_ERROR',
-                    'details' => [['field' => 'paymentId', 'issue' => 'Missing paymentId in URL']],
-                ],
-                'timestamp' => now()->toIso8601ZuluString(),
-                'requestId' => (string) Str::uuid(),
-            ], 400);
+        // Admin Cashflow Summary & Payment Reconciliation (Sprint 8 TV4)
+        Route::middleware([RequireAdminRole::class])->group(function () {
+            Route::get('/admin/payments/summary', [PaymentController::class, 'summary']);
+            Route::get('/payments/summary', [PaymentController::class, 'summary']);
+            Route::post('/admin/payments/reconcile', [PaymentController::class, 'reconcile']);
+            Route::post('/payments/reconcile', [PaymentController::class, 'reconcile']);
         });
+
+        // Fallback for missing paymentId in path (controller action for route:cache compatibility)
+        Route::get('/payments', [PaymentController::class, 'missingPaymentId']);
 
         // Create payment session (requires Idempotency-Key)
         // Standard endpoint per APIs.md & payment_contract.yaml:
@@ -61,36 +56,12 @@ Route::prefix('v1')->group(function () {
             ->whereUuid('bookingId');
 
         // Cancel payment (PROCESSING only)
-        Route::post('/payments/cancel', function () {
-            return response()->json([
-                'success' => false,
-                'message' => 'Payment ID is required in URL path',
-                'data' => null,
-                'error' => [
-                    'code' => 'VALIDATION_ERROR',
-                    'details' => [['field' => 'paymentId', 'issue' => 'Missing paymentId in URL']],
-                ],
-                'timestamp' => now()->toIso8601ZuluString(),
-                'requestId' => (string) Str::uuid(),
-            ], 400);
-        });
+        Route::post('/payments/cancel', [PaymentController::class, 'missingPaymentId']);
         Route::post('/payments/{paymentId}/cancel', [PaymentController::class, 'cancel'])
             ->whereUuid('paymentId');
 
         // Refund payment (ADMIN or authenticated Saga internal call)
-        Route::post('/payments/refund', function () {
-            return response()->json([
-                'success' => false,
-                'message' => 'Payment ID is required in URL path',
-                'data' => null,
-                'error' => [
-                    'code' => 'VALIDATION_ERROR',
-                    'details' => [['field' => 'paymentId', 'issue' => 'Missing paymentId in URL']],
-                ],
-                'timestamp' => now()->toIso8601ZuluString(),
-                'requestId' => (string) Str::uuid(),
-            ], 400);
-        });
+        Route::post('/payments/refund', [PaymentController::class, 'missingPaymentId']);
         Route::post('/payments/{paymentId}/refund', [PaymentController::class, 'refund'])
             ->whereUuid('paymentId')
             ->middleware(RequireAdminRole::class);

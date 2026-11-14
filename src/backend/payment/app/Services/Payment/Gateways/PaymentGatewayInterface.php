@@ -33,4 +33,19 @@ interface PaymentGatewayInterface
      * Execute refund against provider
      */
     public function refund(Payment $payment, float $amount, string $reason): array;
+
+    /**
+     * Query transaction status directly from payment gateway for reconciliation (Sprint 8)
+     *
+     * @return array{
+     *   found: bool,
+     *   status: string,
+     *   isSuccess: bool,
+     *   providerTransactionId: ?string,
+     *   amount: ?float,
+     *   message: string,
+     *   rawResponse: array<string, mixed>
+     * }
+     */
+    public function queryTransaction(Payment $payment): array;
 }

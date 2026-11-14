@@ -257,6 +257,87 @@ class MoMoGateway implements PaymentGatewayInterface
         }
     }
 
+    /**
+     * Query transaction status from MoMo v2 API for reconciliation
+     */
+    public function queryTransaction(Payment $payment): array
+    {
+        $orderId = (string) $payment->id;
+        $requestId = 'QRY_' . Str::uuid();
+        $queryEndpoint = (string) config('payment.momo.query_endpoint', 'https://test-payment.momo.vn/v2/gateway/api/query');
+
+        $rawHash = "accessKey={$this->accessKey}&orderId={$orderId}&partnerCode={$this->partnerCode}&requestId={$requestId}";
+        $signature = hash_hmac('sha256', $rawHash, $this->secretKey);
+
+        $body = [
+            'partnerCode' => $this->partnerCode,
+            'requestId' => $requestId,
+            'orderId' => $orderId,
+            'lang' => 'vi',
+            'signature' => $signature,
+        ];
+
+        if ($this->shouldSimulateInOfflineTesting()) {
+            $isCompleted = in_array($payment->status->value, ['COMPLETED', 'REFUNDED'], true);
+            return [
+                'found' => true,
+                'status' => $isCompleted ? 'COMPLETED' : $payment->status->value,
+                'isSuccess' => $isCompleted,
+                'providerTransactionId' => $payment->provider_transaction_id ?? ($isCompleted ? 'MOMO_SIM_' . $orderId : null),
+                'amount' => (float) $payment->amount,
+                'message' => 'MoMo query simulated response',
+                'rawResponse' => ['simulated' => true, 'resultCode' => 0],
+            ];
+        }
+
+        try {
+            $response = Http::timeout(10)->withoutVerifying()->post($queryEndpoint, $body);
+            $data = (array) ($response->json() ?? []);
+            $resultCode = isset($data['resultCode']) ? (int) $data['resultCode'] : -1;
+
+            if (!$response->successful() || $resultCode === 1007) {
+                return [
+                    'found' => false,
+                    'status' => 'NOT_FOUND',
+                    'isSuccess' => false,
+                    'providerTransactionId' => null,
+                    'amount' => null,
+                    'message' => (string) ($data['message'] ?? 'Transaction not found at MoMo'),
+                    'rawResponse' => $data,
+                ];
+            }
+
+            $isSuccess = ($resultCode === 0);
+            $status = $isSuccess
+                ? 'COMPLETED'
+                : (in_array($resultCode, [1000, 7000, 9000], true) ? 'PROCESSING' : 'FAILED');
+            $amount = isset($data['amount']) ? (float) $data['amount'] : (float) $payment->amount;
+            $providerTxnId = !empty($data['transId']) && (string) $data['transId'] !== '0'
+                ? (string) $data['transId']
+                : $payment->provider_transaction_id;
+
+            return [
+                'found' => true,
+                'status' => $status,
+                'isSuccess' => $isSuccess,
+                'providerTransactionId' => $providerTxnId,
+                'amount' => $amount,
+                'message' => (string) ($data['message'] ?? ($isSuccess ? 'MoMo transaction completed' : 'MoMo transaction failed')),
+                'rawResponse' => $data,
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'found' => false,
+                'status' => 'ERROR',
+                'isSuccess' => false,
+                'providerTransactionId' => $payment->provider_transaction_id,
+                'amount' => null,
+                'message' => 'MoMo query connection failed: ' . $e->getMessage(),
+                'rawResponse' => [],
+            ];
+        }
+    }
+
     protected function shouldSimulateInOfflineTesting(): bool
     {
         if (!app()->environment('testing')) {

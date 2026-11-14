@@ -31,6 +31,15 @@ class PaymentTransaction extends Model
         'raw_response' => 'array',
     ];
 
+    protected static function booted(): void
+    {
+        static::saving(function (PaymentTransaction $transaction): void {
+            if (is_array($transaction->raw_response)) {
+                $transaction->raw_response = \App\Services\Security\SensitiveDataMasker::maskArray($transaction->raw_response);
+            }
+        });
+    }
+
     public function payment(): BelongsTo
     {
         return $this->belongsTo(Payment::class);

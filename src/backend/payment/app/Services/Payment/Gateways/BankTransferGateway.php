@@ -93,4 +93,25 @@ class BankTransferGateway implements PaymentGatewayInterface
             'message' => 'Bank transfer refund instruction registered',
         ];
     }
+
+    public function queryTransaction(Payment $payment): array
+    {
+        $lateSuccessTx = $payment->transactions()
+            ->whereNotNull('provider_transaction_id')
+            ->get()
+            ->first(fn ($tx) => !empty($tx->raw_response['lateWebhook']) && ($tx->raw_response['status'] ?? '') === 'SUCCESS');
+
+        $isCompleted = in_array($payment->status->value, ['COMPLETED', 'REFUNDED'], true) || $lateSuccessTx !== null;
+        $providerTxnId = $payment->provider_transaction_id ?? $lateSuccessTx?->provider_transaction_id;
+
+        return [
+            'found' => $isCompleted || $payment->status->value === 'PROCESSING',
+            'status' => $isCompleted ? 'COMPLETED' : $payment->status->value,
+            'isSuccess' => $isCompleted,
+            'providerTransactionId' => $providerTxnId,
+            'amount' => (float) $payment->amount,
+            'message' => $isCompleted ? 'Bank transfer verified' : 'Bank transfer pending or not completed',
+            'rawResponse' => ['status' => $isCompleted ? 'COMPLETED' : $payment->status->value],
+        ];
+    }
 }
