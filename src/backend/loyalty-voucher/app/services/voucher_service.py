@@ -122,42 +122,36 @@ class VoucherService:
         return await self.repository.update(voucher)
 
     async def restore_voucher_internal(
-        self, voucher_id: UUID, booking_id: Optional[UUID] = None, operation_key: Optional[str] = None
+        self, voucher_id: UUID, booking_id: Optional[UUID] = None, operation_key: Optional[str] = None,
+        *, auto_commit: bool = True,
     ) -> Voucher:
-        from datetime import datetime, timezone
         voucher = await self.repository.get_by_id_for_update(voucher_id)
         if not voucher:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Voucher not found."
+            raise VoucherApplicationError(
+                "VOUCHER_NOT_FOUND", "Voucher not found.", voucher_id, status_code=404
             )
 
-        # Idempotency check: if already restored to AVAILABLE or EXPIRED
-        if voucher.status in (VoucherStatusEnum.AVAILABLE, VoucherStatusEnum.EXPIRED):
-            if booking_id is None or voucher.used_by_booking_id is None or voucher.used_by_booking_id == booking_id:
-                return voucher
-
-        # If booking_id is specified, verify ownership of the lock
-        if booking_id and voucher.used_by_booking_id and voucher.used_by_booking_id != booking_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Voucher was not applied to booking '{booking_id}'."
+        if (voucher.status == VoucherStatusEnum.CANCELLED
+                or (voucher.used_by_booking_id is not None and voucher.used_by_booking_id != booking_id)
+                or (voucher.status == VoucherStatusEnum.USED
+                    and (booking_id is None or voucher.used_by_booking_id != booking_id))):
+            raise VoucherApplicationError(
+                "VOUCHER_NOT_ELIGIBLE", "Voucher cannot be restored for this booking.", voucher.id
             )
 
         now = datetime.now(timezone.utc)
         expires_at = voucher.expires_at if voucher.expires_at.tzinfo else voucher.expires_at.replace(tzinfo=timezone.utc)
-
-        # Saga Compensation rule: ONLY AVAILABLE if still valid; if expired -> EXPIRED
-        if expires_at > now:
-            voucher.status = VoucherStatusEnum.AVAILABLE
-            voucher.used_by_booking_id = None
-            voucher.used_at = None
-        else:
-            voucher.status = VoucherStatusEnum.EXPIRED
-            voucher.used_by_booking_id = None
-            voucher.used_at = None
-
-        return await self.repository.update(voucher)
+        # Terminal expiry cannot be undone, including on a compensation retry.
+        restored_status = (VoucherStatusEnum.EXPIRED
+                           if voucher.status == VoucherStatusEnum.EXPIRED or expires_at <= now
+                           else VoucherStatusEnum.AVAILABLE)
+        if (voucher.status == restored_status
+                and voucher.used_by_booking_id is None and voucher.used_at is None):
+            return voucher
+        voucher.status = restored_status
+        voucher.used_by_booking_id = None
+        voucher.used_at = None
+        return await self.repository.update(voucher, auto_commit=auto_commit)
 
     async def apply_voucher(
         self, dto, current_user_id: Optional[UUID]
