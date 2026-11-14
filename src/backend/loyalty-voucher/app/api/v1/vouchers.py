@@ -123,7 +123,7 @@ async def restore_voucher(
 async def redeem_voucher(
     voucher_id: UUID,
     dto: RedeemVoucherRequest,
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_auth),
     session: AsyncSession = Depends(get_db_session),
     request_id: str = Depends(get_request_id)
 ):

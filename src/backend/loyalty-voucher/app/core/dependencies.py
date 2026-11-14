@@ -1,6 +1,7 @@
 from fastapi import Request, HTTPException, status
-from typing import Optional
 from app.middlewares.auth_middleware import AuthUser
+from app.core.config import settings
+from secrets import compare_digest
 
 def get_request_id(request: Request) -> str:
     return request.state.request_id
@@ -13,7 +14,7 @@ def require_auth(request: Request) -> AuthUser:
     if not user or not user.user_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required. Missing X-User-Id header."
+            detail="Authentication required. A valid Bearer token is required."
         )
     return user
 
@@ -30,7 +31,7 @@ def require_internal(request: Request) -> bool:
     """
     Authenticate inter-service internal calls (e.g. Saga Orchestrator or Booking Service).
     Requires valid internal credentials:
-    1. Shared internal secret (X-Internal-Key: aero-internal-secret), OR
+    1. Configured internal secret (X-Internal-Key), OR
     2. Authenticated ADMIN / SYSTEM token WITH X-Internal-Service: true marker.
     Never allows internal access solely based on X-Internal-Service: true, X-Service-Name, or User-Agent.
     """
@@ -39,11 +40,13 @@ def require_internal(request: Request) -> bool:
     user = getattr(request.state, "user", None)
 
     # 1. Valid shared internal secret
-    if internal_key and internal_key in ("aero-internal-secret", "internal-secret-key"):
+    configured_secret = settings.INTERNAL_SERVICE_SECRET
+    if (internal_key and configured_secret and
+            compare_digest(internal_key.encode(), configured_secret.get_secret_value().encode())):
         return True
 
     # 2. Authenticated Admin / System user accompanied by internal marker
-    if internal_header == "true" and user and (user.is_admin() or getattr(user, "role", "") in ("ADMIN", "SYSTEM")):
+    if internal_header == "true" and user and (user.is_admin() or "SYSTEM" in user.roles):
         return True
 
     raise HTTPException(

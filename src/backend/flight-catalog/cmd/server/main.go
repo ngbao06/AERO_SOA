@@ -76,7 +76,9 @@ func main() {
 	if bookingURL == "" {
 		bookingURL = "http://booking-seat-service:8082"
 	}
-	flights.SetSeatProvider(bookingClient.NewClient(bookingURL, &http.Client{Timeout: 3 * time.Second}))
+	bookingHTTPClient := &http.Client{Timeout: 3 * time.Second}
+	seatClient := bookingClient.NewClient(bookingURL, bookingHTTPClient)
+	flights.SetSeatProvider(seatClient)
 
 	go boardingWorker.Run(ctx, flights, 30*time.Second)
 
@@ -143,6 +145,22 @@ func main() {
 		log.Printf("http shutdown: %v", err)
 	}
 	grpcSrv.GracefulStop()
+
+	// Graceful cleanup of client idle connections and database/cache pools (Sprint 7 Task 3)
+	if bookingHTTPClient != nil {
+		bookingHTTPClient.CloseIdleConnections()
+	}
+	if redisClient != nil {
+		if err := redisClient.Close(); err != nil {
+			log.Printf("redis close: %v", err)
+		}
+	}
+	if sqlDB, err := db.DB(); err == nil && sqlDB != nil {
+		if err := sqlDB.Close(); err != nil {
+			log.Printf("db close: %v", err)
+		}
+	}
+
 	if runErr != nil {
 		log.Fatalf("server error: %v", runErr)
 	}

@@ -1,12 +1,12 @@
 import uuid
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid import UUID
 
-from app.models.postgres_models import Voucher, VoucherStatusEnum, DiscountTypeEnum
+from app.models.postgres_models import VoucherStatusEnum
 from app.repositories.postgres.voucher_repository import VoucherRepository
 from app.repositories.postgres.loyalty_member_repository import LoyaltyMemberRepository
 from app.repositories.postgres.tier_rule_repository import TierRuleRepository
@@ -15,263 +15,174 @@ from app.services.loyalty_service import LoyaltyService
 from app.schemas.loyalty import LoyaltyAdjustmentRequest, AdjustmentTypeEnum
 from app.messaging.connection import rabbitmq_manager
 from app.core.database import get_mongo_db
+from pymongo.errors import DuplicateKeyError
+from app.schemas.envelope import EventEnvelope
+from app.schemas.voucher import ApplyVoucherCommandPayload
+from app.services.voucher_service import VoucherApplicationError, VoucherService
 
 logger = logging.getLogger("loyalty.saga_handlers")
 
 def build_event_envelope(
-    event_type: str,
-    payload: Dict[str, Any],
-    saga_id: Optional[Any] = None,
-    correlation_id: Optional[Any] = None,
-    causation_id: Optional[Any] = None
+    event_type: str, payload: Dict[str, Any], saga_id=None,
+    correlation_id=None, causation_id=None,
 ) -> Dict[str, Any]:
-    """
-    Constructs a schema-compliant Saga Envelope adhering to shared/contracts/events/saga-messages.json.
-    """
-    env = {
-        "eventId": str(uuid.uuid4()),
+    if not saga_id or not correlation_id or not causation_id:
+        raise ValueError("Saga events require sagaId, correlationId and causationId")
+    envelope = {
+        "eventId": str(uuid.uuid5(UUID(str(causation_id)), event_type)),
         "eventType": event_type,
         "eventVersion": 1,
-        "occurredAt": datetime.utcnow().isoformat() + "Z",
+        "occurredAt": datetime.now(timezone.utc).isoformat(),
         "producer": "loyalty-voucher-service",
-        "sagaId": str(saga_id) if saga_id else str(uuid.uuid4()),
-        "correlationId": str(correlation_id) if correlation_id else str(uuid.uuid4()),
-        "payload": payload
+        "sagaId": str(saga_id),
+        "correlationId": str(correlation_id),
+        "causationId": str(causation_id),
+        "payload": payload,
     }
-    if causation_id:
-        env["causationId"] = str(causation_id)
-    return env
+    return EventEnvelope.model_validate(envelope).model_dump(mode="json", exclude_none=True)
 
-async def check_command_idempotency(command_id: Optional[Any], operation_key: Optional[str]) -> Optional[Dict[str, Any]]:
-    """
-    Queries MongoDB for previously completed command / operation key to guarantee idempotent execution.
-    """
+
+async def publish_result(event: Dict[str, Any]) -> None:
+    routes = {
+        "VoucherApplied": "loyalty.voucher_applied",
+        "VoucherApplyFailed": "loyalty.voucher_apply_failed",
+        "VoucherRestored": "loyalty.voucher_restored",
+        "VoucherRestoreFailed": "loyalty.voucher_restore_failed",
+    }
+    await rabbitmq_manager.publish_event(routes[event["eventType"]], event)
+
+
+async def check_command_idempotency(command_id, operation_key):
     if not command_id and not operation_key:
         return None
-    try:
-        db = get_mongo_db()
-        if db is not None:
-            query = []
-            if command_id:
-                query.append({"commandId": str(command_id)})
-            if operation_key:
-                query.append({"operationKey": str(operation_key)})
-            existing = await db["processed_commands"].find_one({"$or": query})
-            if existing and "cachedEvent" in existing:
-                return existing["cachedEvent"]
-    except Exception as e:
-        logger.warning(f"Failed to check command idempotency in Mongo: {e}")
-    return None
+    db = get_mongo_db()
+    if db is None:
+        raise ConnectionError("MongoDB is unavailable for command idempotency")
+    if command_id:
+        existing = await db["processed_commands"].find_one({"commandId": str(command_id)})
+        if existing:
+            return existing.get("cachedEvent")
+    existing = await db["processed_commands"].find_one({"operationKey": str(operation_key)}) if operation_key else None
+    return existing.get("cachedEvent") if existing else None
 
-async def save_processed_command(
-    command_id: Optional[Any],
-    operation_key: Optional[str],
-    event_type: str,
-    cached_event: Dict[str, Any]
-) -> None:
-    """
-    Records completed command identity and resulting event into MongoDB.
-    """
-    if not command_id and not operation_key:
-        return
+
+async def save_processed_command(command_id, operation_key, event_type, cached_event):
+    db = get_mongo_db()
+    if db is None:
+        raise ConnectionError("MongoDB is unavailable for command idempotency")
+    identity = str(command_id or operation_key)
+    doc = {
+        "_id": identity,
+        "eventType": event_type,
+        "cachedEvent": cached_event,
+        "processedAt": datetime.now(timezone.utc),
+    }
+    if command_id:
+        doc["commandId"] = str(command_id)
+    if operation_key:
+        doc["operationKey"] = str(operation_key)
     try:
-        db = get_mongo_db()
-        if db is not None:
-            doc = {
-                "eventType": event_type,
-                "cachedEvent": cached_event,
-                "processedAt": datetime.utcnow()
-            }
-            if command_id:
-                doc["commandId"] = str(command_id)
-            if operation_key:
-                doc["operationKey"] = str(operation_key)
-            await db["processed_commands"].insert_one(doc)
-    except Exception as e:
-        logger.warning(f"Failed to record processed command in Mongo: {e}")
+        await db["processed_commands"].insert_one(doc)
+    except DuplicateKeyError:
+        previous = await db["processed_commands"].find_one({"_id": identity})
+        previous_event = previous["cachedEvent"]
+        for key in ("eventType", "sagaId", "payload"):
+            if previous_event.get(key) != cached_event.get(key):
+                raise ValueError("Command identity was reused with a different result")
+        return previous_event
+    return cached_event
+
 
 async def log_voucher_audit(
-    voucher_id: Optional[UUID],
-    booking_id: Optional[UUID],
-    action: str,
-    status: str,
-    saga_id: Optional[Any] = None,
-    operation_key: Optional[str] = None,
-    details: Optional[Dict[str, Any]] = None
-) -> None:
-    """
-    Records voucher lifecycle transition (Created -> Used/Locked -> Restored) in MongoDB audit trail.
-    """
+    voucher_id, booking_id, action, status, saga_id=None,
+    operation_key=None, details=None,
+):
+    db = get_mongo_db()
+    if db is None:
+        raise ConnectionError("MongoDB is unavailable for voucher audit")
+    identity = str(uuid.uuid5(
+        uuid.NAMESPACE_URL, f"{saga_id}:{voucher_id}:{booking_id}:{action}"
+    ))
+    doc = {
+        "_id": identity,
+        "voucherId": str(voucher_id) if voucher_id else None,
+        "bookingId": str(booking_id) if booking_id else None,
+        "action": action,
+        "status": status,
+        "sagaId": str(saga_id) if saga_id else None,
+        "operationKey": operation_key,
+        "details": details or {},
+        "timestamp": datetime.now(timezone.utc),
+    }
     try:
-        db = get_mongo_db()
-        if db is not None:
-            audit_doc = {
-                "voucherId": str(voucher_id) if voucher_id else None,
-                "bookingId": str(booking_id) if booking_id else None,
-                "action": action,
-                "status": status,
-                "sagaId": str(saga_id) if saga_id else None,
-                "operationKey": operation_key,
-                "details": details or {},
-                "timestamp": datetime.utcnow()
-            }
-            await db["voucher_audit_trail"].insert_one(audit_doc)
-    except Exception as e:
-        logger.warning(f"Failed to record voucher audit trail in Mongo: {e}")
+        await db["voucher_audit_trail"].insert_one(doc)
+    except DuplicateKeyError:
+        pass  # Existing immutable audit for this Saga operation.
+
 
 async def handle_apply_voucher(envelope: Dict[str, Any], session: AsyncSession) -> None:
-    """
-    Saga Step: ApplyVoucherCommand
-    Adheres strictly to shared/contracts/events/saga-messages.json schema.
-    Uses PostgreSQL row-level lock (with_for_update) and idempotency check.
-    """
-    command_id = envelope.get("commandId") or envelope.get("eventId")
-    saga_id = envelope.get("sagaId")
-    correlation_id = envelope.get("correlationId")
-
-    payload = envelope.get("payload") if isinstance(envelope.get("payload"), dict) else envelope
-    booking_id_raw = payload.get("bookingId")
-    user_id_raw = payload.get("userId")
-    voucher_code = payload.get("voucherCode")
-    voucher_id_raw = payload.get("voucherId")
-    operation_key = payload.get("operationKey")
-
-    # Authoritative amount snapshot (from Booking Service / Saga orchestrator)
-    amount_snapshot_raw = payload.get("amountSnapshot") or payload.get("orderAmount", "0.00")
-    order_amount = Decimal(str(amount_snapshot_raw))
-    booking_id = UUID(booking_id_raw) if booking_id_raw else None
-    user_id = UUID(user_id_raw) if user_id_raw else None
-    voucher_id = UUID(voucher_id_raw) if voucher_id_raw else None
-
-    # Check MongoDB command identity idempotency
+    message = EventEnvelope.model_validate(envelope)
+    if message.eventType != "ApplyVoucherCommand":
+        raise ValueError("Expected ApplyVoucherCommand")
+    payload = ApplyVoucherCommandPayload.model_validate(message.payload)
+    command_id = message.commandId or message.eventId
+    operation_key = f"{message.sagaId}:{payload.voucherId}:APPLY" if payload.voucherId else None
     cached = await check_command_idempotency(command_id, operation_key)
     if cached:
-        logger.info(f"Apply command {command_id} / operation {operation_key} already processed. Re-publishing cached event.")
-        await rabbitmq_manager.publish_event("loyalty.voucher_applied", cached)
+        cached_payload = cached["payload"]
+        if cached["sagaId"] != str(message.sagaId) or cached_payload["bookingId"] != str(payload.bookingId):
+            raise ValueError("Command identity was reused for another Saga or booking")
+        if payload.voucherId and cached_payload.get("voucherId") != str(payload.voucherId):
+            raise ValueError("Command identity was reused for another voucher")
+        if cached["eventType"] == "VoucherApplied":
+            original_amount = Decimal(cached_payload["discountAmount"]) + Decimal(cached_payload["finalAmount"])
+            if original_amount != Decimal(payload.amountSnapshot):
+                raise ValueError("Command identity was reused with another amountSnapshot")
+        elif cached["eventType"] != "VoucherApplyFailed":
+            raise ValueError("Cached result does not belong to ApplyVoucherCommand")
+        await publish_result(cached)
         return
 
-    voucher_repo = VoucherRepository(session)
-
-    # 1. Row-level Lock (with_for_update)
-    if voucher_code:
-        voucher = await voucher_repo.get_by_code_for_update(voucher_code)
-    elif voucher_id:
-        voucher = await voucher_repo.get_by_id_for_update(voucher_id)
-    else:
-        voucher = None
-
-    # 2. Idempotency Check (Retry): if already applied for this exact booking
-    if voucher and voucher.status == VoucherStatusEnum.USED and voucher.used_by_booking_id == booking_id:
-        if voucher.discount_type == DiscountTypeEnum.PERCENT:
-            discount = order_amount * (voucher.discount_value / Decimal("100.00")) if order_amount > 0 else voucher.discount_value
-        else:
-            discount = min(voucher.discount_value, order_amount) if order_amount > 0 else voucher.discount_value
-        final_amount = max(Decimal("0.00"), order_amount - discount)
-
-        success_event = build_event_envelope(
-            event_type="VoucherApplied",
-            payload={
-                "bookingId": str(booking_id),
-                "voucherId": str(voucher.id),
-                "discountAmount": f"{discount:.2f}",
-                "finalAmount": f"{final_amount:.2f}"
-            },
-            saga_id=saga_id,
-            correlation_id=correlation_id,
-            causation_id=command_id
-        )
-        await save_processed_command(command_id, operation_key, "VoucherApplied", success_event)
-        await rabbitmq_manager.publish_event("loyalty.voucher_applied", success_event)
-        logger.info(f"Voucher {voucher.code} idempotent re-application for booking {booking_id}")
-        return
-
-    # 3. Eligibility Validation
-    now = datetime.utcnow()
-    fail_code = None
-    reason = None
-
-    if not voucher:
-        fail_code = "VOUCHER_NOT_FOUND"
-        reason = f"Voucher '{voucher_code or voucher_id}' does not exist"
-    elif voucher.status == VoucherStatusEnum.USED:
-        fail_code = "VOUCHER_ALREADY_USED"
-        reason = "Voucher has already been used by another booking"
-    elif voucher.status != VoucherStatusEnum.AVAILABLE:
-        fail_code = "VOUCHER_NOT_ELIGIBLE"
-        reason = f"Voucher is not eligible. Status: {voucher.status.value}"
-    elif (voucher.expires_at.replace(tzinfo=None) if voucher.expires_at.tzinfo else voucher.expires_at) <= now:
-        fail_code = "VOUCHER_EXPIRED"
-        reason = "Voucher has expired"
-    elif voucher.owner_user_id and user_id and voucher.owner_user_id != user_id:
-        fail_code = "VOUCHER_NOT_ELIGIBLE"
-        reason = "Voucher does not belong to the requesting user"
-
-    if fail_code:
-        failed_event = build_event_envelope(
-            event_type="VoucherApplyFailed",
-            payload={
-                "bookingId": str(booking_id) if booking_id else None,
-                "voucherId": str(voucher.id) if voucher else None,
-                "code": fail_code,
-                "reason": reason
-            },
-            saga_id=saga_id,
-            correlation_id=correlation_id,
-            causation_id=command_id
-        )
-        await save_processed_command(command_id, operation_key, "VoucherApplyFailed", failed_event)
-        try:
-            await rabbitmq_manager.publish_event("loyalty.voucher_apply_failed", failed_event)
-        except Exception as e:
-            logger.error(f"Failed to publish VoucherApplyFailed event: {e}")
-        return
-
-    # 4. Success Path: Calculate discount and transition to USED atomically
-    if voucher.discount_type == DiscountTypeEnum.PERCENT:
-        discount = order_amount * (voucher.discount_value / Decimal("100.00")) if order_amount > 0 else voucher.discount_value
-        final_amount = max(Decimal("0.00"), order_amount - discount) if order_amount > 0 else Decimal("0.00")
-    else:
-        discount = min(voucher.discount_value, order_amount) if order_amount > 0 else voucher.discount_value
-        final_amount = max(Decimal("0.00"), order_amount - discount)
-
-    voucher.status = VoucherStatusEnum.USED
-    voucher.used_by_booking_id = booking_id
-    voucher.used_at = datetime.utcnow()
-    await voucher_repo.update(voucher)
-    await session.commit()
-
-    # Log to MongoDB audit trail
-    await log_voucher_audit(
-        voucher_id=voucher.id,
-        booking_id=booking_id,
-        action="APPLIED",
-        status="USED",
-        saga_id=saga_id,
-        operation_key=operation_key,
-        details={"discountAmount": f"{discount:.2f}", "finalAmount": f"{final_amount:.2f}"}
-    )
-
-    success_event = build_event_envelope(
-        event_type="VoucherApplied",
-        payload={
-            "bookingId": str(booking_id),
-            "voucherId": str(voucher.id),
-            "discountAmount": f"{discount:.2f}",
-            "finalAmount": f"{final_amount:.2f}"
-        },
-        saga_id=saga_id,
-        correlation_id=correlation_id,
-        causation_id=command_id
-    )
-
-    await save_processed_command(command_id, operation_key, "VoucherApplied", success_event)
-
+    service = VoucherService(VoucherRepository(session))
     try:
-        await rabbitmq_manager.publish_event("loyalty.voucher_applied", success_event)
-    except Exception as e:
-        logger.error(f"Failed to publish VoucherApplied to RabbitMQ: {e}")
+        voucher = await service.apply_voucher_for_booking(
+            payload.bookingId, payload.userId,
+            voucher_code=payload.voucherCode, voucher_id=payload.voucherId,
+        )
+    except VoucherApplicationError as error:
+        await session.rollback()
+        failed_payload = {
+            "bookingId": str(payload.bookingId),
+            "code": error.code,
+            "reason": str(error.detail),
+        }
+        if error.voucher_id or payload.voucherId:
+            failed_payload["voucherId"] = str(error.voucher_id or payload.voucherId)
+        event = build_event_envelope(
+            "VoucherApplyFailed", failed_payload,
+            message.sagaId, message.correlationId, command_id,
+        )
+    else:
+        discount, final_amount = service.calculate_discount(voucher, Decimal(payload.amountSnapshot))
+        await session.commit()  # Release the row lock on an idempotent retry too.
+        operation_key = f"{message.sagaId}:{voucher.id}:APPLY"
+        await log_voucher_audit(
+            voucher.id, payload.bookingId, "APPLIED", "USED",
+            saga_id=message.sagaId, operation_key=operation_key,
+            details={"discountAmount": f"{discount:.2f}", "finalAmount": f"{final_amount:.2f}"},
+        )
+        event = build_event_envelope(
+            "VoucherApplied",
+            {"bookingId": str(payload.bookingId), "voucherId": str(voucher.id),
+             "discountAmount": f"{discount:.2f}", "finalAmount": f"{final_amount:.2f}"},
+            message.sagaId, message.correlationId, command_id,
+        )
+    # ponytail: PostgreSQL and MongoDB are separate commits. A transactional
+    # Inbox/Outbox is still required for crash-safe delivery; failed commands
+    # remain unacknowledged until retry or are retained in the configured DLQ.
+    event = await save_processed_command(command_id, operation_key, event["eventType"], event)
+    await publish_result(event)
 
-    logger.info(f"Voucher {voucher.code} applied successfully for saga {saga_id}")
 
 async def handle_restore_voucher(envelope: Dict[str, Any], session: AsyncSession) -> None:
     """
@@ -300,7 +211,7 @@ async def handle_restore_voucher(envelope: Dict[str, Any], session: AsyncSession
     cached = await check_command_idempotency(command_id, operation_key)
     if cached:
         logger.info(f"Restore command {command_id} / operation {operation_key} already processed. Re-publishing cached event.")
-        await rabbitmq_manager.publish_event("loyalty.voucher_restored", cached)
+        await publish_result(cached)
         return
 
     voucher_repo = VoucherRepository(session)
@@ -363,8 +274,10 @@ async def handle_restore_voucher(envelope: Dict[str, Any], session: AsyncSession
         await rabbitmq_manager.publish_event("loyalty.voucher_restore_failed", failed_event)
         return
 
-    now = datetime.utcnow()
-    expires_at = voucher.expires_at.replace(tzinfo=None) if voucher.expires_at.tzinfo else voucher.expires_at
+    now = datetime.now(timezone.utc)
+    expires_at = voucher.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
 
     # Compensation Transition: ONLY AVAILABLE if still valid; if expired -> EXPIRED
     if expires_at > now:
@@ -405,91 +318,70 @@ async def handle_restore_voucher(envelope: Dict[str, Any], session: AsyncSession
     await rabbitmq_manager.publish_event("loyalty.voucher_restored", restored_event)
 
 async def handle_award_points(envelope: Dict[str, Any], session: AsyncSession) -> None:
-    """
-    Saga Step / Admin Command: AwardPointsCommand
-    Adheres strictly to shared/contracts/events/saga-messages.json schema.
-    """
-    command_id = envelope.get("commandId") or envelope.get("eventId")
-    saga_id = envelope.get("sagaId")
-    correlation_id = envelope.get("correlationId")
+    from hashlib import sha256
+    import json
+    from app.schemas.loyalty import AwardPointsCommandPayload
 
-    payload = envelope.get("payload") if isinstance(envelope.get("payload"), dict) else envelope
-    user_id_raw = payload.get("userId")
-    points = int(payload.get("points", 0))
-    flight_id = payload.get("flightId")
-    ticket_id = payload.get("ticketId")
-
-    if not user_id_raw or points <= 0:
-        logger.warning(f"AwardPointsCommand missing valid userId or positive points: {payload}")
-        return
-
-    user_id = UUID(user_id_raw)
-    loyalty_service = LoyaltyService(
-        member_repo=LoyaltyMemberRepository(session),
-        tier_rule_repo=TierRuleRepository(session),
-        voucher_repo=VoucherRepository(session),
-        history_repo=LoyaltyHistoryRepository()
-    )
-
-    req = LoyaltyAdjustmentRequest(
-        type=AdjustmentTypeEnum.EARN,
-        points=points,
-        reason=f"Points awarded for flight {flight_id or ''}".strip(),
-        referenceId=UUID(flight_id) if flight_id and len(flight_id) == 36 else None
-    )
-    member = await loyalty_service.adjust_points(user_id, req)
-
-    awarded_event = build_event_envelope(
-        event_type="PointsAwarded",
-        payload={
-            "flightId": str(flight_id) if flight_id else str(uuid.uuid4()),
-            "ticketId": str(ticket_id) if ticket_id else str(uuid.uuid4()),
-            "userId": str(user_id),
-            "points": points,
-            "balanceAfter": member.points_balance
-        },
-        saga_id=saga_id,
-        correlation_id=correlation_id,
-        causation_id=command_id
-    )
-    await rabbitmq_manager.publish_event("loyalty.points_awarded", awarded_event)
-    logger.info(f"Awarded {points} points to user {user_id}")
+    message = EventEnvelope.model_validate(envelope)
+    payload = AwardPointsCommandPayload.model_validate(message.payload)
+    command_id = message.commandId or message.eventId
+    operation_key = f"AWARD:{payload.ticketId}"
+    fingerprint = sha256(json.dumps({"sagaId": str(message.sagaId),
+                                    "payload": payload.model_dump(mode="json")},
+                                   sort_keys=True).encode()).hexdigest()
+    member_repo = LoyaltyMemberRepository(session)
+    receipt, created = await member_repo.reserve_command_receipt(command_id, operation_key, fingerprint)
+    if created:
+        service = LoyaltyService(member_repo, TierRuleRepository(session), VoucherRepository(session),
+                                 LoyaltyHistoryRepository())
+        if payload.points:
+            request = LoyaltyAdjustmentRequest(type=AdjustmentTypeEnum.EARN, points=payload.points,
+                                               reason=f"Points awarded for ticket {payload.ticketId}",
+                                               referenceId=payload.flightId)
+            member = await service.adjust_points(payload.userId, request, auto_commit=False)
+        else:
+            member = await service.get_or_create_member_for_update(payload.userId)
+        receipt.result_event = build_event_envelope(
+            "PointsAwarded", {"flightId": str(payload.flightId), "ticketId": str(payload.ticketId),
+                              "userId": str(payload.userId), "points": payload.points,
+                              "balanceAfter": member.points_balance},
+            message.sagaId, message.correlationId, command_id,
+        )
+        receipt.audit_payload = {
+            "user_id": str(payload.userId), "transaction_type": "EARN",
+            "points_change": payload.points, "balance_after": member.points_balance,
+            "description": f"Points awarded for ticket {payload.ticketId}",
+            "metadata": {"flight_id": str(payload.flightId), "ticket_id": str(payload.ticketId),
+                         "reference_event_id": str(payload.referenceEventId)},
+            "identity": f"award:{receipt.command_id}",
+        }
+        await session.commit()  # Receipt and balance commit in the same transaction.
+    else:
+        await session.commit()  # Release the replay lock before external I/O.
+    await LoyaltyHistoryRepository().log_transaction(**receipt.audit_payload)
+    event = await save_processed_command(receipt.command_id, operation_key, "PointsAwarded", receipt.result_event)
+    await rabbitmq_manager.publish_event("loyalty.points_awarded", event)
 
 async def handle_flight_completed(envelope: Dict[str, Any], session: AsyncSession) -> None:
-    """
-    Domain Event: flight.completed
-    Adheres strictly to event schema without inventing fallback miles or seat class.
-    """
-    payload = envelope.get("payload") if isinstance(envelope.get("payload"), dict) else envelope
-    flight_id = payload.get("flightId")
-    passengers = payload.get("passengers", [])
-    logger.info(f"Processing flight.completed event for flight {flight_id}, {len(passengers)} passengers")
+    from app.schemas.loyalty import FlightCompletedPayload
 
-    loyalty_service = LoyaltyService(
-        member_repo=LoyaltyMemberRepository(session),
-        tier_rule_repo=TierRuleRepository(session),
-        voucher_repo=VoucherRepository(session),
-        history_repo=LoyaltyHistoryRepository()
-    )
-
-    for p in passengers:
-        user_id_str = p.get("userId")
-        miles_raw = p.get("miles")
-        seat_class = p.get("seatClass")
-
-        # Do not fallback to 100 miles or Economy if missing!
-        if not user_id_str or miles_raw is None or not seat_class:
-            logger.error(f"Missing required fields (userId, miles, seatClass) in passenger record: {p}. Skipping.")
-            continue
-
-        try:
-            user_id = UUID(user_id_str)
-            miles = int(miles_raw)
-            await loyalty_service.record_flight(
-                user_id=user_id,
-                miles=miles,
-                seat_class=seat_class,
-                flight_id=flight_id
-            )
-        except Exception as e:
-            logger.error(f"Error awarding miles to passenger {user_id_str}: {e}")
+    message = EventEnvelope.model_validate(envelope)
+    payload = FlightCompletedPayload.model_validate(message.payload)
+    if message.eventType != "FlightCompleted" or message.eventId is None:
+        raise ValueError("Expected a FlightCompleted event with eventId")
+    db = get_mongo_db()
+    if db is None:
+        raise ConnectionError("MongoDB is unavailable for pending flight events")
+    doc = {
+        "_id": str(message.eventId), "flight_id": str(payload.flightId),
+        "completed_at": payload.completedAt, "state": "AWAITING_TICKET_DATA",
+        "envelope": message.model_dump(mode="json", exclude_none=True),
+        "received_at": datetime.now(timezone.utc),
+    }
+    try:
+        await db["loyalty_flight_events"].insert_one(doc)
+    except DuplicateKeyError:
+        previous = await db["loyalty_flight_events"].find_one({"_id": doc["_id"]})
+        if previous["envelope"] != doc["envelope"]:
+            raise ValueError("Flight event identity was reused with different data")
+    logger.info("FlightCompleted %s persisted pending ticket/mileage contract", message.eventId)

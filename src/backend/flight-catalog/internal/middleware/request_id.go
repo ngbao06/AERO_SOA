@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"regexp"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -8,13 +10,26 @@ import (
 const HeaderRequestID = "X-Request-Id"
 const CtxKeyRequestID = "requestId"
 
-// RequestID assigns or preserves an X-Request-Id header.
+var hex32Pattern = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
+
+func isValidRequestID(id string) bool {
+	if id == "" {
+		return false
+	}
+	if _, err := uuid.Parse(id); err == nil {
+		return true
+	}
+	return hex32Pattern.MatchString(id)
+}
+
+// RequestID assigns or preserves a valid X-Request-Id header (UUID or 32-char hex).
 func RequestID() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reqID := c.GetHeader(HeaderRequestID)
-		if reqID == "" {
+		if !isValidRequestID(reqID) {
 			reqID = uuid.New().String()
 		}
+		c.Request.Header.Set(HeaderRequestID, reqID)
 		c.Set(CtxKeyRequestID, reqID)
 		c.Header(HeaderRequestID, reqID)
 		c.Next()

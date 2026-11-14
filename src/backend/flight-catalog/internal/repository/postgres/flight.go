@@ -325,7 +325,7 @@ func (r *FlightRepo) ClaimForBoarding(id string, now time.Time, outboxEvent ...*
 				  AND deleted_at IS NULL
 				  AND status IN ('SCHEDULED', 'DELAYED')
 				  AND departure_time <= ?
-				FOR UPDATE
+				FOR UPDATE SKIP LOCKED
 			), updated AS (
 				UPDATE flights AS flight
 				SET status = 'BOARDING', updated_at = ?

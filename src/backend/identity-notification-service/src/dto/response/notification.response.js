@@ -19,6 +19,45 @@ export const toNotificationLogResponse = (log) => {
   };
 };
 
+const SENSITIVE_KEY_PATTERNS = [
+  /pass(word)?/i,
+  /secret/i,
+  /token/i,
+  /api[-_]?key/i,
+  /auth(orization)?/i,
+  /cred(ential)?/i,
+  /private[-_]?key/i,
+  /stack/i
+];
+
+/**
+ * Sanitize & redact sensitive fields inside provider response (APIs.md line 2054)
+ * @param {any} data
+ */
+export const redactSensitiveData = (data) => {
+  if (data === null || data === undefined) return data;
+  if (typeof data !== 'object') return data;
+
+  if (Array.isArray(data)) {
+    return data.map((item) => redactSensitiveData(item));
+  }
+
+  const sanitized = {};
+  for (const [key, value] of Object.entries(data)) {
+    const isSensitive = SENSITIVE_KEY_PATTERNS.some((pattern) => pattern.test(key));
+    if (isSensitive) {
+      sanitized[key] = '[REDACTED]';
+    } else if (typeof value === 'object' && value !== null) {
+      sanitized[key] = redactSensitiveData(value);
+    } else if (typeof value === 'string' && /^(bearer\s+|basic\s+)/i.test(value)) {
+      sanitized[key] = '[REDACTED]';
+    } else {
+      sanitized[key] = value;
+    }
+  }
+  return sanitized;
+};
+
 /**
  * Format chi tiết Notification Log cho Owner / Admin
  * providerResponse chỉ trả cho Admin và phải được redact (APIs.md line 2054)
@@ -31,9 +70,10 @@ export const toNotificationDetailResponse = (log, isAdmin = false) => {
   const base = toNotificationLogResponse(log);
 
   if (isAdmin && (log.provider_response || log.providerResponse)) {
+    const rawResponse = log.provider_response || log.providerResponse;
     return {
       ...base,
-      providerResponse: log.provider_response || log.providerResponse
+      providerResponse: redactSensitiveData(rawResponse)
     };
   }
 

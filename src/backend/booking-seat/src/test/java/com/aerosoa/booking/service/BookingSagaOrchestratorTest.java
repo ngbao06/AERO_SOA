@@ -87,6 +87,18 @@ class BookingSagaOrchestratorTest {
                 .thenReturn(Optional.of(booking));
     }
 
+    @Test
+    void registersSagaCleanupBeforeOutboxWriteCanFail() {
+        TransactionSynchronizationManager.initSynchronization();
+        org.mockito.Mockito.doThrow(new IllegalStateException("outbox unavailable")).when(outbox).save(any());
+        assertThatThrownBy(() -> orchestrator(PaymentMethod.BANK_TRANSFER)
+                .start(booking, lockOwner, List.of(seat), null))
+                .isInstanceOf(IllegalStateException.class);
+        TransactionSynchronizationManager.getSynchronizations().forEach(
+                synchronization -> synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+        verify(sagas).deleteById(booking.getSagaId());
+    }
+
     @AfterEach
     void clearTransactionSynchronization() {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -342,12 +354,146 @@ class BookingSagaOrchestratorTest {
                 .getAnnotation(Transactional.class);
         assertThat(start).isNotNull();
         assertThat(start.propagation()).isEqualTo(Propagation.MANDATORY);
-        for (String handler : List.of("onVoucherApplied", "onPaymentCompleted")) {
+        for (String handler : List.of("onVoucherApplied", "onPaymentCompleted", "onPaymentFailed",
+                "onPaymentExpired", "onVoucherApplyFailed", "onVoucherRestored", "releaseSeatLocks")) {
             Transactional transaction = BookingSagaOrchestrator.class.getMethod(handler, JsonNode.class)
                     .getAnnotation(Transactional.class);
             assertThat(transaction).isNotNull();
             assertThat(transaction.propagation()).isEqualTo(Propagation.REQUIRED);
         }
+    }
+
+    @Test
+    void paymentFailureQueuesVoucherRestoreAndReleasesSeatsOnlyAfterCommit() throws Exception {
+        BookingSagaOrchestrator orchestrator = prepareCompensation();
+        booking.setVoucherId(voucherId);
+        ObjectNode failure = paymentFailed();
+        orchestrator.onPaymentFailed(failure);
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.PAYMENT_FAILED);
+        assertThat(storedSaga.getState()).isEqualTo("COMPENSATING");
+        ArgumentCaptor<BookingOutboxMessage> commands = ArgumentCaptor.forClass(BookingOutboxMessage.class);
+        verify(outbox, times(2)).save(commands.capture());
+        assertThat(commands.getAllValues()).extracting(BookingOutboxMessage::getEventType)
+                .containsExactlyInAnyOrder("ReleaseSeatLocksCommand", "RestoreVoucherCommand");
+        BookingOutboxMessage release = commands.getAllValues().stream()
+                .filter(message -> message.getEventType().equals("ReleaseSeatLocksCommand")).findFirst().orElseThrow();
+        BookingOutboxMessage restore = commands.getAllValues().stream()
+                .filter(message -> message.getEventType().equals("RestoreVoucherCommand")).findFirst().orElseThrow();
+        when(outbox.existsByMessageId(restore.getMessageId())).thenReturn(true);
+        JsonNode command = mapper.readTree(release.getPayload());
+
+        TransactionSynchronizationManager.initSynchronization();
+        orchestrator.releaseSeatLocks(command);
+        verify(seats).transitionLockedSeat(seat.getId(), lockOwner, seat.getVersion(), "AVAILABLE");
+        verify(tickets).voidLockedTickets(booking.getId());
+        verify(locks, never()).release(any());
+        when(inbox.existsBySagaIdAndEventType(booking.getSagaId(), "ReleaseSeatLocksCommand")).thenReturn(true);
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        TransactionSynchronizationManager.clearSynchronization();
+        verify(locks).release(new SeatLockManager.LockHandle(lockOwner, List.of("seat-lock")));
+        assertThat(storedSaga.getCompensationState()).isEqualTo("PENDING");
+
+        ObjectNode restored = event("VoucherRestored", "loyalty-voucher-service");
+        restored.withObject("/payload").put("voucherId", voucherId.toString()).put("status", "AVAILABLE");
+        when(inbox.existsBySagaIdAndEventType(booking.getSagaId(), "VoucherRestored")).thenReturn(true);
+        orchestrator.onVoucherRestored(restored);
+        assertThat(storedSaga.getCompensationState()).isEqualTo("COMPLETED");
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.PAYMENT_FAILED);
+
+        clearInvocations(outbox);
+        orchestrator.onPaymentFailed(failure);
+        verify(outbox, never()).save(any());
+        when(inbox.existsById(release.getMessageId())).thenReturn(true);
+        orchestrator.releaseSeatLocks(command);
+        verify(tickets, times(1)).voidLockedTickets(booking.getId());
+        verify(seats, times(1)).transitionLockedSeat(seat.getId(), lockOwner, seat.getVersion(), "AVAILABLE");
+        verify(locks, times(2)).release(any());
+    }
+
+    @Test
+    void voucherFailureCancelsBookingWithoutRestoringUnappliedVoucher() {
+        BookingSagaOrchestrator orchestrator = prepareCompensation();
+        storedSaga.setState("SEATS_LOCKED");
+        ObjectNode failure = event("VoucherApplyFailed", "loyalty-voucher-service");
+        failure.withObject("/payload").put("code", "VOUCHER_NOT_FOUND").put("reason", "Unknown voucher");
+        acceptFirstDelivery(failure, "VoucherApplyFailed");
+
+        orchestrator.onVoucherApplyFailed(failure);
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(storedSaga.getState()).isEqualTo("COMPENSATING");
+        assertThat(lastMessage(1).getEventType()).isEqualTo("ReleaseSeatLocksCommand");
+    }
+
+    @Test
+    void expiryUsesPersistedFiveMinuteDeadlineAndDoesNotExpireEarlyOrTwice() {
+        BookingSagaOrchestrator orchestrator = prepareCompensation();
+        OffsetDateTime createdAt = OffsetDateTime.now().minusMinutes(5);
+        booking.setExpiresAt(createdAt.plusMinutes(5));
+        when(bookings.findByIdAndDeletedAtIsNullForUpdate(booking.getId())).thenReturn(Optional.of(booking));
+        when(bookings.expirePending(booking.getId(), booking.getExpiresAt())).thenReturn(1);
+
+        orchestrator.expireBooking(booking.getId(), booking.getExpiresAt().minusNanos(1));
+        verify(outbox, never()).save(any());
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.PENDING_PAYMENT);
+        orchestrator.expireBooking(booking.getId(), booking.getExpiresAt());
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(storedSaga.getState()).isEqualTo("COMPENSATING");
+        assertThat(lastMessage(1).getEventType()).isEqualTo("ReleaseSeatLocksCommand");
+        orchestrator.expireBooking(booking.getId(), booking.getExpiresAt().plusSeconds(1));
+        verify(outbox, times(1)).save(any());
+    }
+
+    @Test
+    void changedSeatOwnerIsNeverReleased() throws Exception {
+        BookingSagaOrchestrator orchestrator = prepareCompensation();
+        orchestrator.onPaymentFailed(paymentFailed());
+        JsonNode command = mapper.readTree(lastMessage(1).getPayload());
+        seat.setLockToken(UUID.randomUUID());
+        when(inbox.existsBySagaIdAndEventType(booking.getSagaId(), "SeatReleaseBlocked")).thenReturn(true);
+
+        orchestrator.releaseSeatLocks(command);
+
+        verify(seats, never()).transitionLockedSeat(any(), any(), any(), any());
+        verify(tickets, never()).voidLockedTickets(any());
+        verify(locks, never()).release(any());
+        assertThat(storedSaga.getState()).isEqualTo("MANUAL_REVIEW");
+    }
+
+    @Test
+    void failedSeatUpdateDoesNotReleaseRedisOrVoidTickets() throws Exception {
+        BookingSagaOrchestrator orchestrator = prepareCompensation();
+        orchestrator.onPaymentFailed(paymentFailed());
+        JsonNode command = mapper.readTree(lastMessage(1).getPayload());
+        when(seats.transitionLockedSeat(seat.getId(), lockOwner, seat.getVersion(), "AVAILABLE")).thenReturn(0);
+
+        assertThatThrownBy(() -> orchestrator.releaseSeatLocks(command))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("changed concurrently");
+        verify(tickets, never()).voidLockedTickets(any());
+        verify(locks, never()).release(any());
+    }
+
+    private BookingSagaOrchestrator prepareCompensation() {
+        BookingSagaOrchestrator orchestrator = orchestrator(PaymentMethod.VNPAY);
+        orchestrator.start(booking, lockOwner, List.of(seat), null);
+        prepareLockedTicket();
+        seat.setVersion(1L);
+        when(bookings.transitionPending(org.mockito.ArgumentMatchers.eq(booking.getId()), any(), any())).thenReturn(1);
+        when(seats.transitionLockedSeat(seat.getId(), lockOwner, seat.getVersion(), "AVAILABLE")).thenReturn(1);
+        when(flightCatalog.verifyFlightStatus(booking.getFlightId().toString())).thenReturn(
+                com.aerosoa.flight.v1.VerifyFlightStatusResponse.newBuilder()
+                        .setStatus(com.aerosoa.flight.v1.FlightStatus.SCHEDULED).build());
+        clearInvocations(outbox);
+        return orchestrator;
+    }
+
+    private ObjectNode paymentFailed() {
+        ObjectNode failure = event("PaymentFailed", "payment-service");
+        failure.withObject("/payload").put("paymentId", paymentId.toString())
+                .put("code", "PAYMENT_DECLINED").put("reason", "Payment declined");
+        acceptFirstDelivery(failure, "PaymentFailed");
+        return failure;
     }
 
     private BookingSagaOrchestrator orchestrator(PaymentMethod method) {

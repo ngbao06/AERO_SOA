@@ -82,20 +82,20 @@ export const env = {
         URL: process.env.RABBITMQ_URL,
         EXCHANGES: {
             EVENTS: process.env.RABBITMQ_EXCHANGE || 'aero.saga.events',
-            COMMANDS: 'aero.saga.commands',
-            DLX: process.env.RABBITMQ_DLX_EXCHANGE,
+            COMMANDS: process.env.RABBITMQ_COMMANDS_EXCHANGE || 'aero.saga.commands',
+            DLX: process.env.RABBITMQ_DLX_EXCHANGE || 'aero.dlx',
             NOTIFICATION_RETRY: process.env.RABBITMQ_NOTIFICATION_RETRY_EXCHANGE || 'aero.notification.retry'
         },
         QUEUES: {
-            NOTIFICATION_EVENTS: process.env.RABBITMQ_QUEUE_NOTIFICATION,
+            NOTIFICATION_EVENTS: process.env.RABBITMQ_QUEUE_NOTIFICATION || 'notification.events.queue',
             NOTIFICATION_RETRY_5S: process.env.RABBITMQ_NOTIFICATION_RETRY_5S_QUEUE || 'notification.retry.5s.queue',
             NOTIFICATION_RETRY_30S: process.env.RABBITMQ_NOTIFICATION_RETRY_30S_QUEUE || 'notification.retry.30s.queue',
             NOTIFICATION_RETRY_120S: process.env.RABBITMQ_NOTIFICATION_RETRY_120S_QUEUE || 'notification.retry.120s.queue',
             DEAD_LETTER: process.env.RABBITMQ_DEAD_LETTER_QUEUE || 'dead.letter.queue'
         },
         ROUTING_KEYS: {
-            TICKET_ISSUED: process.env.RABBITMQ_ROUTING_KEY_TICKET_ISSUED,
-            USER_REGISTERED: process.env.RABBITMQ_ROUTING_KEY_USER_REGISTERED,
+            TICKET_ISSUED: process.env.RABBITMQ_ROUTING_KEY_TICKET_ISSUED || 'ticket.issued',
+            USER_REGISTERED: process.env.RABBITMQ_ROUTING_KEY_USER_REGISTERED || 'identity.user.registered',
             CAMPAIGN_SEND: process.env.RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND || 'notification.campaign.send',
             PAYMENT_STARTED: process.env.RABBITMQ_ROUTING_KEY_PAYMENT_STARTED || 'payment.started',
             RETRY_5S: 'notification.retry.5s',
