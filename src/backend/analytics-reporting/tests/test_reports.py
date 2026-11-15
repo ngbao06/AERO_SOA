@@ -350,10 +350,10 @@ async def ingestion(broker,mongo):
         await completed.put(message.message_id)
     await queue.consume(observed)
     exchange=await broker.channel.declare_exchange(f"analytics.integration.{uuid4().hex}",type="topic",auto_delete=True)
-    for key in ("payment.completed","booking.created","ticket.issued","flight.departed","flight.status.changed"):
+    for key in ("payment.completed","booking.created","ticket.issued","flight.departed","flight.status.changed","flight.completed"):
         await queue.bind(exchange,routing_key=key)
     routes={"PaymentCompleted":"payment.completed","BookingCreated":"booking.created","TicketIssued":"ticket.issued",
-            "FlightDeparted":"flight.departed","FlightStatusChanged":"flight.status.changed"}
+            "FlightDeparted":"flight.departed","FlightStatusChanged":"flight.status.changed","FlightCompleted":"flight.completed"}
     async def deliver(body):
         await exchange.publish(aio_pika.Message(body=json.dumps(body).encode(),message_id=body["eventId"]),
                                routing_key=routes[body["eventType"]])
@@ -426,6 +426,25 @@ async def test_journal_recovery_and_stale_projection_cannot_overwrite_newer_tota
 
 
 @pytest.mark.asyncio
+async def test_completed_flight_projection_survives_duplicate_and_late_departure(mongo, ingestion):
+    flight_id = str(uuid4())
+    await mongo.flight_occupancy.insert_one({
+        "flight_id": flight_id, "departure_time": utc(RANGE["from"]),
+        "total_seats": 100, "sold_seats": 3, "status": "BOARDING"})
+    completed = event("FlightCompleted", {"flightId": flight_id, "completedAt": "2026-10-01T13:00:00Z"})
+    completed["occurredAt"] = "2026-10-01T13:00:00Z"
+    await ingestion(completed)
+    await ingestion(completed)
+    await ingestion(event("FlightDeparted", {
+        "flightId": flight_id, "previousStatus": "BOARDING", "newStatus": "DEPARTED"}))
+    row = await mongo.flight_occupancy.find_one({"flight_id": flight_id})
+    assert row["status"] == "COMPLETED"
+    assert row["sold_seats"] == 3
+    assert await mongo.processed_events.count_documents({"event_type": "FlightCompleted"}) == 1
+    assert await mongo.processed_events.count_documents({"state": "pending"}) == 0
+
+
+@pytest.mark.asyncio
 async def test_passenger_token_cannot_be_escalated_by_admin_headers(client):
     token=os.getenv("ANALYTICS_TEST_PASSENGER_TOKEN")
     assert token,"Set ANALYTICS_TEST_PASSENGER_TOKEN from real Identity for this security regression"
@@ -470,3 +489,135 @@ async def test_snapshot_pagination_can_read_beyond_the_old_100_row_cutoff(client
         assert response.json()["data"]["pagination"]["total"]==101
         lengths.append(len(response.json()["data"]["items"]))
     assert lengths==[100,1]
+
+
+@pytest.mark.asyncio
+async def test_route_projection_waits_for_booking_and_preserves_history_on_replay(mongo):
+    from app.services.report_service import verify_read_models as verify
+    service = ReportService()
+    flight_id, booking_id = str(uuid4()), str(uuid4())
+    await mongo.flight_occupancy.insert_one({
+        "flight_id": flight_id, "route_key": "SGN-HAN", "departure_time": utc(RANGE["from"]),
+        "total_seats": 100, "sold_seats": 0, "status": "SCHEDULED"})
+    await mongo.route_popularity.insert_one({"route_key": "SGN-HAN", "total_revenue": 10, "bookings_count": 2})
+    payment = EventEnvelope.model_validate(event("PaymentCompleted", {
+        "paymentId": str(uuid4()), "bookingId": booking_id, "amount": "12.34", "transactionReference": "route-test"}))
+    await service.ingest_event(payment)
+    saved = await mongo.processed_events.find_one({"event_id": str(payment.eventId)})
+    assert not await service.project_payment_route(saved)
+    assert not (await verify(mongo))["complete"]
+    # Daily revenue is usable even though the route is not yet known.
+    assert str((await mongo.daily_revenue.find_one({}))["total_revenue"]) == "12.34"
+    booking = EventEnvelope.model_validate(event("BookingCreated", {
+        "bookingId": booking_id, "userId": str(uuid4()), "flightId": flight_id, "sagaId": str(uuid4()),
+        "status": "PENDING_PAYMENT", "amountSnapshot": "12.34", "expiresAt": "2026-10-02T00:00:00Z"}))
+    await service.ingest_event(booking)
+    assert await service.project_payment_route(saved)
+    older = await service.repo.next_projection_version()
+    for _ in range(3):
+        await service.ingest_event(payment)
+        assert await service.project_payment_route(saved)
+    await service.repo.project_route("SGN-HAN", older)
+    route = await mongo.route_popularity.find_one({"route_key": "SGN-HAN"})
+    assert str(route["total_revenue"]) == "22.34"
+    assert route["bookings_count"] == 3
+    assert route["baseline_revenue"] == 10
+    assert (await verify(mongo))["consistent"]
+    assert (await verify(mongo))["complete"]
+
+
+@pytest.mark.asyncio
+async def test_background_route_reconciliation_separates_routes_from_real_events(mongo, ingestion):
+    payments = []
+    for route, amount in (("SGN-HAN", "0.10"), ("HAN-DAD", "0.20")):
+        flight_id, booking_id = str(uuid4()), str(uuid4())
+        await mongo.flight_occupancy.insert_one({
+            "flight_id": flight_id, "route_key": route, "departure_time": utc(RANGE["from"]),
+            "total_seats": 100, "sold_seats": 0, "status": "SCHEDULED"})
+        payment = event("PaymentCompleted", {"paymentId": str(uuid4()), "bookingId": booking_id,
+                                             "amount": amount, "transactionReference": "worker-test"})
+        await ingestion(payment)
+        await ingestion(event("BookingCreated", {
+            "bookingId": booking_id, "userId": str(uuid4()), "flightId": flight_id, "sagaId": str(uuid4()),
+            "status": "PENDING_PAYMENT", "amountSnapshot": amount, "expiresAt": "2026-10-02T00:00:00Z"}))
+        payments.append(payment)
+    worker = asyncio.create_task(reconcile_pending_events())
+    try:
+        for _ in range(100):
+            if await mongo.processed_events.count_documents({"route_state": "done"}) == 2:
+                break
+            await asyncio.sleep(.05)
+        assert await mongo.processed_events.count_documents({"route_state": "done"}) == 2
+    finally:
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker
+    for payment in payments:
+        await ingestion(payment)
+    rows = {row["route_key"]: row async for row in mongo.route_popularity.find({})}
+    assert str(rows["SGN-HAN"]["total_revenue"]) == "0.10"
+    assert str(rows["HAN-DAD"]["total_revenue"]) == "0.20"
+    assert all(row["bookings_count"] == 1 for row in rows.values())
+
+
+@pytest.mark.asyncio
+async def test_read_model_audit_detects_drift_and_repair_preserves_baselines(mongo):
+    from app.services.report_service import verify_read_models as verify, repair_read_models as repair
+    service = ReportService()
+    flight_id, booking_id = str(uuid4()), str(uuid4())
+    await mongo.flight_occupancy.insert_one({
+        "flight_id": flight_id, "route_key": "HAN-SGN", "departure_time": utc(RANGE["from"]),
+        "total_seats": 100, "sold_seats": 4, "status": "SCHEDULED"})
+    await mongo.daily_revenue.insert_one({"date": "2026-10-01", "total_revenue": 10, "successful_bookings": 2})
+    booking = EventEnvelope.model_validate(event("BookingCreated", {
+        "bookingId": booking_id, "userId": str(uuid4()), "flightId": flight_id, "sagaId": str(uuid4()),
+        "status": "PENDING_PAYMENT", "amountSnapshot": "0.10", "expiresAt": "2026-10-02T00:00:00Z"}))
+    await service.ingest_event(booking)
+    await service.ingest_event(EventEnvelope.model_validate(event("TicketIssued", {
+        "bookingId": booking_id, "userId": booking.payload["userId"], "paymentId": str(uuid4()),
+        "tickets": [{"ticketId": str(uuid4()), "seatId": str(uuid4()), "pnrCode": "CHECK1", "qrCode": "qr"}]})))
+    await service.ingest_event(EventEnvelope.model_validate(event("PaymentCompleted", {
+        "paymentId": str(uuid4()), "bookingId": booking_id, "amount": "0.10", "transactionReference": "audit-test"})))
+    await repair(mongo)
+    assert (await verify(mongo))["consistent"]
+    for collection, field in (("daily_revenue", "total_revenue"), ("route_popularity", "total_revenue"),
+                              ("flight_occupancy", "sold_seats")):
+        await mongo[collection].update_one({}, {"$set": {field: 999}})
+    assert len((await verify(mongo))["differences"]) == 3
+    await repair(mongo)
+    await repair(mongo)
+    assert (await verify(mongo))["consistent"]
+    assert str((await mongo.daily_revenue.find_one({}))["total_revenue"]) == "10.10"
+    assert (await mongo.flight_occupancy.find_one({}))["sold_seats"] == 5
+
+
+@pytest.mark.asyncio
+async def test_indexed_dashboard_query_p95_under_one_second_on_real_mongo(mongo):
+    import math
+    from datetime import timedelta
+    from time import perf_counter
+    start = utc("2026-10-01T00:00:00Z")
+    await mongo.daily_revenue.insert_many([
+        {"date": (start + timedelta(days=i)).date().isoformat(), "total_revenue": "0.10", "successful_bookings": 1}
+        for i in range(90)])
+    await mongo.flight_occupancy.insert_many([
+        {"flight_id": str(uuid4()), "departure_time": start + timedelta(days=i % 90),
+         "total_seats": 100, "sold_seats": 50, "status": "SCHEDULED"} for i in range(10000)])
+    repository, elapsed = ReportRepository(), []
+    for _ in range(21):
+        tick = perf_counter()
+        result = await repository.get_dashboard_metrics(start, start + timedelta(days=89))
+        elapsed.append(perf_counter() - tick)
+        assert result["totalRevenue"] == "9.00"
+        assert result["soldSeats"] == 500000
+    p95 = sorted(elapsed[1:])[math.ceil(20 * .95) - 1]
+    print(f"Dashboard Mongo query p95={p95 * 1000:.2f}ms; 90 days, 10000 flights, 20 measured requests")
+    assert p95 < 1
+    for collection, names in (
+        (mongo.processed_events, {"uq_reporting_event", "uq_reporting_business_event", "idx_event_pending_route"}),
+        (mongo.flight_occupancy, {"idx_occupancy_flight_departure", "idx_occupancy_route"}),
+        (mongo.route_popularity, {"idx_route_key_unique"}),
+    ):
+        indexes = await collection.index_information()
+        assert names <= indexes.keys()
+        assert all("expireAfterSeconds" not in index for index in indexes.values())
