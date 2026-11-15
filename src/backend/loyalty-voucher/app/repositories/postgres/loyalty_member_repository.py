@@ -10,6 +10,9 @@ class LoyaltyMemberRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
+    async def command_receipts(self):
+        return await self.session.stream_scalars(select(LoyaltyCommandReceipt))
+
     async def reserve_command_receipt(self, command_id, operation_key, request_hash):
         inserted = await self.session.execute(insert(LoyaltyCommandReceipt).values(
             command_id=command_id, operation_key=operation_key, request_hash=request_hash,

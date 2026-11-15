@@ -43,7 +43,8 @@ async def process_command_message(message: AbstractIncomingMessage):
         "AwardPointsCommand": handle_award_points,
     }
     # AwardPoints also has a durable replay guard; its failures are retained in the DLQ.
-    attempts = settings.RABBITMQ_COMMAND_ATTEMPTS if envelope.eventType == "ApplyVoucherCommand" else 1
+    attempts = (settings.RABBITMQ_COMMAND_ATTEMPTS
+                if envelope.eventType in ("ApplyVoucherCommand", "RestoreVoucherCommand") else 1)
     for attempt in range(attempts):
         try:
             async with AsyncSessionLocal() as session:

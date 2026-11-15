@@ -70,9 +70,18 @@ async def reconcile_pending_events():
                 await process_event(EventEnvelope.model_validate(event["envelope"]))
             except ProjectionPending:
                 pass
+            except Exception:
+                logger.exception("Reporting event reconciliation failed; retaining pending event")
+    async def project_route(event):
+        async with concurrency:
+            try:
+                await ReportService().project_payment_route(event)
+            except Exception:
+                logger.exception("Route reconciliation failed; retaining payment in journal")
     while True:
         try:
             await asyncio.gather(*(project(event) for event in await ReportRepository().pending_events()))
+            await asyncio.gather(*(project_route(event) for event in await ReportRepository().pending_route_events()))
         except Exception:
             logger.exception("Reporting reconciliation failed; pending events remain durable")
         await asyncio.sleep(5)

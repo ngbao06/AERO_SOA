@@ -217,9 +217,43 @@ class ReportRepository:
         await self.db["processed_events"].update_many({
             "event_type": "TicketIssued", "booking_id": booking_id, "state": "pending",
         }, {"$unset": {"next_attempt_at": ""}})
+        await self.db["processed_events"].update_many({
+            "event_type": "PaymentCompleted", "booking_id": booking_id, "route_state": {"$ne": "done"},
+        }, {"$unset": {"next_route_attempt_at": ""}})
 
     async def flight_metadata(self, flight_id):
         return await self.flight_occupancy_col.find_one({"flight_id": flight_id})
+
+    async def projection_audit_data(self):
+        events = [event async for event in self.db["processed_events"].find({"event_type": {"$exists": True}})]
+        models = {}
+        for collection in ("daily_revenue", "flight_occupancy", "route_popularity"):
+            models[collection] = [row async for row in self.db[collection].find({})]
+        return events, models
+
+    async def pending_route_events(self):
+        return await self.db["processed_events"].find({
+            "event_type": "PaymentCompleted", "route_state": {"$ne": "done"},
+            "$or": [{"next_route_attempt_at": {"$exists": False}},
+                    {"next_route_attempt_at": {"$lte": datetime.now(timezone.utc)}}],
+        }).sort("received_at", 1).limit(100).to_list(length=100)
+
+    async def defer_route_event(self, identity):
+        await self.db["processed_events"].update_one({"_id": identity}, {
+            "$set": {"route_state": "pending",
+                     "next_route_attempt_at": datetime.now(timezone.utc) + timedelta(seconds=30)},
+            "$inc": {"route_attempts": 1},
+        })
+
+    async def complete_route_event(self, identity):
+        await self.db["processed_events"].update_one({"_id": identity}, {
+            "$set": {"route_state": "done", "route_projected_at": datetime.now(timezone.utc)},
+            "$unset": {"next_route_attempt_at": ""},
+        })
+
+    async def attach_flight_route(self, flight_id, route_key):
+        await self.flight_occupancy_col.update_one(
+            {"flight_id": flight_id}, {"$set": {"route_key": route_key}})
 
     async def _initialize_projection(self, collection, identity, defaults):
         # Capture existing seeded/historical totals once; never erase them.
@@ -275,4 +309,34 @@ class ReportRepository:
         await col.update_one({"flight_id": flight_id, "projection_version": {"$lt": version}}, {"$set": {
             "sold_seats": baseline["baseline_sold_seats"] + (rows[0]["sold"] if rows else 0),
             "status": status, "projection_version": version, "updated_at": datetime.now(timezone.utc),
+        }})
+
+    async def project_route(self, route_key, version):
+        col = self.route_popularity_col
+        baseline = await self._initialize_projection(col, {"route_key": route_key}, {
+            "route_key": route_key,
+            "baseline_revenue": {"$ifNull": ["$total_revenue", 0]},
+            "baseline_bookings": {"$ifNull": ["$bookings_count", 0]},
+            "projection_version": 0,
+        })
+        # Same standalone-Mongo recovery/fencing strategy as daily revenue.
+        rows = await self.flight_occupancy_col.aggregate([
+            {"$match": {"route_key": route_key}},
+            {"$lookup": {"from": "processed_events", "let": {"flight": "$flight_id"}, "pipeline": [
+                {"$match": {"event_type": "BookingCreated", "$expr": {"$eq": ["$flight_id", "$$flight"]}}},
+            ], "as": "booking"}},
+            {"$unwind": "$booking"},
+            {"$lookup": {"from": "processed_events", "let": {"booking": "$booking.booking_id"}, "pipeline": [
+                {"$match": {"event_type": "PaymentCompleted", "$expr": {"$eq": ["$booking_id", "$$booking"]}}},
+            ], "as": "payment"}},
+            {"$unwind": "$payment"},
+            {"$group": {"_id": None, "amount": {"$sum": {"$toDecimal": "$payment.payload.amount"}},
+                        "bookings": {"$sum": 1}}},
+        ], maxTimeMS=settings.QUERY_TIMEOUT_MS).to_list(length=1)
+        amount = Decimal(money_string(rows[0]["amount"])) if rows else Decimal(0)
+        total = Decimal(money_string(baseline["baseline_revenue"])) + amount
+        await col.update_one({"route_key": route_key, "projection_version": {"$lt": version}}, {"$set": {
+            "total_revenue": Decimal128(total),
+            "bookings_count": baseline["baseline_bookings"] + (rows[0]["bookings"] if rows else 0),
+            "projection_version": version, "updated_at": datetime.now(timezone.utc),
         }})

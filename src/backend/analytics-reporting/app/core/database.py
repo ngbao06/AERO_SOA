@@ -45,6 +45,11 @@ async def connect_to_mongo():
         await events.create_index([("event_type", 1), ("booking_id", 1)], name="idx_event_booking")
         await events.create_index([("event_type", 1), ("flight_id", 1)], name="idx_event_flight")
         await events.create_index([("state", 1), ("next_attempt_at", 1), ("received_at", 1)], name="idx_event_pending")
+        await events.create_index(
+            [("event_type", 1), ("route_state", 1), ("next_route_attempt_at", 1), ("received_at", 1)],
+            name="idx_event_pending_route")
+        await db_instance.db["flight_occupancy"].create_index(
+            "route_key", name="idx_occupancy_route")
         await db_instance.db["report_snapshots"].create_index(
             [("snapshot_type", 1), ("period_start", 1), ("period_end", 1)],
             unique=True, name="uq_snapshot_business_period",
@@ -65,3 +70,17 @@ async def close_mongo_connection():
 
 def get_database():
     return db_instance.db
+
+
+async def main():
+    try:
+        await connect_to_mongo()
+        print("Analytics indexes are ready. Existing data was preserved.")
+    finally:
+        await close_mongo_connection()
+
+
+if __name__ == "__main__":
+    import asyncio
+
+    asyncio.run(main())

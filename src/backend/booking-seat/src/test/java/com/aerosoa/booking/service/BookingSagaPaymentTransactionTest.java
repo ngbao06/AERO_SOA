@@ -30,7 +30,6 @@ import org.springframework.boot.test.context.assertj.AssertableApplicationContex
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
@@ -68,6 +67,85 @@ import static org.mockito.Mockito.when;
  */
 @EnabledIfEnvironmentVariable(named = "BOOKING_SAGA_TEST_JDBC_URL", matches = ".+")
 class BookingSagaPaymentTransactionTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"PaymentFailed", "VoucherApplyFailed", "ExpireBooking"})
+    @EnabledIfEnvironmentVariable(named = "BOOKING_SAGA_TEST_REDIS_URL", matches = ".+")
+    void compensationReleasesRealPostgresSeatAndRedisLock(String trigger) {
+        org.redisson.config.Config config = new org.redisson.config.Config();
+        config.useSingleServer().setAddress(requiredEnvironment("BOOKING_SAGA_TEST_REDIS_URL"));
+        org.redisson.api.RedissonClient redis = org.redisson.Redisson.create(config);
+        SeatLockManager realLocks = new SeatLockManager(redis, 300);
+        try {
+            contextRunner().run(context -> {
+                assertThat(context).hasNotFailed();
+                Fixture fixture = seed(context);
+                BookingSagaOrchestrator orchestrator = context.getBean(BookingSagaOrchestrator.class);
+                SeatLockManager.LockHandle acquired = realLocks.tryAcquire(fixture.booking().getFlightId(), List.of("1A"));
+                assertThat(acquired).isNotNull();
+                SeatLockManager.LockHandle nextOwner = null;
+                try {
+                    JdbcTemplate jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+                    jdbc.update("update seats set lock_token = ? where id = ?", acquired.ownerToken(), fixture.seat().getId());
+                    fixture.saga().setSeatLockOwner(acquired.ownerToken());
+                    SeatLockManager mockLocks = context.getBean(SeatLockManager.class);
+                    when(mockLocks.handle(fixture.booking().getFlightId(), List.of("1A"), acquired.ownerToken()))
+                            .thenReturn(acquired);
+                    org.mockito.Mockito.doAnswer(invocation -> {
+                        realLocks.release(invocation.getArgument(0));
+                        return null;
+                    }).when(mockLocks).release(any());
+                    when(context.getBean(FlightCatalogGrpcClient.class).verifyFlightStatus(fixture.booking().getFlightId().toString()))
+                            .thenReturn(com.aerosoa.flight.v1.VerifyFlightStatusResponse.newBuilder()
+                                    .setStatus(com.aerosoa.flight.v1.FlightStatus.SCHEDULED).build());
+                    ObjectNode failure = fixture.event().deepCopy();
+                    failure.put("eventType", trigger);
+                    ObjectNode payload = failure.withObject("/payload");
+                    payload.remove(List.of("amount", "transactionReference"));
+                    BookingStatus expected;
+                    if (trigger.equals("PaymentFailed")) {
+                        payload.put("code", "PAYMENT_DECLINED").put("reason", "Integration test decline");
+                        orchestrator.onPaymentFailed(failure);
+                        expected = BookingStatus.PAYMENT_FAILED;
+                    } else if (trigger.equals("VoucherApplyFailed")) {
+                        fixture.saga().setState("SEATS_LOCKED");
+                        payload.remove("paymentId");
+                        payload.put("code", "VOUCHER_NOT_FOUND").put("reason", "Integration test voucher");
+                        orchestrator.onVoucherApplyFailed(failure);
+                        expected = BookingStatus.CANCELLED;
+                    } else {
+                        jdbc.update("update bookings set created_at = now() - interval '6 minutes', "
+                                + "expires_at = now() - interval '1 minute' where id = ?", fixture.booking().getId());
+                        new BookingExpiryScheduler(context.getBean(BookingRepository.class), orchestrator, 100).expireBookings();
+                        expected = BookingStatus.EXPIRED;
+                    }
+                    assertThat(fixture.saga().getState()).isEqualTo("COMPENSATING");
+                    var messages = context.getBean(BookingOutboxRepository.class).findAll();
+                    assertThat(messages).hasSize(1);
+                    assertThat(messages.get(0).getEventType()).isEqualTo("ReleaseSeatLocksCommand");
+                    var command = new ObjectMapper().readTree(messages.get(0).getPayload());
+                    orchestrator.releaseSeatLocks(command);
+                    assertDatabaseState(context, fixture, expected, SeatStatus.AVAILABLE, TicketStatus.VOIDED);
+                    assertThat(redis.getBucket(acquired.keys().get(0).toString()).isExists()).isFalse();
+                    assertThat(fixture.saga().getCompensationState()).isEqualTo("COMPLETED");
+
+                    nextOwner = realLocks.tryAcquire(fixture.booking().getFlightId(), List.of("1A"));
+                    assertThat(nextOwner).as("Another booking can acquire the released seat").isNotNull();
+                    orchestrator.releaseSeatLocks(command);
+                    assertThat(redis.<String>getBucket(acquired.keys().get(0).toString(),
+                            org.redisson.client.codec.StringCodec.INSTANCE).get()).isEqualTo(nextOwner.ownerToken().toString());
+                    org.slf4j.LoggerFactory.getLogger(getClass()).info(
+                            "REAL PostgreSQL/Redis PASS trigger={} booking={} seat=AVAILABLE ticket=VOIDED lockReacquired=true replayPreservesNewOwner=true",
+                            trigger, expected);
+                } finally {
+                    realLocks.release(nextOwner);
+                    realLocks.release(acquired);
+                }
+            });
+        } finally {
+            redis.shutdown();
+        }
+    }
+
     @Test
     void paymentCommitsTicketsSeatsBookingInboxAndOutboxAndDeduplicatesRedelivery() {
         contextRunner().run(context -> {
@@ -223,7 +301,7 @@ class BookingSagaPaymentTransactionTest {
                     .sagaId(sagaId).userId(UUID.randomUUID()).flightId(UUID.randomUUID())
                     .status(BookingStatus.PENDING_PAYMENT).subtotalAmount(new BigDecimal("100.00"))
                     .discountAmount(BigDecimal.ZERO).totalAmount(new BigDecimal("100.00"))
-                    .expiresAt(now.plusMinutes(15)).build());
+                    .expiresAt(now.plusMinutes(5)).build());
             Seat seat = context.getBean(SeatRepository.class).saveAndFlush(Seat.builder()
                     .flightId(booking.getFlightId()).seatNumber("1A").cabinClass(CabinClass.ECONOMY)
                     .status(SeatStatus.LOCKED).lockToken(lockOwner).lockedUntil(booking.getExpiresAt())
@@ -264,8 +342,9 @@ class BookingSagaPaymentTransactionTest {
         assertThat(booking.getStatus()).isEqualTo(bookingStatus);
         assertThat(seat.getStatus()).isEqualTo(seatStatus);
         assertThat(ticket.getStatus()).isEqualTo(ticketStatus);
-        if (ticketStatus == TicketStatus.ISSUED) {
-            assertThat(ticket.getIssuedAt()).isNotNull();
+        if (seatStatus != SeatStatus.LOCKED) {
+            if (ticketStatus == TicketStatus.ISSUED) assertThat(ticket.getIssuedAt()).isNotNull();
+            else assertThat(ticket.getIssuedAt()).isNull();
             assertThat(seat.getLockToken()).isNull();
             assertThat(seat.getLockedUntil()).isNull();
         } else {
@@ -278,7 +357,7 @@ class BookingSagaPaymentTransactionTest {
     private record Fixture(Booking booking, Seat seat, Ticket ticket, SagaInstanceState saga, ObjectNode event) {
     }
 
-    @Configuration(proxyBeanMethods = false)
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
     @EnableTransactionManagement
     @EntityScan(basePackageClasses = Booking.class)
     @EnableJpaRepositories(basePackageClasses = BookingRepository.class,

@@ -57,7 +57,11 @@ export class TicketIssuedHandler {
       }
     }
 
-    const providerResponse = await this.email.sendETicket({ to: user.email, event });
+    const providerResponse = await this.email.sendETicket({
+      to: user.email,
+      event,
+      fullName: user.full_name
+    });
     const log = await this.notifications.updateStatus(
       event.eventId,
       'EMAIL',
@@ -69,9 +73,23 @@ export class TicketIssuedHandler {
 
   async markFailed(event, error) {
     if (!event?.eventId) return;
-    await this.notifications.updateStatus(event.eventId, 'EMAIL', 'FAILED', {
-      error: error?.name || 'DeliveryError'
-    });
+    if (typeof this.notifications.recordFailure === 'function') {
+      await this.notifications.recordFailure({
+        eventId: event.eventId,
+        channel: 'EMAIL',
+        userId: event.payload?.userId,
+        template: 'E_TICKET',
+        error
+      });
+    } else {
+      await this.notifications.updateStatus(
+        event.eventId,
+        'EMAIL',
+        'FAILED',
+        { error: error?.name || 'DeliveryError', message: error?.message || 'Delivery failed' },
+        { userId: event.payload?.userId, template: 'E_TICKET' }
+      );
+    }
   }
 }
 

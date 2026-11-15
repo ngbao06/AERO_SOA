@@ -47,8 +47,8 @@ export class EmailService {
     };
   }
 
-  async sendETicket({ to, event }) {
-    const rendered = await this.ticketRenderer.render(event);
+  async sendETicket({ to, event, fullName }) {
+    const rendered = await this.ticketRenderer.render(event, { passengerName: fullName });
     const result = await this.mailer({
       to,
       subject: `Your AERO e-ticket - ${event.payload.bookingId}`,

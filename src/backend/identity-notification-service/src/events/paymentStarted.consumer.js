@@ -39,7 +39,24 @@ export class PaymentStartedHandler {
     return { duplicate: false, log };
   }
   async markFailed(event, error) {
-    if (event?.eventId) await this.notifications.updateStatus(event.eventId, 'EMAIL', 'FAILED', { error: error?.name || 'DeliveryError' });
+    if (!event?.eventId) return;
+    if (typeof this.notifications.recordFailure === 'function') {
+      await this.notifications.recordFailure({
+        eventId: event.eventId,
+        channel: 'EMAIL',
+        userId: event.payload?.userId,
+        template: 'PAYMENT_OTP',
+        error
+      });
+    } else {
+      await this.notifications.updateStatus(
+        event.eventId,
+        'EMAIL',
+        'FAILED',
+        { error: error?.name || 'DeliveryError', message: error?.message || 'Delivery failed' },
+        { userId: event.payload?.userId, template: 'PAYMENT_OTP' }
+      );
+    }
   }
 }
 
