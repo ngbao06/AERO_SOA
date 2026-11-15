@@ -73,4 +73,19 @@ class MockGateway implements PaymentGatewayInterface
             'message' => 'Mock refund successful',
         ];
     }
+
+    public function queryTransaction(Payment $payment): array
+    {
+        $isCompleted = in_array($payment->status->value, ['COMPLETED', 'REFUNDED'], true);
+
+        return [
+            'found' => true,
+            'status' => $isCompleted ? 'COMPLETED' : $payment->status->value,
+            'isSuccess' => $isCompleted,
+            'providerTransactionId' => $payment->provider_transaction_id ?? ($isCompleted ? 'MOCK_TXN_' . $payment->id : null),
+            'amount' => (float) $payment->amount,
+            'message' => 'Mock query transaction result',
+            'rawResponse' => ['status' => $isCompleted ? 'COMPLETED' : $payment->status->value],
+        ];
+    }
 }

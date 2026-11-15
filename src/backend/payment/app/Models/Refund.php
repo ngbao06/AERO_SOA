@@ -14,6 +14,8 @@ class Refund extends Model
     use HasFactory, HasUuids, SoftDeletes;
 
     protected $fillable = [
+        'id',
+        'refund_id',
         'payment_id',
         'amount',
         'reason',
@@ -21,10 +23,31 @@ class Refund extends Model
         'provider_refund_id',
     ];
 
+    protected $appends = [
+        'refund_id',
+    ];
+
     protected $casts = [
         'amount' => 'decimal:2',
         'status' => RefundStatus::class,
     ];
+
+    public function getRefundIdAttribute(): string
+    {
+        return (string) ($this->attributes['id'] ?? '');
+    }
+
+    public function setRefundIdAttribute(?string $value): void
+    {
+        if ($value !== null && $value !== '') {
+            $this->attributes['id'] = $value;
+        }
+    }
+
+    public function isRefunded(): bool
+    {
+        return in_array($this->status, [RefundStatus::COMPLETED, RefundStatus::REFUNDED], true);
+    }
 
     public function payment(): BelongsTo
     {

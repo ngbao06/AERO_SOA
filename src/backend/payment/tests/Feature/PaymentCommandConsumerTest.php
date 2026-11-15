@@ -352,4 +352,182 @@ class PaymentCommandConsumerTest extends TestCase
         $this->assertTrue($result['isDuplicate']);
         $this->assertEquals($winningPayment->id, $result['payment']->id);
     }
+
+    public function test_consumer_processes_refund_payment_command_and_publishes_payment_refunded_event(): void
+    {
+        $bookingId = (string) Str::uuid();
+        $sagaId = (string) Str::uuid();
+        $correlationId = (string) Str::uuid();
+        $commandId = (string) Str::uuid();
+
+        $payment = Payment::create([
+            'booking_id' => $bookingId,
+            'idempotency_key' => 'idem_consumer_refund_' . Str::random(16),
+            'amount' => '1750000.00',
+            'method' => \App\Enums\PaymentMethod::VNPAY,
+            'status' => PaymentStatus::COMPLETED,
+            'provider_transaction_id' => 'VNP_TX_CONSUMER_01',
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        $this->rabbitFake->pushToQueue('payment.commands.queue', [
+            'commandId' => $commandId,
+            'eventType' => 'RefundPaymentCommand',
+            'eventVersion' => 1,
+            'occurredAt' => now()->toIso8601ZuluString(),
+            'producer' => 'booking-service',
+            'sagaId' => $sagaId,
+            'correlationId' => $correlationId,
+            'payload' => [
+                'paymentId' => (string) $payment->id,
+                'bookingId' => $bookingId,
+                'reason' => 'TICKET_ISSUANCE_FAILED',
+            ],
+        ]);
+
+        $exitCode = Artisan::call('payments:consume-commands', [
+            '--once' => true,
+        ]);
+
+        $this->assertEquals(0, $exitCode);
+        $this->assertEquals(PaymentStatus::REFUNDED, $payment->fresh()->status);
+
+        $this->assertDatabaseHas('refunds', [
+            'payment_id' => $payment->id,
+            'amount' => 1750000.00,
+            'reason' => 'TICKET_ISSUANCE_FAILED',
+            'status' => \App\Enums\RefundStatus::COMPLETED->value,
+        ]);
+
+        $this->rabbitFake->assertPublished('payment.refunded', function (array $message) use ($payment, $bookingId, $sagaId, $correlationId) {
+            $this->assertEquals('PaymentRefunded', $message['eventType']);
+            $this->assertEquals($sagaId, $message['sagaId']);
+            $this->assertEquals($correlationId, $message['correlationId']);
+            $this->assertEquals((string) $payment->id, $message['payload']['paymentId']);
+            $this->assertEquals($bookingId, $message['payload']['bookingId']);
+            $this->assertEquals('1750000.00', $message['payload']['amount']);
+            $this->assertEquals('TICKET_ISSUANCE_FAILED', $message['payload']['reason']);
+            $this->assertEquals('REFUNDED', $message['payload']['status']);
+            return true;
+        });
+    }
+
+    public function test_consumer_processes_cancel_payment_command_and_transitions_processing_payment_to_cancelled(): void
+    {
+        $bookingId = (string) Str::uuid();
+        $sagaId = (string) Str::uuid();
+        $correlationId = (string) Str::uuid();
+
+        $payment = Payment::create([
+            'booking_id' => $bookingId,
+            'idempotency_key' => 'idem_consumer_cancel_' . Str::random(16),
+            'amount' => '1200000.00',
+            'method' => \App\Enums\PaymentMethod::MOMO,
+            'status' => PaymentStatus::PROCESSING,
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        $this->rabbitFake->pushToQueue('payment.commands.queue', [
+            'commandId' => (string) Str::uuid(),
+            'eventType' => 'CancelPaymentCommand',
+            'eventVersion' => 1,
+            'occurredAt' => now()->toIso8601ZuluString(),
+            'producer' => 'booking-service',
+            'sagaId' => $sagaId,
+            'correlationId' => $correlationId,
+            'payload' => [
+                'paymentId' => (string) $payment->id,
+                'bookingId' => $bookingId,
+                'reason' => 'BOOKING_EXPIRED',
+            ],
+        ]);
+
+        $exitCode = Artisan::call('payments:consume-commands', [
+            '--once' => true,
+        ]);
+
+        $this->assertEquals(0, $exitCode);
+        $this->assertEquals(PaymentStatus::CANCELLED, $payment->fresh()->status);
+
+        $this->rabbitFake->assertPublished('payment.failed', function (array $message) use ($payment, $bookingId, $sagaId) {
+            $this->assertEquals('PaymentFailed', $message['eventType']);
+            $this->assertEquals($sagaId, $message['sagaId']);
+            $this->assertEquals((string) $payment->id, $message['payload']['paymentId']);
+            $this->assertEquals($bookingId, $message['payload']['bookingId']);
+            return true;
+        });
+    }
+
+    public function test_end_to_end_saga_compensation_flow_initiate_ipn_complete_then_refund_command(): void
+    {
+        $bookingId = (string) Str::uuid();
+        $sagaId = (string) Str::uuid();
+        $correlationId = (string) Str::uuid();
+
+        // Step 1: Consume InitiatePaymentCommand
+        $this->rabbitFake->pushToQueue('payment.commands.queue', [
+            'commandId' => (string) Str::uuid(),
+            'eventType' => 'InitiatePaymentCommand',
+            'eventVersion' => 1,
+            'occurredAt' => now()->toIso8601ZuluString(),
+            'producer' => 'booking-service',
+            'sagaId' => $sagaId,
+            'correlationId' => $correlationId,
+            'payload' => [
+                'bookingId' => $bookingId,
+                'amountSnapshot' => '2100000.00',
+                'method' => 'BANK_TRANSFER',
+                'idempotencyKey' => 'idem_e2e_saga_comp_' . Str::random(16),
+                'expiresAt' => now()->addMinutes(15)->toIso8601ZuluString(),
+            ],
+        ]);
+
+        Artisan::call('payments:consume-commands', ['--once' => true]);
+
+        $payment = Payment::where('booking_id', $bookingId)->first();
+        $this->assertNotNull($payment);
+        $this->assertEquals(PaymentStatus::PROCESSING, $payment->status);
+
+        // Step 2: Process IPN Callback -> PaymentCompleted
+        $secret = (string) config('payment.bank_transfer.webhook_secret', 'bank_transfer_secret_key_2026');
+        $txnRef = 'BT_TX_SAGA_E2E_99';
+        $sig = hash_hmac('sha256', "{$txnRef}|2100000.00", $secret);
+
+        $this->postJson('/api/v1/payments/providers/bank_transfer/callback', [
+            'paymentId' => (string) $payment->id,
+            'status' => 'SUCCESS',
+            'amount' => '2100000.00',
+            'transactionReference' => $txnRef,
+            'signature' => $sig,
+        ])->assertStatus(200);
+
+        $this->assertEquals(PaymentStatus::COMPLETED, $payment->fresh()->status);
+        $this->rabbitFake->assertPublished('payment.completed');
+
+        // Step 3: Ticket issuance fails downstream -> Orchestrator sends RefundPaymentCommand
+        $this->rabbitFake->pushToQueue('payment.commands.queue', [
+            'commandId' => (string) Str::uuid(),
+            'eventType' => 'RefundPaymentCommand',
+            'eventVersion' => 1,
+            'occurredAt' => now()->toIso8601ZuluString(),
+            'producer' => 'booking-service',
+            'sagaId' => $sagaId,
+            'correlationId' => $correlationId,
+            'payload' => [
+                'paymentId' => (string) $payment->id,
+                'bookingId' => $bookingId,
+                'reason' => 'TICKET_SERVICE_UNAVAILABLE',
+            ],
+        ]);
+
+        Artisan::call('payments:consume-commands', ['--once' => true]);
+
+        $this->assertEquals(PaymentStatus::REFUNDED, $payment->fresh()->status);
+        $this->assertDatabaseHas('refunds', [
+            'payment_id' => $payment->id,
+            'amount' => 2100000.00,
+            'reason' => 'TICKET_SERVICE_UNAVAILABLE',
+        ]);
+        $this->rabbitFake->assertPublished('payment.refunded');
+    }
 }

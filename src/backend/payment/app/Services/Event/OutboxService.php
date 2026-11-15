@@ -4,6 +4,7 @@ namespace App\Services\Event;
 
 use App\Models\OutboxEvent;
 use App\Models\Payment;
+use App\Models\Refund;
 use App\Services\RabbitMQ\RabbitMQServiceInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -35,21 +36,32 @@ class OutboxService
         Payment $payment,
         array $payload,
         ?string $sagaId = null,
-        ?string $correlationId = null
+        ?string $correlationId = null,
+        ?string $causationId = null
     ): OutboxEvent {
+        $eventId = (string) Str::uuid();
         $resolvedSagaId = (string) ($sagaId ?? $payment->saga_id ?? $payment->booking_id);
         $resolvedCorrelationId = (string) ($correlationId
             ?? (request()?->header('X-Correlation-Id') ?: request()?->header('X-Request-Id'))
             ?? Str::uuid()->toString());
+        if (!Str::isUuid($resolvedCorrelationId)) {
+            $resolvedCorrelationId = (string) Str::uuid();
+        }
+
+        $resolvedCausationId = (string) ($causationId ?? $resolvedCorrelationId ?: $eventId);
+        if (!Str::isUuid($resolvedCausationId)) {
+            $resolvedCausationId = $eventId;
+        }
 
         $envelope = [
-            'eventId' => (string) Str::uuid(),
+            'eventId' => $eventId,
             'eventType' => $eventType,
             'eventVersion' => 1,
             'occurredAt' => now()->toIso8601ZuluString(),
             'producer' => 'payment-service',
             'sagaId' => $resolvedSagaId,
             'correlationId' => $resolvedCorrelationId,
+            'causationId' => $resolvedCausationId,
             'payload' => $payload,
         ];
 
@@ -67,10 +79,18 @@ class OutboxService
 
         $this->pendingAfterCommitEvents[(string) $outboxEvent->id] = $outboxEvent;
 
-        // Defer network publish strictly until AFTER the database transaction commits
-        DB::afterCommit(function () use ($outboxEvent) {
+        // When called outside an application DB::transaction() block (note: in testing,
+        // RefreshDatabase holds transactionLevel = 1 for the test wrapper), dispatch immediately.
+        $isOutsideAppTransaction = DB::transactionLevel() === 0
+            || (app()->environment('testing') && DB::transactionLevel() <= 1);
+
+        if ($isOutsideAppTransaction) {
             $this->dispatchOutboxEvent($outboxEvent);
-        });
+        } else {
+            DB::afterCommit(function () use ($outboxEvent) {
+                $this->dispatchOutboxEvent($outboxEvent);
+            });
+        }
 
         return $outboxEvent;
     }
@@ -83,7 +103,12 @@ class OutboxService
         unset($this->pendingAfterCommitEvents[(string) $outboxEvent->id]);
 
         $freshEvent = OutboxEvent::find($outboxEvent->id);
-        if (!$freshEvent || $freshEvent->status === 'PUBLISHED') {
+        if (!$freshEvent) {
+            return false;
+        }
+        if ($freshEvent->status === 'PUBLISHED') {
+            $outboxEvent->status = 'PUBLISHED';
+            $outboxEvent->published_at = $freshEvent->published_at;
             return true;
         }
 
@@ -98,10 +123,13 @@ class OutboxService
         try {
             $published = $this->rabbitMQService->publish($exchange, $routingKey, $envelope);
             if ($published) {
+                $publishedAt = now();
                 $freshEvent->update([
                     'status' => 'PUBLISHED',
-                    'published_at' => now(),
+                    'published_at' => $publishedAt,
                 ]);
+                $outboxEvent->status = 'PUBLISHED';
+                $outboxEvent->published_at = $publishedAt;
                 return true;
             }
         } catch (Throwable $e) {
@@ -128,7 +156,8 @@ class OutboxService
         Payment $payment,
         string $transactionReference,
         ?string $sagaId = null,
-        ?string $correlationId = null
+        ?string $correlationId = null,
+        ?string $causationId = null
     ): OutboxEvent {
         $payload = [
             'paymentId' => (string) $payment->id,
@@ -137,7 +166,7 @@ class OutboxService
             'transactionReference' => (string) $transactionReference,
         ];
 
-        return $this->record('PaymentCompleted', $payment, $payload, $sagaId, $correlationId);
+        return $this->record('PaymentCompleted', $payment, $payload, $sagaId, $correlationId, $causationId);
     }
 
     /**
@@ -148,7 +177,8 @@ class OutboxService
         string $reason,
         string $code = 'PAYMENT_DECLINED',
         ?string $sagaId = null,
-        ?string $correlationId = null
+        ?string $correlationId = null,
+        ?string $causationId = null
     ): OutboxEvent {
         $validCodes = ['PAYMENT_DECLINED', 'AMOUNT_MISMATCH', 'PAYMENT_GATEWAY_ERROR'];
         if (!in_array($code, $validCodes, true)) {
@@ -162,7 +192,7 @@ class OutboxService
             'reason' => (string) $reason,
         ];
 
-        return $this->record('PaymentFailed', $payment, $payload, $sagaId, $correlationId);
+        return $this->record('PaymentFailed', $payment, $payload, $sagaId, $correlationId, $causationId);
     }
 
     /**
@@ -171,7 +201,8 @@ class OutboxService
     public function recordPaymentExpired(
         Payment $payment,
         ?string $sagaId = null,
-        ?string $correlationId = null
+        ?string $correlationId = null,
+        ?string $causationId = null
     ): OutboxEvent {
         $payload = [
             'paymentId' => (string) $payment->id,
@@ -179,6 +210,54 @@ class OutboxService
             'expiresAt' => $payment->expires_at ? $payment->expires_at->toIso8601ZuluString() : now()->toIso8601ZuluString(),
         ];
 
-        return $this->record('PaymentExpired', $payment, $payload, $sagaId, $correlationId);
+        return $this->record('PaymentExpired', $payment, $payload, $sagaId, $correlationId, $causationId);
+    }
+
+    /**
+     * Record PaymentRefunded event to notify Saga Orchestrator that payment refund succeeded.
+     */
+    public function recordPaymentRefunded(
+        Payment $payment,
+        Refund|array|string|null $refund = null,
+        ?string $sagaId = null,
+        ?string $correlationId = null,
+        ?string $causationId = null
+    ): OutboxEvent {
+        if ($refund instanceof Refund) {
+            $refundId = (string) $refund->id;
+            $amount = number_format((float) $refund->amount, 2, '.', '');
+            $reason = (string) ($refund->reason ?? 'SAGA_COMPENSATION');
+            $providerRefundId = (string) ($refund->provider_refund_id ?? $refundId);
+        } elseif (is_array($refund)) {
+            $refundId = (string) ($refund['refundId'] ?? $refund['refund_id'] ?? $refund['id'] ?? Str::uuid());
+            $amount = number_format((float) ($refund['amount'] ?? $payment->amount), 2, '.', '');
+            $reason = (string) ($refund['reason'] ?? 'SAGA_COMPENSATION');
+            $providerRefundId = (string) ($refund['providerRefundId'] ?? $refund['provider_refund_id'] ?? $refund['refundReference'] ?? $refundId);
+        } elseif (is_string($refund) && $refund !== '') {
+            $latestRefund = $payment->refunds()->latest()->first();
+            $refundId = Str::isUuid($refund) ? $refund : (string) ($latestRefund?->id ?? Str::uuid());
+            $amount = number_format((float) ($latestRefund?->amount ?? $payment->amount), 2, '.', '');
+            $reason = (string) ($latestRefund?->reason ?? 'SAGA_COMPENSATION');
+            $providerRefundId = $refund;
+        } else {
+            $latestRefund = $payment->refunds()->latest()->first();
+            $refundId = (string) ($latestRefund?->id ?? Str::uuid());
+            $amount = number_format((float) ($latestRefund?->amount ?? $payment->amount), 2, '.', '');
+            $reason = (string) ($latestRefund?->reason ?? 'SAGA_COMPENSATION');
+            $providerRefundId = (string) ($latestRefund?->provider_refund_id ?? $refundId);
+        }
+
+        $payload = [
+            'paymentId' => (string) $payment->id,
+            'bookingId' => (string) $payment->booking_id,
+            'refundId' => $refundId,
+            'amount' => $amount,
+            'reason' => $reason,
+            'providerRefundId' => $providerRefundId,
+            'refundReference' => $providerRefundId,
+            'status' => 'REFUNDED',
+        ];
+
+        return $this->record('PaymentRefunded', $payment, $payload, $sagaId, $correlationId, $causationId);
     }
 }

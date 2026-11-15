@@ -17,7 +17,7 @@ class VerifyJwtToken
         // ONLY trust internal headers if verified by internal secret
         $internalService = $request->header('X-Internal-Service');
         $internalSecret = $request->header('X-Internal-Secret');
-        $expectedSecret = (string) (config('services.booking.internal_secret') ?? env('INTERNAL_SERVICE_SECRET'));
+        $expectedSecret = (string) (config('services.booking.internal_secret') ?: (getenv('INTERNAL_SERVICE_SECRET') ?: ''));
 
         if (!empty($expectedSecret) && !empty($internalSecret) && hash_equals($expectedSecret, (string) $internalSecret)) {
             $gatewayUserId = $request->header('X-User-Id') ?? (string) Str::uuid();
@@ -67,9 +67,11 @@ class VerifyJwtToken
         $signatureValid = false;
 
         if ($alg === 'RS256') {
-            $publicKey = env('JWT_PUBLIC_KEY');
+            $publicKey = app()->configurationIsCached()
+                ? (string) config('payment.jwt.public_key', '')
+                : (string) env('JWT_PUBLIC_KEY', '');
             if (!$publicKey && file_exists(storage_path('oauth-public.key'))) {
-                $publicKey = file_get_contents(storage_path('oauth-public.key'));
+                $publicKey = (string) file_get_contents(storage_path('oauth-public.key'));
             }
 
             if (!$publicKey) {
@@ -78,8 +80,10 @@ class VerifyJwtToken
 
             $signatureValid = openssl_verify($dataToVerify, $rawSignature, $publicKey, OPENSSL_ALGO_SHA256) === 1;
         } elseif ($alg === 'HS256') {
-            // Strictly use env('JWT_SECRET') with no default value in source code
-            $secret = env('JWT_SECRET');
+            // Strictly resolve JWT_SECRET with no hardcoded default secret in source code
+            $secret = app()->configurationIsCached()
+                ? (string) config('payment.jwt.secret', '')
+                : (string) env('JWT_SECRET', '');
             if (!$secret) {
                 return $this->unauthorizedResponse($request, 'TOKEN_INVALID', 'JWT secret not configured');
             }
@@ -93,13 +97,15 @@ class VerifyJwtToken
         }
 
         // 5. Verify Claims: iss, aud, nbf, exp
-        $allowedIssuers = ['aero-identity-service', 'aero-auth', env('JWT_ISSUER', 'aero-identity-service')];
+        $configuredIssuer = (string) (getenv('JWT_ISSUER') ?: config('payment.jwt.issuer', 'aero-identity-service'));
+        $allowedIssuers = array_values(array_unique(['aero-identity-service', 'aero-auth', $configuredIssuer]));
         if (isset($payload['iss']) && !in_array($payload['iss'], $allowedIssuers, true)) {
             return $this->unauthorizedResponse($request, 'TOKEN_INVALID', 'Invalid token issuer');
         }
 
         if (isset($payload['aud'])) {
-            $allowedAudience = ['aero-soa', env('JWT_AUDIENCE', 'aero-soa')];
+            $configuredAudience = (string) (getenv('JWT_AUDIENCE') ?: config('payment.jwt.audience', 'aero-soa'));
+            $allowedAudience = array_values(array_unique(['aero-soa', 'aero-clients', $configuredAudience]));
             $aud = is_array($payload['aud']) ? $payload['aud'] : [$payload['aud']];
             if (empty(array_intersect($aud, $allowedAudience))) {
                 return $this->unauthorizedResponse($request, 'TOKEN_INVALID', 'Invalid token audience');

@@ -48,23 +48,31 @@ class AppServiceProvider extends ServiceProvider
             });
         }
 
-        if (!\Illuminate\Database\Eloquent\Builder::hasMacro('skipLocked')) {
-            \Illuminate\Database\Eloquent\Builder::macro('skipLocked', function () {
-                /** @var \Illuminate\Database\Eloquent\Builder $this */
-                $connection = $this->getQuery()->getConnection();
-                if ($connection instanceof \Illuminate\Database\Connection && $connection->getDriverName() === 'pgsql') {
-                    return $this->lock('FOR UPDATE SKIP LOCKED');
-                }
-                return $this->lockForUpdate();
-            });
-        }
+        \Illuminate\Database\Eloquent\Builder::macro('skipLocked', function () {
+            /** @var \Illuminate\Database\Eloquent\Builder $this */
+            $connection = $this->getQuery()->getConnection();
+            if ($connection instanceof \Illuminate\Database\Connection && $connection->getDriverName() === 'pgsql') {
+                return $this->lock('FOR UPDATE SKIP LOCKED');
+            }
+            return $this->lockForUpdate();
+        });
 
         if ($this->app->runningInConsole()) {
             $this->commands([
                 \App\Console\Commands\ConsumePaymentCommandsCommand::class,
                 \App\Console\Commands\ExpirePaymentsCommand::class,
                 \App\Console\Commands\PublishOutboxCommand::class,
+                \App\Console\Commands\ReconcilePaymentsCommand::class,
             ]);
+        }
+
+        try {
+            $logger = \Illuminate\Support\Facades\Log::getLogger();
+            if ($logger instanceof \Monolog\Logger) {
+                (new \App\Logging\SanitizeLogProcessor())->attachToMonolog($logger);
+            }
+        } catch (\Throwable) {
+            // Ignore if logger is mocked or not Monolog
         }
     }
 }

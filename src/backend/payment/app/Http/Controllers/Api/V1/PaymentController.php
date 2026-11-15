@@ -12,6 +12,7 @@ use App\Http\Resources\PaymentDetailResource;
 use App\Http\Resources\PaymentResource;
 use App\Http\Responses\ApiResponse;
 use App\Services\Payment\PaymentService;
+use App\Services\Payment\ReconciliationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -173,7 +174,13 @@ class PaymentController extends Controller
         } catch (\App\Exceptions\ResourceNotFoundException $e) {
             return response()->json(['RspCode' => '01', 'Message' => 'Order not found']);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('VNPay IPN processing failed: ' . $e->getMessage(), ['exception' => $e]);
+            \Illuminate\Support\Facades\Log::error(
+                'VNPay IPN processing failed: ' . \App\Services\Security\SensitiveDataMasker::maskString($e->getMessage()),
+                [
+                    'payload' => \App\Services\Security\SensitiveDataMasker::maskArray($payload),
+                    'exception' => $e,
+                ]
+            );
             return response()->json(['RspCode' => '99', 'Message' => 'Unknown error']);
         }
     }
@@ -212,7 +219,13 @@ class PaymentController extends Controller
                 'responseTime' => (int) (now()->timestamp * 1000),
             ], 200);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('MoMo IPN processing failed: ' . $e->getMessage(), ['exception' => $e]);
+            \Illuminate\Support\Facades\Log::error(
+                'MoMo IPN processing failed: ' . \App\Services\Security\SensitiveDataMasker::maskString($e->getMessage()),
+                [
+                    'payload' => \App\Services\Security\SensitiveDataMasker::maskArray($payload),
+                    'exception' => $e,
+                ]
+            );
             return response()->json([
                 'partnerCode' => $payload['partnerCode'] ?? (string) config('payment.momo.partner_code', 'MOMO'),
                 'orderId' => (string) ($payload['orderId'] ?? ''),
@@ -244,7 +257,7 @@ class PaymentController extends Controller
                 'status' => $status,
                 'responseCode' => $responseCode,
                 'amount' => $amount,
-                'X-Provider-Signature' => env('MOCK_PROVIDER_SIGNATURE', 'local-test-provider-signature'),
+                'X-Provider-Signature' => (string) (getenv('MOCK_PROVIDER_SIGNATURE') ?: config('payment.mock.provider_signature', 'local-test-provider-signature')),
                 'providerTransactionId' => 'MOCK_TXN_' . time(),
             ];
 
@@ -300,7 +313,7 @@ class PaymentController extends Controller
             'status' => $isSuccess ? 'SUCCESS' : 'FAILED',
             'responseCode' => $isSuccess ? '00' : '51',
             'providerTransactionId' => 'SIM_TXN_' . time(),
-            'X-Provider-Signature' => env('MOCK_PROVIDER_SIGNATURE', 'local-test-provider-signature'),
+            'X-Provider-Signature' => (string) (getenv('MOCK_PROVIDER_SIGNATURE') ?: config('payment.mock.provider_signature', 'local-test-provider-signature')),
         ];
 
         $result = $this->paymentService->processWebhook('mock', $payload);
@@ -310,6 +323,80 @@ class PaymentController extends Controller
             'status' => $result['payment']->status->value,
             'simulatedAction' => $action,
         ], 'Payment simulation executed successfully');
+    }
+
+    /**
+     * Fallback handler when paymentId is omitted in URL path (route:cache compatible)
+     */
+    public function missingPaymentId(): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'Payment ID is required in URL path',
+            'data' => null,
+            'error' => [
+                'code' => 'VALIDATION_ERROR',
+                'details' => [['field' => 'paymentId', 'issue' => 'Missing paymentId in URL']],
+            ],
+            'timestamp' => now()->toIso8601ZuluString(),
+            'requestId' => (string) \Illuminate\Support\Str::uuid(),
+        ], 400);
+    }
+
+    /**
+     * Root service status endpoint (route:cache compatible)
+     */
+    public function rootStatus(): JsonResponse
+    {
+        return response()->json(['service' => 'Payment Service', 'status' => 'UP']);
+    }
+
+    /**
+     * Admin Cashflow & Payment Summary Report (GET /api/v1/admin/payments/summary)
+     */
+    public function summary(Request $request, ReconciliationService $reconciliationService): JsonResponse
+    {
+        $validated = $request->validate([
+            'from' => 'nullable|date',
+            'to' => 'nullable|date|after_or_equal:from',
+            'method' => 'nullable|string|in:VNPAY,MOMO,BANK_TRANSFER,MOCK,vnpay,momo,bank_transfer,mock',
+        ]);
+
+        $summary = $reconciliationService->getPaymentSummary($validated);
+
+        return $this->successResponse(
+            $summary,
+            'Payment summary report retrieved successfully',
+            200
+        );
+    }
+
+    /**
+     * Admin Payment Reconciliation Endpoint (POST /api/v1/admin/payments/reconcile)
+     */
+    public function reconcile(Request $request, ReconciliationService $reconciliationService): JsonResponse
+    {
+        $validated = $request->validate([
+            'staleMinutes' => 'nullable|integer|min:0|max:43200',
+            'limit' => 'nullable|integer|min:1|max:500',
+            'autoResolve' => 'nullable|boolean',
+            'completeExpired' => 'nullable|boolean',
+            'paymentIds' => 'nullable|array',
+            'paymentIds.*' => 'uuid',
+            'providerRecords' => 'nullable|array',
+            'providerRecords.*.paymentId' => 'nullable|string',
+            'providerRecords.*.providerTransactionId' => 'nullable|string',
+            'providerRecords.*.amount' => 'nullable|numeric|min:0',
+            'providerRecords.*.status' => 'nullable|string',
+        ]);
+
+        $report = $reconciliationService->reconcile($validated);
+
+        return $this->successResponse(
+            $report,
+            'Payment reconciliation completed successfully',
+            200
+        );
     }
 
     /**

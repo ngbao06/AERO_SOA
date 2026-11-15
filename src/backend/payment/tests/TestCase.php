@@ -10,9 +10,78 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
+        $this->bindInMemoryRedis();
+
         if (\Illuminate\Support\Facades\DB::getDriverName() === 'sqlite') {
             $this->createSqliteSchema();
         }
+    }
+
+    protected function bindInMemoryRedis(): void
+    {
+        $fakeRedis = new class {
+            public array $store = [];
+
+            public function connection(?string $name = null): self
+            {
+                return $this;
+            }
+
+            public function get(string $key): mixed
+            {
+                return $this->store[$key] ?? null;
+            }
+
+            public function set(string $key, mixed $value, mixed ...$args): mixed
+            {
+                $upperArgs = array_map(fn ($a) => is_string($a) ? strtoupper($a) : $a, $args);
+                if (in_array('NX', $upperArgs, true) && array_key_exists($key, $this->store)) {
+                    return null;
+                }
+                $this->store[$key] = (string) $value;
+                return 'OK';
+            }
+
+            public function setex(string $key, int $ttl, mixed $value): string
+            {
+                $this->store[$key] = (string) $value;
+                return 'OK';
+            }
+
+            public function exists(string $key): int
+            {
+                return array_key_exists($key, $this->store) ? 1 : 0;
+            }
+
+            public function del(string|array ...$keys): int
+            {
+                $count = 0;
+                foreach ($keys as $k) {
+                    foreach ((array) $k as $singleKey) {
+                        if (array_key_exists($singleKey, $this->store)) {
+                            unset($this->store[$singleKey]);
+                            $count++;
+                        }
+                    }
+                }
+                return $count;
+            }
+
+            public function flushdb(): string
+            {
+                $this->store = [];
+                return 'OK';
+            }
+
+            public function flushall(): string
+            {
+                $this->store = [];
+                return 'OK';
+            }
+        };
+
+        \Illuminate\Support\Facades\Redis::swap($fakeRedis);
+        $this->app->instance('redis', $fakeRedis);
     }
 
     protected function createSqliteSchema(): void
@@ -44,6 +113,7 @@ abstract class TestCase extends BaseTestCase
 
         \Illuminate\Support\Facades\DB::statement('CREATE TABLE IF NOT EXISTS refunds (
             id VARCHAR(36) PRIMARY KEY,
+            refund_id VARCHAR(36) GENERATED ALWAYS AS (id) VIRTUAL,
             payment_id VARCHAR(36) NOT NULL,
             amount NUMERIC(12, 2) NOT NULL,
             reason VARCHAR(255) NOT NULL,

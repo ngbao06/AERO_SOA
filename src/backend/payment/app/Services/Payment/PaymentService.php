@@ -461,6 +461,8 @@ class PaymentService
                 'updated_at' => now(),
             ]);
 
+            $sagaId = $this->resolveSagaId($payment);
+
             // 8. Log Transaction Audit
             $this->paymentRepository->logTransaction([
                 'payment_id' => $payment->id,
@@ -469,11 +471,16 @@ class PaymentService
                 'status' => TransactionStatus::SUCCESS->value,
                 'provider_transaction_id' => $providerRefundId,
                 'raw_response' => [
+                    'sagaId' => $sagaId,
+                    'bookingId' => (string) $payment->booking_id,
                     'refundId' => (string) $refund->id,
                     'reason' => $reason,
                     'providerRefundId' => $providerRefundId,
                 ],
             ]);
+
+            // 9. Record PaymentRefunded domain event in Transactional Outbox
+            $this->outboxService->recordPaymentRefunded($payment, $refund, $sagaId);
 
             return [
                 'isSuccess' => true,
@@ -481,6 +488,8 @@ class PaymentService
                 'refund' => $refund,
             ];
         });
+
+        $this->outboxService->flushPendingAfterCommit();
 
         if (!($result['isSuccess'] ?? true)) {
             throw new BusinessRuleViolationException(
@@ -553,16 +562,47 @@ class PaymentService
                 }
             }
 
-            // 3. Deduplication: check if already finalized
+            // 3. Deduplication & Late Webhook Handling: check if already finalized
             if (in_array($payment->status, [
                 PaymentStatus::COMPLETED,
                 PaymentStatus::REFUNDED,
                 PaymentStatus::FAILED,
                 PaymentStatus::CANCELLED,
             ], true)) {
+                $isLateSuccessOnClosed = $parsed['isSuccess']
+                    && in_array($payment->status, [PaymentStatus::CANCELLED, PaymentStatus::FAILED], true)
+                    && !empty($providerTxnId);
+
+                if ($isLateSuccessOnClosed) {
+                    $alreadyLoggedLateTx = PaymentTransaction::where('payment_id', $payment->id)
+                        ->where('provider_transaction_id', $providerTxnId)
+                        ->exists();
+
+                    if (!$alreadyLoggedLateTx) {
+                        $sagaId = $this->resolveSagaId($payment);
+                        $this->paymentRepository->logTransaction([
+                            'payment_id' => $payment->id,
+                            'type' => TransactionType::PAYMENT->value,
+                            'amount' => $parsed['amount'] ?? $payment->amount,
+                            'status' => TransactionStatus::FAILED->value,
+                            'provider_transaction_id' => $providerTxnId,
+                            'raw_response' => array_merge($payload, [
+                                'sagaId' => $sagaId,
+                                'bookingId' => (string) $payment->booking_id,
+                                'lateWebhook' => true,
+                                'requiresReconciliation' => true,
+                                'status' => 'SUCCESS',
+                                'discrepancy' => 'LATE_SUCCESS_WEBHOOK_ON_' . $payment->status->value,
+                                'recordedAt' => now()->toIso8601ZuluString(),
+                            ]),
+                        ]);
+                    }
+                }
+
                 return [
                     'isSuccess' => $payment->status === PaymentStatus::COMPLETED,
                     'duplicate' => true,
+                    'lateWebhook' => $isLateSuccessOnClosed,
                     'payment' => $payment,
                     'message' => 'Payment callback already processed (deduplicated)',
                     'provider' => $payment->method->value,
@@ -603,6 +643,7 @@ class PaymentService
 
             // 4. Expiration check (SRS requires transition to CANCELLED and emitting PaymentExpired)
             if ($payment->isExpired() && $payment->isProcessing()) {
+                $sagaId = $this->resolveSagaId($payment);
                 $payment = $this->paymentRepository->update($payment, [
                     'status' => PaymentStatus::CANCELLED,
                     'updated_at' => now(),
@@ -614,13 +655,22 @@ class PaymentService
                     'amount' => $payment->amount,
                     'status' => TransactionStatus::FAILED->value,
                     'provider_transaction_id' => $providerTxnId,
-                    'raw_response' => ['error' => 'Payment session expired prior to IPN callback', 'payload' => $payload],
+                    'raw_response' => [
+                        'error' => 'Payment session expired prior to IPN callback',
+                        'lateWebhook' => true,
+                        'requiresReconciliation' => (bool) $parsed['isSuccess'],
+                        'status' => $parsed['isSuccess'] ? 'SUCCESS' : 'FAILED',
+                        'sagaId' => $sagaId,
+                        'bookingId' => (string) $payment->booking_id,
+                        'payload' => $payload,
+                    ],
                 ]);
 
                 $this->outboxService->recordPaymentExpired($payment);
 
                 return [
                     'expired' => true,
+                    'lateWebhook' => true,
                     'payment' => $payment,
                 ];
             }
