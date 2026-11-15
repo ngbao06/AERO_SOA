@@ -5,8 +5,8 @@ from app.core.database import get_mongo_db
 from pymongo.errors import DuplicateKeyError
 
 class LoyaltyHistoryRepository:
-    def __init__(self):
-        self._db = get_mongo_db
+    def __init__(self, db=None):
+        self._db = (lambda: db) if db is not None else get_mongo_db
 
     @property
     def collection(self):
@@ -14,6 +14,12 @@ class LoyaltyHistoryRepository:
         if db is None:
             raise RuntimeError("MongoDB connection is not initialized.")
         return db["loyalty_transaction_history"]
+
+    async def get_by_identity(self, identity):
+        return await self.collection.find_one({"_id": identity})
+
+    async def pending_flight_count(self):
+        return await self._db()["loyalty_flight_events"].count_documents({"state": "AWAITING_TICKET_DATA"})
 
     async def has_redeemed_voucher(self, user_id: UUID, voucher_id: UUID) -> bool:
         record = await self.collection.find_one(
