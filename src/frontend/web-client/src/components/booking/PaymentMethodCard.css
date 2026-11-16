@@ -125,6 +125,29 @@
   letter-spacing: -0.5px;
 }
 
+.option-brand-logo.bank-logo {
+  background: #EFF6FF;
+  color: #0369A1;
+  border: 1px solid #BAE6FD;
+}
+
+.option-brand-logo.sandbox-logo {
+  background: #F1F5F9;
+  color: var(--navy);
+  border: 1px solid var(--border);
+}
+
+.recap-booking-id-pill {
+  margin-left: auto;
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-family: monospace;
+  background: var(--primary-light);
+  color: var(--primary-dark);
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+}
+
 /* Info Details */
 .option-info-col {
   flex: 1;

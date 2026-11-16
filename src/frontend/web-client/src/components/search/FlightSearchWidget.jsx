@@ -1,19 +1,22 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   ArrowLeftRight,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
   Clock3,
+  RefreshCw,
   Search,
   TicketCheck,
   Users,
 } from 'lucide-react';
 import { useSearchStore } from '../../stores/useSearchStore';
+import { useToastStore } from '../../stores/useToastStore';
 import AirportSelectModal from './AirportSelectModal';
 import PassengerPopover from './PassengerPopover';
 import DatePickerPopover from './DatePickerPopover';
 import CabinClassPopover from './CabinClassPopover';
+import { loadAirports } from './airportLoader';
 import { navigate } from '../../utils/navigation';
 import './FlightSearchWidget.css';
 
@@ -44,16 +47,47 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
     cabinClass,
     setCabinClass,
   } = useSearchStore();
+  const showToast = useToastStore((state) => state.showToast);
 
   const [activePopover, setActivePopover] = useState(null);
   const [swapRotation, setSwapRotation] = useState(0);
   const [validationError, setValidationError] = useState('');
+  const [airportsLoading, setAirportsLoading] = useState(!fromAirport || !toAirport);
+  const [airportsError, setAirportsError] = useState('');
+
+  const initAirports = useCallback(
+    async ({ force = false, notify = false } = {}) => {
+      setAirportsLoading(true);
+      setAirportsError('');
+      try {
+        await loadAirports({ force });
+      } catch (err) {
+        const msg = err?.message || 'Không thể tải danh sách sân bay.';
+        setAirportsError(msg);
+        if (notify) {
+          showToast(msg, 'error', 3500);
+        }
+      } finally {
+        setAirportsLoading(false);
+      }
+    },
+    [showToast]
+  );
+
+  useEffect(() => {
+    if (!fromAirport || !toAirport) {
+      initAirports({ force: false, notify: false });
+    } else {
+      setAirportsLoading(false);
+    }
+  }, [fromAirport, toAirport, initAirports]);
+
   const totalPassengers = passengers.adults + passengers.children + passengers.infants;
   const formattedDate = useMemo(() => formatDepartureDate(departureDate), [departureDate]);
 
   const togglePopover = (name) => {
     setValidationError('');
-    setActivePopover((current) => current === name ? null : name);
+    setActivePopover((current) => (current === name ? null : name));
   };
 
   const handleSwap = () => {
@@ -65,11 +99,15 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
   const handleFormSubmit = (event) => {
     event.preventDefault();
     if (!fromAirport || !toAirport || !departureDate) {
-      setValidationError('Vui lòng chọn đủ điểm đi, điểm đến và ngày khởi hành.');
+      const msg = 'Vui lòng chọn đủ điểm đi, điểm đến và ngày khởi hành.';
+      setValidationError(msg);
+      showToast(msg, 'error', 3000);
       return;
     }
     if (fromAirport.iataCode === toAirport.iataCode) {
-      setValidationError('Điểm đi và điểm đến phải khác nhau.');
+      const msg = 'Điểm đi và điểm đến phải khác nhau.';
+      setValidationError(msg);
+      showToast(msg, 'error', 3000);
       return;
     }
     setValidationError('');
@@ -87,6 +125,31 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
     }
   };
 
+  const renderAirportLabel = (airport, fallbackLabel) => {
+    if (airport) {
+      return (
+        <>
+          <strong>{airport.city || airport.name} ({airport.iataCode})</strong>
+          <small>{airport.name}</small>
+        </>
+      );
+    }
+    if (airportsLoading) {
+      return (
+        <>
+          <strong>Đang tải sân bay...</strong>
+          <small>Vui lòng chờ</small>
+        </>
+      );
+    }
+    return (
+      <>
+        <strong>{fallbackLabel}</strong>
+        <small>Nhấn để chọn sân bay</small>
+      </>
+    );
+  };
+
   return (
     <div className="search-widget-container">
       <div className="search-widget-card">
@@ -101,8 +164,7 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
                 onClick={() => togglePopover('from')}
               >
                 <span className="field-content">
-                  <strong>{fromAirport?.city} ({fromAirport?.iataCode})</strong>
-                  <small>{fromAirport?.name}</small>
+                  {renderAirportLabel(fromAirport, 'Chọn điểm khởi hành')}
                 </span>
               </button>
               <AirportSelectModal
@@ -131,8 +193,7 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
                 onClick={() => togglePopover('to')}
               >
                 <span className="field-content">
-                  <strong>{toAirport?.city} ({toAirport?.iataCode})</strong>
-                  <small>{toAirport?.name}</small>
+                  {renderAirportLabel(toAirport, 'Chọn điểm đến')}
                 </span>
               </button>
               <AirportSelectModal
@@ -202,7 +263,7 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
                 onClick={() => togglePopover('cabin')}
               >
                 <span className="field-content">
-                  <strong>{CABIN_LABELS[cabinClass]}</strong>
+                  <strong>{CABIN_LABELS[cabinClass] || cabinClass}</strong>
                   <small>{cabinClass === 'BUSINESS' ? 'Business' : 'Economy'}</small>
                 </span>
                 <ChevronDown
@@ -228,6 +289,20 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
         </form>
 
         {validationError && <p className="search-validation-error" role="alert">{validationError}</p>}
+
+        {airportsError && !fromAirport && !toAirport && (
+          <div className="search-validation-error" role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+            <span>{airportsError}</span>
+            <button
+              type="button"
+              onClick={() => initAirports({ force: true, notify: true })}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 700, color: 'var(--primary)', cursor: 'pointer' }}
+            >
+              <RefreshCw size={13} />
+              <span>Thử lại</span>
+            </button>
+          </div>
+        )}
 
         <div className="search-quick-bar" aria-label="Quyền lợi tìm kiếm">
           <span><CheckCircle2 size={15} />Check-in trực tuyến</span>
