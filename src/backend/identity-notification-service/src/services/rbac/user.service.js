@@ -5,6 +5,7 @@ import { tokenRepository } from '../../repositories/token.repository.js';
 import { AppError } from '../../middlewares/error.middleware.js';
 import { env } from '../../config/env.js';
 import { activityLogRepository } from '../../repositories/activityLog.repository.js';
+import { emailService } from '../notification/email.service.js';
 
 const ALGORITHM = 'aes-256-gcm';
 
@@ -53,10 +54,16 @@ const VALID_TRANSITIONS = {
  * Tuân thủ Section 3.5 và 3.6 trong APIs.md
  */
 export class UserService {
-  constructor(userRepo = userRepository, tokenRepo = tokenRepository, activityRepo = activityLogRepository) {
+  constructor(
+    userRepo = userRepository,
+    tokenRepo = tokenRepository,
+    activityRepo = activityLogRepository,
+    email = emailService
+  ) {
     this.userRepository = userRepo;
     this.tokenRepository = tokenRepo;
     this.activityLogRepository = activityRepo;
+    this.email = email;
   }
 
   async audit(actor, action, targetId, metadata = {}) {
@@ -171,12 +178,27 @@ export class UserService {
     }
 
     // Sinh OTP 6 số ngẫu nhiên
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
+    const cacheKey = `email_change:${userId}`;
+
     await this.tokenRepository.saveEmailVerificationToken(
-      `email_change:${userId}`,
-      { userId, newEmail, otp },
+      cacheKey,
+      { userId, newEmail, otp, otpHash },
       300 // 5 phút
     );
+
+    try {
+      await this.email.sendEmailChangeOtp({
+        to: newEmail,
+        fullName: user.full_name,
+        otp,
+        expiresInMinutes: 5
+      });
+    } catch (error) {
+      await this.tokenRepository.deleteEmailVerificationToken(cacheKey).catch(() => {});
+      throw error;
+    }
 
     const [namePart, domainPart] = newEmail.split('@');
     const maskedEmail = `${namePart[0]}***@${domainPart}`;
@@ -193,7 +215,14 @@ export class UserService {
     const targetOtp = (otp || code || '').trim();
     const stored = await this.tokenRepository.getEmailVerificationToken(`email_change:${userId}`);
 
-    if (!stored || stored.otp !== targetOtp) {
+    const targetOtpHash = crypto.createHash('sha256').update(targetOtp).digest('hex');
+    const hashMatches =
+      typeof stored?.otpHash === 'string' &&
+      stored.otpHash.length === targetOtpHash.length &&
+      crypto.timingSafeEqual(Buffer.from(targetOtpHash, 'utf8'), Buffer.from(stored.otpHash, 'utf8'));
+    const legacyOtpMatches = !stored?.otpHash && stored?.otp === targetOtp;
+
+    if (!stored || !targetOtp || (!hashMatches && !legacyOtpMatches)) {
       throw new AppError('Invalid or expired OTP', 422, 'BUSINESS_RULE_VIOLATION', [
         { field: 'otp', issue: 'Invalid or expired OTP' }
       ]);

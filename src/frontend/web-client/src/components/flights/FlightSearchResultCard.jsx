@@ -10,45 +10,80 @@ const AIRLINE_LOGOS = {
 };
 
 const formatMoney = (val) => {
-  if (val === undefined || val === null) return 'Liên hệ';
-  const num = typeof val === 'string' ? parseFloat(val) : val;
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return 'Không khả dụng';
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num);
+};
+
+const formatFlightTime = (raw) => {
+  if (!raw) return '--:--';
+  if (/^\d{2}:\d{2}/.test(raw)) return raw.slice(0, 5);
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return '--:--';
+  return parsed.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+};
+
+const formatDurationText = (flight) => {
+  if (flight.duration) return flight.duration;
+  const depRaw = flight.departure?.time || flight.departureTime;
+  const arrRaw = flight.arrival?.time || flight.arrivalTime;
+  const depMs = depRaw ? Date.parse(depRaw) : NaN;
+  const arrMs = arrRaw ? Date.parse(arrRaw) : NaN;
+  if (!Number.isNaN(depMs) && !Number.isNaN(arrMs) && arrMs > depMs) {
+    const totalMins = Math.round((arrMs - depMs) / 60000);
+    const hours = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    return mins > 0 ? `${hours} giờ ${mins} phút` : `${hours} giờ`;
+  }
+  return 'Bay thẳng';
+};
+
+const STATUS_LABELS = {
+  SCHEDULED: { label: 'Đúng giờ', className: '' },
+  DELAYED: { label: 'Hoãn chuyến', className: 'delayed' },
+  BOARDING: { label: 'Đang lên tàu bay', className: '' },
+  DEPARTED: { label: 'Đã cất cánh', className: 'delayed' },
+  CANCELLED: { label: 'Đã hủy', className: 'delayed' },
 };
 
 export default function FlightSearchResultCard({ flight, onSelectCabin }) {
   const [logoError, setLogoError] = useState(false);
 
-  // Chuẩn hóa dữ liệu tương thích cả API Backend và mock data
-  const flightNumber = flight.flightNumber || flight.flight_number || 'VN---';
-  const airlineCode = (flight.airline?.code || flight.airlineCode || flightNumber.substring(0, 2)).toUpperCase();
-  const airlineName = flight.airline?.name || flight.airline || 'Hãng hàng không';
+  const flightNumber = flight.flightNumber || flight.flight_number || '---';
+  const airlineCode = (
+    flight.airline?.code ||
+    flight.airlineCode ||
+    flightNumber.substring(0, 2) ||
+    ''
+  ).toUpperCase();
+  const airlineName = flight.airline?.name || flight.airlineName || airlineCode || 'Hãng hàng không';
   const airlineLogo = AIRLINE_LOGOS[airlineCode];
-  
-  // Điểm đi và đến
-  const fromCode = flight.departure?.iataCode || flight.from?.iata || 'HAN';
-  const fromCity = flight.departure?.city || flight.from?.city || 'Hà Nội';
-  const fromTime = flight.departure?.time 
-    ? (flight.departure.time.includes('T') ? flight.departure.time.split('T')[1].substring(0, 5) : flight.departure.time)
-    : flight.departureTime || '08:00';
 
-  const toCode = flight.arrival?.iataCode || flight.to?.iata || 'SGN';
-  const toCity = flight.arrival?.city || flight.to?.city || 'TP. Hồ Chí Minh';
-  const toTime = flight.arrival?.time
-    ? (flight.arrival.time.includes('T') ? flight.arrival.time.split('T')[1].substring(0, 5) : flight.arrival.time)
-    : flight.arrivalTime || '10:15';
+  const fromCode = flight.departure?.iataCode || flight.departureAirport?.iataCode || '';
+  const fromCity = flight.departure?.city || flight.departureAirport?.city || '';
+  const fromTime = formatFlightTime(flight.departure?.time || flight.departureTime);
 
-  const duration = flight.duration || '2 giờ 15 phút';
+  const toCode = flight.arrival?.iataCode || flight.arrivalAirport?.iataCode || '';
+  const toCity = flight.arrival?.city || flight.arrivalAirport?.city || '';
+  const toTime = formatFlightTime(flight.arrival?.time || flight.arrivalTime);
+
+  const duration = formatDurationText(flight);
   const flightStatus = flight.status || 'SCHEDULED';
+  const statusMeta = STATUS_LABELS[flightStatus] || { label: flightStatus, className: '' };
 
-  // Giá vé
-  const priceEconomy = flight.prices?.economy || flight.priceEconomy || 1200000;
-  const priceBusiness = flight.prices?.business || (priceEconomy * 2.8) || 3500000;
+  const priceEconomy = Number(flight.prices?.economy ?? flight.basePriceEconomy ?? flight.priceEconomy ?? 0);
+  const priceBusiness = Number(flight.prices?.business ?? flight.basePriceBusiness ?? flight.priceBusiness ?? 0);
+  const hasEconomy = Number.isFinite(priceEconomy) && priceEconomy > 0;
+  const hasBusiness = Number.isFinite(priceBusiness) && priceBusiness > 0;
 
   const getAirlineBadgeClass = (code) => {
     switch (code) {
-      case 'VJ': return 'badge-vj';
-      case 'QH': return 'badge-qh';
-      default: return 'badge-vn';
+      case 'VJ':
+        return 'badge-vj';
+      case 'QH':
+        return 'badge-qh';
+      default:
+        return 'badge-vn';
     }
   };
 
@@ -68,29 +103,27 @@ export default function FlightSearchResultCard({ flight, onSelectCabin }) {
             </div>
           ) : (
             <div className={`airline-badge-square ${getAirlineBadgeClass(airlineCode)}`}>
-              {airlineCode}
+              {airlineCode || 'AE'}
             </div>
           )}
           <span className="card-airline-name">{airlineName}</span>
           <span className="card-flight-number">({flightNumber})</span>
         </div>
         <div>
-          <span className={`flight-status-tag ${flightStatus === 'DELAYED' ? 'delayed' : ''}`}>
-            {flightStatus === 'DELAYED' ? 'Hoãn chuyến' : 'Đúng giờ'}
+          <span className={`flight-status-tag ${statusMeta.className}`}>
+            {statusMeta.label}
           </span>
         </div>
       </div>
 
       {/* Main Body: Times & Route */}
       <div className="card-body-content">
-        {/* Departure */}
         <div className="route-stop-block">
           <div className="route-stop-time">{fromTime}</div>
           <div className="route-stop-airport">{fromCode}</div>
-          <div className="route-stop-city">{fromCity}</div>
+          {fromCity && <div className="route-stop-city">{fromCity}</div>}
         </div>
 
-        {/* Flight path graphic */}
         <div className="route-path-center">
           <span className="path-duration-text">{duration}</span>
           <div className="path-line-svg">
@@ -99,17 +132,15 @@ export default function FlightSearchResultCard({ flight, onSelectCabin }) {
           <span className="path-type-text">Bay thẳng</span>
         </div>
 
-        {/* Arrival */}
         <div className="route-stop-block right">
           <div className="route-stop-time">{toTime}</div>
           <div className="route-stop-airport">{toCode}</div>
-          <div className="route-stop-city">{toCity}</div>
+          {toCity && <div className="route-stop-city">{toCity}</div>}
         </div>
       </div>
 
       {/* Card Footer: Cabin Selection & Amenities */}
       <div className="card-cabin-options-bar">
-        {/* Amenities */}
         <div className="card-amenities">
           <span className="amenity-item" title="Hành lý xách tay 7kg">
             <Luggage size={14} /> 7kg xách tay
@@ -122,9 +153,7 @@ export default function FlightSearchResultCard({ flight, onSelectCabin }) {
           </span>
         </div>
 
-        {/* Action / Cabin Price cards */}
         <div className="cabin-cta-group">
-          {/* Economy Option */}
           <div className="cabin-price-card">
             <div className="cabin-price-info">
               <span className="cabin-title">Phổ thông</span>
@@ -133,14 +162,14 @@ export default function FlightSearchResultCard({ flight, onSelectCabin }) {
             <button
               type="button"
               className="btn-choose-cabin btn-choose-economy"
+              disabled={!hasEconomy}
               onClick={() => onSelectCabin(flight, 'ECONOMY')}
             >
-              <span>Chọn vé</span>
-              <ArrowRight size={14} />
+              <span>{hasEconomy ? 'Chọn vé' : 'Hết vé'}</span>
+              {hasEconomy && <ArrowRight size={14} />}
             </button>
           </div>
 
-          {/* Business Option */}
           <div className="cabin-price-card business">
             <div className="cabin-price-info">
               <span className="cabin-title">Thương gia</span>
@@ -149,10 +178,11 @@ export default function FlightSearchResultCard({ flight, onSelectCabin }) {
             <button
               type="button"
               className="btn-choose-cabin btn-choose-business"
+              disabled={!hasBusiness}
               onClick={() => onSelectCabin(flight, 'BUSINESS')}
             >
-              <span>Chọn vé</span>
-              <ArrowRight size={14} />
+              <span>{hasBusiness ? 'Chọn vé' : 'Hết vé'}</span>
+              {hasBusiness && <ArrowRight size={14} />}
             </button>
           </div>
         </div>
@@ -160,4 +190,3 @@ export default function FlightSearchResultCard({ flight, onSelectCabin }) {
     </div>
   );
 }
-

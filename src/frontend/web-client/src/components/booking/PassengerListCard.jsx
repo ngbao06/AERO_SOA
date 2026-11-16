@@ -9,35 +9,48 @@ import './PassengerListCard.css';
 export default function PassengerListCard() {
   const searchPassengers = useSearchStore((state) => state.passengers);
   const { user, isAuthenticated } = useAuthStore();
-  const { passengers, initPassengers, savePassenger } = useBookingStore();
+  const { passengers, initPassengers, savePassenger, updatePassenger } = useBookingStore();
 
-  // State quản lý hành khách đang được mở popup điền thông tin (null hoặc index)
   const [selectedPaxIndex, setSelectedPaxIndex] = useState(null);
 
-  // Khởi tạo danh sách hành khách theo tiêu chí tìm kiếm
   useEffect(() => {
     if (searchPassengers) {
       initPassengers(searchPassengers);
     }
   }, [searchPassengers, initPassengers]);
 
-  // Nếu người dùng đã đăng nhập và hành khách 1 chưa điền, tự động nạp từ user profile
+  // Pre-fill passenger 1 from authenticated user profile using ONLY real user fields
   useEffect(() => {
-    if (isAuthenticated && user?.fullName && passengers.length > 0 && !passengers[0].isFilled) {
-      const parts = user.fullName.trim().split(' ');
-      const lastName = parts[0]?.toUpperCase() || 'NGUYEN';
-      const firstName = parts.slice(1).join(' ')?.toUpperCase() || 'BAO';
+    if (!isAuthenticated || !user || passengers.length === 0) return;
+    const firstPax = passengers[0];
+    if (firstPax.isFilled || firstPax.lastName || firstPax.firstName) return;
+
+    const fullName = (user.fullName || '').trim();
+    const parts = fullName ? fullName.split(/\s+/) : [];
+    const lastName = parts.length > 1 ? parts[0].toUpperCase() : '';
+    const firstName = parts.length > 1 ? parts.slice(1).join(' ').toUpperCase() : fullName.toUpperCase();
+    const realDob = user.dateOfBirth ? String(user.dateOfBirth).slice(0, 10) : '';
+    const realIdDoc = (user.identityDocument || '').trim().toUpperCase();
+    const realPhone = (user.phone || '').trim();
+
+    if (lastName && firstName && realDob && realIdDoc.length >= 6) {
       savePassenger(0, {
         lastName,
         firstName,
-        dateOfBirth: user.dateOfBirth || '1998-05-15',
-        identityDocument: '079200012345',
+        phone: realPhone,
+        dateOfBirth: realDob,
+        identityDocument: realIdDoc,
         title: 'MR',
       });
+    } else if (fullName || realPhone || realDob || realIdDoc) {
+      if (lastName) updatePassenger(0, 'lastName', lastName);
+      if (firstName) updatePassenger(0, 'firstName', firstName);
+      if (realPhone) updatePassenger(0, 'phone', realPhone);
+      if (realDob) updatePassenger(0, 'dateOfBirth', realDob);
+      if (realIdDoc) updatePassenger(0, 'identityDocument', realIdDoc);
     }
-  }, [isAuthenticated, user, passengers, savePassenger]);
+  }, [isAuthenticated, user, passengers, savePassenger, updatePassenger]);
 
-  // Chuẩn bị text tóm tắt số lượng hành khách cho banner (VD: "Chọn 2 Người lớn, 1 Trẻ em, 1 Em bé")
   const summaryParts = [];
   if (searchPassengers?.adults) summaryParts.push(`${searchPassengers.adults} Người lớn`);
   if (searchPassengers?.children) summaryParts.push(`${searchPassengers.children} Trẻ em`);
@@ -57,20 +70,17 @@ export default function PassengerListCard() {
 
   return (
     <div className="booking-card passenger-list-card">
-      {/* 1. Tiêu đề card */}
       <div className="card-title-row">
         <h2 className="card-heading">
           <span>Thông tin hành khách</span>
         </h2>
       </div>
 
-      {/* 2. Banner thông tin: Chọn X Người lớn, Y Trẻ em... (Chuẩn Traveloka) */}
       <div className="traveloka-info-banner">
         <Info size={16} className="info-banner-icon" />
         <span>Chọn <strong>{passengersSummaryText}</strong></span>
       </div>
 
-      {/* 3. Danh sách thẻ hành khách (Chuẩn Traveloka) */}
       <div className="traveloka-pax-list">
         {passengers.map((pax, index) => {
           const isFilled = pax.isFilled && pax.lastName && pax.firstName;
@@ -83,7 +93,6 @@ export default function PassengerListCard() {
               role="button"
               tabIndex={0}
             >
-              {/* Bên trái: Checkbox xanh nếu đã điền, icon +👤 nếu chưa điền */}
               <div className="pax-row-left">
                 {isFilled ? (
                   <div className="pax-checked-box">
@@ -95,7 +104,6 @@ export default function PassengerListCard() {
                   </div>
                 )}
 
-                {/* Tiêu đề hành khách */}
                 <div className="pax-row-info">
                   {isFilled ? (
                     <div className="pax-name-text">
@@ -112,7 +120,6 @@ export default function PassengerListCard() {
                 </div>
               </div>
 
-              {/* Bên phải: Nút "Chỉnh sửa" hoặc "Thêm chi tiết +" */}
               <div className="pax-row-right">
                 {isFilled ? (
                   <button
@@ -144,7 +151,6 @@ export default function PassengerListCard() {
         })}
       </div>
 
-      {/* 5. Component Popup điền thông tin hành khách */}
       {selectedPaxIndex !== null && (
         <PassengerInfoModal
           isOpen={selectedPaxIndex !== null}

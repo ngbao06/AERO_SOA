@@ -158,3 +158,59 @@
     transform: translateY(-4px);
   }
 }
+
+.tier-card-skeleton {
+  min-height: 310px;
+  background: linear-gradient(90deg, #e2e8f0 25%, #f8fafc 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: tierShimmer 1.4s infinite linear;
+}
+
+.loyalty-state-box {
+  margin-top: 28px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 36px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.loyalty-state-box h3 {
+  font-size: 1.08rem;
+  color: var(--navy);
+}
+
+.loyalty-state-box p {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  max-width: 520px;
+}
+
+.loyalty-state-icon {
+  color: var(--primary);
+}
+
+.loyalty-state-icon.error {
+  color: var(--danger);
+}
+
+.loyalty-state-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.btn-full {
+  width: 100%;
+}
+
+@keyframes tierShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}

@@ -1,88 +1,226 @@
-import React, { useState, useEffect } from 'react';
-import { X, Clock, CheckCircle, ShieldCheck, Copy, Check } from 'lucide-react';
-import { useBookingStore } from '../../stores/useBookingStore';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  X,
+  Clock,
+  RefreshCw,
+  ShieldCheck,
+  Copy,
+  Check,
+  ExternalLink,
+  QrCode,
+} from 'lucide-react';
+import { bookingApi } from '../../api/bookingApi';
+import { paymentApi } from '../../api/paymentApi';
 import { useToastStore } from '../../stores/useToastStore';
+import { formatVND, parseExpiryMs, PAYMENT_METHOD_LABELS } from './bookingFormatters';
 import './PaymentQrModal.css';
 
-const formatVND = (val) => {
-  if (val === undefined || val === null) return '0 ₫';
-  const num = typeof val === 'string' ? parseFloat(val) : val;
-  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num);
-};
-
-export default function PaymentQrModal({ isOpen, onClose, onPaymentSuccess, totalAmount }) {
-  const { paymentMethod, contactInfo } = useBookingStore();
+export default function PaymentQrModal({
+  isOpen,
+  onClose,
+  bookingId,
+  paymentId,
+  paymentMethod,
+  amount,
+  checkoutUrl,
+  expiresAt,
+  onPaymentConfirmed,
+  onPaymentFailed,
+  onPaymentExpired,
+}) {
   const showToast = useToastStore((state) => state.showToast);
 
-  const [secondsRemaining, setSecondsRemaining] = useState(300); // 5 phút
-  const [copiedCode, setCopiedCode] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
+  const [secondsRemaining, setSecondsRemaining] = useState(300);
+  const [copiedField, setCopiedField] = useState(null);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('Đang chờ xác nhận từ cổng thanh toán...');
+  const [qrImgError, setQrImgError] = useState(false);
 
-  // Sinh mã giao dịch duy nhất cho phiên thanh toán
-  const [transactionId] = useState(() => `AERO-${Math.floor(100000 + Math.random() * 900000)}`);
-  const [pnrCode] = useState(() => `AE${Math.random().toString(36).substring(2, 6).toUpperCase()}`);
+  const resolvedRef = useRef(false);
 
-  const isMoMo = paymentMethod === 'MOMO';
-
-  // Đếm ngược 5 phút
   useEffect(() => {
-    if (!isOpen) return;
-    setSecondsRemaining(300);
+    if (isOpen) {
+      resolvedRef.current = false;
+      setQrImgError(false);
+      setStatusMessage('Đang chờ xác nhận từ cổng thanh toán...');
+    }
+  }, [isOpen, paymentId, checkoutUrl]);
+
+  const checkStatusNow = useCallback(
+    async ({ manual = false, fromExpiry = false } = {}) => {
+      if (!isOpen || !bookingId || resolvedRef.current) return;
+      if (manual) setIsCheckingStatus(true);
+
+      try {
+        const [bookingRes, paymentRes] = await Promise.allSettled([
+          bookingApi.getBookingStatus(bookingId),
+          paymentId ? paymentApi.getPaymentStatus(paymentId) : Promise.resolve(null),
+        ]);
+
+        if (resolvedRef.current) return;
+
+        const bookingStatusData =
+          bookingRes.status === 'fulfilled' ? bookingRes.value : null;
+        const paymentStatusData =
+          paymentRes.status === 'fulfilled' ? paymentRes.value : null;
+
+        const bookingStatus = bookingStatusData?.bookingStatus;
+        const paymentStatus = paymentStatusData?.status;
+
+        if (bookingStatus === 'CONFIRMED') {
+          resolvedRef.current = true;
+          onPaymentConfirmed?.({
+            bookingId,
+            paymentId,
+            paymentMethod,
+            amount,
+          });
+          return;
+        }
+
+        if (
+          bookingStatus === 'PAYMENT_FAILED' ||
+          bookingStatus === 'CANCELLED' ||
+          paymentStatus === 'FAILED' ||
+          paymentStatus === 'CANCELLED'
+        ) {
+          resolvedRef.current = true;
+          const failReason =
+            paymentStatus === 'FAILED' || bookingStatus === 'PAYMENT_FAILED'
+              ? 'Giao dịch thanh toán không thành công. Hệ thống Saga đã tự động giải phóng ghế và hoàn trả voucher (nếu có).'
+              : 'Giao dịch đặt vé đã bị hủy và bồi hoàn bởi hệ thống.';
+          onPaymentFailed?.(failReason);
+          return;
+        }
+
+        if (bookingStatus === 'EXPIRED') {
+          resolvedRef.current = true;
+          onPaymentExpired?.('Đơn đặt chỗ đã hết thời gian giữ ghế và thanh toán 5 phút.');
+          return;
+        }
+
+        if (fromExpiry) {
+          resolvedRef.current = true;
+          onPaymentExpired?.('Phiên thanh toán 5 phút đã hết hạn.');
+          return;
+        }
+
+        if (paymentStatus === 'COMPLETED') {
+          setStatusMessage('Cổng thanh toán đã xác nhận — hệ thống đang xuất vé điện tử...');
+          if (manual) {
+            showToast('Thanh toán đã ghi nhận! Hệ thống đang hoàn tất phát hành vé...', 'info', 3000);
+          }
+        } else {
+          setStatusMessage('Đang chờ xác nhận từ cổng thanh toán...');
+          if (manual) {
+            showToast('Giao dịch đang ở trạng thái chờ thanh toán. Vui lòng hoàn tất trên cổng Sandbox.', 'info', 3000);
+          }
+        }
+      } catch (err) {
+        if (manual) {
+          showToast(err?.message || 'Không thể kiểm tra trạng thái thanh toán.', 'error', 3500);
+        }
+      } finally {
+        if (manual) setIsCheckingStatus(false);
+      }
+    },
+    [
+      isOpen,
+      bookingId,
+      paymentId,
+      paymentMethod,
+      amount,
+      onPaymentConfirmed,
+      onPaymentFailed,
+      onPaymentExpired,
+      showToast,
+    ]
+  );
+
+  // Countdown from real backend expiresAt
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const expiryMs = parseExpiryMs(expiresAt) || Date.now() + 5 * 60 * 1000;
+    const calcRemaining = () => Math.max(0, Math.floor((expiryMs - Date.now()) / 1000));
+
+    const initial = calcRemaining();
+    setSecondsRemaining(initial);
+    if (initial <= 0) {
+      checkStatusNow({ manual: false, fromExpiry: true });
+      return undefined;
+    }
 
     const timer = setInterval(() => {
-      setSecondsRemaining((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          showToast('Mã QR đã hết hiệu lực 5 phút. Vui lòng tạo lại giao dịch mới.', 'error');
-          onClose();
-          return 0;
-        }
-        return prev - 1;
-      });
+      const rem = calcRemaining();
+      setSecondsRemaining(rem);
+      if (rem <= 0) {
+        clearInterval(timer);
+        checkStatusNow({ manual: false, fromExpiry: true });
+      }
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isOpen, onClose, showToast]);
+  }, [isOpen, expiresAt, checkStatusNow]);
+
+  // Poll booking/payment status every 3s while modal is open
+  useEffect(() => {
+    if (!isOpen || !bookingId) return undefined;
+    const pollId = setInterval(() => {
+      checkStatusNow({ manual: false });
+    }, 3000);
+
+    return () => clearInterval(pollId);
+  }, [isOpen, bookingId, checkStatusNow]);
+
+  // Listen to real-time Socket.IO notification events dispatched on window
+  useEffect(() => {
+    if (!isOpen || !bookingId || typeof window === 'undefined') return undefined;
+
+    const handleAeroNotification = (event) => {
+      const detail = event?.detail;
+      if (!detail) return;
+      const matchesBooking = detail.bookingId && detail.bookingId === bookingId;
+      const matchesPayment = detail.paymentId && paymentId && detail.paymentId === paymentId;
+      if (matchesBooking || matchesPayment || detail.type === 'TicketIssued') {
+        checkStatusNow({ manual: false });
+      }
+    };
+
+    window.addEventListener('aero:notification', handleAeroNotification);
+    return () => window.removeEventListener('aero:notification', handleAeroNotification);
+  }, [isOpen, bookingId, paymentId, checkStatusNow]);
 
   if (!isOpen) return null;
 
   const minutes = Math.floor(secondsRemaining / 60);
   const seconds = secondsRemaining % 60;
+  const isMoMo = paymentMethod === 'MOMO';
+  const isBankTransfer = paymentMethod === 'BANK_TRANSFER';
+  const methodLabel = PAYMENT_METHOD_LABELS[paymentMethod] || paymentMethod;
 
-  const handleCopyOrderCode = () => {
-    navigator.clipboard?.writeText(transactionId);
-    setCopiedCode(true);
-    showToast('Đã sao chép mã đơn hàng.', 'success', 2000);
-    setTimeout(() => setCopiedCode(false), 2500);
+  const handleCopy = (field, value, label) => {
+    if (!value) return;
+    navigator.clipboard?.writeText(value);
+    setCopiedField(field);
+    showToast(`Đã sao chép ${label}.`, 'success', 2000);
   };
 
-  const handleSimulatePaymentComplete = () => {
-    setIsProcessing(true);
-    showToast('Đang kiểm tra và xác thực giao dịch qua cổng thanh toán...', 'info', 2000);
-
-    setTimeout(() => {
-      setIsProcessing(false);
-      onPaymentSuccess({
-        pnr: pnrCode,
-        transactionId,
-        paymentMethod: isMoMo ? 'Ví MoMo' : 'VNPAY-QR',
-        amount: totalAmount,
-        paidAt: new Date().toISOString(),
-        customerEmail: contactInfo.email || 'nguyenvanan@gmail.com',
-      });
-    }, 1500);
+  const handleOpenCheckoutUrl = () => {
+    if (!checkoutUrl) {
+      showToast('Chưa có liên kết thanh toán từ cổng thanh toán.', 'error');
+      return;
+    }
+    window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
   };
 
   return (
     <div className="payment-qr-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
       <div className="payment-qr-modal-card" onClick={(e) => e.stopPropagation()}>
-        {/* Header Modal */}
         <div className={`qr-modal-header ${isMoMo ? 'momo-header' : 'vnpay-header'}`}>
           <div className="qr-modal-title-col">
-            <h1 className="qr-badge-provider">
-              {isMoMo ? 'Ví điện tử MoMo' : 'Cổng VNPAY-QR'}
-            </h1>
-            <h3>Quét mã QR để thanh toán vé máy bay</h3>
+            <h1 className="qr-badge-provider">{methodLabel}</h1>
+            <h3>Hoàn tất thanh toán phiên giao dịch</h3>
           </div>
           <button
             type="button"
@@ -94,55 +232,37 @@ export default function PaymentQrModal({ isOpen, onClose, onPaymentSuccess, tota
           </button>
         </div>
 
-        {/* Nội dung chính của Modal */}
         <div className="qr-modal-body">
-          {/* Cột 1: Khung hình QR Code */}
           <div className="qr-code-frame-box">
             <div className="qr-svg-wrapper">
-              {/* SVG QR Code minh họa chuẩn chuyên nghiệp kèm logo ở trung tâm */}
-              <svg viewBox="0 0 200 200" width="180" height="180" className="qr-svg-graphic">
-                <rect width="200" height="200" fill="#FFFFFF" />
-                {/* 3 Position detection patterns (Eyes) */}
-                {/* Top-Left Eye */}
-                <rect x="15" y="15" width="45" height="45" rx="6" fill="#0C2340" />
-                <rect x="22" y="22" width="31" height="31" rx="4" fill="#FFFFFF" />
-                <rect x="29" y="29" width="17" height="17" rx="3" fill={isMoMo ? '#D82D8B' : '#005BAA'} />
-
-                {/* Top-Right Eye */}
-                <rect x="140" y="15" width="45" height="45" rx="6" fill="#0C2340" />
-                <rect x="147" y="22" width="31" height="31" rx="4" fill="#FFFFFF" />
-                <rect x="154" y="29" width="17" height="17" rx="3" fill={isMoMo ? '#D82D8B' : '#005BAA'} />
-
-                {/* Bottom-Left Eye */}
-                <rect x="15" y="140" width="45" height="45" rx="6" fill="#0C2340" />
-                <rect x="22" y="147" width="31" height="31" rx="4" fill="#FFFFFF" />
-                <rect x="29" y="154" width="17" height="17" rx="3" fill={isMoMo ? '#D82D8B' : '#005BAA'} />
-
-                {/* Data Matrix Dots Pattern */}
-                <path
-                  d="M70 20h10v10H70zm20 0h10v10H90zm20 0h10v10h-10zm-30 20h20v10H80zm30 0h10v20h-10zm-40 20h10v10H70zm30 0h20v10h-20zm-20 20h10v10H80zm30 0h10v10h-10zm-40 10h20v10H70zm50 0h10v10h-10zm-30 20h10v20H90zm20 0h20v10h-20zm-40 10h10v10H70zm50 0h10v20h-10zm-20 20h20v10h-20zm-30 0h10v10H70zm40 10h10v10h-10zm-20 0h10v10H90zm-75-65h10v10H15zm20 0h10v10H35zm20 0h10v10H55zm95-20h10v10h-10zm20 0h10v10h-10zm-30 20h10v10h-10zm20 0h20v10h-20zm-30 20h20v10h-20zm30 0h10v10h-10zm-10 20h20v10h-20zm-20 10h10v10h-10zm30 0h10v10h-10zm-20 20h10v10h-10zm20 0h10v10h-10z"
-                  fill="#1E293B"
+              {isBankTransfer && checkoutUrl && !qrImgError ? (
+                <img
+                  src={checkoutUrl}
+                  alt="Mã VietQR thanh toán"
+                  className="qr-vietqr-image"
+                  onError={() => setQrImgError(true)}
                 />
-
-                {/* Central Brand Badge */}
-                <rect x="76" y="76" width="48" height="48" rx="8" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="2" />
-                {isMoMo ? (
-                  <text x="100" y="104" textAnchor="middle" fill="#D82D8B" fontSize="11" fontWeight="900" fontFamily="sans-serif">
-                    momo
-                  </text>
-                ) : (
-                  <text x="100" y="104" textAnchor="middle" fill="#005BAA" fontSize="9.5" fontWeight="900" fontFamily="sans-serif">
-                    VNPAY
-                  </text>
-                )}
-              </svg>
+              ) : (
+                <div className="qr-sandbox-gateway-box">
+                  <QrCode size={68} className="qr-sandbox-icon" />
+                  <span className="qr-sandbox-title">{methodLabel}</span>
+                  <button
+                    type="button"
+                    className="btn-open-sandbox"
+                    onClick={handleOpenCheckoutUrl}
+                    disabled={!checkoutUrl}
+                  >
+                    <ExternalLink size={14} />
+                    <span>Mở trang Sandbox</span>
+                  </button>
+                </div>
+              )}
             </div>
 
-            {/* Bộ đếm thời gian hiệu lực QR */}
             <div className="qr-countdown-strip">
               <Clock size={14} className="qr-clock-icon" />
               <span>
-                Mã QR hết hạn sau:{' '}
+                Phiên hết hạn sau:{' '}
                 <strong>
                   {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
                 </strong>
@@ -150,82 +270,132 @@ export default function PaymentQrModal({ isOpen, onClose, onPaymentSuccess, tota
             </div>
           </div>
 
-          {/* Cột 2: Thông tin thanh toán & Hướng dẫn */}
           <div className="qr-details-frame-box">
             <div className="qr-amount-banner">
               <span className="qr-amount-label">Số tiền cần thanh toán</span>
-              <span className="qr-amount-number">{formatVND(totalAmount)}</span>
+              <span className="qr-amount-number">{formatVND(amount)}</span>
             </div>
 
             <div className="qr-meta-specs-list">
               <div className="qr-meta-row">
-                <span className="qr-meta-label">Đơn vị nhận:</span>
-                <span className="qr-meta-val">AERO AIRLINE JSC</span>
-              </div>
-              <div className="qr-meta-row">
-                <span className="qr-meta-label">Mã giao dịch:</span>
-                <span className="qr-meta-val copyable" onClick={handleCopyOrderCode} title="Bấm để sao chép">
-                  {transactionId}
-                  {copiedCode ? <Check size={14} className="copy-icon text-success" /> : <Copy size={14} className="copy-icon" />}
+                <span className="qr-meta-label">Mã giao dịch (Payment ID):</span>
+                <span
+                  className="qr-meta-val copyable"
+                  onClick={() => handleCopy('paymentId', paymentId, 'Payment ID')}
+                  title="Bấm để sao chép"
+                >
+                  {paymentId ? `${paymentId.slice(0, 12)}…` : '--'}
+                  {copiedField === 'paymentId' ? (
+                    <Check size={14} className="copy-icon text-success" />
+                  ) : (
+                    <Copy size={14} className="copy-icon" />
+                  )}
                 </span>
               </div>
+
               <div className="qr-meta-row">
-                <span className="qr-meta-label">Nội dung CK:</span>
-                <span className="qr-meta-val code-text">{pnrCode}</span>
+                <span className="qr-meta-label">Mã đặt chỗ (Booking ID):</span>
+                <span
+                  className="qr-meta-val copyable"
+                  onClick={() => handleCopy('bookingId', bookingId, 'Booking ID')}
+                  title="Bấm để sao chép"
+                >
+                  {bookingId ? `${bookingId.slice(0, 12)}…` : '--'}
+                  {copiedField === 'bookingId' ? (
+                    <Check size={14} className="copy-icon text-success" />
+                  ) : (
+                    <Copy size={14} className="copy-icon" />
+                  )}
+                </span>
               </div>
+
               <div className="qr-meta-row">
                 <span className="qr-meta-label">Cổng xử lý:</span>
-                <span className="qr-meta-val">{isMoMo ? 'Ví MoMo Pay' : 'VNPAY-QR Gateway'}</span>
+                <span className="qr-meta-val">{methodLabel}</span>
               </div>
+
+              {checkoutUrl && (
+                <div className="qr-meta-row">
+                  <span className="qr-meta-label">URL Thanh toán:</span>
+                  <span
+                    className="qr-meta-val copyable"
+                    onClick={() => handleCopy('checkoutUrl', checkoutUrl, 'Checkout URL')}
+                    title={checkoutUrl}
+                  >
+                    Sao chép liên kết
+                    {copiedField === 'checkoutUrl' ? (
+                      <Check size={14} className="copy-icon text-success" />
+                    ) : (
+                      <Copy size={14} className="copy-icon" />
+                    )}
+                  </span>
+                </div>
+              )}
             </div>
 
-            {/* Hướng dẫn thao tác */}
             <div className="qr-instructions-box">
               <div className="instruction-step">
                 <span className="step-num">1</span>
-                <span>Mở ứng dụng <strong>{isMoMo ? 'MoMo' : 'Ngân hàng / Ví VNPAY'}</strong> trên điện thoại</span>
+                <span>
+                  {isBankTransfer
+                    ? 'Quét mã VietQR bằng ứng dụng ngân hàng của bạn'
+                    : 'Bấm "Mở trang Sandbox" để thực hiện thanh toán trên cổng thanh toán'}
+                </span>
               </div>
               <div className="instruction-step">
                 <span className="step-num">2</span>
-                <span>Chọn tính năng <strong>Quét mã QR</strong> và hướng camera vào mã</span>
+                <span>
+                  Hệ thống tự động kiểm tra trạng thái mỗi 3 giây và nhận thông báo real-time qua Socket.IO
+                </span>
               </div>
               <div className="instruction-step">
                 <span className="step-num">3</span>
-                <span>Kiểm tra số tiền và bấm <strong>Xác nhận thanh toán</strong></span>
+                <span>
+                  Hoặc bấm <strong>Kiểm tra trạng thái thanh toán</strong> ngay sau khi hoàn tất
+                </span>
               </div>
+            </div>
+
+            <div className="qr-live-status-pill" aria-live="polite">
+              {statusMessage}
             </div>
           </div>
         </div>
 
-        {/* Footer Modal: Các nút bấm */}
         <div className="qr-modal-footer">
+          {checkoutUrl && (
+            <button
+              type="button"
+              className="btn-open-sandbox-footer"
+              onClick={handleOpenCheckoutUrl}
+            >
+              <ExternalLink size={16} />
+              <span>Mở cổng Sandbox</span>
+            </button>
+          )}
+
           <button
             type="button"
             className="btn-sim-paid"
-            onClick={handleSimulatePaymentComplete}
-            disabled={isProcessing}
+            onClick={() => checkStatusNow({ manual: true })}
+            disabled={isCheckingStatus}
           >
-            <CheckCircle size={18} />
-            <span>{isProcessing ? 'Đang xác thực giao dịch...' : 'Tôi đã hoàn tất thanh toán'}</span>
+            <RefreshCw size={17} className={isCheckingStatus ? 'qr-spin-icon' : ''} />
+            <span>
+              {isCheckingStatus ? 'Đang kiểm tra...' : 'Kiểm tra trạng thái thanh toán'}
+            </span>
           </button>
 
-          <button
-            type="button"
-            className="btn-cancel-qr"
-            onClick={onClose}
-            disabled={isProcessing}
-          >
-            Đổi phương thức khác
+          <button type="button" className="btn-cancel-qr" onClick={onClose}>
+            Đổi phương thức
           </button>
         </div>
 
-        {/* Chân bảo mật */}
         <div className="qr-modal-security-note">
           <ShieldCheck size={14} />
-          <span>Hệ thống tự động kích hoạt xuất vé điện tử (E-ticket) ngay sau khi cổng thanh toán xác nhận.</span>
+          <span>Vé điện tử (E-ticket) được phát hành tự động ngay sau khi cổng thanh toán gửi webhook xác nhận.</span>
         </div>
       </div>
     </div>
   );
 }
-

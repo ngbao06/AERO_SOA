@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   PlaneTakeoff,
   PlaneLanding,
@@ -6,13 +6,15 @@ import {
   Users,
   ArrowLeftRight,
   Search,
-  ChevronDown
+  ChevronDown,
 } from 'lucide-react';
 import { useSearchStore } from '../../stores/useSearchStore';
+import { useToastStore } from '../../stores/useToastStore';
 import { navigate } from '../../utils/navigation';
 import AirportSelectModal from '../search/AirportSelectModal';
 import DatePickerPopover from '../search/DatePickerPopover';
 import PassengerPopover from '../search/PassengerPopover';
+import { loadAirports } from '../search/airportLoader';
 import './FlightSearchCompactBar.css';
 
 const formatShortDate = (dateStr) => {
@@ -22,7 +24,7 @@ const formatShortDate = (dateStr) => {
     return new Intl.DateTimeFormat('vi-VN', {
       weekday: 'short',
       day: '2-digit',
-      month: '2-digit'
+      month: '2-digit',
     }).format(d);
   } catch {
     return dateStr;
@@ -40,8 +42,17 @@ export default function FlightSearchCompactBar({ onSearch }) {
     setDepartureDate,
     passengers,
   } = useSearchStore();
+  const showToast = useToastStore((state) => state.showToast);
 
   const [activePopover, setActivePopover] = useState(null);
+
+  useEffect(() => {
+    if (!fromAirport || !toAirport) {
+      loadAirports().catch(() => {
+        // Error surfaced by FlightSearchPage or AirportSelectModal
+      });
+    }
+  }, [fromAirport, toAirport]);
 
   const totalPassengers = passengers.adults + passengers.children + passengers.infants;
   const formattedDate = useMemo(() => formatShortDate(departureDate), [departureDate]);
@@ -58,9 +69,15 @@ export default function FlightSearchCompactBar({ onSearch }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     setActivePopover(null);
-    if (!fromAirport || !toAirport || !departureDate) return;
+    if (!fromAirport || !toAirport || !departureDate) {
+      showToast('Vui lòng chọn đủ điểm khởi hành, điểm đến và ngày đi.', 'error');
+      return;
+    }
+    if (fromAirport.iataCode === toAirport.iataCode) {
+      showToast('Điểm khởi hành và điểm đến phải khác nhau.', 'error');
+      return;
+    }
 
-    // Không dùng query parameters trên URL
     navigate('/flights/search/1');
     if (onSearch) {
       onSearch();
@@ -70,8 +87,7 @@ export default function FlightSearchCompactBar({ onSearch }) {
   return (
     <div className="search-compact-bar">
       <form className="search-compact-container" onSubmit={handleSubmit}>
-        
-        {/* 1. Điểm khởi hành (Tách riêng) */}
+        {/* 1. Điểm khởi hành */}
         <div className="compact-popover-anchor compact-origin-btn">
           <div
             className={`compact-field-btn origin-trigger ${activePopover === 'fromAirport' ? 'active' : ''}`}
@@ -83,7 +99,9 @@ export default function FlightSearchCompactBar({ onSearch }) {
             <div className="compact-field-content">
               <span>Điểm khởi hành</span>
               <strong>
-                {fromAirport ? `${fromAirport.city} (${fromAirport.iataCode})` : 'Chọn điểm đi'}
+                {fromAirport
+                  ? `${fromAirport.city || fromAirport.name} (${fromAirport.iataCode})`
+                  : 'Chọn điểm đi'}
               </strong>
             </div>
             <ChevronDown size={14} style={{ color: 'var(--text-muted)', marginLeft: 'auto' }} />
@@ -110,7 +128,7 @@ export default function FlightSearchCompactBar({ onSearch }) {
           <ArrowLeftRight size={14} />
         </button>
 
-        {/* 2. Điểm đến (Tách riêng) */}
+        {/* 2. Điểm đến */}
         <div className="compact-popover-anchor compact-destination-btn">
           <div
             className={`compact-field-btn destination-trigger ${activePopover === 'toAirport' ? 'active' : ''}`}
@@ -122,7 +140,9 @@ export default function FlightSearchCompactBar({ onSearch }) {
             <div className="compact-field-content">
               <span>Điểm đến</span>
               <strong>
-                {toAirport ? `${toAirport.city} (${toAirport.iataCode})` : 'Chọn điểm đến'}
+                {toAirport
+                  ? `${toAirport.city || toAirport.name} (${toAirport.iataCode})`
+                  : 'Chọn điểm đến'}
               </strong>
             </div>
             <ChevronDown size={14} style={{ color: 'var(--text-muted)', marginLeft: 'auto' }} />
@@ -193,7 +213,6 @@ export default function FlightSearchCompactBar({ onSearch }) {
           <Search size={16} />
           <span>Tìm chuyến</span>
         </button>
-
       </form>
     </div>
   );

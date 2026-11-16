@@ -7,7 +7,8 @@ import BestSellers from '../components/home/BestSellers';
 import LoyaltyOffers from '../components/home/LoyaltyOffers';
 import { X, Ticket, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useSearchStore } from '../stores/useSearchStore';
-import { MOCK_AIRPORTS } from '../data/mockData';
+import { useAuthStore } from '../stores/useAuthStore';
+import { useToastStore } from '../stores/useToastStore';
 import { flightApi } from '../api/flightApi';
 import { navigate } from '../utils/navigation';
 import './HomePage.css';
@@ -18,6 +19,9 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
   const [pnrLoading, setPnrLoading] = useState(false);
   const [pnrError, setPnrError] = useState(null);
 
+  const openAuthModal = useAuthStore((state) => state.openAuthModal);
+  const showToast = useToastStore((state) => state.showToast);
+
   useEffect(() => {
     if (!isPnrModalOpen) return undefined;
     const closeOnEscape = (event) => {
@@ -27,7 +31,9 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [isPnrModalOpen, onClosePnrModal]);
 
+  const setFromAirport = useSearchStore((state) => state.setFromAirport);
   const setToAirport = useSearchStore((state) => state.setToAirport);
+  const setDepartureDate = useSearchStore((state) => state.setDepartureDate);
   const setSelectedFlight = useSearchStore((state) => state.setSelectedFlight);
   const setCabinClass = useSearchStore((state) => state.setCabinClass);
 
@@ -35,33 +41,44 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
     navigate('/flights/search/1');
   };
 
-  // Tra cứu mã PNR
+  // Tra cứu mã PNR trực tiếp qua Gateway API (không fallback mock)
   const handlePnrLookup = async (e) => {
     e.preventDefault();
-    if (!pnrCode.trim()) return;
+    const normalizedCode = pnrCode.trim().toUpperCase();
+    if (!normalizedCode) return;
 
     setPnrLoading(true);
     setPnrError(null);
     setPnrResult(null);
 
     try {
-      const data = await flightApi.getTicketByPnr(pnrCode.trim().toUpperCase());
-      setPnrResult(data);
-    } catch {
-      // Fallback kết quả demo PNR
-      if (pnrCode.trim().toUpperCase() === 'TEST' || pnrCode.trim().length >= 4) {
-        setPnrResult({
-          ticketId: "tk-9988-demo",
-          pnrCode: pnrCode.trim().toUpperCase(),
-          flightNumber: "VN123 (Hà Nội -> TP.HCM)",
-          passenger: { fullName: "Nguyễn Văn A" },
-          cabinClass: "ECONOMY",
-          seatNumber: "14B",
-          status: "ISSUED"
-        });
-      } else {
-        setPnrError('Không tìm thấy thông tin vé với mã PNR này. Vui lòng kiểm tra lại 6 ký tự trên vé điện tử.');
+      const ticketData = await flightApi.getTicketByPnr(normalizedCode);
+      let flightDisplay = ticketData?.flightNumber || null;
+
+      if (!flightDisplay && ticketData?.flightId) {
+        try {
+          const flightDetail = await flightApi.getFlightById(ticketData.flightId);
+          if (flightDetail?.flightNumber) {
+            const depCode = flightDetail.departureAirport?.iataCode || '';
+            const arrCode = flightDetail.arrivalAirport?.iataCode || '';
+            flightDisplay = depCode && arrCode
+              ? `${flightDetail.flightNumber} (${depCode} → ${arrCode})`
+              : flightDetail.flightNumber;
+          }
+        } catch {
+          // Hiển thị flightId nếu chi tiết chuyến bay không truy xuất được
+        }
       }
+
+      setPnrResult({
+        ...ticketData,
+        flightDisplay: flightDisplay || ticketData?.flightId || 'Chưa xác định',
+      });
+    } catch (err) {
+      const status = err?.status ?? null;
+      const message = err?.message || 'Không tìm thấy thông tin vé với mã PNR này.';
+      setPnrError({ status, message });
+      showToast(message, 'error', 3500);
     } finally {
       setPnrLoading(false);
     }
@@ -70,36 +87,55 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
   return (
     <main className="homepage-main">
       <HeroBanner>
-          <FlightSearchWidget onSearchSubmit={handleSearchSubmit} />
+        <FlightSearchWidget onSearchSubmit={handleSearchSubmit} />
       </HeroBanner>
 
-      {/* 3. Welcome Voucher Banner (FR-LOY-02) */}
+      {/* Welcome Voucher Banner */}
       <WelcomeVoucher />
 
-      {/* 4. Flights Grid View (Redis TTL 60s) */}
+      {/* Flights Grid View */}
       <div id="flights-grid-anchor">
-        <FlightsGridView onSelectFlight={(flight) => {
-          setSelectedFlight(flight);
-          setCabinClass('ECONOMY');
-          navigate('/booking/seats');
-        }} />
+        <FlightsGridView
+          onSelectFlight={(flight) => {
+            if (flight.departureAirportObj) setFromAirport(flight.departureAirportObj);
+            if (flight.arrivalAirportObj) setToAirport(flight.arrivalAirportObj);
+            if (flight.departureDate) setDepartureDate(flight.departureDate);
+            setSelectedFlight(flight);
+            setCabinClass('ECONOMY');
+            navigate('/booking/passengers');
+          }}
+        />
       </div>
 
-      {/* 5. Best Sellers (Điểm đến thịnh hành) */}
-      <BestSellers onSelectDestination={(dest) => {
-        const destAirport = MOCK_AIRPORTS.find((a) => a.city === dest.city || a.city.includes(dest.city));
-        if (destAirport) setToAirport(destAirport);
-        navigate('/flights/search/1');
-      }} />
+      {/* Best Sellers (Điểm đến từ Flight Catalog) */}
+      <BestSellers
+        onSelectDestination={(airport) => {
+          if (airport?.iataCode) {
+            setToAirport(airport);
+          }
+          navigate('/flights/search/1');
+        }}
+      />
 
-      {/* 6. Loyalty Offers (Silver / Gold / Diamond & Gate Upgrade) */}
+      {/* Loyalty Offers (Silver / Gold / Diamond & Gate Upgrade) */}
       <LoyaltyOffers />
 
       {/* Quick PNR Lookup Modal */}
       {isPnrModalOpen && (
         <div className="modal-backdrop animate-fade-in" onClick={onClosePnrModal}>
-          <div className="modal-dialog pnr-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="pnr-modal-title" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className="modal-close-btn" onClick={onClosePnrModal} aria-label="Đóng cửa sổ tra cứu PNR">
+          <div
+            className="modal-dialog pnr-modal-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pnr-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close-btn"
+              onClick={onClosePnrModal}
+              aria-label="Đóng cửa sổ tra cứu PNR"
+            >
               <X size={18} />
             </button>
 
@@ -109,19 +145,19 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
               </div>
               <h3 className="pnr-modal-title" id="pnr-modal-title">Tra Cứu Mã Đặt Chỗ (PNR)</h3>
               <p className="pnr-modal-sub">
-                Nhập mã PNR 6-8 ký tự trên vé điện tử để kiểm tra lịch bay & trạng thái ghế
+                Nhập mã PNR trên vé điện tử để kiểm tra trạng thái vé &amp; thông tin ghế
               </p>
             </div>
 
             <form onSubmit={handlePnrLookup} className="pnr-search-form">
               <div className="pnr-input-group">
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   className="pnr-code-input"
                   placeholder="Ví dụ: ABC123XYZ"
                   value={pnrCode}
                   onChange={(e) => setPnrCode(e.target.value.toUpperCase())}
-                  maxLength={10}
+                  maxLength={16}
                   autoFocus
                   required
                 />
@@ -132,9 +168,23 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
             </form>
 
             {pnrError && (
-              <div className="pnr-error-box">
+              <div className="pnr-error-box" role="alert">
                 <AlertCircle size={16} />
-                <span>{pnrError}</span>
+                <div className="pnr-error-content">
+                  <span>{pnrError.message}</span>
+                  {pnrError.status === 401 && (
+                    <button
+                      type="button"
+                      className="pnr-login-link"
+                      onClick={() => {
+                        onClosePnrModal();
+                        openAuthModal('login');
+                      }}
+                    >
+                      Đăng nhập ngay
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -142,7 +192,7 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
               <div className="pnr-result-card animate-fade-in">
                 <div className="pnr-status-badge">
                   <CheckCircle2 size={16} />
-                  <span>Vé Hợp Lệ ({pnrResult.status})</span>
+                  <span>Trạng thái vé: {pnrResult.status}</span>
                 </div>
                 <div className="pnr-detail-row">
                   <span className="pnr-d-label">Mã PNR:</span>
@@ -150,15 +200,17 @@ export default function HomePage({ isPnrModalOpen, onClosePnrModal }) {
                 </div>
                 <div className="pnr-detail-row">
                   <span className="pnr-d-label">Hành khách:</span>
-                  <span className="pnr-d-val">{pnrResult.passenger?.fullName}</span>
+                  <span className="pnr-d-val">{pnrResult.passenger?.fullName || '—'}</span>
                 </div>
                 <div className="pnr-detail-row">
                   <span className="pnr-d-label">Chuyến bay:</span>
-                  <span className="pnr-d-val">{pnrResult.flightNumber || 'VN123'}</span>
+                  <span className="pnr-d-val">{pnrResult.flightDisplay}</span>
                 </div>
                 <div className="pnr-detail-row">
                   <span className="pnr-d-label">Hạng ghế / Số ghế:</span>
-                  <span className="pnr-d-val pnr-d-emphasis">{pnrResult.cabinClass} — Ghế {pnrResult.seatNumber}</span>
+                  <span className="pnr-d-val pnr-d-emphasis">
+                    {pnrResult.cabinClass} — Ghế {pnrResult.seatNumber}
+                  </span>
                 </div>
               </div>
             )}

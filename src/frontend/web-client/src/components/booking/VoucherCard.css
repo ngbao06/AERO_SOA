@@ -268,3 +268,47 @@
   }
 }
 
+.voucher-state-note {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.voucher-error-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  font-size: 0.8rem;
+  color: #B91C1C;
+  flex-wrap: wrap;
+}
+
+.voucher-error-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-voucher-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid #FCA5A5;
+  background: #FFFFFF;
+  color: #B91C1C;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-voucher-retry:hover {
+  background: #FEE2E2;
+}
+

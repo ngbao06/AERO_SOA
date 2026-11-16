@@ -88,6 +88,18 @@ export class EmailService {
     });
     return { messageId: result?.messageId || null, response: result?.response || null };
   }
+
+  async sendEmailChangeOtp({ to, fullName, otp, expiresInMinutes = 5 }) {
+    const safeName = escapeHtml(fullName || 'Passenger');
+    const safeOtp = escapeHtml(otp);
+    const result = await this.mailer({
+      to,
+      subject: 'Confirm your AERO email change',
+      text: `Hello ${fullName || 'Passenger'}, your email change verification code is ${otp}. It expires in ${expiresInMinutes} minutes.`,
+      html: `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#172033"><h1>Email change verification</h1><p>Hello ${safeName},</p><p>Your verification code is <strong style="font-size:24px;letter-spacing:4px">${safeOtp}</strong>.</p><p>This code expires in ${expiresInMinutes} minutes.</p><p>If you did not request an email change, you can ignore this email.</p></body></html>`
+    });
+    return { messageId: result?.messageId || null, response: result?.response || null };
+  }
 }
 
 export const emailService = new EmailService();

@@ -11,7 +11,7 @@
 export const BUSINESS_COLUMNS = ['A', 'C', 'D', 'G'];
 export const ECONOMY_COLUMNS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
-export const SEAT_TYPES = {
+export const SEAT_CATEGORIES = {
   BUSINESS: {
     code: 'BUSINESS',
     label: 'Hạng Thương gia',
@@ -38,39 +38,20 @@ export const SEAT_TYPES = {
   },
 };
 
-// Danh sách các ghế đã bán sẵn (Occupied / Sold)
-export const OCCUPIED_SEATS = new Set([
-  '1A', '1C', '2D', '2G',
-  '10D',
-  '11C', '11D',
-  '14C',
-  '15D', '15E',
-  '16A',
-  '18B', '18C',
-  '20A', '20F',
-  '22B', '22E',
-  '24D',
-]);
-
-// Danh sách các ghế đang bị người dùng khác khóa tạm 5 phút (Locked / Held)
-export const LOCKED_SEATS = new Set([
-  '12D', '19A', '23F'
-]);
-
 /**
  * Xác định phân loại & phụ phí của ghế dựa trên số hàng
  */
 export const getSeatCategory = (rowNumber, _colLetter) => {
   if (rowNumber <= 2) {
-    return SEAT_TYPES.BUSINESS;
+    return SEAT_CATEGORIES.BUSINESS;
   }
   if (rowNumber === 10 || rowNumber === 12) {
-    return SEAT_TYPES.EXTRA_LEGROOM;
+    return SEAT_CATEGORIES.EXTRA_LEGROOM;
   }
   if (rowNumber === 11) {
-    return SEAT_TYPES.FORWARD;
+    return SEAT_CATEGORIES.FORWARD;
   }
-  return SEAT_TYPES.STANDARD;
+  return SEAT_CATEGORIES.STANDARD;
 };
 
 /**

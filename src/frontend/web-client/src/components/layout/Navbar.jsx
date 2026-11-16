@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, ChevronDown, CircleHelp, Contact, LogOut, Menu, Plane, Receipt, RotateCcw, Ticket, User, X } from 'lucide-react';
+import { Award, ChevronDown, CircleHelp, Contact, LogOut, Menu, Plane, Receipt, RotateCcw, Sparkles, Ticket, User, X } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { navigate, useCurrentRoute } from '../../utils/navigation';
 import logoImg from '../../assets/logo.png';
@@ -14,8 +14,10 @@ export default function Navbar({ onOpenPnrModal }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const navRef = useRef(null);
 
-  // Chỉ ở trang chủ '/' mới kích hoạt background trong suốt khi ở đầu trang
   const isHome = pathname === '/';
+  const isPromotionsActive = pathname === '/promotions' || pathname === '/ads';
+  const isLoyaltyActive = pathname.startsWith('/loyalty');
+  const loyaltyPoints = loyalty?.pointsBalance ?? loyalty?.points ?? 0;
 
   useEffect(() => {
     const updateNavbar = () => setIsScrolled(window.scrollY > 12);
@@ -53,10 +55,10 @@ export default function Navbar({ onOpenPnrModal }) {
     setIsMobileMenuOpen(false);
   };
 
-  const handleLogoClick = (event) => {
+  const handleSpaNav = (to) => (event) => {
     event.preventDefault();
     closeMenus();
-    navigate('/');
+    navigate(to);
   };
 
   const handlePnrClick = () => {
@@ -73,15 +75,23 @@ export default function Navbar({ onOpenPnrModal }) {
   return (
     <header className={headerClassName} ref={navRef}>
       <div className="container navbar-container">
-        <a href="/" className="logo-link" onClick={handleLogoClick} aria-label="Về đầu trang AERO">
+        <a href="/" className="logo-link" onClick={handleSpaNav('/')} aria-label="Về đầu trang AERO">
           <img src={logoImg} alt="AERO" className="navbar-logo-img" />
         </a>
 
         <nav className="navbar-menu" aria-label="Điều hướng chính">
           <a
+            href="/promotions"
+            className={`nav-item ${isPromotionsActive ? 'active' : ''}`}
+            onClick={handleSpaNav('/promotions')}
+          >
+            <Sparkles size={16} />
+            <span>Ưu đãi &amp; Quảng cáo</span>
+          </a>
+          <a
             href="/loyalty"
-            className="nav-item"
-            onClick={(e) => { e.preventDefault(); closeMenus(); navigate('/loyalty'); }}
+            className={`nav-item ${isLoyaltyActive ? 'active' : ''}`}
+            onClick={handleSpaNav('/loyalty')}
           >
             AERO Loyalty
           </a>
@@ -98,11 +108,21 @@ export default function Navbar({ onOpenPnrModal }) {
             </button>
             {isSupportOpen && (
               <div className="support-popover" role="menu">
-                <a href="/help" className="support-popover-item" role="menuitem">
+                <a
+                  href="/help"
+                  className="support-popover-item"
+                  role="menuitem"
+                  onClick={handleSpaNav('/help')}
+                >
                   <CircleHelp size={18} />
                   <span><strong>Trợ giúp</strong><small>Câu hỏi thường gặp và hướng dẫn</small></span>
                 </a>
-                <a href="/contactus" className="support-popover-item" role="menuitem">
+                <a
+                  href="/contactus"
+                  className="support-popover-item"
+                  role="menuitem"
+                  onClick={handleSpaNav('/contactus')}
+                >
                   <Contact size={18} />
                   <span><strong>Liên hệ</strong><small>Kết nối với đội ngũ AERO</small></span>
                 </a>
@@ -128,7 +148,9 @@ export default function Navbar({ onOpenPnrModal }) {
                 <span className="user-avatar" aria-hidden="true">{user.fullName ? user.fullName[0].toUpperCase() : 'U'}</span>
                 <span className="user-meta">
                   <span className="user-name">{user.fullName || user.email}</span>
-                  <span className="user-miles">{loyalty?.points ? `${loyalty.points.toLocaleString('vi-VN')} dặm` : 'Quản lý tài khoản'}</span>
+                  <span className="user-miles">
+                    {loyaltyPoints ? `${Number(loyaltyPoints).toLocaleString('vi-VN')} điểm` : 'Quản lý tài khoản'}
+                  </span>
                 </span>
                 <ChevronDown size={16} className={isUserMenuOpen ? 'chevron-open' : ''} />
               </button>
@@ -136,13 +158,13 @@ export default function Navbar({ onOpenPnrModal }) {
                 <div className="user-dropdown-menu" role="menu">
                   <div className="dropdown-header">
                     <p className="dh-email">{user.email}</p>
-                    <p className="dh-role">Hạng {loyalty?.tier || 'SILVER'} · {(loyalty?.points || 0).toLocaleString('vi-VN')} dặm</p>
+                    <p className="dh-role">Hạng {loyalty?.tier || 'SILVER'} · {Number(loyaltyPoints).toLocaleString('vi-VN')} điểm</p>
                   </div>
                   <a
                     href="/me?menu=account"
                     className="dropdown-item"
                     role="menuitem"
-                    onClick={(e) => { e.preventDefault(); closeMenus(); navigate('/me?menu=account'); }}
+                    onClick={handleSpaNav('/me?menu=account')}
                   >
                     <User size={17} />
                     <span>Quản lý tài khoản</span>
@@ -151,7 +173,7 @@ export default function Navbar({ onOpenPnrModal }) {
                     href="/purchased"
                     className="dropdown-item"
                     role="menuitem"
-                    onClick={(e) => { e.preventDefault(); closeMenus(); navigate('/purchased'); }}
+                    onClick={handleSpaNav('/purchased')}
                   >
                     <Receipt size={17} />
                     <span>Danh sách giao dịch</span>
@@ -160,7 +182,7 @@ export default function Navbar({ onOpenPnrModal }) {
                     href="/mybooking"
                     className="dropdown-item"
                     role="menuitem"
-                    onClick={(e) => { e.preventDefault(); closeMenus(); navigate('/mybooking'); }}
+                    onClick={handleSpaNav('/mybooking')}
                   >
                     <Plane size={17} />
                     <span>Vé đã đặt</span>
@@ -169,7 +191,7 @@ export default function Navbar({ onOpenPnrModal }) {
                     href="/loyalty/points"
                     className="dropdown-item"
                     role="menuitem"
-                    onClick={(e) => { e.preventDefault(); closeMenus(); navigate('/loyalty/points'); }}
+                    onClick={handleSpaNav('/loyalty/points')}
                   >
                     <Award size={17} />
                     <span>Khách hàng thân thiết</span>
@@ -178,10 +200,10 @@ export default function Navbar({ onOpenPnrModal }) {
                     href="/payment/refund"
                     className="dropdown-item"
                     role="menuitem"
-                    onClick={(e) => { e.preventDefault(); closeMenus(); navigate('/payment/refund'); }}
+                    onClick={handleSpaNav('/payment/refund')}
                   >
                     <RotateCcw size={17} />
-                    <span>Thanh toán & Hoàn tiền</span>
+                    <span>Thanh toán &amp; Hoàn tiền</span>
                   </a>
                   <button
                     type="button"
@@ -214,21 +236,18 @@ export default function Navbar({ onOpenPnrModal }) {
 
       {isMobileMenuOpen && (
         <nav className="mobile-nav-panel" aria-label="Điều hướng di động">
-          <a
-            href="/loyalty"
-            onClick={(e) => { e.preventDefault(); closeMenus(); navigate('/loyalty'); }}
-          >
+          <a href="/promotions" onClick={handleSpaNav('/promotions')}>
+            Ưu đãi &amp; Quảng cáo
+          </a>
+          <a href="/loyalty" onClick={handleSpaNav('/loyalty')}>
             AERO Loyalty
           </a>
-          <a href="/help" onClick={closeMenus}>Trợ giúp</a>
-          <a href="/contactus" onClick={closeMenus}>Liên hệ</a>
+          <a href="/help" onClick={handleSpaNav('/help')}>Trợ giúp</a>
+          <a href="/contactus" onClick={handleSpaNav('/contactus')}>Liên hệ</a>
           <button type="button" onClick={handlePnrClick}>Tra cứu PNR</button>
           {isAuthenticated && user ? (
             <>
-              <a
-                href="/me"
-                onClick={(e) => { e.preventDefault(); closeMenus(); navigate('/me'); }}
-              >
+              <a href="/me" onClick={handleSpaNav('/me')}>
                 Quản lý tài khoản ({user.fullName || user.email})
               </a>
               <button

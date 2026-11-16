@@ -19,6 +19,12 @@
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   height: 380px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  text-align: left;
+  display: block;
+  background: #0c2340;
   transition: all var(--transition-normal);
 }
 
@@ -147,4 +153,48 @@
   .destination-card {
     height: 320px;
   }
+}
+
+.dest-img-fallback {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #0c2340 0%, #0284c7 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.25);
+  font-size: 3.5rem;
+  font-weight: 900;
+  letter-spacing: 4px;
+}
+
+.destination-skeleton {
+  cursor: default;
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: destShimmer 1.4s infinite linear;
+}
+
+.bestsellers-state-box {
+  background: var(--bg-surface);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  padding: 36px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  color: var(--text-muted);
+}
+
+.bestsellers-state-box.error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+@keyframes destShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
