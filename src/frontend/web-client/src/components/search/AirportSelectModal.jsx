@@ -1,39 +1,40 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X, Search, MapPin } from 'lucide-react';
-import { flightApi } from '../../api/flightApi';
-import { MOCK_AIRPORTS } from '../../data/mockData';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { X, Search, MapPin, AlertCircle, RefreshCw } from 'lucide-react';
+import { useToastStore } from '../../stores/useToastStore';
+import { loadAirports } from './airportLoader';
 import './AirportSelectModal.css';
 
-export default function AirportSelectModal({ isOpen, onClose, onSelect, title = "Chọn sân bay" }) {
+export default function AirportSelectModal({ isOpen, onClose, onSelect, title = 'Chọn sân bay' }) {
   const [searchTerm, setSearchTerm] = useState('');
-  const [airports, setAirports] = useState(MOCK_AIRPORTS);
-  const [isLoading, setIsLoading] = useState(false);
+  const [airports, setAirports] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
   const dropdownRef = useRef(null);
+  const showToast = useToastStore((state) => state.showToast);
 
-  // Gọi API /airports khi modal mở hoặc khi component mount
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchAirports = async () => {
+  const fetchAirports = useCallback(
+    async ({ force = false, notifyOnError = false } = {}) => {
       setIsLoading(true);
+      setError(null);
       try {
-        const data = await flightApi.getAirports();
-        if (isMounted && Array.isArray(data) && data.length > 0) {
-          setAirports(data);
-        }
+        const list = await loadAirports({ force });
+        setAirports(list);
       } catch (err) {
-        console.error('Lỗi khi tải danh sách sân bay từ API:', err);
+        const msg = err?.message || 'Không thể tải danh sách sân bay từ máy chủ.';
+        setError(msg);
+        if (notifyOnError) {
+          showToast(msg, 'error', 3500);
+        }
       } finally {
-        if (isMounted) setIsLoading(false);
+        setIsLoading(false);
       }
-    };
+    },
+    [showToast]
+  );
 
-    fetchAirports();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  useEffect(() => {
+    fetchAirports({ force: false, notifyOnError: false });
+  }, [fetchAirports]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -41,11 +42,15 @@ export default function AirportSelectModal({ isOpen, onClose, onSelect, title = 
       return;
     }
 
+    if (airports.length === 0 && !isLoading) {
+      fetchAirports({ force: true, notifyOnError: true });
+    }
+
     const handleClickOutside = (e) => {
       if (dropdownRef.current && dropdownRef.current.contains(e.target)) {
         return;
       }
-      if (e.target.closest('.airport-field')) {
+      if (e.target.closest('.airport-field') || e.target.closest('.compact-field-btn')) {
         return;
       }
       onClose();
@@ -61,7 +66,7 @@ export default function AirportSelectModal({ isOpen, onClose, onSelect, title = 
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, airports.length, isLoading, fetchAirports]);
 
   if (!isOpen) return null;
 
@@ -85,7 +90,7 @@ export default function AirportSelectModal({ isOpen, onClose, onSelect, title = 
       {/* Search Bar */}
       <div className="airport-search-wrap">
         <Search size={16} className="airport-search-icon" />
-        <input 
+        <input
           type="text"
           className="airport-search-input"
           placeholder="Tìm theo thành phố, sân bay hoặc mã IATA..."
@@ -94,9 +99,9 @@ export default function AirportSelectModal({ isOpen, onClose, onSelect, title = 
           autoFocus
         />
         {searchTerm && (
-          <button 
-            type="button" 
-            className="search-clear-btn" 
+          <button
+            type="button"
+            className="search-clear-btn"
             onClick={() => setSearchTerm('')}
             title="Xóa"
           >
@@ -108,13 +113,31 @@ export default function AirportSelectModal({ isOpen, onClose, onSelect, title = 
       {/* Airport List */}
       <div className="airport-list">
         <div className="airport-list-header">
-          <span>{searchTerm ? 'Kết quả tìm kiếm' : 'Sân bay phổ biến'}</span>
-          {isLoading && <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Đang cập nhật...</span>}
+          <span>{searchTerm ? 'Kết quả tìm kiếm' : 'Sân bay khả dụng'}</span>
+          {isLoading && <span className="airport-loading-hint">Đang tải...</span>}
         </div>
-        {filteredAirports.length > 0 ? (
+
+        {isLoading && airports.length === 0 ? (
+          <div className="airport-empty-state">
+            <p>Đang tải danh sách sân bay...</p>
+          </div>
+        ) : error && airports.length === 0 ? (
+          <div className="airport-error-state">
+            <AlertCircle size={20} className="airport-error-icon" />
+            <p>{error}</p>
+            <button
+              type="button"
+              className="btn-airport-retry"
+              onClick={() => fetchAirports({ force: true, notifyOnError: true })}
+            >
+              <RefreshCw size={14} />
+              <span>Thử lại</span>
+            </button>
+          </div>
+        ) : filteredAirports.length > 0 ? (
           filteredAirports.map((airport) => (
-            <div 
-              key={airport.id || airport.iataCode} 
+            <div
+              key={airport.id || airport.iataCode}
               className="airport-item"
               onClick={() => {
                 onSelect(airport);
@@ -126,7 +149,7 @@ export default function AirportSelectModal({ isOpen, onClose, onSelect, title = 
                   <MapPin size={16} />
                 </div>
                 <div className="airport-item-text">
-                  <p className="airport-city-name">{airport.city}</p>
+                  <p className="airport-city-name">{airport.city || airport.name}</p>
                   <p className="airport-full-name">{airport.name}</p>
                 </div>
               </div>
@@ -137,7 +160,11 @@ export default function AirportSelectModal({ isOpen, onClose, onSelect, title = 
           ))
         ) : (
           <div className="airport-empty-state">
-            <p>Không tìm thấy sân bay phù hợp với "{searchTerm}"</p>
+            <p>
+              {searchTerm
+                ? `Không tìm thấy sân bay phù hợp với "${searchTerm}"`
+                : 'Chưa có dữ liệu sân bay khả dụng.'}
+            </p>
           </div>
         )}
       </div>

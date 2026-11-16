@@ -1,70 +1,170 @@
-import React, { useState } from 'react';
-import { Ticket, Lock, CheckCircle, X, Sparkles } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Ticket, Lock, CheckCircle, X, Sparkles, RefreshCw, AlertCircle } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useToastStore } from '../../stores/useToastStore';
 import { useBookingStore } from '../../stores/useBookingStore';
+import { useSearchStore } from '../../stores/useSearchStore';
+import { loyaltyApi } from '../../api/loyaltyApi';
 import './VoucherCard.css';
 
-const SUGGESTED_VOUCHERS = [
-  { code: 'WELCOME10', title: 'WELCOME10 (Giảm 10%)', discountType: 'PERCENT', discountValue: 10 },
-  { code: 'AEROFLY50', title: 'AEROFLY50 (Giảm 50.000 ₫)', discountType: 'FIXED', discountValue: 50000 },
-  { code: 'SUMMER2026', title: 'SUMMER2026 (Giảm 100.000 ₫)', discountType: 'FIXED', discountValue: 100000 },
-];
+const VOUCHER_CODE_PATTERN = /^[A-Z0-9_-]{3,30}$/;
+
+const formatVoucherDiscountLabel = (voucher) => {
+  const val = Number(voucher?.discountValue || 0);
+  if (voucher?.discountType === 'PERCENT' || voucher?.discountType === 'PERCENTAGE') {
+    return `-${val}%`;
+  }
+  if (val >= 1000) {
+    return `-${Math.round(val / 1000)}k ₫`;
+  }
+  return `-${new Intl.NumberFormat('vi-VN').format(val)} ₫`;
+};
 
 export default function VoucherCard() {
   const { user, isAuthenticated, openAuthModal } = useAuthStore();
   const showToast = useToastStore((state) => state.showToast);
-  const { appliedVoucher, applyVoucher, removeVoucher } = useBookingStore();
+  const { appliedVoucher, applyVoucher, removeVoucher, bookingId, passengers } = useBookingStore();
+  const { selectedFlight, cabinClass } = useSearchStore();
 
   const [inputCode, setInputCode] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [vouchers, setVouchers] = useState([]);
+  const [loadingVouchers, setLoadingVouchers] = useState(false);
+  const [vouchersError, setVouchersError] = useState(null);
+  const [vouchersMeta, setVouchersMeta] = useState({ loaded: false, totalPages: 1 });
 
-  // Xử lý khi click vào card lúc chưa đăng nhập
+  const isLocked = !isAuthenticated || !user;
+
+  const fetchAvailableVouchers = useCallback(async () => {
+    if (isLocked) {
+      setVouchers([]);
+      setVouchersError(null);
+      setVouchersMeta({ loaded: false, totalPages: 1 });
+      return;
+    }
+
+    setLoadingVouchers(true);
+    setVouchersError(null);
+    try {
+      const res = await loyaltyApi.getVouchers({ page: 1, pageSize: 100 });
+      const items = Array.isArray(res) ? res : res?.items || [];
+      const nowMs = Date.now();
+      const activeItems = items.filter((v) => {
+        if (v.status && v.status !== 'AVAILABLE') return false;
+        if (v.expiresAt) {
+          const expMs = Date.parse(v.expiresAt);
+          if (!Number.isNaN(expMs) && expMs <= nowMs) return false;
+        }
+        return true;
+      });
+      setVouchers(activeItems);
+      setVouchersMeta({
+        loaded: true,
+        totalPages: Number(res?.totalPages || 1),
+      });
+    } catch (err) {
+      const msg = err?.message || 'Không thể tải danh sách voucher.';
+      setVouchers([]);
+      setVouchersError(msg);
+      setVouchersMeta({ loaded: false, totalPages: 1 });
+    } finally {
+      setLoadingVouchers(false);
+    }
+  }, [isLocked]);
+
+  useEffect(() => {
+    fetchAvailableVouchers();
+  }, [fetchAvailableVouchers]);
+
   const handleLockedClick = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    showToast('Vui lòng đăng nhập để sử dụng mã giảm giá & voucher!', 'info', 3500);
+    showToast('Vui lòng đăng nhập để xem và áp dụng mã giảm giá!', 'info', 3500);
     openAuthModal('login');
   };
 
-  const handleApply = (codeToApply) => {
+  const estimatedOrderAmount = (() => {
+    if (!selectedFlight) return undefined;
+    const totalPax = Math.max(1, passengers.length);
+    const unitPrice =
+      cabinClass === 'BUSINESS'
+        ? Number(selectedFlight.prices?.business ?? selectedFlight.basePriceBusiness ?? 0)
+        : Number(selectedFlight.prices?.economy ?? selectedFlight.basePriceEconomy ?? 0);
+    const total = unitPrice * totalPax;
+    return total > 0 ? total.toFixed(2) : undefined;
+  })();
+
+  const handleApply = async (codeToApply) => {
     const code = (codeToApply || inputCode).trim().toUpperCase();
     if (!code) {
       showToast('Vui lòng nhập mã giảm giá.', 'error');
       return;
     }
 
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      // Kiểm tra danh sách voucher hợp lệ
-      const matched = SUGGESTED_VOUCHERS.find((v) => v.code === code);
-      if (matched) {
-        applyVoucher({
-          code: matched.code,
-          discountType: matched.discountType,
-          discountValue: matched.discountValue,
-          title: matched.title,
-        });
-        showToast(`Áp dụng voucher ${matched.code} thành công!`, 'success');
-        setInputCode('');
-      } else if (code.startsWith('AERO') || code.startsWith('FLY')) {
-        // Fallback linh hoạt cho các mã voucher tự nhập khác
-        applyVoucher({
-          code,
-          discountType: 'PERCENT',
-          discountValue: 10,
-          title: `${code} (Giảm 10%)`,
-        });
-        showToast(`Áp dụng voucher ${code} thành công!`, 'success');
-        setInputCode('');
-      } else {
-        showToast('Mã voucher không tồn tại hoặc đã hết hạn sử dụng.', 'error');
-      }
-    }, 300);
-  };
+    if (!VOUCHER_CODE_PATTERN.test(code)) {
+      showToast('Mã voucher không hợp lệ (chỉ gồm chữ in hoa, số, "-" hoặc "_", từ 3-30 ký tự).', 'error');
+      return;
+    }
 
-  const isLocked = !isAuthenticated || !user;
+    if (bookingId) {
+      setApplying(true);
+      try {
+        const res = await loyaltyApi.validateVoucher({
+          code,
+          bookingId,
+          orderAmount: estimatedOrderAmount,
+        });
+        applyVoucher({
+          voucherId: res.voucherId,
+          code: res.code || code,
+          discountType: res.discountType,
+          discountValue: Number(res.discountValue || 0),
+          expiresAt: res.expiresAt,
+          pendingVerification: false,
+        });
+        showToast(`Áp dụng voucher ${res.code || code} thành công!`, 'success');
+        setInputCode('');
+      } catch (err) {
+        const msg = err?.message || 'Mã voucher không hợp lệ, đã sử dụng hoặc đã hết hạn.';
+        showToast(msg, 'error', 4000);
+      } finally {
+        setApplying(false);
+      }
+      return;
+    }
+
+    // Step 1 (before bookingId exists): match against real fetched vouchers first
+    const matched = vouchers.find((v) => v.code?.toUpperCase() === code);
+    if (matched) {
+      applyVoucher({
+        voucherId: matched.id,
+        code: matched.code,
+        discountType: matched.discountType,
+        discountValue: Number(matched.discountValue || 0),
+        expiresAt: matched.expiresAt,
+        pendingVerification: false,
+      });
+      showToast(`Đã chọn voucher ${matched.code}!`, 'success');
+      setInputCode('');
+      return;
+    }
+
+    if (vouchersMeta.loaded && vouchersMeta.totalPages <= 1) {
+      showToast('Mã voucher không tồn tại, đã hết hạn hoặc không khả dụng cho tài khoản của bạn.', 'error', 4000);
+      return;
+    }
+
+    // Fallback when voucher list is paginated >100 or temporarily unavailable:
+    // Record code cleanly for server-side verification during initiateBooking (no fake discount).
+    applyVoucher({
+      code,
+      discountType: null,
+      discountValue: 0,
+      pendingVerification: true,
+    });
+    showToast(`Đã ghi nhận mã ${code}. Hệ thống sẽ xác thực khi khởi tạo đặt vé.`, 'info', 3500);
+    setInputCode('');
+  };
 
   return (
     <div
@@ -84,25 +184,32 @@ export default function VoucherCard() {
         )}
       </div>
 
-      {/* Lớp phủ chặn và làm mờ nếu chưa đăng nhập theo đúng yêu cầu */}
       {isLocked && (
         <div className="locked-overlay" onClick={handleLockedClick} role="button" tabIndex={0}>
+          <div className="locked-overlay-content">
+            <div className="lock-icon-circle">
+              <Lock size={20} />
+            </div>
+            <strong>Đăng nhập để sử dụng Voucher</strong>
+            <p>Đăng nhập tài khoản AERO để xem ví voucher cá nhân và nhận ưu đãi giảm giá vé.</p>
+            <button type="button" className="btn-locked-login" onClick={handleLockedClick}>
+              Đăng nhập ngay
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Nội dung form voucher */}
       <div className="voucher-content-body">
-        {/* Nếu chưa áp dụng voucher */}
         {!appliedVoucher ? (
           <>
             <div className="voucher-input-group">
               <input
                 type="text"
                 className="booking-form-input voucher-field"
-                placeholder="Nhập mã voucher (VD: WELCOME10)"
+                placeholder="Nhập mã voucher của bạn"
                 value={inputCode}
                 onChange={(e) => setInputCode(e.target.value.toUpperCase())}
-                disabled={isLocked || loading}
+                disabled={isLocked || applying}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
@@ -114,51 +221,78 @@ export default function VoucherCard() {
                 type="button"
                 className="btn-apply-voucher"
                 onClick={() => handleApply()}
-                disabled={isLocked || loading}
+                disabled={isLocked || applying}
               >
-                {loading ? 'Đang kiểm tra...' : 'Áp dụng'}
+                {applying ? 'Đang kiểm tra...' : 'Áp dụng'}
               </button>
             </div>
 
-            {/* Danh sách voucher gợi ý khả dụng */}
             <div className="voucher-suggestions-block">
               <div className="suggestions-title">
                 <Sparkles size={14} />
-                <span>Mã ưu đãi gợi ý cho bạn:</span>
+                <span>Voucher khả dụng từ tài khoản của bạn:</span>
               </div>
-              <div className="voucher-chips-grid">
-                {SUGGESTED_VOUCHERS.map((v) => (
+
+              {loadingVouchers ? (
+                <p className="voucher-state-note">Đang tải danh sách voucher...</p>
+              ) : vouchersError ? (
+                <div className="voucher-error-box">
+                  <span className="voucher-error-text">
+                    <AlertCircle size={14} />
+                    <span>{vouchersError}</span>
+                  </span>
                   <button
-                    key={v.code}
                     type="button"
-                    className="voucher-chip-btn"
+                    className="btn-voucher-retry"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (isLocked) {
-                        handleLockedClick(e);
-                        return;
-                      }
-                      handleApply(v.code);
+                      fetchAvailableVouchers();
                     }}
                   >
-                    <strong>{v.code}</strong>
-                    <span>{v.discountType === 'PERCENT' ? `-${v.discountValue}%` : `-${(v.discountValue / 1000)}k ₫`}</span>
+                    <RefreshCw size={13} />
+                    <span>Thử lại</span>
                   </button>
-                ))}
-              </div>
+                </div>
+              ) : vouchers.length > 0 ? (
+                <div className="voucher-chips-grid">
+                  {vouchers.map((v) => (
+                    <button
+                      key={v.id || v.code}
+                      type="button"
+                      className="voucher-chip-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (isLocked) {
+                          handleLockedClick(e);
+                          return;
+                        }
+                        handleApply(v.code);
+                      }}
+                    >
+                      <strong>{v.code}</strong>
+                      <span>{formatVoucherDiscountLabel(v)}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="voucher-state-note">
+                  Hiện chưa có voucher khả dụng trong ví của bạn.
+                </p>
+              )}
             </div>
           </>
         ) : (
-          /* Trạng thái đã áp dụng voucher thành công */
           <div className="voucher-applied-box">
             <div className="voucher-applied-info">
               <CheckCircle size={20} className="check-applied-icon" />
               <div>
                 <strong>{appliedVoucher.code}</strong>
                 <span>
-                  {appliedVoucher.discountType === 'PERCENT'
-                    ? `Đã giảm ${appliedVoucher.discountValue}% giá vé cơ sở`
-                    : `Đã giảm ${new Intl.NumberFormat('vi-VN').format(appliedVoucher.discountValue)} ₫`}
+                  {appliedVoucher.pendingVerification
+                    ? 'Đã ghi nhận — sẽ được xác thực với máy chủ khi giữ ghế'
+                    : appliedVoucher.discountType === 'PERCENT' || appliedVoucher.discountType === 'PERCENTAGE'
+                      ? `Giảm ${appliedVoucher.discountValue}% tổng tiền vé`
+                      : `Giảm ${new Intl.NumberFormat('vi-VN').format(appliedVoucher.discountValue || 0)} ₫`}
                 </span>
               </div>
             </div>
@@ -177,4 +311,3 @@ export default function VoucherCard() {
     </div>
   );
 }
-

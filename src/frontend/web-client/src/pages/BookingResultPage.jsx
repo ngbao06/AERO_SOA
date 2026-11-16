@@ -1,47 +1,164 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle, Plane, User, QrCode, Printer, Home, Copy, Check, ArrowRight } from 'lucide-react';
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  CheckCircle,
+  XCircle,
+  Clock,
+  Plane,
+  User,
+  QrCode,
+  Printer,
+  Home,
+  Copy,
+  Check,
+  ArrowRight,
+  RefreshCw,
+  RotateCcw,
+  AlertTriangle,
+  Search,
+} from 'lucide-react';
 import BookingStepperHeader from '../components/booking/BookingStepperHeader';
+import { bookingApi } from '../api/bookingApi';
+import { flightApi } from '../api/flightApi';
+import { paymentApi } from '../api/paymentApi';
 import { useBookingStore } from '../stores/useBookingStore';
 import { useSearchStore } from '../stores/useSearchStore';
+import { useAuthStore } from '../stores/useAuthStore';
 import { useToastStore } from '../stores/useToastStore';
-import { navigate } from '../utils/navigation';
+import { useCurrentRoute, navigate } from '../utils/navigation';
+import {
+  formatVND,
+  formatTimeOnly,
+  formatFlightDate,
+  computeFlightDuration,
+  getPassengerDisplayName,
+  PAYMENT_METHOD_LABELS,
+} from '../components/booking/bookingFormatters';
 import './BookingResultPage.css';
 
-const formatVND = (val) => {
-  if (val === undefined || val === null) return '0 ₫';
-  const num = typeof val === 'string' ? parseFloat(val) : val;
-  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num);
+const normalizeQueryStatus = (raw) => {
+  if (!raw) return null;
+  const upper = String(raw).toUpperCase();
+  if (upper === 'SUCCESS' || upper === 'CONFIRMED') return 'SUCCESS';
+  if (upper === 'FAILED' || upper === 'PAYMENT_FAILED' || upper === 'CANCELLED') return 'FAILED';
+  if (upper === 'EXPIRED') return 'EXPIRED';
+  return null;
 };
 
 export default function BookingResultPage() {
-  const { bookingResult, passengers, passengerSeats, contactInfo, resetBooking } = useBookingStore();
-  const { selectedFlight, departureDate } = useSearchStore();
+  const { query } = useCurrentRoute();
+  const {
+    bookingId: storeBookingId,
+    bookingResult,
+    resultStatus,
+    resultError,
+    passengers,
+    passengerSeats,
+    contactInfo,
+    paymentMethod,
+    paymentId: storePaymentId,
+    setBookingSession,
+    setPaymentSession,
+    setSeatLock,
+    setResultState,
+    clearAllPassengerSeats,
+    resetBooking,
+  } = useBookingStore();
+  const { selectedFlight, fromAirport, toAirport, departureDate } = useSearchStore();
+  const user = useAuthStore((state) => state.user);
   const showToast = useToastStore((state) => state.showToast);
 
+  const targetBookingId =
+    query.bookingId ||
+    storeBookingId ||
+    bookingResult?.id ||
+    bookingResult?.bookingId ||
+    null;
+
+  const [loading, setLoading] = useState(Boolean(targetBookingId));
+  const [fetchError, setFetchError] = useState(null);
+  const [booking, setBooking] = useState(null);
+  const [paymentInfo, setPaymentInfo] = useState(null);
+  const [flightInfo, setFlightInfo] = useState(selectedFlight || null);
+  const [ticketDetailsMap, setTicketDetailsMap] = useState({});
   const [copiedPnr, setCopiedPnr] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
-  const pnr = bookingResult?.pnr || 'AERO88F9';
-  const transactionId = bookingResult?.transactionId || 'AERO-TX-992144';
-  const paidMethod = bookingResult?.paymentMethod || 'VNPAY-QR';
-  const totalAmount = bookingResult?.totalAmount || 3300000;
+  const loadBookingResult = useCallback(async () => {
+    if (!targetBookingId) {
+      setLoading(false);
+      return;
+    }
 
-  const flight = selectedFlight || {
-    flightNumber: 'VN-210',
-    airline: { name: 'Vietnam Airlines', code: 'VN' },
-    departure: { city: 'TP. Hồ Chí Minh', iataCode: 'SGN', time: '22:40' },
-    arrival: { city: 'Hà Nội', iataCode: 'HAN', time: '00:50' },
-    duration: '2 giờ 10 phút',
-  };
+    setLoading(true);
+    setFetchError(null);
+    try {
+      const bookingRes = await bookingApi.getBookingById(targetBookingId);
+      setBooking(bookingRes);
 
-  const handleCopyPnr = () => {
-    navigator.clipboard?.writeText(pnr);
+      const [paymentSettled, flightSettled] = await Promise.allSettled([
+        paymentApi.getBookingPayment(targetBookingId),
+        bookingRes?.flightId && (!selectedFlight || selectedFlight.id !== bookingRes.flightId)
+          ? flightApi.getFlightById(bookingRes.flightId)
+          : Promise.resolve(selectedFlight),
+      ]);
+
+      if (paymentSettled.status === 'fulfilled' && paymentSettled.value) {
+        setPaymentInfo(paymentSettled.value);
+      }
+      if (flightSettled.status === 'fulfilled' && flightSettled.value) {
+        setFlightInfo(flightSettled.value);
+      }
+
+      // Fetch individual ticket QR payload when booking is CONFIRMED
+      if (bookingRes?.status === 'CONFIRMED' && Array.isArray(bookingRes.tickets)) {
+        const missingQrTickets = bookingRes.tickets.filter((t) => t?.id && !t.qrCode);
+        if (missingQrTickets.length > 0) {
+          const qrResults = await Promise.allSettled(
+            missingQrTickets.map((t) => bookingApi.getTicketById(t.id))
+          );
+          const nextMap = {};
+          qrResults.forEach((r) => {
+            if (r.status === 'fulfilled' && r.value?.id) {
+              nextMap[r.value.id] = r.value;
+            }
+          });
+          setTicketDetailsMap(nextMap);
+        }
+      }
+    } catch (err) {
+      const msg = err?.message || 'Không thể tải thông tin kết quả đặt vé từ máy chủ.';
+      setFetchError(msg);
+      showToast(msg, 'error', 4000);
+    } finally {
+      setLoading(false);
+    }
+  }, [targetBookingId, selectedFlight, showToast]);
+
+  useEffect(() => {
+    loadBookingResult();
+  }, [loadBookingResult]);
+
+  // Resolve final status from real booking first, then URL query / store
+  const displayStatus = (() => {
+    if (booking?.status === 'CONFIRMED') return 'SUCCESS';
+    if (booking?.status === 'PAYMENT_FAILED' || booking?.status === 'CANCELLED') return 'FAILED';
+    if (booking?.status === 'EXPIRED') return 'EXPIRED';
+
+    const fromQuery = normalizeQueryStatus(query.status);
+    if (fromQuery) return fromQuery;
+    if (resultStatus) return resultStatus;
+    if (booking?.status === 'PENDING_PAYMENT') return 'PENDING';
+    return null;
+  })();
+
+  const handleCopyPnr = (pnrText) => {
+    if (!pnrText) return;
+    navigator.clipboard?.writeText(pnrText);
     setCopiedPnr(true);
     showToast('Đã sao chép mã đặt chỗ (PNR).', 'success', 2000);
-    setTimeout(() => setCopiedPnr(false), 2000);
   };
 
   const handlePrint = () => {
@@ -53,164 +170,551 @@ export default function BookingResultPage() {
     navigate('/');
   };
 
-  return (
-    <div className="booking-result-page-wrapper">
-      {/* 1. Mini Navbar: Hiển thị tiến trình 4 bước (Bước 1, 2, 3: Đã xong, Bước 4: Hoàn tất) */}
-      <BookingStepperHeader currentStep={4} />
+  const handleReselectSeats = () => {
+    clearAllPassengerSeats();
+    setBookingSession(null);
+    setPaymentSession(null);
+    setSeatLock(null);
+    setResultState(null, null);
 
-      {/* 2. Container Nội dung xác nhận vé */}
-      <div className="booking-result-main-container">
-        {/* Banner chúc mừng */}
-        <div className="result-success-hero-card">
-          <div className="hero-icon-ring">
-            <CheckCircle size={48} className="hero-check-icon" />
+    if (flightInfo?.id || selectedFlight?.id) {
+      navigate('/booking/seats');
+    } else {
+      navigate('/flights/search/1');
+    }
+  };
+
+  const handleRetryPayment = () => {
+    if (booking?.status === 'PENDING_PAYMENT') {
+      navigate('/booking/payment');
+      return;
+    }
+    handleReselectSeats();
+  };
+
+  const renderFlightSummaryCard = () => {
+    if (!flightInfo) return null;
+
+    const airlineName =
+      flightInfo.airline?.name || flightInfo.airlineName || flightInfo.airline?.code || '';
+    const depIata =
+      flightInfo.departure?.iataCode ||
+      flightInfo.departureAirport?.iataCode ||
+      fromAirport?.iataCode ||
+      '';
+    const depCity =
+      flightInfo.departure?.city ||
+      flightInfo.departureAirport?.city ||
+      fromAirport?.city ||
+      '';
+    const depTime = formatTimeOnly(flightInfo.departure?.time || flightInfo.departureTime);
+
+    const arrIata =
+      flightInfo.arrival?.iataCode ||
+      flightInfo.arrivalAirport?.iataCode ||
+      toAirport?.iataCode ||
+      '';
+    const arrCity =
+      flightInfo.arrival?.city ||
+      flightInfo.arrivalAirport?.city ||
+      toAirport?.city ||
+      '';
+    const arrTime = formatTimeOnly(flightInfo.arrival?.time || flightInfo.arrivalTime);
+
+    const flightDateStr =
+      departureDate ||
+      (flightInfo.departureTime && String(flightInfo.departureTime).includes('T')
+        ? String(flightInfo.departureTime).split('T')[0]
+        : '') ||
+      (flightInfo.departure?.time && String(flightInfo.departure.time).includes('T')
+        ? String(flightInfo.departure.time).split('T')[0]
+        : '');
+
+    const duration = computeFlightDuration(flightInfo);
+
+    return (
+      <div className="e-ticket-card">
+        <div className="e-ticket-header">
+          <div className="airline-brand-info">
+            <span className="airline-dot" />
+            <strong>
+              {airlineName ? `${airlineName} • ` : ''}
+              {flightInfo.flightNumber || '---'}
+            </strong>
           </div>
-          <h1>Đặt vé máy bay thành công!</h1>
-          <p className="hero-subtext">
-            Giao dịch thanh toán đã được xử lý thành công. Vé điện tử (E-ticket) đã được xuất và gửi tới email{' '}
-            <strong>{contactInfo.email || 'nguyenvanan@gmail.com'}</strong>.
-          </p>
+          <span
+            className={`ticket-status-badge ${
+              displayStatus === 'FAILED'
+                ? 'badge-failed'
+                : displayStatus === 'EXPIRED'
+                  ? 'badge-expired'
+                  : ''
+            }`}
+          >
+            {displayStatus === 'SUCCESS'
+              ? 'ĐÃ XUẤT VÉ (ISSUED)'
+              : displayStatus === 'FAILED'
+                ? 'ĐÃ BỒI HOÀN SAGA'
+                : displayStatus === 'EXPIRED'
+                  ? 'ĐÃ HẾT HẠN GIỮ CHỖ'
+                  : 'CHỜ THANH TOÁN'}
+          </span>
+        </div>
 
-          <div className="pnr-highlight-box">
-            <span className="pnr-tag-label">MÃ ĐẶT CHỖ (PNR)</span>
-            <div className="pnr-code-row">
-              <span className="pnr-code-value">{pnr}</span>
-              <button
-                type="button"
-                className="btn-copy-pnr"
-                onClick={handleCopyPnr}
-                title="Sao chép mã PNR"
-              >
-                {copiedPnr ? <Check size={16} className="text-success" /> : <Copy size={16} />}
-                <span>{copiedPnr ? 'Đã chép' : 'Sao chép'}</span>
+        <div className="e-ticket-flight-body">
+          <div className="flight-route-visual">
+            <div className="airport-col">
+              <span className="airport-time">{depTime}</span>
+              <span className="airport-iata">{depIata}</span>
+              {depCity && <span className="airport-city">{depCity}</span>}
+            </div>
+
+            <div className="flight-arrow-col">
+              <span className="flight-duration">{duration}</span>
+              <div className="route-arrow-line">
+                <Plane size={16} className="route-flight-icon" />
+              </div>
+              <span className="flight-type-note">Bay thẳng</span>
+            </div>
+
+            <div className="airport-col">
+              <span className="airport-time">{arrTime}</span>
+              <span className="airport-iata">{arrIata}</span>
+              {arrCity && <span className="airport-city">{arrCity}</span>}
+            </div>
+          </div>
+
+          {flightDateStr && (
+            <div className="flight-date-tag">
+              Ngày bay: <strong>{formatFlightDate(flightDateStr)}</strong>
+              {flightInfo.plane?.registrationCode
+                ? ` • Tàu bay ${flightInfo.plane.registrationCode}`
+                : ''}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  if (loading) {
+    return (
+      <div className="booking-result-page-wrapper">
+        <BookingStepperHeader currentStep={4} />
+        <div className="booking-result-main-container">
+          <div className="result-state-card">
+            <RefreshCw size={32} className="result-spin-icon" />
+            <h2>Đang tải thông tin đặt vé...</h2>
+            <p>Hệ thống đang đồng bộ dữ liệu vé điện tử và thanh toán từ máy chủ.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (fetchError) {
+    return (
+      <div className="booking-result-page-wrapper">
+        <BookingStepperHeader currentStep={4} />
+        <div className="booking-result-main-container">
+          <div className="result-state-card result-error-state" role="alert">
+            <div className="hero-icon-ring error-ring">
+              <AlertTriangle size={40} className="hero-error-icon" />
+            </div>
+            <h2>Không thể tải chi tiết đặt vé</h2>
+            <p>{fetchError}</p>
+            <div className="result-actions-strip">
+              <button type="button" className="btn btn-primary" onClick={loadBookingResult}>
+                <RefreshCw size={17} />
+                <span>Thử lại</span>
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={handleGoHome}>
+                <Home size={17} />
+                <span>Về trang chủ</span>
               </button>
             </div>
-            <span className="pnr-hint">Dùng mã này để làm thủ tục trực tuyến hoặc tại quầy sân bay</span>
           </div>
         </div>
+      </div>
+    );
+  }
 
-        {/* THẺ VÉ ĐIỆN TỬ (E-TICKET DETAILS) */}
-        <div className="e-ticket-card">
-          {/* Header vé */}
-          <div className="e-ticket-header">
-            <div className="airline-brand-info">
-              <span className="airline-dot" />
-              <strong>{flight.airline?.name || 'Vietnam Airlines'} • {flight.flightNumber || 'VN-210'}</strong>
+  if (!targetBookingId && !displayStatus && !bookingResult) {
+    return (
+      <div className="booking-result-page-wrapper">
+        <BookingStepperHeader currentStep={4} />
+        <div className="booking-result-main-container">
+          <div className="result-state-card">
+            <div className="hero-icon-ring empty-ring">
+              <Search size={36} className="hero-empty-icon" />
             </div>
-            <span className="ticket-status-badge">ĐÃ XUẤT VÉ (ISSUED)</span>
-          </div>
-
-          {/* Lộ trình bay */}
-          <div className="e-ticket-flight-body">
-            <div className="flight-route-visual">
-              <div className="airport-col">
-                <span className="airport-time">{flight.departure?.time || '22:40'}</span>
-                <span className="airport-iata">{flight.departure?.iataCode || 'SGN'}</span>
-                <span className="airport-city">{flight.departure?.city || 'TP. Hồ Chí Minh'}</span>
-              </div>
-
-              <div className="flight-arrow-col">
-                <span className="flight-duration">{flight.duration || '2h 10m'}</span>
-                <div className="route-arrow-line">
-                  <Plane size={16} className="route-flight-icon" />
-                </div>
-                <span className="flight-type-note">Bay thẳng</span>
-              </div>
-
-              <div className="airport-col">
-                <span className="airport-time">{flight.arrival?.time || '00:50'}</span>
-                <span className="airport-iata">{flight.arrival?.iataCode || 'HAN'}</span>
-                <span className="airport-city">{flight.arrival?.city || 'Hà Nội'}</span>
-              </div>
-            </div>
-
-            <div className="flight-date-tag">
-              Ngày bay:{' '}
-              <strong>
-                {departureDate
-                  ? new Date(departureDate).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })
-                  : 'Thứ Năm, 24/10/2026'}
-              </strong>{' '}
-              • Tàu bay Airbus A321
+            <h2>Chưa có thông tin đặt vé</h2>
+            <p>
+              Không tìm thấy mã đặt chỗ hoặc giao dịch gần đây. Bạn có thể tìm chuyến bay mới hoặc kiểm tra lịch sử đặt chỗ trong tài khoản.
+            </p>
+            <div className="result-actions-strip">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => navigate('/flights/search/1')}
+              >
+                <Plane size={17} />
+                <span>Tìm chuyến bay</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => navigate('/mybooking')}
+              >
+                <span>Quản lý đặt chỗ</span>
+                <ArrowRight size={16} />
+              </button>
             </div>
           </div>
+        </div>
+      </div>
+    );
+  }
 
-          {/* Danh sách hành khách & Chỗ ngồi */}
-          <div className="e-ticket-passengers-list">
-            <div className="section-label">Danh sách hành khách & Vị trí ghế ngồi:</div>
-            <div className="passengers-cards-grid">
-              {passengers.map((pax, index) => {
-                const seat = passengerSeats[pax.id];
-                const paxName = pax.firstName ? `${pax.lastName} ${pax.firstName}` : `Hành khách ${index + 1}`;
-                return (
-                  <div key={pax.id || index} className="pax-ticket-box">
-                    <div className="pax-name-row">
-                      <User size={15} className="pax-avatar-icon" />
-                      <strong>{paxName}</strong>
-                    </div>
-                    <div className="pax-seat-row">
-                      <span>Chỗ ngồi:</span>
-                      <span className="seat-code-highlight">{seat?.seatCode || '12A'}</span>
-                      {seat?.desc && <span className="seat-note">({seat.desc})</span>}
-                    </div>
+  const tickets = booking?.tickets || bookingResult?.tickets || [];
+  const pnrList = Array.from(new Set(tickets.map((t) => t?.pnrCode).filter(Boolean)));
+  const primaryPnr = pnrList.join(' • ') || '';
+  const recipientEmail = contactInfo?.email || user?.email || '';
+  const resolvedPaymentId = paymentInfo?.paymentId || storePaymentId || null;
+  const resolvedAmount =
+    booking?.totalAmount ?? paymentInfo?.amount ?? bookingResult?.totalAmount ?? 0;
+  const resolvedDiscount = Number(booking?.discountAmount ?? bookingResult?.discountAmount ?? 0);
+  const resolvedMethod = PAYMENT_METHOD_LABELS[paymentMethod] || paymentMethod;
+
+  const firstIssuedTicket = tickets.find((t) => {
+    const detailed = t?.id ? ticketDetailsMap[t.id] : null;
+    return detailed?.qrCode || t?.qrCode;
+  });
+  const sampleQrPayload = firstIssuedTicket
+    ? ticketDetailsMap[firstIssuedTicket.id]?.qrCode || firstIssuedTicket.qrCode
+    : null;
+
+  return (
+    <div className="booking-result-page-wrapper">
+      <BookingStepperHeader currentStep={4} />
+
+      <div className="booking-result-main-container">
+        {/* STATE 1: SUCCESS / CONFIRMED */}
+        {displayStatus === 'SUCCESS' && (
+          <>
+            <div className="result-success-hero-card">
+              <div className="hero-icon-ring">
+                <CheckCircle size={48} className="hero-check-icon" />
+              </div>
+              <h1>Đặt vé máy bay thành công!</h1>
+              <p className="hero-subtext">
+                Giao dịch thanh toán đã được xác thực. Vé điện tử (E-ticket) đã được phát hành
+                {recipientEmail ? (
+                  <>
+                    {' '}
+                    và gửi tới email <strong>{recipientEmail}</strong>
+                  </>
+                ) : (
+                  ''
+                )}
+                .
+              </p>
+
+              {primaryPnr && (
+                <div className="pnr-highlight-box">
+                  <span className="pnr-tag-label">MÃ ĐẶT CHỖ (PNR)</span>
+                  <div className="pnr-code-row">
+                    <span className="pnr-code-value">{primaryPnr}</span>
+                    <button
+                      type="button"
+                      className="btn-copy-pnr"
+                      onClick={() => handleCopyPnr(primaryPnr)}
+                      title="Sao chép mã PNR"
+                    >
+                      {copiedPnr ? <Check size={16} className="text-success" /> : <Copy size={16} />}
+                      <span>{copiedPnr ? 'Đã chép' : 'Sao chép'}</span>
+                    </button>
                   </div>
-                );
-              })}
+                  <span className="pnr-hint">
+                    Dùng mã này cùng giấy tờ tùy thân để làm thủ tục tại quầy check-in
+                  </span>
+                </div>
+              )}
             </div>
-          </div>
 
-          {/* Chi tiết thanh toán */}
-          <div className="e-ticket-payment-details">
-            <div className="payment-meta-row">
-              <span className="meta-label">Phương thức thanh toán:</span>
-              <span className="meta-val"><strong>{paidMethod}</strong></span>
-            </div>
-            <div className="payment-meta-row">
-              <span className="meta-label">Mã giao dịch cổng thanh toán:</span>
-              <span className="meta-val code">{transactionId}</span>
-            </div>
-            <div className="payment-meta-row">
-              <span className="meta-label">Tổng tiền đã thanh toán (Không có thuế):</span>
-              <span className="meta-val total-amount">{formatVND(totalAmount)}</span>
-            </div>
-            <div className="payment-meta-row">
-              <span className="meta-label">Trạng thái:</span>
-              <span className="meta-val text-success"><strong>Thành công • Đã xác nhận</strong></span>
-            </div>
-          </div>
+            {renderFlightSummaryCard()}
 
-          {/* E-Ticket QR Code Footer */}
-          <div className="e-ticket-qr-footer">
-            <div className="qr-preview-box">
-              <QrCode size={64} className="qr-symbol" />
-              <span>Quét mã tại quầy Check-in sân bay</span>
+            <div className="e-ticket-card">
+              <div className="e-ticket-passengers-list">
+                <div className="section-label">Danh sách hành khách & Vé điện tử:</div>
+                <div className="passengers-cards-grid">
+                  {(tickets.length > 0 ? tickets : passengers).map((item, index) => {
+                    const isTicketItem = Boolean(item?.seatNumber || item?.pnrCode || item?.ticketId);
+                    const matchedPax = passengers[index];
+                    const paxName = isTicketItem
+                      ? item.passengerName || getPassengerDisplayName(matchedPax, index)
+                      : getPassengerDisplayName(item, index);
+                    const seatCode = isTicketItem
+                      ? item.seatNumber
+                      : passengerSeats[item?.id]?.seatCode;
+                    const pnrCode = isTicketItem ? item.pnrCode : null;
+
+                    return (
+                      <div key={item?.id || index} className="pax-ticket-box">
+                        <div className="pax-name-row">
+                          <User size={15} className="pax-avatar-icon" />
+                          <strong>{paxName}</strong>
+                        </div>
+                        <div className="pax-seat-row">
+                          <span>Ghế:</span>
+                          <span className="seat-code-highlight">{seatCode || '--'}</span>
+                          {pnrCode && <span className="seat-note">PNR: {pnrCode}</span>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="e-ticket-payment-details">
+                {booking?.id && (
+                  <div className="payment-meta-row">
+                    <span className="meta-label">Mã đặt chỗ hệ thống (Booking ID):</span>
+                    <span className="meta-val code">{booking.id}</span>
+                  </div>
+                )}
+                <div className="payment-meta-row">
+                  <span className="meta-label">Phương thức thanh toán:</span>
+                  <span className="meta-val">
+                    <strong>{resolvedMethod}</strong>
+                  </span>
+                </div>
+                {resolvedPaymentId && (
+                  <div className="payment-meta-row">
+                    <span className="meta-label">Mã giao dịch thanh toán:</span>
+                    <span className="meta-val code">{resolvedPaymentId}</span>
+                  </div>
+                )}
+                {resolvedDiscount > 0 && (
+                  <div className="payment-meta-row">
+                    <span className="meta-label">Giảm giá voucher:</span>
+                    <span className="meta-val text-success">-{formatVND(resolvedDiscount)}</span>
+                  </div>
+                )}
+                <div className="payment-meta-row">
+                  <span className="meta-label">Tổng tiền đã thanh toán:</span>
+                  <span className="meta-val total-amount">{formatVND(resolvedAmount)}</span>
+                </div>
+                <div className="payment-meta-row">
+                  <span className="meta-label">Trạng thái:</span>
+                  <span className="meta-val text-success">
+                    <strong>Thành công • Đã xác nhận (CONFIRMED)</strong>
+                  </span>
+                </div>
+              </div>
+
+              <div className="e-ticket-qr-footer">
+                <div className="qr-preview-box">
+                  <QrCode size={64} className="qr-symbol" />
+                  <span>{sampleQrPayload ? 'Mã QR đã ký điện tử' : 'Quét mã tại quầy Check-in'}</span>
+                </div>
+                <div className="e-ticket-footer-text">
+                  {sampleQrPayload && (
+                    <p className="qr-signed-token-line" title={sampleQrPayload}>
+                      Chữ ký QR điện tử: <code>{sampleQrPayload.slice(0, 36)}…</code>
+                    </p>
+                  )}
+                  <p>
+                    Quý khách vui lòng có mặt tại sân bay trước giờ khởi hành ít nhất{' '}
+                    <strong>90 phút</strong> đối với chuyến bay nội địa.
+                  </p>
+                  <p>Hành lý xách tay tiêu chuẩn: 1 kiện 07kg/khách.</p>
+                </div>
+              </div>
             </div>
-            <div className="e-ticket-footer-text">
-              <p>Quý khách vui lòng có mặt tại sân bay trước giờ khởi hành ít nhất <strong>90 phút</strong> đối với chuyến bay nội địa.</p>
-              <p>Hành lý xách tay tiêu chuẩn: 1 kiện 07kg/khách.</p>
+
+            <div className="result-actions-strip">
+              <button type="button" className="btn btn-primary" onClick={handleGoHome}>
+                <Home size={18} />
+                <span>Về trang chủ</span>
+              </button>
+
+              <button type="button" className="btn btn-secondary" onClick={handlePrint}>
+                <Printer size={18} />
+                <span>In vé / Tải PDF</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => navigate('/mybooking')}
+              >
+                <span>Quản lý đặt chỗ</span>
+                <ArrowRight size={16} />
+              </button>
             </div>
-          </div>
-        </div>
+          </>
+        )}
 
-        {/* CÁC NÚT ĐIỀU HƯỚNG */}
-        <div className="result-actions-strip">
-          <button type="button" className="btn btn-primary" onClick={handleGoHome}>
-            <Home size={18} />
-            <span>Về trang chủ</span>
-          </button>
+        {/* STATE 2: FAILED / PAYMENT_FAILED / CANCELLED */}
+        {displayStatus === 'FAILED' && (
+          <>
+            <div className="result-success-hero-card result-failed-hero">
+              <div className="hero-icon-ring error-ring">
+                <XCircle size={48} className="hero-error-icon" />
+              </div>
+              <h1>Thanh toán không thành công</h1>
+              <p className="hero-subtext">
+                {resultError ||
+                  'Giao dịch thanh toán thất bại hoặc đã bị hủy. Đơn đặt chỗ chưa thể xác nhận xuất vé.'}
+              </p>
 
-          <button type="button" className="btn btn-secondary" onClick={handlePrint}>
-            <Printer size={18} />
-            <span>In vé / Tải PDF</span>
-          </button>
+              <div className="saga-compensation-box">
+                <div className="saga-comp-header">
+                  <RotateCcw size={18} />
+                  <strong>Cơ chế bồi hoàn tự động (Saga Compensation)</strong>
+                </div>
+                <ul>
+                  <li>
+                    <strong>ReleaseSeatLock:</strong> Các ghế bạn đã chọn đã được mở khóa và trả về trạng thái khả dụng.
+                  </li>
+                  <li>
+                    <strong>RestoreVoucher:</strong> Nếu bạn có áp dụng mã giảm giá/voucher, hệ thống đã hoàn lại trạng thái khả dụng cho voucher.
+                  </li>
+                  <li>
+                    Nếu phát sinh khấu trừ trễ từ cổng thanh toán, hệ thống tự động kích hoạt hoàn tiền về tài khoản nguồn.
+                  </li>
+                </ul>
+              </div>
 
-          <button type="button" className="btn btn-secondary" onClick={() => navigate('/mybooking')}>
-            <span>Quản lý đặt chỗ</span>
-            <ArrowRight size={16} />
-          </button>
-        </div>
+              {targetBookingId && (
+                <div className="result-meta-pill-row">
+                  <span>Booking ID: <code>{targetBookingId}</code></span>
+                  {booking?.sagaId && <span>Saga ID: <code>{booking.sagaId}</code></span>}
+                </div>
+              )}
+            </div>
+
+            {renderFlightSummaryCard()}
+
+            <div className="result-actions-strip">
+              <button type="button" className="btn btn-primary" onClick={handleRetryPayment}>
+                <RefreshCw size={18} />
+                <span>
+                  {booking?.status === 'PENDING_PAYMENT'
+                    ? 'Thử thanh toán lại'
+                    : 'Chọn lại ghế & Đặt lại'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => navigate('/flights/search/1')}
+              >
+                <span>Tìm chuyến bay khác</span>
+              </button>
+
+              <button type="button" className="btn btn-secondary" onClick={handleGoHome}>
+                <Home size={18} />
+                <span>Về trang chủ</span>
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* STATE 3: EXPIRED */}
+        {displayStatus === 'EXPIRED' && (
+          <>
+            <div className="result-success-hero-card result-expired-hero">
+              <div className="hero-icon-ring expired-ring">
+                <Clock size={48} className="hero-expired-icon" />
+              </div>
+              <h1>Đã hết thời gian giữ ghế 5 phút</h1>
+              <p className="hero-subtext">
+                {resultError ||
+                  'Phiên giữ chỗ và thanh toán trong 5 phút đã kết thúc trước khi giao dịch hoàn tất.'}
+              </p>
+
+              <div className="saga-compensation-box expired-comp-box">
+                <div className="saga-comp-header">
+                  <Clock size={18} />
+                  <strong>Thông tin giải phóng giữ chỗ tự động</strong>
+                </div>
+                <ul>
+                  <li>
+                    Khóa ghế tạm thời (TTL 5 phút) đã tự động hết hiệu lực để nhường chỗ cho các hành khách khác.
+                  </li>
+                  <li>
+                    Mã giảm giá/voucher gắn với phiên giữ chỗ (nếu có) đã được tự động khôi phục.
+                  </li>
+                </ul>
+              </div>
+
+              {targetBookingId && (
+                <div className="result-meta-pill-row">
+                  <span>Booking ID: <code>{targetBookingId}</code></span>
+                </div>
+              )}
+            </div>
+
+            {renderFlightSummaryCard()}
+
+            <div className="result-actions-strip">
+              <button type="button" className="btn btn-primary" onClick={handleReselectSeats}>
+                <RotateCcw size={18} />
+                <span>Chọn lại ghế</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => navigate('/flights/search/1')}
+              >
+                <span>Tìm chuyến bay khác</span>
+              </button>
+
+              <button type="button" className="btn btn-secondary" onClick={handleGoHome}>
+                <Home size={18} />
+                <span>Về trang chủ</span>
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* PENDING_PAYMENT fallback if user navigates directly to /booking/result?bookingId=... before payment */}
+        {displayStatus === 'PENDING' && (
+          <>
+            <div className="result-success-hero-card result-expired-hero">
+              <div className="hero-icon-ring expired-ring">
+                <Clock size={48} className="hero-expired-icon" />
+              </div>
+              <h1>Đơn đặt chỗ đang chờ thanh toán</h1>
+              <p className="hero-subtext">
+                Booking <code>{targetBookingId}</code> hiện đang ở trạng thái <strong>PENDING_PAYMENT</strong>. Bạn có thể tiếp tục thanh toán hoặc làm mới trạng thái.
+              </p>
+            </div>
+
+            {renderFlightSummaryCard()}
+
+            <div className="result-actions-strip">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => navigate('/booking/payment')}
+              >
+                <span>Tiếp tục thanh toán</span>
+                <ArrowRight size={16} />
+              </button>
+
+              <button type="button" className="btn btn-secondary" onClick={loadBookingResult}>
+                <RefreshCw size={17} />
+                <span>Kiểm tra lại trạng thái</span>
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
 }
-

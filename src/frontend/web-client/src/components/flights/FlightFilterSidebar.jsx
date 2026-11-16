@@ -13,12 +13,12 @@ export default function FlightFilterSidebar({
   filters,
   onChangeFilters,
   onResetFilters,
-  availableAirlines = ['VN', 'VJ', 'QH'],
+  availableAirlines = [],
+  airlineNames = {},
   airlineCounts = {},
   maxPriceLimit = 5000000,
   minPriceLimit = 500000,
 }) {
-  // Local state cho thanh trượt giá: chỉ gửi request/lọc khi nhả chuột (onMouseUp)
   const [localPrice, setLocalPrice] = useState(filters.maxPrice || maxPriceLimit);
 
   useEffect(() => {
@@ -41,12 +41,10 @@ export default function FlightFilterSidebar({
     onChangeFilters({ ...filters, departureTimeSlots: updated });
   };
 
-  // Kéo thanh trượt: chỉ cập nhật hiển thị số tiền tạm thời
   const handlePriceDrag = (e) => {
     setLocalPrice(Number(e.target.value));
   };
 
-  // Nhả chuột hoặc kết thúc chạm: gửi request lọc
   const handlePriceCommit = () => {
     onChangeFilters({ ...filters, maxPrice: localPrice });
   };
@@ -61,7 +59,6 @@ export default function FlightFilterSidebar({
 
   return (
     <aside className="filter-sidebar-wrapper">
-      {/* Header cố định trên đỉnh của sidebar */}
       <div className="filter-sidebar-header">
         <div className="filter-sidebar-title">
           <Filter size={18} />
@@ -80,38 +77,38 @@ export default function FlightFilterSidebar({
         </button>
       </div>
 
-      {/* Nội dung lọc cuộn bên dưới và ẩn khi kéo quá header */}
       <div className="filter-scrollable-body">
-        
-        {/* 1. Hãng hàng không (Không check ô nào -> trả rỗng) */}
+        {/* 1. Hãng hàng không */}
         <div className="filter-section-block">
           <div className="filter-section-title">
             <span>Hãng hàng không</span>
           </div>
-          {availableAirlines.map((code) => {
-            const names = {
-              VN: 'Vietnam Airlines',
-              VJ: 'Vietjet Air',
-              QH: 'Bamboo Airways',
-            };
-            const isChecked = (filters.airlines || []).includes(code);
-            const count = airlineCounts[code] || 0;
+          {availableAirlines.length === 0 ? (
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              Chưa có hãng bay trong kết quả
+            </p>
+          ) : (
+            availableAirlines.map((code) => {
+              const isChecked = (filters.airlines || []).includes(code);
+              const count = airlineCounts[code] || 0;
+              const name = airlineNames[code] || code;
 
-            return (
-              <label key={code} className="filter-checkbox-row">
-                <div className="filter-checkbox-left">
-                  <input
-                    type="checkbox"
-                    checked={isChecked}
-                    onChange={() => handleAirlineToggle(code)}
-                  />
-                  <span className="filter-airline-code">{code}</span>
-                  <span>{names[code] || code}</span>
-                </div>
-                <span className="filter-row-count">({count})</span>
-              </label>
-            );
-          })}
+              return (
+                <label key={code} className="filter-checkbox-row">
+                  <div className="filter-checkbox-left">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => handleAirlineToggle(code)}
+                    />
+                    <span className="filter-airline-code">{code}</span>
+                    <span>{name}</span>
+                  </div>
+                  <span className="filter-row-count">({count})</span>
+                </label>
+              );
+            })
+          )}
         </div>
 
         {/* 2. Giờ cất cánh */}
@@ -138,7 +135,7 @@ export default function FlightFilterSidebar({
           </div>
         </div>
 
-        {/* 3. Khoảng giá tối đa (Chỉ gửi request khi nhả chuột onMouseUp / onTouchEnd) */}
+        {/* 3. Khoảng giá tối đa */}
         <div className="filter-section-block">
           <div className="filter-section-title">
             <span>Khoảng giá tối đa</span>
@@ -148,9 +145,9 @@ export default function FlightFilterSidebar({
               type="range"
               className="price-slider-input"
               min={minPriceLimit}
-              max={maxPriceLimit}
+              max={Math.max(minPriceLimit, maxPriceLimit)}
               step={100000}
-              value={localPrice}
+              value={Math.min(Math.max(localPrice, minPriceLimit), Math.max(minPriceLimit, maxPriceLimit))}
               onChange={handlePriceDrag}
               onMouseUp={handlePriceCommit}
               onTouchEnd={handlePriceCommit}
@@ -201,7 +198,6 @@ export default function FlightFilterSidebar({
             </div>
           </label>
         </div>
-
       </div>
     </aside>
   );

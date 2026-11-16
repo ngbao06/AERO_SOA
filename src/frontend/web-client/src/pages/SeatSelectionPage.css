@@ -297,3 +297,59 @@
     padding-bottom: 16px;
   }
 }
+
+.seat-state-card,
+.seatmap-loading-box,
+.seatmap-error-box {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 48px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+}
+
+.seatmap-error-box {
+  border-color: #FECACA;
+  color: var(--danger);
+}
+
+.seatmap-error-box p {
+  color: var(--text-muted);
+  max-width: 440px;
+}
+
+.seat-state-icon-circle {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--primary-light);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.seat-state-card h2,
+.seatmap-error-box h3 {
+  color: var(--navy);
+  font-weight: 800;
+}
+
+.seatmap-spin-icon {
+  color: var(--primary);
+  animation: seatSpin 1s linear infinite;
+}
+
+@keyframes seatSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

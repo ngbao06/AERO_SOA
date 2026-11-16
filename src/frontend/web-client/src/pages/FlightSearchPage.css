@@ -195,6 +195,9 @@
 }
 
 .btn-empty-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   padding: 10px 22px;
   border-radius: var(--radius-pill);
   background: var(--primary);
@@ -205,6 +208,15 @@
   cursor: pointer;
   margin-top: 8px;
   transition: all var(--transition-fast);
+}
+
+.empty-state-icon-circle.error-icon-circle {
+  background: #FEF2F2;
+  color: var(--danger);
+}
+
+.results-error-card {
+  border-color: #FECACA;
 }
 
 .btn-empty-reset:hover {

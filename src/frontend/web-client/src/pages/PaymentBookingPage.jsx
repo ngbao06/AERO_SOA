@@ -1,94 +1,372 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Plane, ArrowLeft } from 'lucide-react';
 import BookingStepperHeader from '../components/booking/BookingStepperHeader';
 import PaymentMethodCard from '../components/booking/PaymentMethodCard';
 import PaymentSummaryCard from '../components/booking/PaymentSummaryCard';
 import PaymentQrModal from '../components/booking/PaymentQrModal';
+import SeatLockCountdown from '../components/booking/SeatLockCountdown';
+import { bookingApi } from '../api/bookingApi';
+import { paymentApi } from '../api/paymentApi';
 import { useSearchStore } from '../stores/useSearchStore';
 import { useBookingStore } from '../stores/useBookingStore';
+import { useAuthStore } from '../stores/useAuthStore';
 import { useToastStore } from '../stores/useToastStore';
 import { navigate } from '../utils/navigation';
+import {
+  formatPassengersForContract,
+  parseExpiryMs,
+} from '../components/booking/bookingFormatters';
 import './PaymentBookingPage.css';
 
+const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export default function PaymentBookingPage() {
-  const { selectedFlight, cabinClass } = useSearchStore();
-  const { passengers, passengerSeats, appliedVoucher, setBookingResult } = useBookingStore();
+  const { selectedFlight } = useSearchStore();
+  const {
+    passengers,
+    passengerSeats,
+    appliedVoucher,
+    bookingId,
+    paymentId,
+    checkoutUrl,
+    paymentMethod,
+    lockExpiresAt,
+    setBookingSession,
+    setPaymentSession,
+    setBookingResult,
+    setResultState,
+    clearAllPassengerSeats,
+  } = useBookingStore();
+  const { user, isAuthenticated, openAuthModal } = useAuthStore();
   const showToast = useToastStore((state) => state.showToast);
 
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [activePaymentMethod, setActivePaymentMethod] = useState(null);
+  const [paymentAmount, setPaymentAmount] = useState(null);
+  const [authoritativeBooking, setAuthoritativeBooking] = useState(null);
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
-  // Tính tổng tiền thanh toán để truyền vào Modal QR (KHÔNG CÓ THUẾ)
-  const totalPassengers = Math.max(1, passengers.length);
-  const isBusiness = cabinClass === 'BUSINESS';
-  const singleTicketPrice = isBusiness
-    ? (selectedFlight?.prices?.business || 3500000)
-    : (selectedFlight?.prices?.economy || selectedFlight?.priceEconomy || 1650000);
+  const navigateToResult = useCallback(
+    (statusParam, resultState, errorMsg, targetBookingId) => {
+      setIsQrModalOpen(false);
+      setResultState(resultState, errorMsg || null);
+      const idQuery = targetBookingId ? `&bookingId=${encodeURIComponent(targetBookingId)}` : '';
+      navigate(`/booking/result?status=${statusParam}${idQuery}`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [setResultState]
+  );
 
-  const subtotalTickets = singleTicketPrice * totalPassengers;
+  // Sync authoritative booking status & pricing when entering PaymentBookingPage with an existing bookingId
+  useEffect(() => {
+    if (!bookingId) return;
+    let cancelled = false;
 
-  let totalSeatFee = 0;
-  Object.values(passengerSeats).forEach((seat) => {
-    if (seat?.fee) totalSeatFee += seat.fee;
-  });
+    const syncBooking = async () => {
+      try {
+        const bookingData = await bookingApi.getBookingById(bookingId);
+        if (cancelled || !bookingData) return;
 
-  let discountAmount = 0;
-  if (appliedVoucher) {
-    if (appliedVoucher.discountType === 'PERCENT') {
-      discountAmount = Math.round((subtotalTickets * appliedVoucher.discountValue) / 100);
-    } else {
-      discountAmount = appliedVoucher.discountValue || 0;
+        setAuthoritativeBooking(bookingData);
+        setBookingSession(bookingData);
+
+        if (bookingData.status === 'CONFIRMED') {
+          navigateToResult('success', 'SUCCESS', null, bookingId);
+          return;
+        }
+        if (bookingData.status === 'PAYMENT_FAILED' || bookingData.status === 'CANCELLED') {
+          navigateToResult(
+            'failed',
+            'FAILED',
+            'Đơn đặt chỗ không thể thanh toán hoặc mã ưu đãi không hợp lệ. Hệ thống đã hoàn trả ghế.',
+            bookingId
+          );
+          return;
+        }
+        if (bookingData.status === 'EXPIRED') {
+          navigateToResult(
+            'expired',
+            'EXPIRED',
+            'Đã hết thời gian giữ chỗ 5 phút.',
+            bookingId
+          );
+        }
+      } catch {
+        // Non-fatal on mount; handled explicitly on payment creation
+      }
+    };
+
+    syncBooking();
+    return () => {
+      cancelled = true;
+    };
+  }, [bookingId, setBookingSession, navigateToResult]);
+
+  // Listen to Socket.IO notifications even while PaymentQrModal is closed
+  useEffect(() => {
+    if (!bookingId || typeof window === 'undefined') return undefined;
+
+    const handleNotification = async (event) => {
+      const detail = event?.detail;
+      if (!detail) return;
+      if (detail.bookingId === bookingId || detail.type === 'TicketIssued') {
+        try {
+          const statusRes = await bookingApi.getBookingStatus(bookingId);
+          if (statusRes?.bookingStatus === 'CONFIRMED') {
+            navigateToResult('success', 'SUCCESS', null, bookingId);
+          } else if (
+            statusRes?.bookingStatus === 'PAYMENT_FAILED' ||
+            statusRes?.bookingStatus === 'CANCELLED'
+          ) {
+            navigateToResult('failed', 'FAILED', 'Giao dịch thanh toán thất bại.', bookingId);
+          } else if (statusRes?.bookingStatus === 'EXPIRED') {
+            navigateToResult('expired', 'EXPIRED', 'Đã hết thời gian giữ chỗ 5 phút.', bookingId);
+          }
+        } catch {
+          // Ignored
+        }
+      }
+    };
+
+    window.addEventListener('aero:notification', handleNotification);
+    return () => window.removeEventListener('aero:notification', handleNotification);
+  }, [bookingId, navigateToResult]);
+
+  const handleTimerExpire = useCallback(async () => {
+    const state = useBookingStore.getState();
+    const activeBookingId = state.bookingId;
+    if (activeBookingId) {
+      try {
+        const statusRes = await bookingApi.getBookingStatus(activeBookingId);
+        if (statusRes?.bookingStatus === 'CONFIRMED') {
+          navigateToResult('success', 'SUCCESS', null, activeBookingId);
+          return;
+        }
+      } catch {
+        // Proceed to expired state
+      }
     }
+    if (state.seatLockId) {
+      await bookingApi.releaseSeatLock(state.seatLockId).catch(() => {});
+    }
+    clearAllPassengerSeats();
+    navigateToResult(
+      'expired',
+      'EXPIRED',
+      'Đã hết thời gian giữ ghế và thanh toán 5 phút.',
+      activeBookingId
+    );
+  }, [clearAllPassengerSeats, navigateToResult]);
+
+  const handleConfirmPayment = async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('aero_access_token') : null;
+    if (!isAuthenticated || !user || !token) {
+      showToast('Vui lòng đăng nhập để thực hiện thanh toán.', 'info', 3500);
+      openAuthModal('login');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      let currentBookingId = bookingId;
+
+      // 1. Call initiateBooking if bookingId hasn't been created yet
+      if (!currentBookingId) {
+        if (!selectedFlight?.id) {
+          showToast('Thiếu thông tin chuyến bay. Vui lòng chọn lại chuyến bay.', 'error');
+          navigate('/flights/search/1');
+          return;
+        }
+
+        const seatNumbers = passengers.map((p) => passengerSeats[p.id]?.seatCode).filter(Boolean);
+        if (seatNumbers.length !== passengers.length) {
+          showToast('Vui lòng chọn đủ ghế cho hành khách trước khi thanh toán.', 'error');
+          navigate('/booking/seats');
+          return;
+        }
+
+        const initiated = await bookingApi.initiateBooking({
+          flightId: selectedFlight.id,
+          seatNumbers,
+          passengers: formatPassengersForContract(passengers),
+          voucherCode: appliedVoucher?.code || undefined,
+        });
+
+        currentBookingId = initiated.id || initiated.bookingId;
+        setBookingSession(initiated);
+        setBookingResult({ ...initiated, flight: selectedFlight });
+        setAuthoritativeBooking(initiated);
+      }
+
+      // 2. If a voucher is attached, ensure Saga finished ApplyVoucherCommand before creating Payment
+      let statusSnapshot = await bookingApi.getBookingStatus(currentBookingId);
+      if (appliedVoucher?.code && statusSnapshot?.currentStep === 'SEATS_LOCKED') {
+        for (let attempt = 0; attempt < 8; attempt++) {
+          await waitMs(350);
+          statusSnapshot = await bookingApi.getBookingStatus(currentBookingId);
+          if (
+            statusSnapshot?.currentStep !== 'SEATS_LOCKED' ||
+            statusSnapshot?.bookingStatus !== 'PENDING_PAYMENT'
+          ) {
+            break;
+          }
+        }
+      }
+
+      if (statusSnapshot?.bookingStatus === 'CONFIRMED') {
+        navigateToResult('success', 'SUCCESS', null, currentBookingId);
+        return;
+      }
+      if (
+        statusSnapshot?.bookingStatus === 'PAYMENT_FAILED' ||
+        statusSnapshot?.bookingStatus === 'CANCELLED'
+      ) {
+        navigateToResult(
+          'failed',
+          'FAILED',
+          'Áp dụng mã giảm giá hoặc khởi tạo đặt chỗ không thành công. Ghế đã được mở khóa.',
+          currentBookingId
+        );
+        return;
+      }
+      if (statusSnapshot?.bookingStatus === 'EXPIRED') {
+        navigateToResult('expired', 'EXPIRED', 'Đã hết thời gian giữ ghế 5 phút.', currentBookingId);
+        return;
+      }
+
+      const freshBooking = await bookingApi.getBookingById(currentBookingId);
+      setAuthoritativeBooking(freshBooking);
+      setBookingSession(freshBooking);
+
+      // 3. Reuse active payment session only if same method & unexpired; otherwise createPayment
+      const existingExpiryMs = parseExpiryMs(lockExpiresAt);
+      const canReusePayment =
+        paymentId &&
+        checkoutUrl &&
+        activePaymentMethod === paymentMethod &&
+        (!existingExpiryMs || existingExpiryMs > Date.now());
+
+      if (!canReusePayment) {
+        const paymentRes = await paymentApi.createPayment({
+          bookingId: currentBookingId,
+          method: paymentMethod,
+        });
+
+        setPaymentSession(paymentRes);
+        setActivePaymentMethod(paymentRes.method || paymentMethod);
+        setPaymentAmount(paymentRes.amount ?? freshBooking.totalAmount);
+      } else if (paymentAmount === null) {
+        setPaymentAmount(freshBooking.totalAmount);
+      }
+
+      setIsQrModalOpen(true);
+    } catch (err) {
+      const msg = err?.message || 'Không thể khởi tạo phiên thanh toán. Vui lòng thử lại.';
+      showToast(msg, 'error', 4500);
+
+      if (bookingId && err?.status === 409) {
+        try {
+          const check = await bookingApi.getBookingStatus(bookingId);
+          if (check?.bookingStatus === 'EXPIRED') {
+            navigateToResult('expired', 'EXPIRED', 'Đơn đặt chỗ đã hết hạn.', bookingId);
+          } else if (
+            check?.bookingStatus === 'PAYMENT_FAILED' ||
+            check?.bookingStatus === 'CANCELLED'
+          ) {
+            navigateToResult('failed', 'FAILED', msg, bookingId);
+          }
+        } catch {
+          // Ignored
+        }
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!selectedFlight?.id && !bookingId) {
+    return (
+      <div className="payment-booking-page-wrapper">
+        <BookingStepperHeader currentStep={3} />
+        <div className="payment-booking-main-container">
+          <div className="payment-missing-booking-card">
+            <div className="missing-flight-icon-circle">
+              <Plane size={32} />
+            </div>
+            <h2>Chưa có đơn đặt vé đang thanh toán</h2>
+            <p>
+              Vui lòng chọn chuyến bay, điền thông tin hành khách và chọn ghế trước khi thanh toán.
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => navigate('/flights/search/1')}
+            >
+              <ArrowLeft size={16} />
+              <span>Tìm kiếm chuyến bay</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
-  const finalTotal = Math.max(0, subtotalTickets + totalSeatFee - discountAmount);
-
-  // Xử lý khi xác nhận thanh toán thành công qua QR
-  const handlePaymentSuccess = (resultData) => {
-    setIsQrModalOpen(false);
-    setBookingResult({
-      ...resultData,
-      totalAmount: finalTotal,
-      flight: selectedFlight,
-      passengers,
-      passengerSeats,
-    });
-
-    showToast('Thanh toán thành công! Đang chuyển đến vé điện tử...', 'success', 3000);
-    navigate('/booking/result');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const effectiveAmount =
+    paymentAmount ??
+    authoritativeBooking?.totalAmount ??
+    undefined;
 
   return (
     <div className="payment-booking-page-wrapper">
-      {/* 1. Mini Navbar: Hiển thị tiến trình 4 bước (Bước 1 & 2: Xanh lá Tick ✓, Bước 3: Màu Cam - Active) */}
       <BookingStepperHeader currentStep={3} />
 
-      {/* 2. Container Nội dung chính (Bố cục 2 Cột) */}
       <div className="payment-booking-main-container">
         <div className="payment-booking-layout-grid">
-          {/* CỘT TRÁI: CHỌN PHƯƠNG THỨC THANH TOÁN (MOMO / VNPAY) + KIỂM TRA LẠI THÔNG TIN */}
           <main className="payment-methods-col">
             <PaymentMethodCard />
           </main>
 
-          {/* CỘT PHẢI: HIỆN TỔNG GIÁ + BUTTON XÁC NHẬN THANH TOÁN (STICKY) */}
           <div className="payment-summary-col">
-            <PaymentSummaryCard onConfirmPayment={() => setIsQrModalOpen(true)} />
+            {lockExpiresAt && (
+              <div style={{ marginBottom: '16px' }}>
+                <SeatLockCountdown onTimeExpire={handleTimerExpire} />
+              </div>
+            )}
+            <PaymentSummaryCard
+              onConfirmPayment={handleConfirmPayment}
+              isSubmitting={isSubmitting}
+              authoritativePricing={authoritativeBooking}
+            />
           </div>
         </div>
       </div>
 
-      {/* 3. MODAL MÃ QR THANH TOÁN (HIỂN THỊ KHI BẤM XÁC NHẬN THANH TOÁN) */}
       <PaymentQrModal
         isOpen={isQrModalOpen}
         onClose={() => setIsQrModalOpen(false)}
-        onPaymentSuccess={handlePaymentSuccess}
-        totalAmount={finalTotal}
+        bookingId={bookingId}
+        paymentId={paymentId}
+        paymentMethod={activePaymentMethod || paymentMethod}
+        amount={effectiveAmount}
+        checkoutUrl={checkoutUrl}
+        expiresAt={lockExpiresAt}
+        onPaymentConfirmed={() => {
+          showToast('Thanh toán thành công! Đang chuyển đến vé điện tử...', 'success', 3000);
+          navigateToResult('success', 'SUCCESS', null, bookingId);
+        }}
+        onPaymentFailed={(reason) => {
+          showToast('Thanh toán không thành công. Đang chuyển trang kết quả...', 'error', 4000);
+          navigateToResult('failed', 'FAILED', reason, bookingId);
+        }}
+        onPaymentExpired={(reason) => {
+          showToast('Phiên thanh toán 5 phút đã hết hạn.', 'error', 4000);
+          navigateToResult('expired', 'EXPIRED', reason, bookingId);
+        }}
       />
     </div>
   );
 }
-
