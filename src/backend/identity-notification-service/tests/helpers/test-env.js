@@ -1,0 +1,9 @@
+process.env.NODE_ENV ||= 'test';
+process.env.JWT_ACCESS_SECRET ||= 'test-aero-access-secret-for-offline-tests';
+process.env.JWT_REFRESH_SECRET ||= 'test-aero-refresh-secret-for-offline-tests';
+process.env.JWT_ACCESS_EXPIRES_IN ||= '15m';
+process.env.JWT_REFRESH_EXPIRES_IN ||= '7d';
+process.env.ENCRYPTION_KEY ||= 'test-32-byte-encryption-key-0000';
+process.env.CORS_ORIGINS ||= 'http://localhost:3000,http://localhost:5173';
+process.env.EMAIL_VERIFICATION_URL ||= 'http://localhost:5173/verify-email';
+process.env.MAIL_FROM ||= 'noreply@aerosoa.local';
