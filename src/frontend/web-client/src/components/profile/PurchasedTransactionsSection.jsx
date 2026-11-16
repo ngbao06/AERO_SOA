@@ -1,51 +1,179 @@
-import React, { useState, useMemo } from 'react';
-import { Receipt, Search, Calendar, CheckCircle2, XCircle, Clock, RotateCcw, AlertCircle, FileText, X } from 'lucide-react';
-import { MOCK_TRANSACTIONS } from '../../data/accountMockData';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Receipt,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { bookingApi } from '../../api/bookingApi';
+import { paymentApi } from '../../api/paymentApi';
+import { flightApi } from '../../api/flightApi';
+import { useToastStore } from '../../stores/useToastStore';
 import './PurchasedTransactionsSection.css';
 
+const formatDateTime = (iso) => {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
+  return new Intl.DateTimeFormat('vi-VN', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }).format(date);
+};
+
+const getIsoDatePart = (iso) => {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toISOString().slice(0, 10);
+};
+
 export default function PurchasedTransactionsSection() {
+  const showToast = useToastStore((state) => state.showToast);
+
+  const [transactions, setTransactions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | SUCCESS | FAILED | REFUNDED
-  const [timeFilter, setTimeFilter] = useState('30d'); // 30d | 90d | 2026-10 | 2026-09 | custom
+  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | COMPLETED | PROCESSING | FAILED | REFUNDED | CANCELLED
+  const [timeFilter, setTimeFilter] = useState('ALL'); // ALL | 7d | 30d | 90d | custom
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
   const [selectedTxn, setSelectedTxn] = useState(null);
 
-  // Filter transactions
+  const loadTransactions = useCallback(async ({ notifyOnError = false } = {}) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const bookingsRes = await bookingApi.getBookings({ page: 1, pageSize: 50 });
+      const bookings = Array.isArray(bookingsRes) ? bookingsRes : bookingsRes?.items || [];
+
+      if (bookings.length === 0) {
+        setTransactions([]);
+        return;
+      }
+
+      const uniqueFlightIds = Array.from(new Set(bookings.map((b) => b.flightId).filter(Boolean)));
+      const [paymentResults, flightResults] = await Promise.all([
+        Promise.allSettled(bookings.map((b) => paymentApi.getBookingPayment(b.id))),
+        Promise.allSettled(uniqueFlightIds.map((fid) => flightApi.getFlightById(fid))),
+      ]);
+
+      const flightMap = {};
+      uniqueFlightIds.forEach((fid, idx) => {
+        if (flightResults[idx]?.status === 'fulfilled' && flightResults[idx].value) {
+          flightMap[fid] = flightResults[idx].value;
+        }
+      });
+
+      const foundPayments = paymentResults.map((res) =>
+        res.status === 'fulfilled' ? res.value : null
+      );
+
+      const detailResults = await Promise.allSettled(
+        foundPayments.map((pay) =>
+          pay?.paymentId ? paymentApi.getPaymentStatus(pay.paymentId) : Promise.resolve(null)
+        )
+      );
+
+      const rows = [];
+      bookings.forEach((bkg, idx) => {
+        const paySummary = foundPayments[idx];
+        const payDetail = detailResults[idx]?.status === 'fulfilled' ? detailResults[idx].value : null;
+        const payment = payDetail || paySummary;
+        if (!payment) return;
+
+        const flight = flightMap[bkg.flightId] || null;
+        const depCode = flight?.departureAirport?.iataCode || '';
+        const arrCode = flight?.arrivalAirport?.iataCode || '';
+        const routeText = depCode && arrCode ? `${depCode} → ${arrCode}` : '';
+        const flightLabel = flight?.flightNumber
+          ? `${flight.flightNumber}${routeText ? ` (${routeText})` : ''}`
+          : `Booking ${bkg.id.slice(0, 8)}`;
+
+        const pnrs = (bkg.tickets || []).map((t) => t.pnrCode).filter(Boolean);
+        const rawTimestamp = payment.expiresAt || bkg.paymentDeadline || bkg.expiresAt || null;
+
+        rows.push({
+          id: payment.paymentId,
+          bookingId: bkg.id,
+          pnr: pnrs.join(', ') || null,
+          serviceName: `Vé máy bay ${flightLabel}`,
+          flightNumber: flight?.flightNumber || '',
+          amount: Number(payment.amount ?? bkg.totalAmount ?? 0),
+          paymentMethod: payDetail?.method || 'Gateway Payment',
+          providerTransactionId: payDetail?.providerTransactionId || null,
+          status: payment.status || 'PROCESSING',
+          bookingStatus: bkg.status,
+          rawTimestamp,
+          formattedTime: formatDateTime(rawTimestamp),
+        });
+      });
+
+      setTransactions(rows);
+    } catch (err) {
+      const msg = err?.message || 'Không thể tải danh sách giao dịch thanh toán.';
+      setTransactions([]);
+      setError(msg);
+      if (notifyOnError) {
+        showToast(msg, 'error', 3500);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    loadTransactions();
+  }, [loadTransactions]);
+
   const filteredTransactions = useMemo(() => {
-    return MOCK_TRANSACTIONS.filter((txn) => {
-      // 1. Status Filter
+    const now = Date.now();
+    return transactions.filter((txn) => {
       if (statusFilter !== 'ALL' && txn.status !== statusFilter) {
         return false;
       }
-      // 2. Search Term (ID, PNR, Service name)
-      if (searchTerm) {
-        const query = searchTerm.toLowerCase();
+
+      if (searchTerm.trim()) {
+        const query = searchTerm.trim().toLowerCase();
         const matchId = txn.id.toLowerCase().includes(query);
+        const matchBooking = txn.bookingId.toLowerCase().includes(query);
         const matchPnr = txn.pnr?.toLowerCase().includes(query);
         const matchService = txn.serviceName.toLowerCase().includes(query);
-        if (!matchId && !matchPnr && !matchService) return false;
+        const matchRef = txn.providerTransactionId?.toLowerCase().includes(query);
+        if (!matchId && !matchBooking && !matchPnr && !matchService && !matchRef) {
+          return false;
+        }
       }
-      // 3. Time Filter
-      if (timeFilter === '2026-10' && !txn.createdAt.startsWith('2026-10')) return false;
-      if (timeFilter === '2026-09' && !txn.createdAt.startsWith('2026-09')) return false;
-      if (timeFilter === '30d') {
-        if (!txn.createdAt.startsWith('2026-10')) return false;
+
+      if (timeFilter !== 'ALL' && txn.rawTimestamp) {
+        const ts = new Date(txn.rawTimestamp).getTime();
+        if (!Number.isNaN(ts)) {
+          if (timeFilter === '7d' && now - ts > 7 * 86400000) return false;
+          if (timeFilter === '30d' && now - ts > 30 * 86400000) return false;
+          if (timeFilter === '90d' && now - ts > 90 * 86400000) return false;
+          if (timeFilter === 'custom' && customStartDate && customEndDate) {
+            const datePart = getIsoDatePart(txn.rawTimestamp);
+            if (datePart < customStartDate || datePart > customEndDate) return false;
+          }
+        }
       }
-      if (timeFilter === '90d') {
-        if (!txn.createdAt.startsWith('2026-10') && !txn.createdAt.startsWith('2026-09') && !txn.createdAt.startsWith('2026-08')) return false;
-      }
-      if (timeFilter === 'custom' && customStartDate && customEndDate) {
-        const txnDate = txn.createdAt.split(' ')[0];
-        if (txnDate < customStartDate || txnDate > customEndDate) return false;
-      }
+
       return true;
     });
-  }, [searchTerm, statusFilter, timeFilter, customStartDate, customEndDate]);
+  }, [transactions, searchTerm, statusFilter, timeFilter, customStartDate, customEndDate]);
 
   const getStatusBadge = (status) => {
     switch (status) {
-      case 'SUCCESS':
+      case 'COMPLETED':
         return (
           <span className="status-badge success">
             <CheckCircle2 size={13} />
@@ -53,10 +181,11 @@ export default function PurchasedTransactionsSection() {
           </span>
         );
       case 'FAILED':
+      case 'CANCELLED':
         return (
           <span className="status-badge failed">
             <XCircle size={13} />
-            Thất bại / Lỗi
+            {status === 'CANCELLED' ? 'Đã hủy' : 'Thất bại'}
           </span>
         );
       case 'REFUNDED':
@@ -77,133 +206,103 @@ export default function PurchasedTransactionsSection() {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* 1. Header Card */}
+    <div className="txn-page-stack">
       <div className="profile-section-card">
         <div className="profile-section-topbar">
           <div>
-            <h1 className="profile-section-title">
-              Danh sách giao dịch
-            </h1>
+            <h1 className="profile-section-title">Danh sách giao dịch</h1>
             <p className="profile-section-subtitle">
-              Toàn bộ các giao dịch thanh toán vé máy bay và dịch vụ bổ sung, bao gồm các giao dịch chưa thành công do lỗi hệ thống hoặc quá hạn thanh toán.
+              Tổng hợp lịch sử giao dịch thanh toán gắn với từng đơn đặt chỗ từ Payment Service.
             </p>
           </div>
+          <button
+            type="button"
+            className="btn btn-outline txn-refresh-btn"
+            onClick={() => loadTransactions({ notifyOnError: true })}
+            disabled={loading}
+          >
+            <RefreshCw size={15} />
+            <span>Làm mới</span>
+          </button>
         </div>
 
-        {/* 2. Filters Toolbar */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {/* Top row: Search and Status Chips */}
+        <div className="txn-filters-stack">
           <div className="txn-toolbar-top">
-            {/* Search Input */}
             <div className="txn-search-wrap">
               <Search size={16} className="txn-search-icon" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Tìm mã GD (TXN-...), mã đặt chỗ (PNR)..."
+                placeholder="Tìm mã GD, Booking ID, PNR, mã cổng TT..."
                 className="txn-search-input"
               />
             </div>
 
-            {/* Status Pills */}
             <div className="txn-status-pills">
-              <button
-                type="button"
-                onClick={() => setStatusFilter('ALL')}
-                className={`txn-status-btn ${statusFilter === 'ALL' ? 'active-all' : ''}`}
-              >
-                Tất cả ({MOCK_TRANSACTIONS.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('SUCCESS')}
-                className={`txn-status-btn ${statusFilter === 'SUCCESS' ? 'active-success' : ''}`}
-              >
-                Thành công
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('FAILED')}
-                className={`txn-status-btn ${statusFilter === 'FAILED' ? 'active-failed' : ''}`}
-              >
-                Thất bại / Lỗi
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('REFUNDED')}
-                className={`txn-status-btn ${statusFilter === 'REFUNDED' ? 'active-refunded' : ''}`}
-              >
-                Đã hoàn tiền
-              </button>
+              {[
+                { id: 'ALL', label: `Tất cả (${transactions.length})`, cls: 'active-all' },
+                { id: 'COMPLETED', label: 'Thành công', cls: 'active-success' },
+                { id: 'PROCESSING', label: 'Đang xử lý', cls: 'active-all' },
+                { id: 'FAILED', label: 'Thất bại', cls: 'active-failed' },
+                { id: 'CANCELLED', label: 'Đã hủy', cls: 'active-failed' },
+                { id: 'REFUNDED', label: 'Đã hoàn tiền', cls: 'active-refunded' },
+              ].map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setStatusFilter(st.id)}
+                  className={`txn-status-btn ${statusFilter === st.id ? st.cls : ''}`}
+                >
+                  {st.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Bottom row: Time Preset Filters */}
           <div className="txn-time-bar">
             <span className="txn-time-label">
               <Calendar size={14} />
-              Lọc thời gian:
+              Thời gian:
             </span>
-            <button
-              type="button"
-              onClick={() => setTimeFilter('30d')}
-              className={`txn-time-chip ${timeFilter === '30d' ? 'active' : ''}`}
-            >
-              30 ngày vừa qua
-            </button>
-            <button
-              type="button"
-              onClick={() => setTimeFilter('90d')}
-              className={`txn-time-chip ${timeFilter === '90d' ? 'active' : ''}`}
-            >
-              90 ngày qua
-            </button>
-            <button
-              type="button"
-              onClick={() => setTimeFilter('2026-10')}
-              className={`txn-time-chip ${timeFilter === '2026-10' ? 'active' : ''}`}
-            >
-              Tháng 10/2026
-            </button>
-            <button
-              type="button"
-              onClick={() => setTimeFilter('2026-09')}
-              className={`txn-time-chip ${timeFilter === '2026-09' ? 'active' : ''}`}
-            >
-              Tháng 09/2026
-            </button>
-            <button
-              type="button"
-              onClick={() => setTimeFilter('custom')}
-              className={`txn-time-chip ${timeFilter === 'custom' ? 'active' : ''}`}
-            >
-              Tùy chọn khoảng ngày ▾
-            </button>
+            {[
+              { id: 'ALL', label: 'Tất cả' },
+              { id: '7d', label: '7 ngày qua' },
+              { id: '30d', label: '30 ngày qua' },
+              { id: '90d', label: '90 ngày qua' },
+              { id: 'custom', label: 'Tùy chọn khoảng ngày' },
+            ].map((tf) => (
+              <button
+                key={tf.id}
+                type="button"
+                onClick={() => setTimeFilter(tf.id)}
+                className={`txn-time-chip ${timeFilter === tf.id ? 'active' : ''}`}
+              >
+                {tf.label}
+              </button>
+            ))}
           </div>
 
-          {/* Custom Date Inputs (when timeFilter === 'custom') */}
           {timeFilter === 'custom' && (
             <div className="txn-custom-date-box animate-fade-in">
-              <div style={{ flex: 1 }}>
-                <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, marginBottom: '4px' }}>Từ ngày</span>
+              <div className="txn-date-field">
+                <label className="txn-date-label" htmlFor="txn-start-date">Từ ngày</label>
                 <input
+                  id="txn-start-date"
                   type="date"
                   value={customStartDate}
                   onChange={(e) => setCustomStartDate(e.target.value)}
-                  className="profile-input"
-                  style={{ height: '34px', fontSize: '0.78rem' }}
+                  className="profile-input txn-date-input"
                 />
               </div>
-              <div style={{ flex: 1 }}>
-                <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, marginBottom: '4px' }}>Đến ngày</span>
+              <div className="txn-date-field">
+                <label className="txn-date-label" htmlFor="txn-end-date">Đến ngày</label>
                 <input
+                  id="txn-end-date"
                   type="date"
                   value={customEndDate}
                   onChange={(e) => setCustomEndDate(e.target.value)}
-                  className="profile-input"
-                  style={{ height: '34px', fontSize: '0.78rem' }}
+                  className="profile-input txn-date-input"
                 />
               </div>
             </div>
@@ -211,71 +310,81 @@ export default function PurchasedTransactionsSection() {
         </div>
       </div>
 
-      {/* 3. Transactions Table Card */}
       <div className="txn-table-card">
-        {filteredTransactions.length === 0 ? (
+        {loading && (
+          <div className="txn-empty-state" aria-busy="true">
+            <p>Đang tải dữ liệu giao dịch thanh toán...</p>
+          </div>
+        )}
+
+        {!loading && error && (
+          <div className="txn-empty-state txn-error-state" role="alert">
+            <AlertCircle size={24} />
+            <p>{error}</p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => loadTransactions({ notifyOnError: true })}
+            >
+              <RefreshCw size={15} />
+              <span>Thử lại</span>
+            </button>
+          </div>
+        )}
+
+        {!loading && !error && filteredTransactions.length === 0 && (
           <div className="txn-empty-state">
             <div className="txn-empty-icon">
               <Receipt size={24} />
             </div>
-            <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--navy)' }}>Không tìm thấy giao dịch</h3>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '4px', maxWidth: '360px', margin: '4px auto 0' }}>
-              Không có giao dịch nào khớp với bộ lọc hoặc từ khóa tìm kiếm đã chọn. Vui lòng thử đổi bộ lọc.
+            <h3 className="txn-empty-title">Không tìm thấy giao dịch</h3>
+            <p className="txn-empty-desc">
+              {transactions.length === 0
+                ? 'Chưa có phiên thanh toán nào được khởi tạo cho các đơn đặt chỗ của bạn.'
+                : 'Không có giao dịch nào khớp với bộ lọc hoặc từ khóa đã chọn.'}
             </p>
           </div>
-        ) : (
+        )}
+
+        {!loading && !error && filteredTransactions.length > 0 && (
           <div className="txn-table-wrap">
             <table className="txn-table">
               <thead>
                 <tr>
                   <th>Mã giao dịch</th>
-                  <th>Dịch vụ & Chuyến bay</th>
-                  <th>Thời gian</th>
+                  <th>Dịch vụ &amp; Chuyến bay</th>
+                  <th>Hạn / Thời điểm</th>
                   <th>Số tiền</th>
-                  <th>Phương thức TT</th>
+                  <th>Phương thức</th>
                   <th>Trạng thái</th>
-                  <th style={{ textAlign: 'right' }}>Chi tiết</th>
+                  <th className="txn-align-right">Chi tiết</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredTransactions.map((txn) => (
                   <tr key={txn.id}>
                     <td>
-                      <div className="txn-id-cell">{txn.id}</div>
-                      {txn.pnr && (
-                        <div className="txn-pnr-sub">
-                          PNR: {txn.pnr}
-                        </div>
-                      )}
+                      <div className="txn-id-cell">{txn.id.slice(0, 12)}...</div>
+                      {txn.pnr && <div className="txn-pnr-sub">PNR: {txn.pnr}</div>}
                     </td>
                     <td className="txn-service-cell">
                       <div>{txn.serviceName}</div>
-                      {txn.errorMessage && (
-                        <div className="txn-error-callout">
-                          <AlertCircle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-                          <span>{txn.errorMessage}</span>
-                        </div>
+                      <div className="txn-booking-sub">Booking: {txn.bookingId.slice(0, 8)}...</div>
+                    </td>
+                    <td className="txn-time-cell">{txn.formattedTime}</td>
+                    <td className="txn-amount-cell">{txn.amount.toLocaleString('vi-VN')} ₫</td>
+                    <td>
+                      <div className="txn-method-val">{txn.paymentMethod}</div>
+                      {txn.providerTransactionId && (
+                        <div className="txn-provider-ref">{txn.providerTransactionId}</div>
                       )}
                     </td>
-                    <td style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                      {txn.createdAt}
-                    </td>
-                    <td className="txn-amount-cell">
-                      {txn.amount.toLocaleString('vi-VN')} đ
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: 600, color: 'var(--navy)' }}>{txn.paymentMethod}</div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-light)' }}>{txn.paymentGateway}</div>
-                    </td>
-                    <td>
-                      {getStatusBadge(txn.status)}
-                    </td>
-                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <td>{getStatusBadge(txn.status)}</td>
+                    <td className="txn-align-right">
                       <button
                         type="button"
                         onClick={() => setSelectedTxn(txn)}
-                        className="btn"
-                        style={{ padding: '6px 12px', fontSize: '0.78rem', color: 'var(--primary)', fontWeight: 700, gap: '4px' }}
+                        className="btn txn-receipt-btn"
                       >
                         <FileText size={14} />
                         <span>Biên lai</span>
@@ -289,74 +398,62 @@ export default function PurchasedTransactionsSection() {
         )}
       </div>
 
-      {/* 4. Transaction Receipt Modal */}
       {selectedTxn && (
-        <div className="profile-modal-overlay">
-          <div className="profile-modal-box">
+        <div className="profile-modal-overlay" onClick={() => setSelectedTxn(null)}>
+          <div className="profile-modal-box" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="profile-modal-header dark">
               <div>
-                <span style={{ fontSize: '0.72rem', fontFamily: 'monospace', textTransform: 'uppercase', letterSpacing: '1px', opacity: 0.8 }}>Biên lai giao dịch</span>
-                <h3 className="profile-modal-title" style={{ marginTop: '2px' }}>{selectedTxn.id}</h3>
+                <span className="txn-modal-eyebrow">Biên lai giao dịch</span>
+                <h3 className="profile-modal-title">{selectedTxn.id.slice(0, 18)}...</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedTxn(null)}
                 className="profile-modal-close-btn"
+                aria-label="Đóng biên lai"
               >
                 <X size={18} />
               </button>
             </div>
 
             <div className="profile-modal-body">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '10px', borderBottom: '1px solid var(--border)' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Trạng thái giao dịch:</span>
+              <div className="txn-modal-row border-bottom">
+                <span>Trạng thái thanh toán:</span>
                 <div>{getStatusBadge(selectedTxn.status)}</div>
               </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Dịch vụ:</span>
-                <span style={{ fontWeight: 700, color: 'var(--navy)', textAlign: 'right' }}>{selectedTxn.serviceName}</span>
+              <div className="txn-modal-row">
+                <span>Payment ID:</span>
+                <code>{selectedTxn.id}</code>
               </div>
-
+              <div className="txn-modal-row">
+                <span>Booking ID:</span>
+                <code>{selectedTxn.bookingId}</code>
+              </div>
+              <div className="txn-modal-row">
+                <span>Dịch vụ:</span>
+                <strong>{selectedTxn.serviceName}</strong>
+              </div>
               {selectedTxn.pnr && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--text-muted)' }}>Mã đặt chỗ (PNR):</span>
-                  <span style={{ fontFamily: 'monospace', fontWeight: 800, color: 'var(--primary)' }}>{selectedTxn.pnr}</span>
+                <div className="txn-modal-row">
+                  <span>Mã đặt chỗ (PNR):</span>
+                  <strong className="txn-pnr-highlight">{selectedTxn.pnr}</strong>
                 </div>
               )}
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Thời gian tạo GD:</span>
-                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{selectedTxn.createdAt}</span>
+              <div className="txn-modal-row">
+                <span>Phương thức:</span>
+                <strong>{selectedTxn.paymentMethod}</strong>
               </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Cổng thanh toán:</span>
-                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{selectedTxn.paymentGateway}</span>
+              <div className="txn-modal-row">
+                <span>Mã tham chiếu Gateway:</span>
+                <code>{selectedTxn.providerTransactionId || 'Chưa có'}</code>
               </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Mã tham chiếu Gateway:</span>
-                <span style={{ fontFamily: 'monospace', color: 'var(--navy)', background: '#F1F5F9', padding: '2px 8px', borderRadius: '4px' }}>{selectedTxn.gatewayRef}</span>
+              <div className="txn-modal-row">
+                <span>Thời hạn phiên:</span>
+                <span>{selectedTxn.formattedTime}</span>
               </div>
-
-              {selectedTxn.errorMessage && (
-                <div style={{ padding: '12px', borderRadius: '10px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#DC2626' }}>
-                  <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', marginBottom: '4px' }}>
-                    <AlertCircle size={15} />
-                    Lý do không thành công:
-                  </div>
-                  <p style={{ fontSize: '0.75rem', lineHeight: 1.45, color: '#B91C1C' }}>
-                    {selectedTxn.errorMessage}
-                  </p>
-                </div>
-              )}
-
-              <div style={{ paddingTop: '10px', borderTop: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontWeight: 800, color: 'var(--navy)', fontSize: '0.92rem' }}>Tổng số tiền:</span>
-                <span style={{ fontSize: '1.2rem', fontWeight: 900, color: 'var(--primary)' }}>
-                  {selectedTxn.amount.toLocaleString('vi-VN')} đ
-                </span>
+              <div className="txn-modal-row border-top">
+                <strong>Tổng số tiền:</strong>
+                <strong className="txn-modal-amount">{selectedTxn.amount.toLocaleString('vi-VN')} ₫</strong>
               </div>
             </div>
 
@@ -365,7 +462,6 @@ export default function PurchasedTransactionsSection() {
                 type="button"
                 onClick={() => setSelectedTxn(null)}
                 className="btn btn-primary"
-                style={{ fontSize: '0.8rem' }}
               >
                 Đóng biên lai
               </button>

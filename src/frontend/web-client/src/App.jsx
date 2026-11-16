@@ -10,9 +10,20 @@ import SeatSelectionPage from './pages/SeatSelectionPage';
 import PaymentBookingPage from './pages/PaymentBookingPage';
 import BookingResultPage from './pages/BookingResultPage';
 import ProfilePage from './pages/ProfilePage';
+import PolicyPage from './pages/PolicyPage';
+import PromotionsPage from './pages/PromotionsPage';
 import { useCurrentRoute, navigate } from './utils/navigation';
 import { useAuthStore } from './stores/useAuthStore';
 import { useToastStore } from './stores/useToastStore';
+
+const POLICY_ROUTES = new Set([
+  '/terms',
+  '/privacy',
+  '/refund-policy',
+  '/baggage-policy',
+  '/help',
+  '/contactus',
+]);
 
 export default function App() {
   const [isPnrModalOpen, setIsPnrModalOpen] = useState(false);
@@ -24,7 +35,6 @@ export default function App() {
   // xử lý callback redirect từ Google OAuth (?accessToken=...&refreshToken=...)
   // hoặc flash notification từ sessionStorage
   useEffect(() => {
-    // 1. Kiểm tra tham số trả về từ Google OAuth redirect trên URL
     const searchParams = new URLSearchParams(window.location.search);
     const tokenFromUrl = searchParams.get('accessToken') || searchParams.get('token');
     const refreshFromUrl = searchParams.get('refreshToken');
@@ -41,7 +51,6 @@ export default function App() {
       window.history.replaceState({}, '', window.location.pathname);
       showToast(`Đăng nhập Google thất bại: ${authError}`, 'error', 4000);
     } else {
-      // 2. Kiểm tra flash toast từ sessionStorage
       try {
         const flash = sessionStorage.getItem('aero_flash_toast');
         if (flash) {
@@ -56,7 +65,6 @@ export default function App() {
       }
     }
 
-    // 3. Tải thông tin người dùng và trạng thái auth
     initAuth();
   }, [initAuth, showToast]);
 
@@ -84,6 +92,12 @@ export default function App() {
     if (pathname.startsWith('/booking/result')) {
       return <BookingResultPage />;
     }
+    if (pathname === '/promotions' || pathname === '/ads') {
+      return <PromotionsPage />;
+    }
+    if (POLICY_ROUTES.has(pathname)) {
+      return <PolicyPage />;
+    }
     if (
       pathname === '/me' ||
       pathname === '/account' ||
@@ -105,19 +119,19 @@ export default function App() {
 
   return (
     <div className="app-container">
-      {/* 0. Global Toast Popup Notification (Tự động slidedown & biến mất sau 3s) */}
+      {/* Global Toast Popup Notification */}
       <ToastNotification />
 
-      {/* 1. Header Navbar */}
+      {/* Header Navbar */}
       <Navbar onOpenPnrModal={handleOpenPnrModal} />
 
-      {/* 2. Global Auth Modal (Login / Register / Google OAuth2) */}
+      {/* Global Auth Modal */}
       <AuthModal />
 
-      {/* 3. Main Content Router */}
+      {/* Main Content Router */}
       {renderCurrentPage()}
 
-      {/* 4. Footer */}
+      {/* Footer */}
       <Footer />
     </div>
   );

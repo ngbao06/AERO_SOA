@@ -1,75 +1,279 @@
-import React, { useState } from 'react';
-import { Award, Sparkles, Tag, Gift, Copy, Check, CheckCircle2 } from 'lucide-react';
-import { MOCK_LOYALTY_DATA } from '../../data/accountMockData';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Award,
+  Check,
+  CheckCircle2,
+  Copy,
+  Gift,
+  RefreshCw,
+  Sparkles,
+  Tag,
+} from 'lucide-react';
+import { loyaltyApi } from '../../api/loyaltyApi';
+import { useAuthStore } from '../../stores/useAuthStore';
 import { useToastStore } from '../../stores/useToastStore';
 import { navigate } from '../../utils/navigation';
 import './LoyaltySection.css';
 
+const formatDate = (iso) => {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
+};
+
+const formatDateTime = (iso) => {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
+  return new Intl.DateTimeFormat('vi-VN', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }).format(date);
+};
+
+const formatVoucherValue = (v) => {
+  const val = Number(v.discountValue) || 0;
+  if (v.discountType === 'PERCENT' || v.discountType === 'PERCENTAGE') {
+    return `Giảm ${val}% giá vé`;
+  }
+  return `Giảm ${val.toLocaleString('vi-VN')} ₫`;
+};
+
+const HISTORY_TYPE_META = {
+  EARN: { label: 'Cộng điểm', bg: '#EBF7FF', color: '#0284C7' },
+  REDEEM: { label: 'Sử dụng điểm', bg: '#FEF3C7', color: '#D97706' },
+  REDEEM_VOUCHER: { label: 'Đổi Voucher', bg: '#FEF3C7', color: '#D97706' },
+  REFUND: { label: 'Hoàn điểm', bg: '#ECFDF5', color: '#059669' },
+};
+
 export default function LoyaltySection({ subTab = 'points' }) {
-  const { showToast } = useToastStore();
+  const showToast = useToastStore((state) => state.showToast);
+  const user = useAuthStore((state) => state.user);
+  const initAuth = useAuthStore((state) => state.initAuth);
+
   const [activeTab, setActiveTab] = useState(subTab === 'vouchers' ? 'vouchers' : 'points');
   const [voucherSubTab, setVoucherSubTab] = useState('my-vouchers'); // my-vouchers | redeem | used
   const [copiedCode, setCopiedCode] = useState(null);
+  const copyTimerRef = useRef(null);
 
-  // Dynamic state for points & user vouchers so user can redeem interactively
-  const [currentPoints, setCurrentPoints] = useState(MOCK_LOYALTY_DATA.points);
-  const [myVouchers, setMyVouchers] = useState(MOCK_LOYALTY_DATA.vouchers);
-  const [usedVouchers] = useState(MOCK_LOYALTY_DATA.usedVouchers);
+  const [profile, setProfile] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [vouchers, setVouchers] = useState([]);
+  const [tierRules, setTierRules] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const [redeemPointsByVoucher, setRedeemPointsByVoucher] = useState({});
+  const [redeemingId, setRedeemingId] = useState(null);
+
+  useEffect(() => {
+    setActiveTab(subTab === 'vouchers' ? 'vouchers' : 'points');
+  }, [subTab]);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+    }
+  }, []);
+
+  const loadLoyaltyData = useCallback(async ({ notifyOnError = false } = {}) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [profileRes, historyRes, vouchersRes, tierRulesRes] = await Promise.all([
+        loyaltyApi.getMyLoyaltyProfile(),
+        loyaltyApi.getMyLoyaltyHistory({ page: 1, pageSize: 50 }),
+        loyaltyApi.getVouchers({ page: 1, pageSize: 50 }),
+        loyaltyApi.getTierRules(),
+      ]);
+
+      const historyItems = Array.isArray(historyRes) ? historyRes : historyRes?.items || [];
+      const voucherItems = Array.isArray(vouchersRes) ? vouchersRes : vouchersRes?.items || [];
+      const rulesItems = Array.isArray(tierRulesRes) ? tierRulesRes : tierRulesRes?.items || [];
+
+      const activeRules = rulesItems
+        .filter((r) => !r.status || r.status === 'ACTIVE')
+        .sort((a, b) => Number(a.minimumPoints || 0) - Number(b.minimumPoints || 0));
+
+      setProfile(profileRes);
+      setHistory(historyItems);
+      setVouchers(voucherItems);
+      setTierRules(activeRules.length > 0 ? activeRules : rulesItems);
+
+      if (profileRes) {
+        useAuthStore.setState({
+          loyalty: {
+            ...profileRes,
+            points: profileRes.points ?? profileRes.pointsBalance ?? 0,
+          },
+        });
+      }
+    } catch (err) {
+      const msg = err?.message || 'Không thể tải dữ liệu khách hàng thân thiết.';
+      setError(msg);
+      if (notifyOnError) {
+        showToast(msg, 'error', 3500);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    loadLoyaltyData();
+  }, [loadLoyaltyData]);
+
+  const pointsBalance = Number(profile?.pointsBalance ?? profile?.points ?? 0);
+  const currentTier = String(profile?.tier || 'SILVER').toUpperCase();
+
+  const tierProgress = useMemo(() => {
+    if (tierRules.length === 0) {
+      return {
+        currentRule: null,
+        nextRule: null,
+        pointsToNextTier: 0,
+        progressPercent: 0,
+      };
+    }
+
+    const sorted = [...tierRules].sort(
+      (a, b) => Number(a.minimumPoints || 0) - Number(b.minimumPoints || 0)
+    );
+    const currentIndex = sorted.findIndex((r) => String(r.tier).toUpperCase() === currentTier);
+    const currentRule = currentIndex >= 0 ? sorted[currentIndex] : sorted[0];
+    const nextRule =
+      currentIndex >= 0 && currentIndex + 1 < sorted.length
+        ? sorted[currentIndex + 1]
+        : sorted.find((r) => Number(r.minimumPoints || 0) > pointsBalance) || null;
+
+    if (!nextRule) {
+      return {
+        currentRule,
+        nextRule: null,
+        pointsToNextTier: 0,
+        progressPercent: 100,
+      };
+    }
+
+    const floorPoints = Number(currentRule?.minimumPoints || 0);
+    const targetPoints = Number(nextRule.minimumPoints || 0);
+    const pointsToNextTier = Math.max(0, targetPoints - pointsBalance);
+    const span = Math.max(1, targetPoints - floorPoints);
+    const rawPct =
+      pointsBalance <= floorPoints
+        ? (pointsBalance / Math.max(1, targetPoints)) * 100
+        : ((pointsBalance - floorPoints) / span) * 100;
+    const progressPercent = Math.min(100, Math.max(0, Math.round(rawPct)));
+
+    return {
+      currentRule,
+      nextRule,
+      pointsToNextTier,
+      progressPercent,
+    };
+  }, [tierRules, currentTier, pointsBalance]);
+
+  const availableVouchers = useMemo(() => {
+    const now = Date.now();
+    return vouchers.filter((v) => {
+      if (v.status !== 'AVAILABLE') return false;
+      if (!v.expiresAt) return true;
+      return new Date(v.expiresAt).getTime() > now;
+    });
+  }, [vouchers]);
+
+  const redeemablePublicVouchers = useMemo(
+    () => availableVouchers.filter((v) => !v.ownerUserId),
+    [availableVouchers]
+  );
+
+  const usedOrExpiredVouchers = useMemo(
+    () => vouchers.filter((v) => v.status === 'USED' || v.status === 'EXPIRED' || v.status === 'CANCELLED'),
+    [vouchers]
+  );
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
     navigate(`/loyalty/${tab}`);
   };
 
-  const handleCopyCode = (code) => {
-    navigator.clipboard.writeText(code);
-    setCopiedCode(code);
-    showToast(`Đã sao chép mã voucher: ${code}`, 'success', 2500);
-    setTimeout(() => setCopiedCode(null), 2000);
+  const handleCopyCode = async (code) => {
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+      }
+      setCopiedCode(code);
+      showToast(`Đã sao chép mã voucher: ${code}`, 'success', 2500);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedCode(null), 2000);
+    } catch {
+      showToast('Không thể sao chép mã voucher.', 'error', 2500);
+    }
   };
 
-  const handleRedeemVoucher = (catalogItem) => {
-    if (currentPoints < catalogItem.pointsCost) {
-      showToast(`Bạn không đủ dặm thưởng (Cần ${catalogItem.pointsCost.toLocaleString('vi-VN')} dặm).`, 'error', 3000);
+  const handleRedeemVoucher = async (voucher) => {
+    const rawInput = redeemPointsByVoucher[voucher.id];
+    const pointsCost = Number(rawInput !== undefined ? rawInput : 100);
+
+    if (!Number.isInteger(pointsCost) || pointsCost < 1) {
+      showToast('Số điểm đổi voucher phải là số nguyên lớn hơn 0.', 'error', 3000);
       return;
     }
 
-    const newPoints = currentPoints - catalogItem.pointsCost;
-    setCurrentPoints(newPoints);
+    if (pointsBalance < pointsCost) {
+      showToast(
+        `Bạn không đủ điểm (Hiện có ${pointsBalance.toLocaleString('vi-VN')} điểm, cần ${pointsCost.toLocaleString('vi-VN')} điểm).`,
+        'error',
+        3500
+      );
+      return;
+    }
 
-    const newVoucher = {
-      id: `vch-custom-${Date.now()}`,
-      code: `${catalogItem.code}-${Math.floor(100 + Math.random() * 900)}`,
-      title: catalogItem.title,
-      discountAmount: catalogItem.discountAmount,
-      minSpend: catalogItem.minSpend,
-      expiryDate: '31/12/2026',
-      status: 'ACTIVE',
-      terms: catalogItem.desc,
-      isNew: true,
-    };
-
-    setMyVouchers([newVoucher, ...myVouchers]);
-    showToast(`Đổi voucher thành công! Bạn nhận được mã ${newVoucher.code} (Trừ ${catalogItem.pointsCost.toLocaleString('vi-VN')} dặm).`, 'success', 4000);
-    setVoucherSubTab('my-vouchers');
+    setRedeemingId(voucher.id);
+    try {
+      const res = await loyaltyApi.redeemVoucher(voucher.id, pointsCost);
+      showToast(
+        `Đổi thành công voucher ${res?.code || voucher.code}! Còn lại ${Number(res?.remainingPoints ?? 0).toLocaleString('vi-VN')} điểm.`,
+        'success',
+        4000
+      );
+      await loadLoyaltyData();
+      await initAuth();
+      setVoucherSubTab('my-vouchers');
+    } catch (err) {
+      showToast(err?.message || 'Không thể đổi voucher lúc này.', 'error', 3500);
+    } finally {
+      setRedeemingId(null);
+    }
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* 1. Header Card */}
+    <div className="loyalty-sec-stack">
       <div className="profile-section-card">
         <div className="profile-section-topbar">
           <div>
-            <h1 className="profile-section-title">
-              Khách hàng thân thiết AERO Miles
-            </h1>
+            <h1 className="profile-section-title">Khách hàng thân thiết AERO Loyalty</h1>
             <p className="profile-section-subtitle">
-              Tích lũy dặm bay trên mỗi chuyến bay, thăng hạng thẻ và đổi dặm lấy hàng ngàn voucher giảm giá vé máy bay.
+              Theo dõi điểm tích lũy, hạng thẻ thành viên, lịch sử giao dịch điểm và kho voucher thực tế.
             </p>
           </div>
+          <button
+            type="button"
+            className="btn btn-outline loyalty-refresh-btn"
+            onClick={() => loadLoyaltyData({ notifyOnError: true })}
+            disabled={loading}
+          >
+            <RefreshCw size={15} />
+            <span>Làm mới</span>
+          </button>
         </div>
 
-        {/* Navigation Tabs */}
         <div className="profile-tab-pills">
           <button
             type="button"
@@ -77,7 +281,7 @@ export default function LoyaltySection({ subTab = 'points' }) {
             className={`profile-tab-pill ${activeTab === 'points' ? 'active' : ''}`}
           >
             <Sparkles size={15} />
-            <span>Điểm thưởng & Hạng thẻ</span>
+            <span>Điểm thưởng &amp; Hạng thẻ</span>
           </button>
           <button
             type="button"
@@ -85,279 +289,372 @@ export default function LoyaltySection({ subTab = 'points' }) {
             className={`profile-tab-pill ${activeTab === 'vouchers' ? 'active' : ''}`}
           >
             <Tag size={15} />
-            <span>Kho Vouchers ({myVouchers.length})</span>
+            <span>Kho Vouchers ({availableVouchers.length})</span>
           </button>
         </div>
       </div>
 
-      {/* 2. SUBTAB: POINTS & TIER */}
-      {activeTab === 'points' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {/* Gold Tier Card Banner */}
+      {loading && (
+        <div className="loyalty-sec-state" aria-busy="true">
+          <p>Đang tải thông tin hội viên và kho voucher...</p>
+        </div>
+      )}
+
+      {!loading && error && (
+        <div className="loyalty-sec-state error" role="alert">
+          <AlertCircle size={24} />
+          <p>{error}</p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => loadLoyaltyData({ notifyOnError: true })}
+          >
+            <RefreshCw size={15} />
+            <span>Thử lại</span>
+          </button>
+        </div>
+      )}
+
+      {/* SUBTAB 1: POINTS & TIER */}
+      {!loading && !error && activeTab === 'points' && (
+        <div className="loyalty-sec-stack">
           <div className="loyalty-banner-gold">
             <div className="loyalty-banner-header">
               <div>
-                <span style={{ fontSize: '0.72rem', fontFamily: 'monospace', letterSpacing: '1px', textTransform: 'uppercase', color: '#FEF3C7', fontWeight: 800 }}>
-                  Thẻ Hội Viên AERO Miles
-                </span>
-                <h2 className="loyalty-tier-title">
-                  {MOCK_LOYALTY_DATA.tierName}
-                </h2>
-                <p style={{ fontSize: '0.82rem', color: '#FEF3C7', marginTop: '4px' }}>
-                  Dặm tích lũy: <b style={{ color: '#ffffff', fontSize: '0.95rem' }}>{currentPoints.toLocaleString('vi-VN')} dặm khả dụng</b>
+                <span className="loyalty-eyebrow">Thẻ Hội Viên AERO Loyalty</span>
+                <h2 className="loyalty-tier-title">Hạng {currentTier}</h2>
+                <p className="loyalty-points-line">
+                  Số dư điểm hiện tại:{' '}
+                  <strong>{pointsBalance.toLocaleString('vi-VN')} điểm</strong>
                 </p>
               </div>
 
               <div className="loyalty-expiring-card">
-                <span style={{ fontSize: '0.72rem', color: '#FEF3C7', display: 'block' }}>Dặm sắp hết hạn (31/12/2026):</span>
-                <span style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: '0.95rem', color: '#ffffff' }}>
-                  {MOCK_LOYALTY_DATA.expiringPoints.toLocaleString('vi-VN')} dặm
-                </span>
+                <span className="loyalty-updated-label">Cập nhật gần nhất</span>
+                <span className="loyalty-updated-val">{formatDateTime(profile?.updatedAt)}</span>
               </div>
             </div>
 
-            {/* Progress bar to Diamond */}
             <div className="loyalty-progress-box">
               <div className="loyalty-progress-meta">
-                <span>Tiến độ thăng hạng {MOCK_LOYALTY_DATA.nextTier}</span>
-                <span>Còn thiếu {MOCK_LOYALTY_DATA.pointsToNextTier.toLocaleString('vi-VN')} dặm</span>
+                <span>
+                  {tierProgress.nextRule
+                    ? `Tiến độ tới hạng ${tierProgress.nextRule.tier} (Mốc ${Number(tierProgress.nextRule.minimumPoints).toLocaleString('vi-VN')} điểm)`
+                    : 'Bạn đang ở hạng thành viên cao nhất'}
+                </span>
+                <span>
+                  {tierProgress.nextRule
+                    ? `Còn thiếu ${tierProgress.pointsToNextTier.toLocaleString('vi-VN')} điểm`
+                    : '100%'}
+                </span>
               </div>
               <div className="loyalty-progress-track">
                 <div
                   className="loyalty-progress-fill"
-                  style={{ width: `${MOCK_LOYALTY_DATA.progressPercent}%` }}
+                  style={{ width: `${tierProgress.progressPercent}%` }}
                 />
               </div>
             </div>
           </div>
 
-          {/* Tier Benefits */}
+          {/* Tier Rules Matrix from API */}
           <div className="profile-section-card">
-            <h3 style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--navy)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Award size={18} style={{ color: 'var(--gold)' }} />
-              Đặc quyền hội viên GOLD của bạn
+            <h3 className="loyalty-card-heading">
+              <Award size={18} className="loyalty-gold-icon" />
+              <span>Quy tắc hạng thành viên hiện hành</span>
             </h3>
-            <div className="loyalty-benefits-grid">
-              {MOCK_LOYALTY_DATA.benefits.map((benefit, i) => (
-                <div key={i} className="benefit-card-item">
-                  <CheckCircle2 size={16} style={{ color: '#059669', flexShrink: 0, marginTop: '2px' }} />
-                  <span>{benefit}</span>
-                </div>
-              ))}
-            </div>
+            {tierRules.length === 0 ? (
+              <p className="profile-subdesc">Chưa có quy tắc hạng thành viên nào được cấu hình.</p>
+            ) : (
+              <div className="loyalty-benefits-grid">
+                {tierRules.map((rule) => {
+                  const isCurrent = String(rule.tier).toUpperCase() === currentTier;
+                  return (
+                    <div
+                      key={rule.id || rule.tier}
+                      className={`benefit-card-item ${isCurrent ? 'current-rule' : ''}`}
+                    >
+                      <CheckCircle2
+                        size={16}
+                        className="loyalty-rule-check"
+                      />
+                      <div>
+                        <strong>
+                          Hạng {rule.tier} {isCurrent ? '(Hạng hiện tại)' : ''}
+                        </strong>
+                        <div className="loyalty-rule-detail">
+                          Điểm tối thiểu: {Number(rule.minimumPoints || 0).toLocaleString('vi-VN')} · Dặm bay:{' '}
+                          {Number(rule.minimumFlightMiles || 0).toLocaleString('vi-VN')}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Points History Timeline / Table */}
+          {/* Points Ledger History */}
           <div className="txn-table-card">
-            <div style={{ padding: '18px 20px', borderBottom: '1px solid var(--border)' }}>
-              <h3 style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--navy)' }}>Lịch sử cộng & đổi dặm bay</h3>
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px' }}>Chi tiết các lần biến động dặm thưởng trong tài khoản</p>
+            <div className="loyalty-table-head">
+              <h3>Lịch sử biến động điểm thưởng</h3>
+              <p>Sổ cái bất biến (Append-only Ledger) từ Loyalty Service</p>
             </div>
 
-            <div className="txn-table-wrap">
-              <table className="txn-table">
-                <thead>
-                  <tr>
-                    <th>Loại giao dịch</th>
-                    <th>Nội dung</th>
-                    <th>Thời gian</th>
-                    <th style={{ textAlign: 'right' }}>Biến động dặm</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {MOCK_LOYALTY_DATA.pointsHistory.map((pts) => {
-                    const isPositive = pts.points > 0;
-                    return (
-                      <tr key={pts.id}>
-                        <td>
-                          <span
-                            style={{
-                              display: 'inline-block',
-                              padding: '2px 8px',
-                              borderRadius: '6px',
-                              fontSize: '0.72rem',
-                              fontWeight: 700,
-                              backgroundColor: pts.type === 'EARN' ? '#EBF7FF' : pts.type === 'REDEEM' ? '#FEF3C7' : '#F3E8FF',
-                              color: pts.type === 'EARN' ? '#0284C7' : pts.type === 'REDEEM' ? '#D97706' : '#7E22CE',
-                            }}
-                          >
-                            {pts.typeLabel}
-                          </span>
-                        </td>
-                        <td style={{ color: 'var(--navy)', fontWeight: 600 }}>
-                          <div>{pts.description}</div>
-                          {pts.pnr && <div style={{ fontSize: '0.72rem', color: 'var(--text-light)', fontFamily: 'monospace' }}>Mã PNR: {pts.pnr}</div>}
-                        </td>
-                        <td style={{ color: 'var(--text-muted)' }}>{pts.date}</td>
-                        <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 800, whiteSpace: 'nowrap' }}>
-                          <span style={{ fontSize: '0.9rem', color: isPositive ? '#059669' : '#DC2626' }}>
-                            {isPositive ? `+${pts.points.toLocaleString('vi-VN')}` : pts.points.toLocaleString('vi-VN')} dặm
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            {history.length === 0 ? (
+              <div className="loyalty-empty-table">
+                Chưa có giao dịch tích lũy hoặc đổi điểm nào.
+              </div>
+            ) : (
+              <div className="txn-table-wrap">
+                <table className="txn-table">
+                  <thead>
+                    <tr>
+                      <th>Loại</th>
+                      <th>Mã Booking tham chiếu</th>
+                      <th>Thời gian</th>
+                      <th className="loyalty-align-right">Biến động</th>
+                      <th className="loyalty-align-right">Số dư sau GD</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {history.map((item, idx) => {
+                      const typeMeta = HISTORY_TYPE_META[item.type] || {
+                        label: item.type || 'KHÁC',
+                        bg: '#F1F5F9',
+                        color: '#475569',
+                      };
+                      const pts = Number(item.points || 0);
+                      const isPositive = pts > 0;
+                      return (
+                        <tr key={`${item.timestamp || idx}-${idx}`}>
+                          <td>
+                            <span
+                              className="loyalty-history-pill"
+                              style={{ backgroundColor: typeMeta.bg, color: typeMeta.color }}
+                            >
+                              {typeMeta.label}
+                            </span>
+                          </td>
+                          <td className="loyalty-mono-cell">
+                            {item.referenceBookingId || '—'}
+                          </td>
+                          <td className="loyalty-muted-cell">{formatDateTime(item.timestamp)}</td>
+                          <td className="loyalty-align-right loyalty-mono-cell">
+                            <span className={isPositive ? 'pts-plus' : 'pts-minus'}>
+                              {isPositive ? `+${pts.toLocaleString('vi-VN')}` : pts.toLocaleString('vi-VN')} điểm
+                            </span>
+                          </td>
+                          <td className="loyalty-align-right loyalty-mono-cell">
+                            {Number(item.balanceAfter ?? 0).toLocaleString('vi-VN')}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* 3. SUBTAB: VOUCHERS */}
-      {activeTab === 'vouchers' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {/* Secondary Nav: My Vouchers vs Redeem Catalog vs Used History */}
+      {/* SUBTAB 2: VOUCHERS */}
+      {!loading && !error && activeTab === 'vouchers' && (
+        <div className="loyalty-sec-stack">
           <div className="profile-tab-pills">
             <button
               type="button"
               onClick={() => setVoucherSubTab('my-vouchers')}
               className={`profile-tab-pill ${voucherSubTab === 'my-vouchers' ? 'active' : ''}`}
             >
-              Vouchers hiện có ({myVouchers.length})
+              Vouchers khả dụng ({availableVouchers.length})
             </button>
             <button
               type="button"
               onClick={() => setVoucherSubTab('redeem')}
               className={`profile-tab-pill ${voucherSubTab === 'redeem' ? 'active' : ''}`}
             >
-              Đổi điểm lấy Voucher
+              Đổi điểm lấy Voucher ({redeemablePublicVouchers.length})
             </button>
             <button
               type="button"
               onClick={() => setVoucherSubTab('used')}
               className={`profile-tab-pill ${voucherSubTab === 'used' ? 'active' : ''}`}
             >
-              Lịch sử sử dụng ({usedVouchers.length})
+              Đã dùng / Hết hạn ({usedOrExpiredVouchers.length})
             </button>
           </div>
 
-          {/* Tab 1: Vouchers của tôi */}
           {voucherSubTab === 'my-vouchers' && (
-            <div className="voucher-grid">
-              {myVouchers.map((vch) => (
-                <div key={vch.id} className="voucher-card-item">
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                      <span className="voucher-code-pill">
-                        {vch.code}
-                      </span>
-                      <span className="status-badge success">
-                        HSD: {vch.expiryDate}
-                      </span>
-                    </div>
-                    <h4 className="voucher-title">
-                      {vch.title}
-                    </h4>
-                    <p className="voucher-desc">
-                      {vch.terms}
-                    </p>
-                  </div>
-
-                  <div className="voucher-footer">
-                    <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--navy)' }}>
-                      Giảm: <span style={{ color: 'var(--primary)' }}>{vch.discountAmount.toLocaleString('vi-VN')} đ</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyCode(vch.code)}
-                      className="btn btn-primary"
-                      style={{ padding: '6px 14px', fontSize: '0.78rem' }}
-                    >
-                      {copiedCode === vch.code ? (
-                        <>
-                          <Check size={14} style={{ color: '#ffffff' }} />
-                          <span>Đã sao chép</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy size={14} />
-                          <span>Sao chép mã</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
+            <>
+              {availableVouchers.length === 0 ? (
+                <div className="loyalty-sec-state">
+                  <Tag size={24} />
+                  <p>Hiện chưa có voucher khả dụng nào trong tài khoản của bạn.</p>
                 </div>
-              ))}
-            </div>
+              ) : (
+                <div className="voucher-grid">
+                  {availableVouchers.map((vch) => {
+                    const isOwned = vch.ownerUserId && user?.id && vch.ownerUserId === user.id;
+                    return (
+                      <div key={vch.id} className="voucher-card-item">
+                        <div>
+                          <div className="voucher-card-toprow">
+                            <span className="voucher-code-pill">{vch.code}</span>
+                            <span className="status-badge success">
+                              HSD: {formatDate(vch.expiresAt)}
+                            </span>
+                          </div>
+                          <h4 className="voucher-title">{formatVoucherValue(vch)}</h4>
+                          <p className="voucher-desc">
+                            {isOwned ? 'Voucher thuộc sở hữu tài khoản của bạn.' : 'Voucher công khai trên hệ thống.'}
+                          </p>
+                        </div>
+
+                        <div className="voucher-footer">
+                          <span className="voucher-status-tag">Trạng thái: {vch.status}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyCode(vch.code)}
+                            className="btn btn-primary voucher-copy-btn"
+                          >
+                            {copiedCode === vch.code ? (
+                              <>
+                                <Check size={14} />
+                                <span>Đã sao chép</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={14} />
+                                <span>Sao chép mã</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
 
-          {/* Tab 2: Đổi điểm lấy Voucher */}
           {voucherSubTab === 'redeem' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ padding: '14px 18px', background: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: '12px', fontSize: '0.82rem', color: '#92400E', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+            <div className="loyalty-sec-stack">
+              <div className="loyalty-redeem-banner">
                 <div>
-                  Dặm thưởng khả dụng của bạn: <b style={{ fontSize: '0.95rem', fontFamily: 'monospace' }}>{currentPoints.toLocaleString('vi-VN')} dặm</b>
+                  Điểm khả dụng của bạn:{' '}
+                  <strong>{pointsBalance.toLocaleString('vi-VN')} điểm</strong>
                 </div>
-                <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>Đổi mã voucher dùng ngay khi đặt vé</span>
+                <span>Chọn voucher công khai để đổi điểm và gắn về sở hữu riêng</span>
               </div>
 
-              <div className="redeem-catalog-grid">
-                {MOCK_LOYALTY_DATA.redeemCatalog.map((cat) => (
-                  <div key={cat.id} className="redeem-card-item">
-                    <div>
-                      <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#EBF7FF', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '12px' }}>
-                        <Gift size={20} />
-                      </div>
-                      <h4 style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--navy)' }}>{cat.title}</h4>
-                      <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '4px', lineHeight: 1.45 }}>{cat.desc}</p>
-                      <div style={{ marginTop: '12px', fontSize: '0.8rem', color: 'var(--navy)' }}>
-                        Chi phí: <b style={{ color: 'var(--gold)', fontFamily: 'monospace', fontWeight: 900, fontSize: '0.92rem' }}>{cat.pointsCost.toLocaleString('vi-VN')} dặm</b>
-                      </div>
-                    </div>
+              {redeemablePublicVouchers.length === 0 ? (
+                <div className="loyalty-sec-state">
+                  <Gift size={24} />
+                  <p>Hiện không có voucher công khai nào khả dụng để đổi điểm.</p>
+                </div>
+              ) : (
+                <div className="redeem-catalog-grid">
+                  {redeemablePublicVouchers.map((vch) => {
+                    const inputPoints =
+                      redeemPointsByVoucher[vch.id] !== undefined
+                        ? redeemPointsByVoucher[vch.id]
+                        : 100;
+                    const numericPoints = Number(inputPoints);
+                    const canRedeem =
+                      Number.isInteger(numericPoints) &&
+                      numericPoints >= 1 &&
+                      pointsBalance >= numericPoints;
 
-                    <div style={{ marginTop: '18px', paddingTop: '12px', borderTop: '1px solid var(--border)' }}>
-                      <button
-                        type="button"
-                        onClick={() => handleRedeemVoucher(cat)}
-                        disabled={currentPoints < cat.pointsCost}
-                        className={currentPoints >= cat.pointsCost ? 'btn btn-primary' : 'btn btn-outline'}
-                        style={{ width: '100%', padding: '8px', fontSize: '0.8rem' }}
-                      >
-                        {currentPoints >= cat.pointsCost ? 'Đổi voucher ngay' : 'Không đủ dặm'}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                    return (
+                      <div key={vch.id} className="redeem-card-item">
+                        <div>
+                          <div className="redeem-card-icon">
+                            <Gift size={20} />
+                          </div>
+                          <div className="voucher-code-pill redeem-code-inline">{vch.code}</div>
+                          <h4 className="redeem-card-title">{formatVoucherValue(vch)}</h4>
+                          <p className="redeem-card-exp">Hạn dùng: {formatDate(vch.expiresAt)}</p>
+
+                          <div className="redeem-points-field">
+                            <label htmlFor={`redeem-pts-${vch.id}`}>Số điểm sử dụng để đổi:</label>
+                            <input
+                              id={`redeem-pts-${vch.id}`}
+                              type="number"
+                              min={1}
+                              step={1}
+                              value={inputPoints}
+                              onChange={(e) =>
+                                setRedeemPointsByVoucher((prev) => ({
+                                  ...prev,
+                                  [vch.id]: e.target.value,
+                                }))
+                              }
+                              className="profile-input redeem-points-input"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="redeem-card-footer">
+                          <button
+                            type="button"
+                            onClick={() => handleRedeemVoucher(vch)}
+                            disabled={!canRedeem || redeemingId === vch.id}
+                            className={`btn ${canRedeem ? 'btn-primary' : 'btn-outline'} redeem-submit-btn`}
+                          >
+                            {redeemingId === vch.id
+                              ? 'Đang đổi...'
+                              : pointsBalance < numericPoints
+                                ? 'Không đủ điểm'
+                                : 'Đổi điểm sở hữu voucher'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
-          {/* Tab 3: Lịch sử sử dụng Vouchers */}
           {voucherSubTab === 'used' && (
             <div className="txn-table-card">
-              <div className="txn-table-wrap">
-                <table className="txn-table">
-                  <thead>
-                    <tr>
-                      <th>Mã Voucher</th>
-                      <th>Tên chương trình</th>
-                      <th>Giá trị giảm</th>
-                      <th>Ngày sử dụng</th>
-                      <th>Mã đặt chỗ (PNR)</th>
-                      <th>Trạng thái</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {usedVouchers.map((uv) => (
-                      <tr key={uv.id}>
-                        <td style={{ fontFamily: 'monospace', fontWeight: 800, color: 'var(--navy)' }}>{uv.code}</td>
-                        <td style={{ fontWeight: 600, color: 'var(--text-main)' }}>{uv.title}</td>
-                        <td style={{ fontWeight: 800, color: '#059669' }}>
-                          -{uv.discountAmount.toLocaleString('vi-VN')} đ
-                        </td>
-                        <td style={{ color: 'var(--text-muted)' }}>{uv.usedDate}</td>
-                        <td style={{ fontFamily: 'monospace', color: 'var(--primary)', fontWeight: 700 }}>{uv.pnr}</td>
-                        <td>
-                          <span className="status-badge" style={{ backgroundColor: '#F1F5F9', color: 'var(--text-muted)' }}>
-                            Đã sử dụng
-                          </span>
-                        </td>
+              {usedOrExpiredVouchers.length === 0 ? (
+                <div className="loyalty-empty-table">
+                  Chưa có voucher đã sử dụng hoặc hết hạn trong danh sách trả về.
+                </div>
+              ) : (
+                <div className="txn-table-wrap">
+                  <table className="txn-table">
+                    <thead>
+                      <tr>
+                        <th>Mã Voucher</th>
+                        <th>Giá trị ưu đãi</th>
+                        <th>Ngày dùng / Hết hạn</th>
+                        <th>Booking ID</th>
+                        <th>Trạng thái</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {usedOrExpiredVouchers.map((uv) => (
+                        <tr key={uv.id}>
+                          <td className="loyalty-mono-cell">{uv.code}</td>
+                          <td>{formatVoucherValue(uv)}</td>
+                          <td className="loyalty-muted-cell">
+                            {uv.usedAt ? formatDateTime(uv.usedAt) : formatDate(uv.expiresAt)}
+                          </td>
+                          <td className="loyalty-mono-cell">{uv.usedByBookingId || '—'}</td>
+                          <td>
+                            <span className="status-badge neutral">{uv.status}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
         </div>

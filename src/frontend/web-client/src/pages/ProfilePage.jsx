@@ -2,10 +2,8 @@ import React, { useMemo } from 'react';
 import { Shield, LogIn } from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useCurrentRoute, navigate } from '../utils/navigation';
-import { MOCK_USER_PROFILE, MOCK_LOYALTY_DATA } from '../data/accountMockData';
 import './ProfilePage.css';
 
-// Profile Modules
 import ProfileSidebar from '../components/profile/ProfileSidebar';
 import AccountSecuritySection from '../components/profile/AccountSecuritySection';
 import PurchasedTransactionsSection from '../components/profile/PurchasedTransactionsSection';
@@ -15,9 +13,8 @@ import PaymentRefundSection from '../components/profile/PaymentRefundSection';
 
 export default function ProfilePage() {
   const { user, loyalty, isAuthenticated, openAuthModal } = useAuthStore();
-  const { pathname, searchParams } = useCurrentRoute();
+  const { pathname, query } = useCurrentRoute();
 
-  // Determine active section and sub-menus based on the current URL
   const { activeSection, subMenu, subTab } = useMemo(() => {
     if (pathname === '/purchased') {
       return { activeSection: 'purchased', subMenu: null, subTab: null };
@@ -35,23 +32,20 @@ export default function ProfilePage() {
       return { activeSection: 'refund', subMenu: null, subTab: null };
     }
 
-    // Default to /me (account or security)
-    const menuParam = searchParams?.get('menu');
+    const menuParam = query?.menu;
     if (menuParam === 'security') {
       return { activeSection: 'account', subMenu: 'security', subTab: null };
     }
+    if (menuParam === 'notifications') {
+      return { activeSection: 'account', subMenu: 'notifications', subTab: null };
+    }
     return { activeSection: 'account', subMenu: 'account', subTab: null };
-  }, [pathname, searchParams]);
-
-  // Fallback to rich mock data if user is authenticated or demoing
-  const effectiveUser = user || MOCK_USER_PROFILE;
-  const effectiveLoyalty = loyalty?.points ? loyalty : MOCK_LOYALTY_DATA;
+  }, [pathname, query]);
 
   return (
     <div className="profile-page-wrapper">
       <div className="profile-container">
         {!isAuthenticated && !user ? (
-          /* Unauthenticated State Notice */
           <div className="profile-auth-prompt animate-fade-in">
             <div className="profile-auth-prompt-icon">
               <Shield size={32} />
@@ -81,27 +75,24 @@ export default function ProfilePage() {
             </div>
           </div>
         ) : (
-          /* Authenticated Dashboard View (Option A: Sticky Sidebar + Main Content) */
           <div className="profile-layout-grid">
-            {/* Sidebar (280px Sticky Desktop) */}
             <ProfileSidebar
               activeRoute={
                 activeSection === 'loyalty'
                   ? `loyalty-${subTab}`
                   : activeSection === 'account'
-                  ? subMenu
-                  : activeSection
+                    ? subMenu
+                    : activeSection
               }
-              userProfile={effectiveUser}
-              loyaltyData={effectiveLoyalty}
+              userProfile={user}
+              loyaltyData={loyalty}
             />
 
-            {/* Main Interactive Content Panel */}
             <main className="profile-main-content">
               {activeSection === 'account' && (
                 <AccountSecuritySection
                   subMenu={subMenu}
-                  initialProfile={effectiveUser}
+                  initialProfile={user}
                 />
               )}
 

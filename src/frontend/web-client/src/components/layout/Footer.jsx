@@ -1,5 +1,6 @@
 import React from 'react';
 import { Mail, MapPin, Phone } from 'lucide-react';
+import { navigate } from '../../utils/navigation';
 import './Footer.css';
 
 const AIRLINE_PARTNERS = [
@@ -15,7 +16,24 @@ const PAYMENT_PARTNERS = [
   { name: 'Vietcombank', src: '/assets/logo/vcb.webp' },
 ];
 
+const POLICY_LINKS = [
+  { href: '/terms', label: 'Điều khoản dịch vụ' },
+  { href: '/privacy', label: 'Chính sách quyền riêng tư' },
+  { href: '/refund-policy', label: 'Chính sách đổi vé và hoàn tiền' },
+  { href: '/baggage-policy', label: 'Quy định hành lý' },
+];
+
+const SUPPORT_LINKS = [
+  { href: '/help', label: 'Trung tâm trợ giúp' },
+  { href: '/contactus', label: 'Liên hệ AERO' },
+];
+
 export default function Footer() {
+  const handleSpaNav = (path) => (event) => {
+    event.preventDefault();
+    navigate(path);
+  };
+
   return (
     <footer className="footer-wrapper">
       <div className="container footer-vertical-split">
@@ -48,15 +66,19 @@ export default function Footer() {
           <div className="footer-link-groups">
             <div>
               <h3>Thông tin</h3>
-              <a href="/terms">Điều khoản dịch vụ</a>
-              <a href="/privacy">Chính sách quyền riêng tư</a>
-              <a href="/refund-policy">Chính sách đổi vé và hoàn tiền</a>
-              <a href="/baggage-policy">Quy định hành lý</a>
+              {POLICY_LINKS.map((link) => (
+                <a key={link.href} href={link.href} onClick={handleSpaNav(link.href)}>
+                  {link.label}
+                </a>
+              ))}
             </div>
             <div>
               <h3>Hỗ trợ khách hàng</h3>
-              <a href="/help">Trung tâm trợ giúp</a>
-              <a href="/contactus">Liên hệ AERO</a>
+              {SUPPORT_LINKS.map((link) => (
+                <a key={link.href} href={link.href} onClick={handleSpaNav(link.href)}>
+                  {link.label}
+                </a>
+              ))}
               <span className="footer-contact"><Phone size={16} />1900 6868</span>
               <span className="footer-contact"><Mail size={16} />cskh@aero.vn</span>
               <span className="footer-contact"><MapPin size={16} />TP. Hồ Chí Minh, Việt Nam</span>
