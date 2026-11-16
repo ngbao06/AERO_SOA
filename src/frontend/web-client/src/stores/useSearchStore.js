@@ -1,7 +1,6 @@
 import { create } from 'zustand';
-import { MOCK_AIRPORTS } from '../data/mockData';
 
-// Helper lấy ngày mai ở định dạng YYYY-MM-DD
+// Helper lấy ngày mặc định ở định dạng YYYY-MM-DD
 const getDefaultDate = (daysAhead = 1) => {
   const d = new Date();
   d.setDate(d.getDate() + daysAhead);
@@ -10,8 +9,8 @@ const getDefaultDate = (daysAhead = 1) => {
 
 export const useSearchStore = create((set) => ({
   tripType: 'one-way', // Home search currently supports one-way journeys only
-  fromAirport: MOCK_AIRPORTS[0], // HAN - Hà Nội
-  toAirport: MOCK_AIRPORTS[1],   // SGN - TP.HCM
+  fromAirport: null,
+  toAirport: null,
   departureDate: getDefaultDate(2),
   returnDate: getDefaultDate(7),
   passengers: {
@@ -28,7 +27,7 @@ export const useSearchStore = create((set) => ({
   setToAirport: (airport) => set({ toAirport: airport }),
   swapAirports: () => set((state) => ({
     fromAirport: state.toAirport,
-    toAirport: state.fromAirport
+    toAirport: state.fromAirport,
   })),
   setDepartureDate: (date) => set((state) => {
     // Nếu ngày về trước ngày đi mới, tự động đẩy ngày về
@@ -45,8 +44,10 @@ export const useSearchStore = create((set) => ({
     return {
       passengers: {
         ...state.passengers,
-        [type]: updated
-      }
+        [type]: updated,
+      },
     };
-  })
+  }),
 }));
+
+export default useSearchStore;

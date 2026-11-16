@@ -1,5 +1,16 @@
 import { create } from 'zustand';
 
+const createSessionId = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+};
+
 // Helper tạo danh sách hành khách mặc định dựa trên số lượng khách
 export const createDefaultPassengers = (passengersCount = { adults: 1, children: 0, infants: 0 }) => {
   const list = [];
@@ -67,36 +78,33 @@ export const useBookingStore = create((set) => ({
   },
 
   // 2. Danh sách hành khách
-  passengers: [
-    {
-      id: 'adult-1',
-      type: 'ADULT',
-      typeLabel: 'Người lớn',
-      number: 1,
-      title: 'MR',
-      lastName: '',
-      firstName: '',
-      dateOfBirth: '',
-      identityDocument: '',
-      isFilled: false,
-    }
-  ],
+  passengers: createDefaultPassengers({ adults: 1, children: 0, infants: 0 }),
 
   // 3. Voucher đã áp dụng
   appliedVoucher: null, // { code, discountPercent, discountValue, discountType, title, voucherId }
 
-  // 4. Ghế đã chọn (cho Giai đoạn 3)
+  // 4. Ghế đã chọn & phiên giữ chỗ (cho Giai đoạn 3)
   passengerSeats: {}, // { [paxId]: { seatCode: '12A', seatType: 'extra-legroom', fee: 150000, desc: 'Ghế cửa sổ • Để chân rộng' } }
-  selectedSeats: [], // ['12A', '12B'] mảng mã ghế (tương thích ngược)
-  lockExpiresAt: null, // Timestamp hết hạn giữ chỗ (5 phút)
+  selectedSeats: [], // ['12A', '12B'] mảng mã ghế
+  lockExpiresAt: null, // Timestamp hết hạn giữ chỗ / thanh toán (5 phút)
+  sessionId: createSessionId(),
+  seatLockId: null,
 
-  // 5. Phương thức thanh toán & Kết quả đặt vé (cho Giai đoạn 4)
-  paymentMethod: 'VNPAY', // 'VNPAY' | 'MOMO'
-  bookingResult: null, // { pnr, status, ticketId, paidAt, totalAmount, paymentMethod }
+  // 5. Phiên Booking, Saga, Payment & Kết quả đặt vé (cho Giai đoạn 4)
+  bookingId: null,
+  sagaId: null,
+  paymentId: null,
+  checkoutUrl: null,
+  subtotalAmount: null,
+  discountAmount: null,
+  paymentMethod: 'VNPAY', // 'VNPAY' | 'MOMO' | 'BANK_TRANSFER' | 'MOCK'
+  bookingResult: null,
+  resultStatus: null, // 'SUCCESS' | 'FAILED' | 'EXPIRED' | null
+  resultError: null,
 
   // 6. Actions
   setContactInfo: (info) => set((state) => ({
-    contactInfo: { ...state.contactInfo, ...info }
+    contactInfo: { ...state.contactInfo, ...info },
   })),
 
   initPassengers: (passengersCount) => set((state) => {
@@ -105,10 +113,10 @@ export const useBookingStore = create((set) => ({
     if (state.passengers.length === totalExpected) {
       return state;
     }
-    return { 
+    return {
       passengers: createDefaultPassengers(passengersCount),
       passengerSeats: {},
-      selectedSeats: []
+      selectedSeats: [],
     };
   }),
 
@@ -138,7 +146,7 @@ export const useBookingStore = create((set) => ({
   assignPassengerSeat: (passengerId, seatInfo) => set((state) => {
     const newPassengerSeats = {
       ...state.passengerSeats,
-      [passengerId]: seatInfo
+      [passengerId]: seatInfo,
     };
     const seatCodes = Object.values(newPassengerSeats).map((s) => s.seatCode);
     const updatedPassengers = state.passengers.map((p) => {
@@ -147,7 +155,7 @@ export const useBookingStore = create((set) => ({
           ...p,
           seatNumber: seatInfo.seatCode,
           seatType: seatInfo.seatType,
-          seatFee: seatInfo.fee
+          seatFee: seatInfo.fee,
         };
       }
       return p;
@@ -156,7 +164,7 @@ export const useBookingStore = create((set) => ({
     return {
       passengerSeats: newPassengerSeats,
       selectedSeats: seatCodes,
-      passengers: updatedPassengers
+      passengers: updatedPassengers,
     };
   }),
 
@@ -171,7 +179,7 @@ export const useBookingStore = create((set) => ({
           ...p,
           seatNumber: null,
           seatType: null,
-          seatFee: 0
+          seatFee: 0,
         };
       }
       return p;
@@ -180,7 +188,7 @@ export const useBookingStore = create((set) => ({
     return {
       passengerSeats: newPassengerSeats,
       selectedSeats: seatCodes,
-      passengers: updatedPassengers
+      passengers: updatedPassengers,
     };
   }),
 
@@ -192,18 +200,81 @@ export const useBookingStore = create((set) => ({
       ...p,
       seatNumber: null,
       seatType: null,
-      seatFee: 0
-    }))
+      seatFee: 0,
+    })),
   })),
 
   // Cập nhật timestamp đếm ngược giữ ghế 5 phút
   setLockExpiresAt: (expiresAt) => set({ lockExpiresAt: expiresAt }),
 
+  // Cập nhật thông tin khóa ghế từ POST /seats/locks
+  setSeatLock: (lockData) => set((state) => {
+    if (!lockData) {
+      return { seatLockId: null, lockExpiresAt: null };
+    }
+    return {
+      seatLockId: lockData.seatLockId ?? lockData.lockId ?? state.seatLockId,
+      lockExpiresAt: lockData.lockExpiresAt ?? lockData.expiresAt ?? state.lockExpiresAt,
+      ...(Array.isArray(lockData.seatNumbers) ? { selectedSeats: lockData.seatNumbers } : {}),
+    };
+  }),
+
+  // Cập nhật thông tin phiên booking & saga từ POST /bookings hoặc POST /bookings/initiate
+  setBookingSession: (bookingData) => set((state) => {
+    if (!bookingData) {
+      return {
+        bookingId: null,
+        sagaId: null,
+        subtotalAmount: null,
+        discountAmount: null,
+      };
+    }
+    return {
+      bookingId: bookingData.bookingId ?? bookingData.id ?? state.bookingId,
+      sagaId: bookingData.sagaId ?? state.sagaId,
+      seatLockId: bookingData.seatLockId ?? bookingData.lockId ?? state.seatLockId,
+      subtotalAmount: bookingData.subtotalAmount ?? state.subtotalAmount,
+      discountAmount: bookingData.discountAmount ?? state.discountAmount,
+      lockExpiresAt:
+        bookingData.lockExpiresAt ??
+        bookingData.paymentDeadline ??
+        bookingData.expiresAt ??
+        state.lockExpiresAt,
+    };
+  }),
+
+  // Cập nhật thông tin phiên thanh toán từ POST /payments/create-url
+  setPaymentSession: (paymentData) => set((state) => {
+    if (!paymentData) {
+      return { paymentId: null, checkoutUrl: null };
+    }
+    return {
+      paymentId: paymentData.paymentId ?? state.paymentId,
+      checkoutUrl: paymentData.checkoutUrl ?? state.checkoutUrl,
+      paymentMethod: paymentData.paymentMethod ?? paymentData.method ?? state.paymentMethod,
+      lockExpiresAt: paymentData.expiresAt ?? state.lockExpiresAt,
+    };
+  }),
+
   // Cập nhật phương thức thanh toán
   setPaymentMethod: (method) => set({ paymentMethod: method }),
 
-  // Lưu kết quả đặt vé sau khi thanh toán thành công
+  // Lưu kết quả đặt vé
   setBookingResult: (result) => set({ bookingResult: result }),
+
+  // Cập nhật trạng thái kết quả ('SUCCESS' | 'FAILED' | 'EXPIRED' | null) và lỗi (nếu có)
+  setResultState: (resultOrStatus, error = null) => set(() => {
+    if (resultOrStatus && typeof resultOrStatus === 'object') {
+      return {
+        resultStatus: resultOrStatus.resultStatus ?? resultOrStatus.status ?? null,
+        resultError: resultOrStatus.resultError ?? resultOrStatus.error ?? null,
+      };
+    }
+    return {
+      resultStatus: resultOrStatus ?? null,
+      resultError: error ?? null,
+    };
+  }),
 
   resetBooking: () => set({
     contactInfo: { fullName: '', phone: '', email: '' },
@@ -212,9 +283,19 @@ export const useBookingStore = create((set) => ({
     passengerSeats: {},
     selectedSeats: [],
     lockExpiresAt: null,
+    sessionId: createSessionId(),
+    seatLockId: null,
+    bookingId: null,
+    sagaId: null,
+    paymentId: null,
+    checkoutUrl: null,
+    subtotalAmount: null,
+    discountAmount: null,
     paymentMethod: 'VNPAY',
     bookingResult: null,
-  })
+    resultStatus: null,
+    resultError: null,
+  }),
 }));
 
 export default useBookingStore;

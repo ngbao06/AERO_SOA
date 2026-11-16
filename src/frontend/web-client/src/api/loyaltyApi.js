@@ -1,29 +1,48 @@
 import axiosClient from './axiosClient';
-import { MOCK_WELCOME_VOUCHER, MOCK_LOYALTY_TIERS } from '../data/mockData';
+
+export const getVouchers = async (params = {}) => {
+  return axiosClient.get('/vouchers', { params });
+};
+
+export const getTierRules = async () => {
+  return axiosClient.get('/tier-rules');
+};
+
+export const getMyLoyaltyProfile = async () => {
+  return axiosClient.get('/loyalty/me');
+};
+
+export const getMyLoyaltyHistory = async (params = {}) => {
+  return axiosClient.get('/loyalty/me/history', { params });
+};
+
+export const validateVoucher = async ({ code, bookingId, orderAmount }) => {
+  const payload = {
+    code,
+    bookingId,
+    ...(orderAmount !== undefined && orderAmount !== null && orderAmount !== ''
+      ? { orderAmount: String(orderAmount) }
+      : {}),
+  };
+  return axiosClient.post('/vouchers/validate', payload);
+};
+
+export const applyVoucher = async ({ code, bookingId }) => {
+  return axiosClient.post('/vouchers/apply', { code, bookingId });
+};
+
+export const redeemVoucher = async (voucherId, points) => {
+  return axiosClient.post(`/vouchers/${voucherId}/redeem`, { points });
+};
 
 export const loyaltyApi = {
-  // Lấy danh sách voucher công khai
-  getVouchers: async () => {
-    try {
-      const data = await axiosClient.get('/vouchers');
-      return data?.items || [MOCK_WELCOME_VOUCHER];
-    } catch (err) {
-      return [MOCK_WELCOME_VOUCHER];
-    }
-  },
-
-  // Lấy danh sách quy tắc hạng thẻ (Silver, Gold, Diamond)
-  getTierRules: async () => {
-    try {
-      const data = await axiosClient.get('/tier-rules');
-      return data?.items || MOCK_LOYALTY_TIERS;
-    } catch (err) {
-      return MOCK_LOYALTY_TIERS;
-    }
-  },
-
-  // Lấy thông tin điểm và hạng thẻ của thành viên hiện tại
-  getMyLoyaltyProfile: async () => {
-    return axiosClient.get('/loyalty/me');
-  }
+  getVouchers,
+  getTierRules,
+  getMyLoyaltyProfile,
+  getMyLoyaltyHistory,
+  validateVoucher,
+  applyVoucher,
+  redeemVoucher,
 };
+
+export default loyaltyApi;

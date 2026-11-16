@@ -1,11 +1,12 @@
 import { create } from 'zustand';
 import { authApi } from '../api/authApi';
 import { loyaltyApi } from '../api/loyaltyApi';
+import { connectSocket, disconnectSocket } from '../services/socketClient';
 import { useToastStore } from './useToastStore';
 
-export const useAuthStore = create((set, get) => ({
+export const useAuthStore = create((set) => ({
   user: null,
-  loyalty: { tier: 'SILVER', points: 0 },
+  loyalty: { tier: 'SILVER', points: 0, pointsBalance: 0 },
   isAuthenticated: false,
   isAuthModalOpen: false,
   authMode: 'login', // 'login' | 'register'
@@ -32,10 +33,21 @@ export const useAuthStore = create((set, get) => ({
     successMessage: null,
   }),
 
+  setUser: (userData) => set((state) => {
+    if (!userData) {
+      localStorage.removeItem('aero_user_profile');
+      return { user: null };
+    }
+    const nextUser = state.user ? { ...state.user, ...userData } : userData;
+    localStorage.setItem('aero_user_profile', JSON.stringify(nextUser));
+    return { user: nextUser };
+  }),
+
   // Khởi tạo phiên đăng nhập từ localStorage khi reload trang
   initAuth: async () => {
     const token = localStorage.getItem('aero_access_token');
     if (!token) {
+      disconnectSocket();
       set({ user: null, isAuthenticated: false });
       return;
     }
@@ -56,22 +68,35 @@ export const useAuthStore = create((set, get) => ({
         localStorage.setItem('aero_user_profile', JSON.stringify(user));
         set({ user, isAuthenticated: true });
 
+        const activeToken = localStorage.getItem('aero_access_token') || token;
+        connectSocket(activeToken);
+
         // Nạp thông tin điểm & hạng thành viên nếu có
         try {
           const loyalty = await loyaltyApi.getMyLoyaltyProfile();
           if (loyalty) {
-            set({ loyalty });
+            set({
+              loyalty: {
+                ...loyalty,
+                points: loyalty.points ?? loyalty.pointsBalance ?? 0,
+              },
+            });
           }
         } catch {
           // Chưa có loyalty profile hoặc service chưa sẵn sàng
         }
       }
     } catch {
-      // Token hết hạn hoặc không hợp lệ -> xóa sạch token
+      // Token hết hạn hoặc không hợp lệ -> xóa sạch token và ngắt socket
+      disconnectSocket();
       localStorage.removeItem('aero_access_token');
       localStorage.removeItem('aero_refresh_token');
       localStorage.removeItem('aero_user_profile');
-      set({ user: null, isAuthenticated: false });
+      set({
+        user: null,
+        loyalty: { tier: 'SILVER', points: 0, pointsBalance: 0 },
+        isAuthenticated: false,
+      });
     }
   },
 
@@ -82,6 +107,7 @@ export const useAuthStore = create((set, get) => ({
       const result = await authApi.login({ email, password });
       if (result?.accessToken) {
         localStorage.setItem('aero_access_token', result.accessToken);
+        connectSocket(result.accessToken);
       }
       if (result?.refreshToken) {
         localStorage.setItem('aero_refresh_token', result.refreshToken);
@@ -151,6 +177,7 @@ export const useAuthStore = create((set, get) => ({
         const result = await authApi.loginWithGoogle(authCode);
         if (result?.accessToken) {
           localStorage.setItem('aero_access_token', result.accessToken);
+          connectSocket(result.accessToken);
         }
         if (result?.refreshToken) {
           localStorage.setItem('aero_refresh_token', result.refreshToken);
@@ -186,6 +213,7 @@ export const useAuthStore = create((set, get) => ({
 
   // Đăng xuất
   logout: async () => {
+    disconnectSocket();
     try {
       await authApi.logout();
     } catch {
@@ -196,7 +224,7 @@ export const useAuthStore = create((set, get) => ({
     localStorage.removeItem('aero_user_profile');
     set({
       user: null,
-      loyalty: { tier: 'SILVER', points: 0 },
+      loyalty: { tier: 'SILVER', points: 0, pointsBalance: 0 },
       isAuthenticated: false,
     });
     sessionStorage.setItem('aero_flash_toast', JSON.stringify({
@@ -204,7 +232,7 @@ export const useAuthStore = create((set, get) => ({
       message: 'Bạn đã đăng xuất tài khoản.'
     }));
     window.location.reload();
-    window.location.href = '/';;
+    window.location.href = '/';
   },
 }));
 
