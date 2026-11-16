@@ -276,3 +276,8 @@
   line-height: 1.5;
 }
 
+.profile-sidebar-note-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+

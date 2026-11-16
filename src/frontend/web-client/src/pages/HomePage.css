@@ -67,7 +67,7 @@
 
 .pnr-error-box {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   background: #fef2f2;
   color: var(--danger);
@@ -75,6 +75,21 @@
   padding: 12px;
   border-radius: var(--radius-md);
   font-size: 0.85rem;
+}
+
+.pnr-error-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pnr-login-link {
+  width: fit-content;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--primary-dark);
+  text-decoration: underline;
+  padding: 0;
 }
 
 .pnr-result-card {

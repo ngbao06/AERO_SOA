@@ -5,21 +5,23 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import './ProfileSidebar.css';
 
 export default function ProfileSidebar({ activeRoute, userProfile, loyaltyData }) {
-  const { logout } = useAuthStore();
+  const logout = useAuthStore((state) => state.logout);
+  const pointsValue = loyaltyData?.pointsBalance ?? loyaltyData?.points ?? 0;
+  const tierLabel = loyaltyData?.tier || 'SILVER';
 
   const navItems = [
     {
       id: 'account',
       title: 'Quản lý tài khoản',
-      desc: 'Hồ sơ & bảo mật',
+      desc: 'Hồ sơ, bảo mật & thông báo',
       icon: User,
       href: '/me?menu=account',
-      isActive: activeRoute === 'account' || activeRoute === 'security',
+      isActive: activeRoute === 'account' || activeRoute === 'security' || activeRoute === 'notifications',
     },
     {
       id: 'purchased',
       title: 'Danh sách giao dịch',
-      desc: 'Lịch sử thanh toán & lỗi',
+      desc: 'Lịch sử thanh toán & biên lai',
       icon: Receipt,
       href: '/purchased',
       isActive: activeRoute === 'purchased',
@@ -27,7 +29,7 @@ export default function ProfileSidebar({ activeRoute, userProfile, loyaltyData }
     {
       id: 'mybooking',
       title: 'Vé đã đặt',
-      desc: 'Hành trình hoàn thành',
+      desc: 'Quản lý đặt chỗ & hủy vé',
       icon: Plane,
       href: '/mybooking',
       isActive: activeRoute === 'mybooking',
@@ -35,7 +37,7 @@ export default function ProfileSidebar({ activeRoute, userProfile, loyaltyData }
     {
       id: 'loyalty',
       title: 'Khách hàng thân thiết',
-      desc: 'Dặm thưởng & Vouchers',
+      desc: 'Điểm thưởng & Vouchers',
       icon: Award,
       href: '/loyalty/points',
       isActive: activeRoute === 'loyalty' || activeRoute === 'loyalty-points' || activeRoute === 'loyalty-vouchers',
@@ -43,7 +45,7 @@ export default function ProfileSidebar({ activeRoute, userProfile, loyaltyData }
     {
       id: 'refund',
       title: 'Thanh toán & Hoàn tiền',
-      desc: 'Tra cứu & yêu cầu hoàn tiền',
+      desc: 'Theo dõi & yêu cầu hoàn tiền',
       icon: RotateCcw,
       href: '/payment/refund',
       isActive: activeRoute === 'refund',
@@ -52,32 +54,30 @@ export default function ProfileSidebar({ activeRoute, userProfile, loyaltyData }
 
   return (
     <aside className="profile-sidebar">
-      {/* 1. User Profile Mini Card */}
       <div className="profile-card">
         <div className="profile-card-header">
           <div className="profile-avatar-circle">
-            {userProfile?.fullName ? userProfile.fullName[0].toUpperCase() : 'A'}
+            {userProfile?.fullName ? userProfile.fullName[0].toUpperCase() : 'U'}
           </div>
           <div className="profile-user-info">
             <h3 className="profile-user-name">
-              {userProfile?.fullName || 'Hành khách AERO'}
+              {userProfile?.fullName || userProfile?.email || 'Thành viên AERO'}
             </h3>
             <p className="profile-user-email">
-              {userProfile?.email}
+              {userProfile?.email || '—'}
             </p>
             <div className="profile-tier-badge">
               <Sparkles size={12} />
-              <span>Hạng {loyaltyData?.tier || 'GOLD'}</span>
+              <span>Hạng {tierLabel}</span>
             </div>
           </div>
         </div>
 
-        {/* Miles Balance Banner */}
         <div className="profile-miles-summary">
           <div>
-            <span className="profile-miles-label">Dặm tích lũy</span>
+            <span className="profile-miles-label">Điểm tích lũy</span>
             <div className="profile-miles-val">
-              {(loyaltyData?.points || 0).toLocaleString('vi-VN')} <span className="profile-miles-unit">dặm</span>
+              {Number(pointsValue).toLocaleString('vi-VN')} <span className="profile-miles-unit">điểm</span>
             </div>
           </div>
           <div className="profile-miles-tag">
@@ -86,7 +86,6 @@ export default function ProfileSidebar({ activeRoute, userProfile, loyaltyData }
         </div>
       </div>
 
-      {/* 2. Main Navigation Items */}
       <nav className="profile-nav-list" aria-label="Menu chức năng tài khoản">
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -112,7 +111,6 @@ export default function ProfileSidebar({ activeRoute, userProfile, loyaltyData }
           );
         })}
 
-        {/* Logout Action */}
         <div className="profile-nav-divider" />
         <button
           type="button"
@@ -126,11 +124,10 @@ export default function ProfileSidebar({ activeRoute, userProfile, loyaltyData }
         </button>
       </nav>
 
-      {/* Security Tip Footer */}
       <div className="profile-sidebar-security-note">
-        <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
+        <ShieldCheck size={16} className="profile-sidebar-note-icon" />
         <span>
-          Dữ liệu vé bay và giao dịch thanh toán được bảo mật theo tiêu chuẩn PCI-DSS & Saga Distributed Transaction.
+          Dữ liệu vé bay và giao dịch thanh toán được bảo vệ theo chuẩn JWT &amp; Saga Distributed Transaction.
         </span>
       </div>
     </aside>
