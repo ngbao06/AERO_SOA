@@ -277,8 +277,8 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       IDENTITY_PORT: 8085
       CLIENT_URL: ${CLIENT_URL:-http://localhost}
-      ADMIN_URL: ${ADMIN_URL:-http://localhost:5174}
-      CORS_ORIGINS: ${CORS_ORIGINS}
+      ADMIN_URL: ${ADMIN_URL:-http://localhost:3001}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost},http://localhost,http://localhost:80,http://localhost:3000,http://localhost:3001,http://localhost:5173,http://localhost:5174,http://127.0.0.1,http://127.0.0.1:80,http://127.0.0.1:3000,http://127.0.0.1:3001,http://127.0.0.1:5173,http://127.0.0.1:5174
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-local-32-byte-encryption-key-000}
       JWT_SECRET: ${JWT_SECRET:-local-aero-jwt-secret-change-in-production}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local-aero-access-secret-change-in-production}
@@ -319,8 +319,8 @@ services:
       NOTIFICATION_WORKER_PREFETCH: ${NOTIFICATION_WORKER_PREFETCH:-10}
       NOTIFICATION_MAX_RETRIES: ${NOTIFICATION_MAX_RETRIES:-3}
       NOTIFICATION_RETRY_DELAYS_MS: ${NOTIFICATION_RETRY_DELAYS_MS:-5000,30000,120000}
-      EMAIL_VERIFICATION_URL: ${EMAIL_VERIFICATION_URL:-http://localhost:5173/verify-email}
-      SMTP_HOST: mailpit
+      EMAIL_VERIFICATION_URL: ${EMAIL_VERIFICATION_URL:-http://localhost/verify-email}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:-}

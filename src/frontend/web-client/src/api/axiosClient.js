@@ -19,6 +19,9 @@ const clearStoredSession = () => {
   localStorage.removeItem('aero_access_token');
   localStorage.removeItem('aero_refresh_token');
   localStorage.removeItem('aero_user_profile');
+  if (typeof document !== 'undefined') {
+    document.cookie = 'aero_access_token=; path=/; max-age=0; SameSite=Lax';
+  }
 };
 
 const shouldSkipRefresh = (url = '') =>
@@ -104,6 +107,9 @@ const refreshAccessToken = async () => {
         }
 
         localStorage.setItem('aero_access_token', nextAccessToken);
+        if (typeof document !== 'undefined') {
+          document.cookie = `aero_access_token=${encodeURIComponent(nextAccessToken)}; path=/; max-age=86400; SameSite=Lax`;
+        }
         if (nextRefreshToken) {
           localStorage.setItem('aero_refresh_token', nextRefreshToken);
         }
@@ -128,6 +134,9 @@ axiosClient.interceptors.request.use(
     const token = localStorage.getItem('aero_access_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+      if (typeof document !== 'undefined') {
+        document.cookie = `aero_access_token=${encodeURIComponent(token)}; path=/; max-age=86400; SameSite=Lax`;
+      }
     }
 
     if (!config.headers['X-Request-Id']) {

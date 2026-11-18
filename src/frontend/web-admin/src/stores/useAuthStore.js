@@ -1,6 +1,17 @@
 import { create } from 'zustand';
 import authApi from '../api/authApi';
 
+const syncAdminAuthCookies = (token) => {
+  if (typeof document === 'undefined') return;
+  if (token) {
+    document.cookie = `aero_access_token=${encodeURIComponent(token)}; path=/; max-age=86400; SameSite=Lax`;
+    document.cookie = `aero_admin_token=${encodeURIComponent(token)}; path=/; max-age=86400; SameSite=Lax`;
+  } else {
+    document.cookie = 'aero_access_token=; path=/; max-age=0; SameSite=Lax';
+    document.cookie = 'aero_admin_token=; path=/; max-age=0; SameSite=Lax';
+  }
+};
+
 export const useAuthStore = create((set, get) => ({
   user: null,
   token: localStorage.getItem('aero_admin_token') || null,
@@ -12,9 +23,12 @@ export const useAuthStore = create((set, get) => ({
     const storedUser = localStorage.getItem('aero_admin_user');
 
     if (!token) {
+      syncAdminAuthCookies(null);
       set({ user: null, token: null, isAuthenticated: false, isLoading: false });
       return;
     }
+
+    syncAdminAuthCookies(token);
 
     if (storedUser) {
       try {
@@ -35,16 +49,19 @@ export const useAuthStore = create((set, get) => ({
         localStorage.removeItem('aero_admin_token');
         localStorage.removeItem('aero_admin_refresh_token');
         localStorage.removeItem('aero_admin_user');
+        syncAdminAuthCookies(null);
         set({ user: null, token: null, isAuthenticated: false, isLoading: false });
         return;
       }
       localStorage.setItem('aero_admin_user', JSON.stringify(user));
+      syncAdminAuthCookies(token);
       set({ user, token, isAuthenticated: true, isLoading: false });
     } catch (err) {
       if (err?.message?.includes('401') || err?.response?.status === 401) {
         localStorage.removeItem('aero_admin_token');
         localStorage.removeItem('aero_admin_refresh_token');
         localStorage.removeItem('aero_admin_user');
+        syncAdminAuthCookies(null);
         set({ user: null, token: null, isAuthenticated: false, isLoading: false });
       } else {
         set({ isLoading: false });
@@ -78,6 +95,7 @@ export const useAuthStore = create((set, get) => ({
         localStorage.setItem('aero_admin_refresh_token', refreshToken);
       }
       localStorage.setItem('aero_admin_user', JSON.stringify(user));
+      syncAdminAuthCookies(accessToken);
 
       set({
         user,
@@ -101,6 +119,7 @@ export const useAuthStore = create((set, get) => ({
       localStorage.removeItem('aero_admin_token');
       localStorage.removeItem('aero_admin_refresh_token');
       localStorage.removeItem('aero_admin_user');
+      syncAdminAuthCookies(null);
       set({ user: null, token: null, isAuthenticated: false, isLoading: false });
     }
   },

@@ -16,6 +16,10 @@ axiosClient.interceptors.request.use(
     const token = localStorage.getItem('aero_admin_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+      if (typeof document !== 'undefined') {
+        document.cookie = `aero_access_token=${encodeURIComponent(token)}; path=/; max-age=86400; SameSite=Lax`;
+        document.cookie = `aero_admin_token=${encodeURIComponent(token)}; path=/; max-age=86400; SameSite=Lax`;
+      }
     }
 
     if (!config.headers['X-Request-Id']) {
@@ -46,6 +50,10 @@ axiosClient.interceptors.response.use(
       localStorage.removeItem('aero_admin_token');
       localStorage.removeItem('aero_admin_refresh_token');
       localStorage.removeItem('aero_admin_user');
+      if (typeof document !== 'undefined') {
+        document.cookie = 'aero_access_token=; path=/; max-age=0; SameSite=Lax';
+        document.cookie = 'aero_admin_token=; path=/; max-age=0; SameSite=Lax';
+      }
       if (window.location.pathname !== '/login' && window.location.pathname !== '/') {
         window.location.href = '/login';
       }

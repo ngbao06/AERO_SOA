@@ -22,6 +22,15 @@ export default defineConfig({
         target: process.env.VITE_GATEWAY_URL || 'http://localhost',
         changeOrigin: true,
       },
+      '/grafana': {
+        target: process.env.VITE_GATEWAY_URL || 'http://localhost',
+        changeOrigin: true,
+        ws: true,
+      },
+      '/prometheus': {
+        target: process.env.VITE_GATEWAY_URL || 'http://localhost',
+        changeOrigin: true,
+      },
     },
   },
 });

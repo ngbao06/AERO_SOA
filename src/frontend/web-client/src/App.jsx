@@ -12,6 +12,7 @@ import BookingResultPage from './pages/BookingResultPage';
 import ProfilePage from './pages/ProfilePage';
 import PolicyPage from './pages/PolicyPage';
 import PromotionsPage from './pages/PromotionsPage';
+import VerifyEmailPage from './pages/VerifyEmailPage';
 import { useCurrentRoute, navigate } from './utils/navigation';
 import { useAuthStore } from './stores/useAuthStore';
 import { useToastStore } from './stores/useToastStore';
@@ -36,12 +37,16 @@ export default function App() {
   // hoặc flash notification từ sessionStorage
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
-    const tokenFromUrl = searchParams.get('accessToken') || searchParams.get('token');
-    const refreshFromUrl = searchParams.get('refreshToken');
+    const isVerifyEmailRoute = window.location.pathname === '/verify-email';
+    const tokenFromUrl = !isVerifyEmailRoute
+      ? searchParams.get('accessToken') || searchParams.get('token')
+      : null;
+    const refreshFromUrl = !isVerifyEmailRoute ? searchParams.get('refreshToken') : null;
     const authError = searchParams.get('authError');
 
     if (tokenFromUrl) {
       localStorage.setItem('aero_access_token', tokenFromUrl);
+      document.cookie = `aero_access_token=${encodeURIComponent(tokenFromUrl)}; path=/; max-age=86400; SameSite=Lax`;
       if (refreshFromUrl) {
         localStorage.setItem('aero_refresh_token', refreshFromUrl);
       }
@@ -77,6 +82,9 @@ export default function App() {
 
   // Điều hướng hiển thị trang dựa trên pathname
   const renderCurrentPage = () => {
+    if (pathname === '/verify-email') {
+      return <VerifyEmailPage />;
+    }
     if (pathname === '/flights' || pathname.startsWith('/flights/search')) {
       return <FlightSearchPage />;
     }

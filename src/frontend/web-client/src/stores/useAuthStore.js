@@ -4,6 +4,15 @@ import { loyaltyApi } from '../api/loyaltyApi';
 import { connectSocket, disconnectSocket } from '../services/socketClient';
 import { useToastStore } from './useToastStore';
 
+const syncClientAuthCookie = (token) => {
+  if (typeof document === 'undefined') return;
+  if (token) {
+    document.cookie = `aero_access_token=${encodeURIComponent(token)}; path=/; max-age=86400; SameSite=Lax`;
+  } else {
+    document.cookie = 'aero_access_token=; path=/; max-age=0; SameSite=Lax';
+  }
+};
+
 export const useAuthStore = create((set) => ({
   user: null,
   loyalty: { tier: 'SILVER', points: 0, pointsBalance: 0 },
@@ -47,10 +56,13 @@ export const useAuthStore = create((set) => ({
   initAuth: async () => {
     const token = localStorage.getItem('aero_access_token');
     if (!token) {
+      syncClientAuthCookie(null);
       disconnectSocket();
       set({ user: null, isAuthenticated: false });
       return;
     }
+
+    syncClientAuthCookie(token);
 
     // Nạp trước dữ liệu người dùng từ cache để giao diện hiển thị ngay lập tức
     try {
@@ -69,6 +81,7 @@ export const useAuthStore = create((set) => ({
         set({ user, isAuthenticated: true });
 
         const activeToken = localStorage.getItem('aero_access_token') || token;
+        syncClientAuthCookie(activeToken);
         connectSocket(activeToken);
 
         // Nạp thông tin điểm & hạng thành viên nếu có
@@ -92,6 +105,7 @@ export const useAuthStore = create((set) => ({
       localStorage.removeItem('aero_access_token');
       localStorage.removeItem('aero_refresh_token');
       localStorage.removeItem('aero_user_profile');
+      syncClientAuthCookie(null);
       set({
         user: null,
         loyalty: { tier: 'SILVER', points: 0, pointsBalance: 0 },
@@ -107,6 +121,7 @@ export const useAuthStore = create((set) => ({
       const result = await authApi.login({ email, password });
       if (result?.accessToken) {
         localStorage.setItem('aero_access_token', result.accessToken);
+        syncClientAuthCookie(result.accessToken);
         connectSocket(result.accessToken);
       }
       if (result?.refreshToken) {
@@ -177,6 +192,7 @@ export const useAuthStore = create((set) => ({
         const result = await authApi.loginWithGoogle(authCode);
         if (result?.accessToken) {
           localStorage.setItem('aero_access_token', result.accessToken);
+          syncClientAuthCookie(result.accessToken);
           connectSocket(result.accessToken);
         }
         if (result?.refreshToken) {
@@ -222,6 +238,7 @@ export const useAuthStore = create((set) => ({
     localStorage.removeItem('aero_access_token');
     localStorage.removeItem('aero_refresh_token');
     localStorage.removeItem('aero_user_profile');
+    syncClientAuthCookie(null);
     set({
       user: null,
       loyalty: { tier: 'SILVER', points: 0, pointsBalance: 0 },

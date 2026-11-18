@@ -10,6 +10,9 @@ import {
   Award,
   Users,
   BarChart3,
+  Activity,
+  Gauge,
+  ExternalLink,
 } from 'lucide-react';
 import { navigate, useCurrentRoute } from '../../utils/navigation';
 import { useAuthStore } from '../../stores/useAuthStore';
@@ -56,11 +59,37 @@ export default function Sidebar() {
         { label: 'Báo cáo doanh thu & tải', path: '/reports', icon: BarChart3 },
       ],
     },
+    {
+      title: 'GIÁM SÁT HỆ THỐNG',
+      items: [
+        { label: 'Grafana Dashboard', path: '/grafana/', icon: Activity, external: true },
+        { label: 'Prometheus Metrics', path: '/prometheus/', icon: Gauge, external: true },
+      ],
+    },
   ];
 
-  const handleNav = (e, path) => {
+  const getExternalMonitoringUrl = (targetPath) => {
+    const activeToken = localStorage.getItem('aero_admin_token') || '';
+    const gatewayOrigin =
+      import.meta.env.VITE_GATEWAY_URL ||
+      (typeof window !== 'undefined'
+        ? `${window.location.protocol}//${window.location.hostname}`
+        : 'http://localhost');
+    const baseUrl = `${gatewayOrigin.replace(/\/+$/, '')}${targetPath}`;
+    return activeToken ? `${baseUrl}?token=${encodeURIComponent(activeToken)}` : baseUrl;
+  };
+
+  const handleNav = (e, item) => {
+    if (item.external) {
+      const activeToken = localStorage.getItem('aero_admin_token');
+      if (activeToken && typeof document !== 'undefined') {
+        document.cookie = `aero_access_token=${encodeURIComponent(activeToken)}; path=/; max-age=86400; SameSite=Lax`;
+        document.cookie = `aero_admin_token=${encodeURIComponent(activeToken)}; path=/; max-age=86400; SameSite=Lax`;
+      }
+      return;
+    }
     e.preventDefault();
-    navigate(path);
+    navigate(item.path);
   };
 
   return (
@@ -80,16 +109,22 @@ export default function Sidebar() {
             <ul className="nav-list">
               {group.items.map((item, iIdx) => {
                 const Icon = item.icon;
-                const isActive = pathname === item.path || (item.path !== '/dashboard' && pathname.startsWith(item.path));
+                const isActive =
+                  !item.external &&
+                  (pathname === item.path || (item.path !== '/dashboard' && pathname.startsWith(item.path)));
+                const href = item.external ? getExternalMonitoringUrl(item.path) : item.path;
                 return (
                   <li key={iIdx}>
                     <a
-                      href={item.path}
+                      href={href}
+                      target={item.external ? '_blank' : undefined}
+                      rel={item.external ? 'noopener noreferrer' : undefined}
                       className={`nav-item-link ${isActive ? 'active' : ''}`}
-                      onClick={(e) => handleNav(e, item.path)}
+                      onClick={(e) => handleNav(e, item)}
                     >
                       <Icon size={18} />
-                      <span>{item.label}</span>
+                      <span className="nav-item-label">{item.label}</span>
+                      {item.external && <ExternalLink size={14} className="nav-item-external-icon" />}
                     </a>
                   </li>
                 );
