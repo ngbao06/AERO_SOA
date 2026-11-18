@@ -79,47 +79,52 @@ topRoutesSeeds.forEach((r) => {
     );
 });
 
-// 3. FLIGHT OCCUPANCY (36 chuyến bay từ INITIAL_FLIGHTS + chuyến bay E2E tests)
+// 3. FLIGHT OCCUPANCY (36 chuyến bay giả lập -15 ngày -> +15 ngày + chuyến bay E2E tests)
+const atDayHour = (dayOffset, hour, minute = 0) => {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + dayOffset, hour, minute, 0));
+    return d;
+};
+
 const flightOccupancySeeds = [
-    { flight_id: 'f1b2c3d4-0000-0000-0000-000000000123', sold_seats: 152, total_seats: 180, status: 'SCHEDULED', departure_time: new Date('2026-10-22T08:00:00Z') },
-    { flight_id: 'f1b2c3d4-0000-0000-0000-000000000124', sold_seats: 140, total_seats: 180, status: 'SCHEDULED', departure_time: new Date('2026-10-23T09:00:00Z') },
-    { flight_id: 'f1b2c3d4-0000-0000-0000-000000000125', sold_seats: 168, total_seats: 180, status: 'DEPARTED',  departure_time: new Date('2026-10-19T08:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000001', sold_seats: 262, total_seats: 274, status: 'BOARDING',  departure_time: new Date('2026-10-20T14:30:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000002', sold_seats: 208, total_seats: 230, status: 'DELAYED',   departure_time: new Date('2026-10-20T15:15:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000003', sold_seats: 181, total_seats: 196, status: 'SCHEDULED', departure_time: new Date('2026-10-20T16:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000004', sold_seats: 0,   total_seats: 184, status: 'CANCELLED', departure_time: new Date('2026-10-20T16:40:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000005', sold_seats: 292, total_seats: 305, status: 'DEPARTED',  departure_time: new Date('2026-10-20T08:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000006', sold_seats: 174, total_seats: 180, status: 'DEPARTED',  departure_time: new Date('2026-10-20T09:15:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000007', sold_seats: 158, total_seats: 170, status: 'DEPARTED',  departure_time: new Date('2026-10-20T10:30:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000008', sold_seats: 186, total_seats: 210, status: 'BOARDING',  departure_time: new Date('2026-10-20T13:45:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000009', sold_seats: 162, total_seats: 180, status: 'SCHEDULED', departure_time: new Date('2026-10-20T17:30:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000010', sold_seats: 194, total_seats: 220, status: 'DELAYED',   departure_time: new Date('2026-10-20T18:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000011', sold_seats: 156, total_seats: 184, status: 'SCHEDULED', departure_time: new Date('2026-10-20T18:45:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000012', sold_seats: 164, total_seats: 196, status: 'SCHEDULED', departure_time: new Date('2026-10-20T19:15:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000013', sold_seats: 152, total_seats: 180, status: 'SCHEDULED', departure_time: new Date('2026-10-20T20:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000014', sold_seats: 144, total_seats: 180, status: 'SCHEDULED', departure_time: new Date('2026-10-21T06:30:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000015', sold_seats: 168, total_seats: 180, status: 'SCHEDULED', departure_time: new Date('2026-10-21T07:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000016', sold_seats: 248, total_seats: 274, status: 'SCHEDULED', departure_time: new Date('2026-10-21T08:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000017', sold_seats: 142, total_seats: 170, status: 'SCHEDULED', departure_time: new Date('2026-10-21T08:45:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000018', sold_seats: 175, total_seats: 210, status: 'SCHEDULED', departure_time: new Date('2026-10-21T09:30:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000019', sold_seats: 160, total_seats: 184, status: 'SCHEDULED', departure_time: new Date('2026-10-21T10:15:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000020', sold_seats: 198, total_seats: 230, status: 'DELAYED',   departure_time: new Date('2026-10-21T11:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000021', sold_seats: 149, total_seats: 180, status: 'SCHEDULED', departure_time: new Date('2026-10-21T12:30:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000022', sold_seats: 64,  total_seats: 68,  status: 'DELAYED',   departure_time: new Date('2026-10-21T13:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000023', sold_seats: 155, total_seats: 180, status: 'SCHEDULED', departure_time: new Date('2026-10-21T14:20:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000024', sold_seats: 178, total_seats: 196, status: 'SCHEDULED', departure_time: new Date('2026-10-21T15:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000025', sold_seats: 276, total_seats: 305, status: 'SCHEDULED', departure_time: new Date('2026-10-21T16:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000026', sold_seats: 192, total_seats: 220, status: 'SCHEDULED', departure_time: new Date('2026-10-21T17:15:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000027', sold_seats: 158, total_seats: 184, status: 'SCHEDULED', departure_time: new Date('2026-10-21T18:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000028', sold_seats: 146, total_seats: 180, status: 'SCHEDULED', departure_time: new Date('2026-10-21T18:30:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000029', sold_seats: 224, total_seats: 253, status: 'SCHEDULED', departure_time: new Date('2026-10-21T19:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000030', sold_seats: 164, total_seats: 180, status: 'SCHEDULED', departure_time: new Date('2026-10-21T20:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000031', sold_seats: 152, total_seats: 180, status: 'SCHEDULED', departure_time: new Date('2026-10-21T20:30:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000032', sold_seats: 148, total_seats: 170, status: 'SCHEDULED', departure_time: new Date('2026-10-21T21:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000033', sold_seats: 241, total_seats: 274, status: 'SCHEDULED', departure_time: new Date('2026-10-21T21:30:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000034', sold_seats: 182, total_seats: 210, status: 'SCHEDULED', departure_time: new Date('2026-10-21T22:00:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000035', sold_seats: 205, total_seats: 230, status: 'SCHEDULED', departure_time: new Date('2026-10-21T22:30:00Z') },
-    { flight_id: 'd0000000-0000-0000-0000-000000000036', sold_seats: 154, total_seats: 184, status: 'SCHEDULED', departure_time: new Date('2026-10-22T07:30:00Z') }
+    { flight_id: 'f1b2c3d4-0000-0000-0000-000000000123', sold_seats: 152, total_seats: 180, status: 'SCHEDULED', departure_time: atDayHour(2, 8, 0) },
+    { flight_id: 'f1b2c3d4-0000-0000-0000-000000000124', sold_seats: 140, total_seats: 180, status: 'SCHEDULED', departure_time: atDayHour(3, 9, 0) },
+    { flight_id: 'f1b2c3d4-0000-0000-0000-000000000125', sold_seats: 168, total_seats: 180, status: 'DEPARTED',  departure_time: atDayHour(-1, 8, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000001', sold_seats: 262, total_seats: 274, status: 'BOARDING',  departure_time: atDayHour(0, 14, 30) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000002', sold_seats: 208, total_seats: 230, status: 'DELAYED',   departure_time: atDayHour(0, 15, 15) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000003', sold_seats: 181, total_seats: 196, status: 'SCHEDULED', departure_time: atDayHour(1, 16, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000004', sold_seats: 0,   total_seats: 184, status: 'CANCELLED', departure_time: atDayHour(-12, 16, 40) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000005', sold_seats: 292, total_seats: 305, status: 'DEPARTED',  departure_time: atDayHour(-15, 8, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000006', sold_seats: 174, total_seats: 180, status: 'DEPARTED',  departure_time: atDayHour(-10, 9, 15) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000007', sold_seats: 158, total_seats: 170, status: 'DEPARTED',  departure_time: atDayHour(-7, 10, 30) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000008', sold_seats: 186, total_seats: 210, status: 'BOARDING',  departure_time: atDayHour(0, 13, 45) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000009', sold_seats: 162, total_seats: 180, status: 'DEPARTED',  departure_time: atDayHour(-5, 17, 30) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000010', sold_seats: 194, total_seats: 220, status: 'DELAYED',   departure_time: atDayHour(1, 18, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000011', sold_seats: 156, total_seats: 184, status: 'SCHEDULED', departure_time: atDayHour(2, 18, 45) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000012', sold_seats: 164, total_seats: 196, status: 'SCHEDULED', departure_time: atDayHour(2, 19, 15) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000013', sold_seats: 152, total_seats: 180, status: 'SCHEDULED', departure_time: atDayHour(3, 20, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000014', sold_seats: 144, total_seats: 180, status: 'SCHEDULED', departure_time: atDayHour(3, 6, 30) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000015', sold_seats: 168, total_seats: 180, status: 'SCHEDULED', departure_time: atDayHour(4, 7, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000016', sold_seats: 248, total_seats: 274, status: 'SCHEDULED', departure_time: atDayHour(4, 8, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000017', sold_seats: 142, total_seats: 170, status: 'SCHEDULED', departure_time: atDayHour(5, 8, 45) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000018', sold_seats: 175, total_seats: 210, status: 'SCHEDULED', departure_time: atDayHour(5, 9, 30) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000019', sold_seats: 160, total_seats: 184, status: 'SCHEDULED', departure_time: atDayHour(6, 10, 15) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000020', sold_seats: 198, total_seats: 230, status: 'DELAYED',   departure_time: atDayHour(6, 11, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000021', sold_seats: 149, total_seats: 180, status: 'SCHEDULED', departure_time: atDayHour(7, 12, 30) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000022', sold_seats: 64,  total_seats: 68,  status: 'DELAYED',   departure_time: atDayHour(7, 13, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000023', sold_seats: 155, total_seats: 180, status: 'SCHEDULED', departure_time: atDayHour(8, 14, 20) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000024', sold_seats: 178, total_seats: 196, status: 'SCHEDULED', departure_time: atDayHour(8, 15, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000025', sold_seats: 276, total_seats: 305, status: 'DEPARTED',  departure_time: atDayHour(-3, 16, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000026', sold_seats: 192, total_seats: 220, status: 'SCHEDULED', departure_time: atDayHour(9, 17, 15) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000027', sold_seats: 158, total_seats: 184, status: 'SCHEDULED', departure_time: atDayHour(10, 18, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000028', sold_seats: 146, total_seats: 180, status: 'SCHEDULED', departure_time: atDayHour(10, 18, 30) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000029', sold_seats: 224, total_seats: 253, status: 'SCHEDULED', departure_time: atDayHour(11, 19, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000030', sold_seats: 164, total_seats: 180, status: 'SCHEDULED', departure_time: atDayHour(12, 20, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000031', sold_seats: 152, total_seats: 180, status: 'SCHEDULED', departure_time: atDayHour(12, 20, 30) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000032', sold_seats: 148, total_seats: 170, status: 'SCHEDULED', departure_time: atDayHour(13, 21, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000033', sold_seats: 241, total_seats: 274, status: 'SCHEDULED', departure_time: atDayHour(13, 21, 30) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000034', sold_seats: 182, total_seats: 210, status: 'SCHEDULED', departure_time: atDayHour(14, 22, 0) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000035', sold_seats: 205, total_seats: 230, status: 'SCHEDULED', departure_time: atDayHour(14, 22, 30) },
+    { flight_id: 'd0000000-0000-0000-0000-000000000036', sold_seats: 154, total_seats: 184, status: 'SCHEDULED', departure_time: atDayHour(15, 7, 30) }
 ];
 
 rDb.flight_occupancy.deleteMany({});
@@ -168,7 +173,12 @@ snapshotRevenues.forEach((snap) => {
     });
 });
 
-// Thêm WEEKLY & MONTHLY snapshots
+// Thêm WEEKLY & MONTHLY snapshots (tính động theo tháng hiện tại và tháng trước)
+const currentMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0));
+const currentMonthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0, 23, 59, 59));
+const prevMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1, 0, 0, 0));
+const prevMonthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0, 23, 59, 59));
+
 rDb.report_snapshots.insertMany([
     {
         snapshot_type: 'WEEKLY',
@@ -186,15 +196,15 @@ rDb.report_snapshots.insertMany([
     },
     {
         snapshot_type: 'MONTHLY',
-        period_start: new Date('2026-10-01T00:00:00Z'),
-        period_end: new Date('2026-10-31T23:59:59Z'),
+        period_start: currentMonthStart,
+        period_end: currentMonthEnd,
         created_at: recentTimestamp,
         data: { revenue: '28120000000', successfulBookings: 2840, loadFactor: 0.864 }
     },
     {
         snapshot_type: 'MONTHLY',
-        period_start: new Date('2026-09-01T00:00:00Z'),
-        period_end: new Date('2026-09-30T23:59:59Z'),
+        period_start: prevMonthStart,
+        period_end: prevMonthEnd,
         created_at: new Date(now.getTime() - 7200000),
         data: { revenue: '22450000000', successfulBookings: 2310, loadFactor: 0.832 }
     }

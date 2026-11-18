@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 
-echo ">>> [AERO_SOA] Granting schema and table permissions to service users..."
+echo ">>> [AERO_SOA] Granting schema, table, and ownership permissions to service users..."
 
 FLIGHT_USER="${POSTGRES_FLIGHT_USER:-flight_user}"
 FLIGHT_DB="${POSTGRES_FLIGHT_DB:-flight_db}"
@@ -18,49 +18,59 @@ IDENTITY_DB="${POSTGRES_IDENTITY_DB:-identity_db}"
 PAYMENT_USER="${POSTGRES_PAYMENT_USER:-payment_user}"
 PAYMENT_DB="${POSTGRES_PAYMENT_DB:-payment_db}"
 
-# 1. Flight Service
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$FLIGHT_DB" <<-EOSQL
-    GRANT ALL ON SCHEMA public TO $FLIGHT_USER;
-    GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO $FLIGHT_USER;
-    GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO $FLIGHT_USER;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO $FLIGHT_USER;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO $FLIGHT_USER;
-EOSQL
+grant_db_permissions() {
+    TARGET_DB="$1"
+    TARGET_USER="$2"
 
-# 2. Booking Service
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$BOOKING_DB" <<-EOSQL
-    GRANT ALL ON SCHEMA public TO $BOOKING_USER;
-    GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO $BOOKING_USER;
-    GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO $BOOKING_USER;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO $BOOKING_USER;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO $BOOKING_USER;
-EOSQL
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$TARGET_DB" <<-EOSQL
+        ALTER SCHEMA public OWNER TO "$TARGET_USER";
+        GRANT ALL ON SCHEMA public TO "$TARGET_USER";
+        GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO "$TARGET_USER";
+        GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO "$TARGET_USER";
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO "$TARGET_USER";
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "$TARGET_USER";
 
-# 3. Loyalty Service
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$LOYALTY_DB" <<-EOSQL
-    GRANT ALL ON SCHEMA public TO $LOYALTY_USER;
-    GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO $LOYALTY_USER;
-    GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO $LOYALTY_USER;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO $LOYALTY_USER;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO $LOYALTY_USER;
-EOSQL
+        DO \$\$
+        DECLARE
+            obj RECORD;
+        BEGIN
+            FOR obj IN
+                SELECT tablename AS name
+                FROM pg_tables
+                WHERE schemaname = 'public'
+                  AND tableowner IS DISTINCT FROM '$TARGET_USER'
+            LOOP
+                EXECUTE format('ALTER TABLE public.%I OWNER TO %I', obj.name, '$TARGET_USER');
+            END LOOP;
 
-# 4. Identity Service
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$IDENTITY_DB" <<-EOSQL
-    GRANT ALL ON SCHEMA public TO $IDENTITY_USER;
-    GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO $IDENTITY_USER;
-    GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO $IDENTITY_USER;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO $IDENTITY_USER;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO $IDENTITY_USER;
-EOSQL
+            FOR obj IN
+                SELECT sequencename AS name
+                FROM pg_sequences
+                WHERE schemaname = 'public'
+                  AND sequenceowner IS DISTINCT FROM '$TARGET_USER'
+            LOOP
+                EXECUTE format('ALTER SEQUENCE public.%I OWNER TO %I', obj.name, '$TARGET_USER');
+            END LOOP;
 
-# 5. Payment Service
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$PAYMENT_DB" <<-EOSQL
-    GRANT ALL ON SCHEMA public TO $PAYMENT_USER;
-    GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO $PAYMENT_USER;
-    GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO $PAYMENT_USER;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO $PAYMENT_USER;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO $PAYMENT_USER;
+            FOR obj IN
+                SELECT t.typname AS name
+                FROM pg_type t
+                JOIN pg_namespace n ON n.oid = t.typnamespace
+                WHERE n.nspname = 'public'
+                  AND t.typtype = 'e'
+                  AND pg_get_userbyid(t.typowner) IS DISTINCT FROM '$TARGET_USER'
+            LOOP
+                EXECUTE format('ALTER TYPE public.%I OWNER TO %I', obj.name, '$TARGET_USER');
+            END LOOP;
+        END
+        \$\$;
 EOSQL
+}
 
-echo ">>> [AERO_SOA] All service users granted full permissions on their databases successfully! <<<"
+grant_db_permissions "$FLIGHT_DB" "$FLIGHT_USER"
+grant_db_permissions "$BOOKING_DB" "$BOOKING_USER"
+grant_db_permissions "$LOYALTY_DB" "$LOYALTY_USER"
+grant_db_permissions "$IDENTITY_DB" "$IDENTITY_USER"
+grant_db_permissions "$PAYMENT_DB" "$PAYMENT_USER"
+
+echo ">>> [AERO_SOA] All service users granted full permissions and ownership on their databases successfully! <<<"

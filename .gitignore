@@ -257,3 +257,8 @@ publish/
 *.db
 *.db-shm
 *.db-wal
+
+.vscode/
+.diagram-design
+.agents/skills/diagram-design/
+report/
