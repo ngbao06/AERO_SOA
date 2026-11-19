@@ -41,7 +41,7 @@ export const useAuthStore = create((set, get) => ({
 
     try {
       const profileRes = await authApi.getMe();
-      const user = profileRes?.userProfile || profileRes?.user || profileRes;
+      const user = profileRes?.user || profileRes;
       const role = user?.role || (Array.isArray(user?.roles) && user.roles[0]);
       const isAdmin = role === 'ADMIN' || (Array.isArray(user?.roles) && user.roles.includes('ADMIN'));
 
@@ -53,11 +53,12 @@ export const useAuthStore = create((set, get) => ({
         set({ user: null, token: null, isAuthenticated: false, isLoading: false });
         return;
       }
+      const latestToken = localStorage.getItem('aero_admin_token') || token;
       localStorage.setItem('aero_admin_user', JSON.stringify(user));
-      syncAdminAuthCookies(token);
-      set({ user, token, isAuthenticated: true, isLoading: false });
+      syncAdminAuthCookies(latestToken);
+      set({ user, token: latestToken, isAuthenticated: true, isLoading: false });
     } catch (err) {
-      if (err?.message?.includes('401') || err?.response?.status === 401) {
+      if (err?.status === 401 || err?.message?.includes('401') || err?.response?.status === 401) {
         localStorage.removeItem('aero_admin_token');
         localStorage.removeItem('aero_admin_refresh_token');
         localStorage.removeItem('aero_admin_user');
@@ -73,8 +74,8 @@ export const useAuthStore = create((set, get) => ({
     set({ isLoading: true });
     try {
       const res = await authApi.login({ email, password });
-      // Hỗ trợ cả chuẩn response { userProfile } từ Identity Service và { user } từ SRS/APIs
-      const user = res?.userProfile || res?.user || res?.data?.userProfile || res?.data?.user;
+      // Chuẩn response { user } theo APIs.md
+      const user = res?.user || res?.data?.user;
 
       if (!user) {
         throw new Error('Không nhận được dữ liệu hồ sơ người dùng từ máy chủ.');
