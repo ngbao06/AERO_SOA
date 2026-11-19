@@ -208,13 +208,20 @@
   align-items: center;
   gap: 12px;
   margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.cabin-price-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .cabin-price-card {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 14px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: #ffffff;
@@ -234,23 +241,18 @@
   border-color: var(--gold);
 }
 
-.cabin-price-info {
-  display: flex;
-  flex-direction: column;
-}
-
-.cabin-price-info .cabin-title {
-  font-size: 0.72rem;
+.cabin-price-card .cabin-title {
+  font-size: 0.7rem;
   font-weight: 700;
   color: var(--text-muted);
   text-transform: uppercase;
 }
 
-.cabin-price-info .cabin-price-val {
-  font-size: 1.05rem;
+.cabin-price-card .cabin-price-val {
+  font-size: 1rem;
   font-weight: 800;
   color: var(--accent);
-  line-height: 1.1;
+  line-height: 1.15;
 }
 
 .cabin-price-card.business .cabin-price-val {
@@ -258,37 +260,35 @@
 }
 
 .btn-choose-cabin {
-  padding: 8px 16px;
+  padding: 11px 20px;
   border-radius: var(--radius-md);
-  font-size: 0.82rem;
+  font-size: 0.88rem;
   font-weight: 750;
   border: none;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   transition: all var(--transition-fast);
   white-space: nowrap;
 }
 
+.btn-choose-flight,
 .btn-choose-economy {
   background: var(--accent);
   color: #ffffff;
 }
 
-.btn-choose-economy:hover {
+.btn-choose-flight:hover:not(:disabled),
+.btn-choose-economy:hover:not(:disabled) {
   background: var(--accent-hover);
   box-shadow: 0 4px 12px rgba(255, 94, 31, 0.3);
 }
 
-.btn-choose-business {
-  background: var(--navy);
-  color: #ffffff;
-}
-
-.btn-choose-business:hover {
-  background: var(--primary-dark);
-  box-shadow: 0 4px 12px rgba(7, 80, 158, 0.3);
+.btn-choose-cabin:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* Mobile responsive */
@@ -317,11 +317,20 @@
   }
   .cabin-cta-group {
     flex-direction: column;
+    align-items: stretch;
     width: 100%;
     margin-left: 0;
   }
+  .cabin-price-summary {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
   .cabin-price-card {
-    justify-content: space-between;
+    width: 100%;
+  }
+  .btn-choose-cabin {
     width: 100%;
   }
 }

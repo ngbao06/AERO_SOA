@@ -128,14 +128,14 @@ export const useAuthStore = create((set) => ({
         localStorage.setItem('aero_refresh_token', result.refreshToken);
       }
 
-      // Backend trả về userProfile trong data object (POST /api/v1/auth/login)
-      const userProfile = result?.userProfile || result?.user || null;
-      if (userProfile) {
-        localStorage.setItem('aero_user_profile', JSON.stringify(userProfile));
+      // Backend trả về data.user theo chuẩn APIs.md (POST /api/v1/auth/login)
+      const user = result?.user || null;
+      if (user) {
+        localStorage.setItem('aero_user_profile', JSON.stringify(user));
       }
 
       set({
-        user: userProfile,
+        user,
         isAuthenticated: true,
         isAuthModalOpen: false,
         error: null,
@@ -144,7 +144,7 @@ export const useAuthStore = create((set) => ({
       // Lưu flash message vào sessionStorage để hiển thị popup sau khi reload trang
       sessionStorage.setItem('aero_flash_toast', JSON.stringify({
         type: 'success',
-        message: `Đăng nhập thành công! Chào mừng ${userProfile?.fullName || email} quay lại.`
+        message: `Đăng nhập thành công! Chào mừng ${user?.fullName || email} quay lại.`
       }));
 
       // Reload lại trang theo yêu cầu để cập nhật toàn bộ Navbar và các trạng thái
@@ -198,12 +198,12 @@ export const useAuthStore = create((set) => ({
         if (result?.refreshToken) {
           localStorage.setItem('aero_refresh_token', result.refreshToken);
         }
-        const userProfile = result?.userProfile || result?.user || null;
-        if (userProfile) {
-          localStorage.setItem('aero_user_profile', JSON.stringify(userProfile));
+        const user = result?.user || null;
+        if (user) {
+          localStorage.setItem('aero_user_profile', JSON.stringify(user));
         }
         set({
-          user: userProfile,
+          user,
           isAuthenticated: true,
           isAuthModalOpen: false,
           error: null,
@@ -211,7 +211,7 @@ export const useAuthStore = create((set) => ({
 
         sessionStorage.setItem('aero_flash_toast', JSON.stringify({
           type: 'success',
-          message: `Đăng nhập Google thành công! Chào mừng ${userProfile?.fullName || 'bạn'}.`
+          message: `Đăng nhập Google thành công! Chào mừng ${user?.fullName || 'bạn'}.`
         }));
 
         window.location.reload();

@@ -456,6 +456,7 @@ export default function FlightSearchPage() {
                   <FlightSearchResultCard
                     key={flight.id || flight.flightNumber}
                     flight={flight}
+                    preferredCabin={filters.cabinClass}
                     onSelectCabin={handleSelectCabin}
                   />
                 ))}
