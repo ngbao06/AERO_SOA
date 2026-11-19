@@ -6,9 +6,11 @@ import (
 	"time"
 
 	"github.com/aero-soa/flight-catalog-service/internal/config"
+	"github.com/aero-soa/flight-catalog-service/internal/dto/response"
 	"github.com/aero-soa/flight-catalog-service/internal/events/consumer"
 	"github.com/aero-soa/flight-catalog-service/internal/events/publisher"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // Controller handles health checks and readiness probes
@@ -26,9 +28,28 @@ func NewController(pub publisher.Publisher, cons ...consumer.Consumer) *Controll
 	return ctrl
 }
 
+func resolveRequestID(c *gin.Context) string {
+	if val, exists := c.Get("requestId"); exists {
+		if s, ok := val.(string); ok && s != "" {
+			return s
+		}
+	}
+	if id := c.GetHeader("X-Request-Id"); id != "" {
+		return id
+	}
+	return uuid.New().String()
+}
+
 // Liveness godoc: GET /healthz
 func (ctrl *Controller) Liveness(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"status": "UP"})
+	c.JSON(http.StatusOK, response.Envelope{
+		Success:   true,
+		Message:   "Flight Catalog Service is healthy",
+		Data:      gin.H{"status": "UP"},
+		Error:     nil,
+		Timestamp: time.Now().UTC(),
+		RequestID: resolveRequestID(c),
+	})
 }
 
 // Readiness godoc: GET /readyz or GET /health
@@ -37,48 +58,66 @@ func (ctrl *Controller) Readiness(c *gin.Context) {
 	defer cancel()
 
 	status := "UP"
-	details := gin.H{}
+	checks := gin.H{}
 
 	// 1. Verify PostgreSQL Database connection
 	if config.DB != nil {
 		sqlDB, err := config.DB.WithContext(ctx).DB()
 		if err != nil || sqlDB.PingContext(ctx) != nil {
 			status = "DOWN"
-			details["database"] = "DOWN"
+			checks["database"] = "DOWN"
 		} else {
-			details["database"] = "UP"
+			checks["database"] = "UP"
 		}
 	} else {
 		status = "DOWN"
-		details["database"] = "NOT_INITIALIZED"
+		checks["database"] = "NOT_INITIALIZED"
 	}
 
 	// 2. [FLT-S5-006] Verify RabbitMQ Publisher connection
 	if ctrl.publisher != nil && !ctrl.publisher.IsReady() {
 		status = "DOWN"
-		details["rabbitmq_publisher"] = "DOWN"
+		checks["rabbitmq_publisher"] = "DOWN"
 	} else {
-		details["rabbitmq_publisher"] = "UP"
+		checks["rabbitmq_publisher"] = "UP"
 	}
 
 	// 3. [FLT-S5-006] Verify RabbitMQ Consumer connection
 	if ctrl.consumer != nil && !ctrl.consumer.IsReady() {
 		status = "DOWN"
-		details["rabbitmq_consumer"] = "DOWN"
+		checks["rabbitmq_consumer"] = "DOWN"
 	} else if ctrl.consumer != nil {
-		details["rabbitmq_consumer"] = "UP"
+		checks["rabbitmq_consumer"] = "UP"
 	}
 
+	reqID := resolveRequestID(c)
 	if status == "DOWN" {
-		c.JSON(http.StatusServiceUnavailable, gin.H{
-			"status":  "DOWN",
-			"details": details,
+		c.JSON(http.StatusServiceUnavailable, response.Envelope{
+			Success: false,
+			Message: "Flight Catalog Service is unavailable",
+			Data: gin.H{
+				"status": "DOWN",
+				"checks": checks,
+			},
+			Error: &response.ErrBody{
+				Code:    "SERVICE_UNAVAILABLE",
+				Details: make([]response.ErrDetail, 0),
+			},
+			Timestamp: time.Now().UTC(),
+			RequestID: reqID,
 		})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"status":  "UP",
-		"details": details,
+	c.JSON(http.StatusOK, response.Envelope{
+		Success: true,
+		Message: "Flight Catalog Service is ready",
+		Data: gin.H{
+			"status": "UP",
+			"checks": checks,
+		},
+		Error:     nil,
+		Timestamp: time.Now().UTC(),
+		RequestID: reqID,
 	})
 }

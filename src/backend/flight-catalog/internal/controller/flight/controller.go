@@ -86,6 +86,10 @@ func (ctrl *Controller) GetByID(c *gin.Context) {
 func (ctrl *Controller) Delete(c *gin.Context) {
 	found, conflict, err := ctrl.svc.Delete(c.Param("id"))
 	if err != nil {
+		if errors.Is(err, flightSvc.ErrSeatProviderUnavailable) {
+			response.Fail(c, http.StatusServiceUnavailable, "Booking service unavailable to verify confirmed bookings", "SERVICE_UNAVAILABLE", nil)
+			return
+		}
 		response.Fail(c, http.StatusInternalServerError, "Failed to delete flight", "INTERNAL_ERROR", nil)
 		return
 	}
@@ -94,7 +98,7 @@ func (ctrl *Controller) Delete(c *gin.Context) {
 		return
 	}
 	if conflict {
-		response.Fail(c, http.StatusConflict, "Flight has departed and cannot be deleted", "RESOURCE_CONFLICT", nil)
+		response.Fail(c, http.StatusConflict, "Flight has departed or has confirmed bookings and cannot be deleted", "RESOURCE_CONFLICT", nil)
 		return
 	}
 	c.Status(http.StatusNoContent)

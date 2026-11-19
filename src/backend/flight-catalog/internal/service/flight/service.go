@@ -143,11 +143,40 @@ func (s *Service) Delete(id string) (found bool, conflict bool, err error) {
 	if f.Status == "DEPARTED" {
 		return true, true, nil
 	}
+	hasConfirmed, checkErr := s.hasConfirmedBookings(id)
+	if checkErr != nil {
+		return true, false, checkErr
+	}
+	if hasConfirmed {
+		return true, true, nil
+	}
 	if err := s.flightRepo.SoftDelete(id); err != nil {
 		return true, false, err
 	}
 	_ = s.flightCache.InvalidateAllSearch(context.Background())
 	return true, false, nil
+}
+
+func (s *Service) hasConfirmedBookings(flightID string) (bool, error) {
+	if checker, ok := s.seatProvider.(bookingClient.ConfirmedBookingChecker); ok && checker != nil {
+		hasConfirmed, checkErr := checker.HasConfirmedBookings(context.Background(), flightID)
+		if checkErr != nil {
+			return false, fmt.Errorf("%w: %w", ErrSeatProviderUnavailable, checkErr)
+		}
+		return hasConfirmed, nil
+	}
+	if s.seatProvider != nil {
+		seats, seatErr := s.seatProvider.GetSeats(context.Background(), flightID)
+		if seatErr != nil {
+			return false, fmt.Errorf("%w: %w", ErrSeatProviderUnavailable, seatErr)
+		}
+		for _, seat := range seats {
+			if strings.EqualFold(seat.Status, "SOLD") {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // Search retrieves public flights matching date and route with Redis caching (TTL 60-120s).

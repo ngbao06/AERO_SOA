@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -24,18 +25,33 @@ type SeatProvider interface {
 	GetSeats(ctx context.Context, flightID string) ([]Seat, error)
 }
 
-// Client reads the authoritative seat map from Booking & Seat Service.
-type Client struct {
-	baseURL string
-	http    *http.Client
+// ConfirmedBookingChecker checks via Booking Service whether a flight has CONFIRMED bookings.
+type ConfirmedBookingChecker interface {
+	HasConfirmedBookings(ctx context.Context, flightID string) (bool, error)
 }
 
-// NewClient creates a Booking & Seat Service client.
+// Client reads authoritative seat & confirmed booking state from Booking & Seat Service.
+type Client struct {
+	baseURL        string
+	internalSecret string
+	http           *http.Client
+}
+
+// NewClient creates a Booking & Seat Service client using INTERNAL_SERVICE_SECRET from environment.
 func NewClient(baseURL string, httpClient *http.Client) *Client {
+	return NewClientWithSecret(baseURL, os.Getenv("INTERNAL_SERVICE_SECRET"), httpClient)
+}
+
+// NewClientWithSecret creates a Booking & Seat Service client with an explicit internal service secret.
+func NewClientWithSecret(baseURL, internalSecret string, httpClient *http.Client) *Client {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 3 * time.Second}
 	}
-	return &Client{baseURL: strings.TrimRight(baseURL, "/"), http: httpClient}
+	return &Client{
+		baseURL:        strings.TrimRight(baseURL, "/"),
+		internalSecret: strings.TrimSpace(internalSecret),
+		http:           httpClient,
+	}
 }
 
 // GetSeats returns all persistent and temporary seat states for one flight.
@@ -78,4 +94,47 @@ func (c *Client) GetSeats(ctx context.Context, flightID string) ([]Seat, error) 
 		return nil, fmt.Errorf("booking seat response does not match flight %s", flightID)
 	}
 	return envelope.Data.Items, nil
+}
+
+// HasConfirmedBookings queries Booking Service's authenticated internal endpoint to check CONFIRMED bookings.
+func (c *Client) HasConfirmedBookings(ctx context.Context, flightID string) (bool, error) {
+	if c == nil || c.baseURL == "" {
+		return false, fmt.Errorf("booking service URL is not configured")
+	}
+	if c.internalSecret == "" {
+		return false, fmt.Errorf("internal service secret is not configured")
+	}
+	endpoint := c.baseURL + "/internal/v1/flights/" + url.PathEscape(flightID) + "/confirmed-bookings"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return false, fmt.Errorf("build booking confirmed check request: %w", err)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("X-Internal-Service", "flight-catalog-service")
+	req.Header.Set("X-Internal-Secret", c.internalSecret)
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return false, fmt.Errorf("booking confirmed check request: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return false, fmt.Errorf("booking confirmed check returned HTTP %d", resp.StatusCode)
+	}
+
+	var envelope struct {
+		Success bool `json:"success"`
+		Data    struct {
+			FlightID             string `json:"flightId"`
+			HasConfirmedBookings bool   `json:"hasConfirmedBookings"`
+			ConfirmedCount       int64  `json:"confirmedCount"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
+		return false, fmt.Errorf("decode booking confirmed check response: %w", err)
+	}
+	if !envelope.Success {
+		return false, fmt.Errorf("booking confirmed check returned unsuccessful response")
+	}
+	return envelope.Data.HasConfirmedBookings || envelope.Data.ConfirmedCount > 0, nil
 }

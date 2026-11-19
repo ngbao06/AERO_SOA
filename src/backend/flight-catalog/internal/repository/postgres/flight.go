@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -348,6 +349,9 @@ func (r *FlightRepo) ClaimForBoarding(id string, now time.Time, outboxEvent ...*
 
 		if len(outboxEvent) > 0 && outboxEvent[0] != nil {
 			evt := outboxEvent[0]
+			if err := patchBoardingOutboxPreviousStatus(evt, transition.PreviousStatus); err != nil {
+				return err
+			}
 			if evt.CreatedAt.IsZero() {
 				evt.CreatedAt = time.Now().UTC()
 			}
@@ -362,4 +366,27 @@ func (r *FlightRepo) ClaimForBoarding(id string, now time.Time, outboxEvent ...*
 	})
 
 	return transition, claimed, err
+}
+
+// patchBoardingOutboxPreviousStatus aligns FlightStatusChanged payload.oldStatus
+// with the authoritative previous_status captured atomically by ClaimForBoarding.
+func patchBoardingOutboxPreviousStatus(evt *model.OutboxEvent, previousStatus string) error {
+	if evt == nil || len(evt.Payload) == 0 || previousStatus == "" {
+		return nil
+	}
+	var envelope map[string]any
+	if err := json.Unmarshal(evt.Payload, &envelope); err != nil {
+		return fmt.Errorf("decode boarding outbox envelope: %w", err)
+	}
+	payload, ok := envelope["payload"].(map[string]any)
+	if !ok || payload == nil {
+		return nil
+	}
+	payload["oldStatus"] = previousStatus
+	updated, err := json.Marshal(envelope)
+	if err != nil {
+		return fmt.Errorf("encode boarding outbox envelope: %w", err)
+	}
+	evt.Payload = updated
+	return nil
 }
