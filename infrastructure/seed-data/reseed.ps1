@@ -2,7 +2,7 @@
 $ErrorActionPreference = "Stop"
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host ">>> [AERO_SOA] Re-seeding PostgreSQL & MongoDB (+/- 15 days)" -ForegroundColor Cyan
+Write-Host ">>> [AERO_SOA] Re-seeding PostgreSQL & MongoDB (+/- 7 days)" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 $postgresContainer = docker compose ps -q postgres-db
