@@ -20,6 +20,7 @@ export default function Topbar() {
     if (pathname.startsWith('/vouchers')) return 'Chương trình Ưu đãi Voucher';
     if (pathname.startsWith('/tier-rules')) return 'Cấu hình Quy tắc Thăng hạng Thành viên';
     if (pathname.startsWith('/users')) return 'Phân quyền & Tài khoản Người dùng';
+    if (pathname.startsWith('/campaigns')) return 'Chiến dịch Thông báo Email';
     if (pathname.startsWith('/reports')) return 'Báo cáo Kinh doanh & Tải trọng';
     return 'Hệ thống Quản trị AERO_SOA';
   };

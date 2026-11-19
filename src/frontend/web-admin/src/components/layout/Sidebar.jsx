@@ -9,6 +9,7 @@ import {
   TicketPercent,
   Award,
   Users,
+  Megaphone,
   BarChart3,
   Activity,
   Gauge,
@@ -51,6 +52,7 @@ export default function Sidebar() {
         { label: 'Mã giảm giá Voucher', path: '/vouchers', icon: TicketPercent },
         { label: 'Quy tắc thăng hạng', path: '/tier-rules', icon: Award },
         { label: 'Quản lý người dùng', path: '/users', icon: Users },
+        { label: 'Chiến dịch thông báo', path: '/campaigns', icon: Megaphone },
       ],
     },
     {
