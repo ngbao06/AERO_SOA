@@ -1,0 +1,316 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{custom_style}[2026/05/16 TDTU Bao Cao Style]
+
+%---------------------------------------------------------------------
+% FONT & NGÔN NGỮ
+%---------------------------------------------------------------------
+\RequirePackage{fontspec}
+\RequirePackage{polyglossia}
+\setdefaultlanguage{vietnamese}
+\setotherlanguage{english}
+\setmainfont{Times New Roman}
+\setsansfont{Times New Roman}
+\setmonofont{Courier New}
+
+%---------------------------------------------------------------------
+% LỀ TRANG (chuẩn TDTU)
+%---------------------------------------------------------------------
+\RequirePackage{geometry}
+\geometry{a4paper, left=3.5cm, right=2.0cm, top=3.0cm, bottom=3.0cm}
+
+%---------------------------------------------------------------------
+% MÀU SẮC
+%---------------------------------------------------------------------
+\RequirePackage{xcolor}
+\definecolor{chapterblue}{RGB}{45,51,117}
+\definecolor{bodyblue}{RGB}{56,63,134}
+\definecolor{lightbluebg}{RGB}{242,244,251}
+\definecolor{listingbg}{RGB}{248,248,248}
+\definecolor{listingborder}{RGB}{160,160,160}
+\definecolor{nfrred}{RGB}{198,54,47}
+\definecolor{nfrredbg}{RGB}{255,245,244}
+\definecolor{boxblue}{RGB}{56,63,134}
+\definecolor{boxbluebg}{RGB}{246,247,253}
+\definecolor{purplehdr}{RGB}{121,50,230}
+\definecolor{purplebg}{RGB}{247,241,254}
+\definecolor{purpleframe}{RGB}{166,108,255}
+
+%---------------------------------------------------------------------
+% GIÃN DÒNG & THỤT LỀ
+%---------------------------------------------------------------------
+\RequirePackage{setspace}
+\RequirePackage{indentfirst}
+\setstretch{1.3}
+\setlength{\parindent}{1.27cm}
+\setlength{\parskip}{6pt}
+
+%---------------------------------------------------------------------
+% ĐỊNH DẠNG CHƯƠNG / MỤC
+%---------------------------------------------------------------------
+
+% Chương: "CHƯƠNG X\n TÊN CHƯƠNG" — màu xanh, đậm
+\RequirePackage{titlesec}
+
+% Định dạng tiêu đề Chương có số: "CHƯƠNG X: TÊN CHƯƠNG"
+\titleformat{\chapter}[block]
+  {\normalfont\bfseries\Huge}
+  {\chaptertitlename\ \thechapter:\ }
+  {0.5em}
+  {}
+% Kiểm soát khoảng cách: {vị trí lề trái}{khoảng trống phía trên}{khoảng trống phía dưới}
+% Thay đổi -30pt ở đây để đẩy chương lên sát đầu trang hơn (mặc định của LaTeX thường là 50pt)
+\titlespacing*{\chapter}{0pt}{-30pt}{1.5em}
+
+% Định dạng tiêu đề Chương không số (LỜI CẢM ƠN, MỤC LỤC,...) tự động căn giữa
+\titleformat{name=\chapter,numberless}[block]
+  {\normalfont\bfseries\Huge\centering}
+  {}
+  {0pt}
+  {}
+\titlespacing*{name=\chapter,numberless}{0pt}{-30pt}{1.5em}
+
+% Section: đậm, màu xanh, 13pt
+\titleformat{\section}
+  {\normalfont\bfseries\fontsize{15}{13}\selectfont}
+  {\thesection.}{0.55em}{}
+\titlespacing*{\section}{0pt}{1.2em}{0.7em}
+
+% Subsection: đậm, màu xanh, 12pt
+\titleformat{\subsection}
+  {\normalfont\bfseries\itshape\fontsize{14}{12}\selectfont}
+  {\thesubsection.}{0.45em}{}
+\titlespacing*{\subsection}{0pt}{1em}{0.45em}
+
+% Subsubsection: đậm nghiêng, màu xanh, 12pt
+\titleformat{\subsubsection}
+  {\normalfont\bfseries\itshape\fontsize{12}{12}\selectfont}
+  {\thesubsubsection.}{0.45em}{}
+\titlespacing*{\subsubsection}{0pt}{0.8em}{0.35em}
+
+%---------------------------------------------------------------------
+% MỤC LỤC, DANH MỤC HÌNH VẼ & BẢNG BIỂU
+%---------------------------------------------------------------------
+% Tùy chọn [titles] ép tocloft dùng trực tiếp định dạng \chapter* của titlesec
+\RequirePackage[titles]{tocloft}
+
+% Ghi đè tên tiêu đề tại \AtBeginDocument để tránh bị polyglossia reset
+\AtBeginDocument{%
+  \renewcommand{\contentsname}{MỤC LỤC}%
+  \renewcommand{\listfigurename}{DANH MỤC HÌNH VẼ}%
+  \renewcommand{\listtablename}{DANH MỤC BẢNG BIỂU}%
+}
+
+% Định dạng dòng Chương trong Mục lục: "CHƯƠNG X: TÊN CHƯƠNG"
+\renewcommand{\cftchappresnum}{CHƯƠNG\ }
+\renewcommand{\cftchapaftersnum}{:\ }
+\setlength{\cftchapnumwidth}{6.8em}
+\renewcommand{\cftchapfont}{\bfseries}
+\renewcommand{\cftchappagefont}{\bfseries\color{black}}
+
+% Định dạng dòng Section & Subsection trong Mục lục
+\renewcommand{\cftsecfont}{\normalfont}
+\renewcommand{\cftsecpagefont}{\normalfont\color{black}}
+\renewcommand{\cftsubsecfont}{\normalfont}
+\renewcommand{\cftsubsecpagefont}{\normalfont\color{black}}
+
+% Khoảng cách giữa các dòng trong Mục lục
+\setlength{\cftbeforechapskip}{0.4em}
+\setlength{\cftbeforesecskip}{0.15em}
+\setlength{\cftbeforesubsecskip}{0.05em}
+\setlength{\cftsecnumwidth}{2.5em}
+\setlength{\cftsubsecnumwidth}{3.2em}
+
+% Dấu chấm dẫn (dot leader) đồng nhất nét mảnh
+\renewcommand{\cftchapleader}{\normalfont\cftdotfill{\cftdotsep}}
+\renewcommand{\cftsecleader}{\normalfont\cftdotfill{\cftdotsep}}
+\renewcommand{\cftsubsecleader}{\normalfont\cftdotfill{\cftdotsep}}
+
+% Căn chỉnh độ rộng cột số thứ tự trong Danh mục hình & Danh mục bảng
+% (Tránh bị dính chữ khi số hình/bảng lên tới 2 chữ số như "Hình 10.12")
+\setlength{\cftfignumwidth}{3.2em}
+\setlength{\cfttabnumwidth}{3.2em}
+
+%---------------------------------------------------------------------
+% HEADER / FOOTER
+%---------------------------------------------------------------------
+\RequirePackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancypagestyle{plain}{%
+  \fancyhf{}
+  \fancyfoot[C]{\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+  \renewcommand{\footrulewidth}{0pt}
+}
+
+%---------------------------------------------------------------------
+% HÌNH VẼ & BẢNG BIỂU
+%---------------------------------------------------------------------
+\RequirePackage{graphicx}
+\RequirePackage{array}
+\RequirePackage{booktabs}
+\RequirePackage{tabularx}
+\RequirePackage{longtable}
+\RequirePackage{multirow}
+\RequirePackage{float}
+\RequirePackage{caption}
+\RequirePackage{chngcntr}
+
+\counterwithin{figure}{chapter}
+\counterwithin{table}{chapter}
+\captionsetup{font=small, labelfont=bf, justification=centering}
+\captionsetup[figure]{name=Hình, labelsep=colon}
+\captionsetup[table]{name=Bảng, labelsep=colon, position=top}
+\renewcommand{\arraystretch}{1.2}
+
+%---------------------------------------------------------------------
+% TOÁN HỌC
+%---------------------------------------------------------------------
+\RequirePackage{amsmath,amssymb,amsfonts}
+\numberwithin{equation}{chapter}
+
+%---------------------------------------------------------------------
+% DANH SÁCH
+%---------------------------------------------------------------------
+\RequirePackage{enumitem}
+\setlist[itemize]{leftmargin=2em, itemsep=0.35em, topsep=0.35em}
+\setlist[enumerate]{leftmargin=2.2em, itemsep=0.35em, topsep=0.35em}
+
+%---------------------------------------------------------------------
+% HỘP MÀU (tcolorbox)
+%---------------------------------------------------------------------
+\RequirePackage[most]{tcolorbox}
+\tcbuselibrary{skins,breakable,listings}
+
+\tcbset{
+  enhanced,
+  breakable,
+  sharp corners,
+  boxrule=0.5pt,
+  left=2.5pt, right=2.5pt, top=2.5pt, bottom=2.5pt,
+  arc=1pt,
+}
+
+% Hộp xanh dương
+\newtcolorbox{bluebox}[1][]{%
+  colback=lightbluebg,
+  colframe=boxblue,
+  fonttitle=\bfseries\color{white},
+  coltitle=white,
+  colbacktitle=boxblue,
+  title=#1,
+  boxrule=0.7pt,
+  top=3pt, bottom=3pt, left=4pt, right=4pt
+}
+
+% Hộp đỏ (NFR, cảnh báo)
+\newtcolorbox{redbox}[1][]{%
+  colback=nfrredbg,
+  colframe=nfrred,
+  fonttitle=\bfseries\color{white},
+  coltitle=white,
+  colbacktitle=nfrred,
+  title=#1,
+  boxrule=0.7pt,
+  top=2.5pt, bottom=2.5pt, left=4pt, right=4pt
+}
+
+% Hộp tím
+\newtcolorbox{purplebox}[1][]{%
+  colback=purplebg,
+  colframe=purpleframe,
+  fonttitle=\bfseries\color{white},
+  coltitle=white,
+  colbacktitle=purplehdr,
+  title=#1,
+  boxrule=0.8pt,
+  top=3pt, bottom=3pt, left=4pt, right=4pt
+}
+
+%---------------------------------------------------------------------
+% CODE LISTING
+%---------------------------------------------------------------------
+\RequirePackage{listings}
+\lstdefinestyle{tdtustyle}{%
+  breakatwhitespace=true,
+  postbreak=\mbox{\textcolor{gray}{$\hookrightarrow$}\space},
+  backgroundcolor=\color{listingbg},
+  basicstyle=\ttfamily\fontsize{9}{10.5}\selectfont,
+  keywordstyle=\color{blue}\bfseries,
+  commentstyle=\color{green!50!black},
+  stringstyle=\color{red!70!black},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=8pt,
+  showstringspaces=false,
+  frame=single,
+  framerule=0.5pt,
+  rulecolor=\color{listingborder},
+  xleftmargin=2pt, xrightmargin=2pt,
+  framexleftmargin=5pt, framexrightmargin=5pt,
+  aboveskip=0.5em, belowskip=0.5em,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  tabsize=4,
+  captionpos=b,
+  upquote=true,
+  morekeywords={var,async,await,string,decimal,double,bool,public,private,
+    return,new,using,if,else,try,catch,throw,void}
+}
+\lstset{style=tdtustyle}
+\renewcommand{\lstlistingname}{Mã nguồn}
+\renewcommand{\lstlistlistingname}{Danh mục mã nguồn}
+\captionsetup[lstlisting]{font=small, labelfont=normalfont, justification=centering}
+
+%---------------------------------------------------------------------
+% LỆNH HỘP PHỤ ĐỀ TRANG BÌA
+%---------------------------------------------------------------------
+\newcommand{\frontsubtitle}[1]{%
+\begin{tcolorbox}[
+    enhanced,
+    sharp corners,
+    arc=2pt,
+    boxrule=1pt,
+    colback=white,
+    colframe=chapterblue,
+    drop shadow,
+    width=14cm,
+    boxsep=8pt,
+    left=14pt, right=14pt,
+    top=10pt, bottom=10pt,
+    halign=center
+]
+\bfseries\color{black}\fontsize{13}{15}\selectfont
+#1
+\end{tcolorbox}
+}
+
+%---------------------------------------------------------------------
+% HYPERREF & MISC
+%---------------------------------------------------------------------
+% Tài liệu tham khảo (APA, xử lý bằng Biber)
+\RequirePackage{csquotes}
+\RequirePackage[
+  backend=biber,
+  style=apa,
+  sorting=nyt
+]{biblatex}
+\addbibresource{references.bib}
+
+\RequirePackage[hidelinks]{hyperref}
+\RequirePackage{microtype}
+\RequirePackage{ragged2e}
+\justifying
+
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+\emergencystretch=3em
+
+\setlength{\textfloatsep}{14pt}
+\setlength{\floatsep}{12pt}
+\setlength{\intextsep}{12pt}

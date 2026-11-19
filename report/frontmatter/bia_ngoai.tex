@@ -1,0 +1,40 @@
+%=====================================================================
+% BÌA NGOÀI
+%=====================================================================
+\begin{titlepage}
+\begin{tikzpicture}[remember picture, overlay]
+    % Viền ngoài
+    \draw[line width=3pt, black]
+        ([xshift=1cm, yshift=-1cm]current page.north west)
+        rectangle
+        ([xshift=-1cm, yshift=1cm]current page.south east);
+    % Viền trong (tạo hiệu ứng đôi)
+    \draw[line width=1pt, black]
+        ([xshift=1.2cm, yshift=-1.2cm]current page.north west)
+        rectangle
+        ([xshift=-1.2cm, yshift=1.2cm]current page.south east);
+\end{tikzpicture}
+\centering
+
+{\Large \fontsize{14}{11} TỔNG LIÊN ĐOÀN LAO ĐỘNG VIỆT NAM}\\[0.3cm]
+{\Large\bfseries TRƯỜNG ĐẠI HỌC TÔN ĐỨC THẮNG}\\[0.1cm]
+{\Large\bfseries KHOA \Khoa}\\[1cm]
+% Logo trường (nếu có, đặt file logo.png vào thư mục gốc)
+\includegraphics[width=5cm]{images/tdtu.png}\\[0.5cm]
+
+{\large\bfseries \SinhVienA}\\[0.3cm]
+{\large\bfseries \SinhVienB}\\[0.3cm]
+{\large\bfseries \SinhVienC}\\[0.3cm]
+{\large\bfseries \SinhVienD}\\[0.3cm]
+{\large\bfseries \SinhVienE}\\[1.5cm]
+
+{\huge\bfseries \TenDeTai}\\[1.5cm]
+
+{\LARGE\bfseries \LoaiBaoCao}\\[0.5cm]
+{\LARGE\bfseries \MonHoc}\\[4cm]
+
+\vfill
+{\large THÀNH PHỐ HỒ CHÍ MINH, NĂM \NamHoc}
+
+\end{titlepage}
+\clearpage

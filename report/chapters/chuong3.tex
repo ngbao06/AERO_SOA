@@ -1,0 +1,34 @@
+%=====================================================================
+% CHƯƠNG 3: MÔ HÌNH ĐỀ XUẤT
+%=====================================================================
+\chapter{PHÂN TÍCH VÀ THIẾT KẾ HỆ THỐNG}
+% 3.1 ================================================================
+\section{Phân tích yêu cầu hệ thống}
+\subsection{Sơ đồ Use Case tổng quát và phân rã theo tác nhân}
+\subsection{Đặc tả yêu cầu chức năng (FR)}
+\subsection{Đặc tả yêu cầu phi chức năng (NFR)}
+
+% 3.2 ================================================================
+\section{Phân rã miền nghiệp vụ và Kiến trúc tổng thể}
+\subsection{Xác định 6 Bounded Contexts và trách nhiệm từng dịch vụ}
+\subsection{Sơ đồ kiến trúc tổng thể hệ thống AERO\_SOA}
+\subsection{Sơ đồ luồng dữ liệu (DFD Mức 1 và Mức 2)}
+\subsection{Kiến trúc phân lớp nội bộ và sơ đồ lớp các Microservices}
+
+% 3.3 ================================================================
+\section{Thiết kế giao tiếp và Hợp đồng nghiệp vụ}
+\subsection{Chuẩn hóa Response Envelope, mã lỗi và định tuyến REST API qua Gateway}
+\subsection{Hợp đồng gRPC giữa Booking Service và Flight Catalog Service}
+\subsection{Thiết kế Topology RabbitMQ (Exchanges, Queues, DLQ) và Event Envelope}
+
+% 3.4 ================================================================
+\section{Thiết kế Cơ sở dữ liệu đa mô hình}
+\subsection{Ma trận phân quyền sở hữu dữ liệu theo từng dịch vụ}
+\subsection{Thiết kế cơ sở dữ liệu quan hệ PostgreSQL}
+\subsection{Thiết kế cơ sở dữ liệu tài liệu MongoDB và cấu trúc khóa Redis}
+
+% 3.5 ================================================================
+\section{Thiết kế các luồng xử lý nghiệp vụ cốt lõi}
+\subsection{Luồng giao dịch Đặt vé - Khóa ghế - Thanh toán - Xuất vé}
+\subsection{Luồng tích điểm sau chuyến bay và đổi điểm lấy Voucher}
+\subsection{Luồng xác minh vé QR/PNR và nâng hạng ghế tại cổng khởi hành}

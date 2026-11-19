@@ -1,0 +1,75 @@
+# ==========================================
+# 1. File trung gian cốt lõi của LaTeX
+# ==========================================
+*.aux
+*.lof
+*.log
+*.lot
+*.fls
+*.out
+*.toc
+*.fmt
+*.fot
+*.cb
+*.cb2
+.*.lb
+
+# ==========================================
+# 2. Công cụ build (latexmk) & SyncTeX
+# ==========================================
+*.fdb_latexmk
+*.synctex
+*.synctex(busy)
+*.synctex.gz
+*.synctex.gz(busy)
+*.pdfsync
+*.dvi
+*.xdv
+*.ps
+
+# ==========================================
+# 3. Tài liệu tham khảo (BibTeX / Biber)
+# ==========================================
+*.bbl
+*.bcf
+*.blg
+*-blx.aux
+*-blx.bib
+*.run.xml
+
+# ==========================================
+# 4. Bảng thuật ngữ & Chỉ mục (Glossaries / Index)
+# ==========================================
+*.acn
+*.acr
+*.alg
+*.glg
+*.glo
+*.gls
+*.glsdefs
+*.ist
+*.idx
+*.ilg
+*.ind
+*.xdy
+
+# ==========================================
+# 5. Các gói mở rộng (Beamer, Minted, TikZ, Subfiles)
+# ==========================================
+*.nav
+*.snm
+*.vrb
+_minted*/
+*.pyg
+*.lol
+*.thm
+*-figure*.md5
+*-figure*.dpth
+*-figure*.log
+
+# ==========================================
+# 6. File kết quả đầu ra (PDF)
+# ==========================================
+*.pdf
+
+/build

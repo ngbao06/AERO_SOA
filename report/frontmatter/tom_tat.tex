@@ -1,0 +1,13 @@
+%=====================================================================
+% TÓM TẮT (Tiếng Việt + Tiếng Anh)
+%=====================================================================
+
+%--- Tóm tắt tiếng Việt -------------------------------------------
+\chapter* {\hfill TÓM TẮT \hfill}
+\phantomsection
+\addcontentsline{toc}{chapter}{TÓM TẮT}
+
+% Viết tóm tắt tiếng Việt ở đây (Times New Roman, cỡ 13, khoảng 200--300 từ)
+Trong bối cảnh chuyển đổi số ngành hàng không, các hệ thống đặt vé máy bay trực tuyến thường xuyên đối mặt với lưu lượng truy cập bất đối xứng, xung đột tài nguyên đồng thời cao và yêu cầu toàn vẹn giao dịch tài chính, khiến kiến trúc nguyên khối (Monolithic) bộc lộ hạn chế về mở rộng chọn lọc và cô lập lỗi. Để giải quyết bài toán này, đề tài xây dựng hệ thống đặt vé máy bay AERO\_SOA theo kiến trúc Microservices đa ngôn ngữ kết hợp Thiết kế hướng miền (DDD). Hệ thống gồm Nginx API Gateway xác thực tập trung, giao diện React/Vite (Web Client, Web Admin) cùng sáu dịch vụ độc lập: Identity \& Notification (Node.js/Express), Flight Catalog (Go/Gin, gRPC), Booking \& Seat (Java/Spring Boot), Payment (PHP/Laravel), Loyalty \& Voucher (Python/FastAPI) và Analytics \& Reporting (Python/FastAPI). Để xử lý giao dịch phân tán không dùng khóa hai pha (2PC), Booking \& Seat đóng vai trò Saga Orchestrator điều phối quy trình khóa ghế, áp dụng voucher, thanh toán, xuất vé PNR/QR và bồi hoàn qua RabbitMQ với Transactional Outbox/Inbox, Exponential Backoff và Dead Letter Queue. Tình trạng overbooking được triệt tiêu nhờ khóa hai lớp gồm Redis Distributed Lock (Lua script nguyên tử, TTL 300 giây) và Optimistic Locking trên PostgreSQL. Hệ thống còn áp dụng Polyglot Persistence (PostgreSQL, MongoDB, Redis), tách biệt truy vấn CQRS cho báo cáo và thanh toán lũy đẳng (Idempotency-Key 24 giờ, cố định giá phía server, chữ ký HMAC). Toàn bộ hệ thống được đóng gói qua multi-stage Docker, triển khai với Docker Compose và kiểm chứng bằng các kịch bản tích hợp E2E, khẳng định tính khả thi, khả năng chịu lỗi và mở rộng.
+
+\clearpage
