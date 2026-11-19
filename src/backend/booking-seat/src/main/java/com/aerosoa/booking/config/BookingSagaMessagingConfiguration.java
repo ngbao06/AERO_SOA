@@ -81,6 +81,12 @@ public class BookingSagaMessagingConfiguration {
     }
 
     @Bean
+    public Binding bookingFlightStatusChangedBinding(@Qualifier("bookingSagaEventsQueue") Queue bookingSagaEventsQueue,
+                                                     @Qualifier("aeroEventsExchange") TopicExchange aeroEventsExchange) {
+        return BindingBuilder.bind(bookingSagaEventsQueue).to(aeroEventsExchange).with("flight.status.changed");
+    }
+
+    @Bean
     public SimpleRabbitListenerContainerFactory bookingSagaListenerContainerFactory(
             ConnectionFactory connectionFactory, SimpleRabbitListenerContainerFactoryConfigurer configurer) {
         SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();

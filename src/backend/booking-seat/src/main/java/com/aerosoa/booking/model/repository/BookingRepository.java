@@ -21,6 +21,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     List<Booking> findByUserIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId, BookingStatus status);
     Optional<Booking> findByIdAndDeletedAtIsNull(UUID id);
     Optional<Booking> findBySagaIdAndDeletedAtIsNull(UUID sagaId);
+    List<Booking> findByFlightIdAndStatusAndDeletedAtIsNull(UUID flightId, BookingStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Booking b where b.id = :id and b.deletedAt is null")
@@ -50,8 +51,17 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     int expirePending(@Param("id") UUID id, @Param("cutoff") OffsetDateTime cutoff);
     Page<Booking> findByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId, Pageable pageable);
     Page<Booking> findByUserIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId, BookingStatus status, Pageable pageable);
+    Page<Booking> findByUserIdAndFlightIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId, UUID flightId, Pageable pageable);
+    Page<Booking> findByUserIdAndFlightIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(UUID userId, UUID flightId, BookingStatus status, Pageable pageable);
 
     // Admin: query all bookings without user filter
     Page<Booking> findByDeletedAtIsNullOrderByCreatedAtDesc(Pageable pageable);
     Page<Booking> findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(BookingStatus status, Pageable pageable);
+    Page<Booking> findByFlightIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID flightId, Pageable pageable);
+    Page<Booking> findByFlightIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(UUID flightId, BookingStatus status, Pageable pageable);
+    boolean existsByFlightIdAndStatusAndDeletedAtIsNull(UUID flightId, BookingStatus status);
+    long countByFlightIdAndStatusAndDeletedAtIsNull(UUID flightId, BookingStatus status);
+
+    @Query("select distinct b.userId from Booking b where b.flightId = :flightId and b.status = :status and b.deletedAt is null")
+    List<UUID> findDistinctUserIdsByFlightIdAndStatus(@Param("flightId") UUID flightId, @Param("status") BookingStatus status);
 }

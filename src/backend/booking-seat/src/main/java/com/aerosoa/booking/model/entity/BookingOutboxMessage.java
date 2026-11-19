@@ -55,6 +55,15 @@ public class BookingOutboxMessage {
     @Column(name = "next_attempt_at", nullable = false)
     private OffsetDateTime nextAttemptAt;
 
+    @Column(name = "claim_token")
+    private UUID claimToken;
+
+    @Column(name = "claimed_by", length = 100)
+    private String claimedBy;
+
+    @Column(name = "lease_expires_at")
+    private OffsetDateTime leaseExpiresAt;
+
     @Column(name = "last_error", columnDefinition = "TEXT")
     private String lastError;
 

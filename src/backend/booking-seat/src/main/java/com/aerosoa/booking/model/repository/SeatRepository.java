@@ -55,4 +55,10 @@ public interface SeatRepository extends JpaRepository<Seat, UUID> {
                          @Param("lockToken") UUID lockToken,
                          @Param("expectedVersion") Long expectedVersion,
                          @Param("cutoff") OffsetDateTime cutoff);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(nativeQuery = true, value = "UPDATE seats SET status = 'BLOCKED', lock_token = NULL, locked_until = NULL, " +
+            "version = version + 1, updated_at = now() WHERE flight_id = :flightId AND deleted_at IS NULL " +
+            "AND status IN ('AVAILABLE', 'LOCKED')")
+    int blockOpenSeatsByFlightId(@Param("flightId") UUID flightId);
 }

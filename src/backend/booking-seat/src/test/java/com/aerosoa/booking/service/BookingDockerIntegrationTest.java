@@ -161,7 +161,7 @@ class BookingDockerIntegrationTest {
                 .put("amount", "100.00").put("transactionReference", "late-payment");
         send("payment.completed", paid);
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
-            assertThat(sagas.findById(booking.getSagaId()).orElseThrow().getState()).isEqualTo("MANUAL_REVIEW");
+            assertThat(sagas.findById(booking.getSagaId()).orElseThrow().getState()).isEqualTo("REFUND_PENDING");
             assertThat(count("select count(*) from booking_outbox_messages where saga_id = ? and event_type = 'RefundPaymentCommand' and status = 'PUBLISHED'", booking.getSagaId())).isEqualTo(1);
             assertThat(count("select count(*) from tickets where booking_id = ? and status = 'ISSUED'", booking.getBookingId())).isZero();
         });
