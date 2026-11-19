@@ -219,8 +219,8 @@ folder('13 - Admin user detail', [
 ]);
 
 folder('14 - Admin role lifecycle', [
-  req({ kind: 'NORMAL', status: 200, name: 'Assign Gate Agent role', method: 'PATCH', url: '{{baseUrl}}/api/v1/users/{{pendingUserId}}/role', token: 'adminToken', body: { role: 'GATE_AGENT', reason: 'Automated role assignment test' }, tests: ['if (pm.response.code === 200) pm.test("Gate role is assigned", () => pm.expect(pm.response.json().data.role).to.eql("GATE_AGENT"));'] }),
-  req({ kind: 'NORMAL', status: 200, name: 'Revoke Gate Agent role to Passenger', method: 'PATCH', url: '{{baseUrl}}/api/v1/users/{{pendingUserId}}/role', token: 'adminToken', body: { role: 'PASSENGER', reason: 'Restore seed role after test' }, tests: ['if (pm.response.code === 200) pm.test("Passenger role is restored", () => pm.expect(pm.response.json().data.role).to.eql("PASSENGER"));'] }),
+  req({ kind: 'NORMAL', status: 200, name: 'Assign Passenger role', method: 'PATCH', url: '{{baseUrl}}/api/v1/users/{{pendingUserId}}/role', token: 'adminToken', body: { role: 'PASSENGER', reason: 'Automated role assignment test' }, tests: ['if (pm.response.code === 200) pm.test("Passenger role is assigned", () => pm.expect(pm.response.json().data.role).to.eql("PASSENGER"));'] }),
+  req({ kind: 'ABNORMAL', status: 400, error: 'VALIDATION_ERROR', name: 'Reject unsupported role', method: 'PATCH', url: '{{baseUrl}}/api/v1/users/{{pendingUserId}}/role', token: 'adminToken', body: { role: 'CREW', reason: 'Unsupported role test' } }),
   req({ kind: 'ABNORMAL', status: 400, error: 'VALIDATION_ERROR', name: 'Reject assignment of Admin role', method: 'PATCH', url: '{{baseUrl}}/api/v1/users/{{passengerUserId}}/role', token: 'adminToken', body: { role: 'ADMIN', reason: 'Forbidden privilege escalation' } })
 ]);
 

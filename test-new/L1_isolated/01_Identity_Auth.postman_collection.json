@@ -1,7 +1,7 @@
 {
   "info": {
     "_postman_id": "8b43ee38-014e-4d13-a771-1d3a71000001",
-    "name": "1 - Identity Auth Isolated",
+    "name": "AERO_SOA Sprint 4 - Identity Auth Isolated",
     "description": "Isolated Postman tests for all 16 Identity/Auth contract endpoints in APIs.md. Run against a freshly seeded database. Requests requiring external one-time credentials fail fast with a PREREQUISITE message.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -452,7 +452,7 @@
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"adminToken\", data.accessToken);",
                   "  pm.environment.set(\"adminTokenRefresh\", data.refreshToken);",
-                  "  pm.environment.set(\"adminUserId\", data.userProfile.id);",
+                  "  pm.environment.set(\"adminUserId\", data.user.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Token response follows the contract\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
@@ -460,8 +460,8 @@
                   "    pm.expect(data.expiresIn).to.be.a(\"number\").and.above(0);",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshExpiresIn).to.be.a(\"number\").and.above(0);",
-                  "    pm.expect(data.userProfile.role).to.eql(\"ADMIN\");",
-                  "    pm.expect(data.userProfile.status).to.eql(\"ACTIVE\");",
+                  "    pm.expect(data.user.role).to.eql(\"ADMIN\");",
+                  "    pm.expect(data.user.status).to.eql(\"ACTIVE\");",
                   "  });",
                   "}"
                 ]
@@ -507,7 +507,7 @@
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"passengerToken\", data.accessToken);",
                   "  pm.environment.set(\"passengerTokenRefresh\", data.refreshToken);",
-                  "  pm.environment.set(\"passengerUserId\", data.userProfile.id);",
+                  "  pm.environment.set(\"passengerUserId\", data.user.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Token response follows the contract\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
@@ -515,8 +515,8 @@
                   "    pm.expect(data.expiresIn).to.be.a(\"number\").and.above(0);",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshExpiresIn).to.be.a(\"number\").and.above(0);",
-                  "    pm.expect(data.userProfile.role).to.eql(\"PASSENGER\");",
-                  "    pm.expect(data.userProfile.status).to.eql(\"ACTIVE\");",
+                  "    pm.expect(data.user.role).to.eql(\"PASSENGER\");",
+                  "    pm.expect(data.user.status).to.eql(\"ACTIVE\");",
                   "  });",
                   "}"
                 ]
@@ -562,7 +562,7 @@
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"logoutToken\", data.accessToken);",
                   "  pm.environment.set(\"logoutTokenRefresh\", data.refreshToken);",
-                  "  pm.environment.set(\"passenger2UserId\", data.userProfile.id);",
+                  "  pm.environment.set(\"passenger2UserId\", data.user.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Token response follows the contract\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
@@ -570,8 +570,8 @@
                   "    pm.expect(data.expiresIn).to.be.a(\"number\").and.above(0);",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshExpiresIn).to.be.a(\"number\").and.above(0);",
-                  "    pm.expect(data.userProfile.role).to.eql(\"PASSENGER\");",
-                  "    pm.expect(data.userProfile.status).to.eql(\"ACTIVE\");",
+                  "    pm.expect(data.user.role).to.eql(\"PASSENGER\");",
+                  "    pm.expect(data.user.status).to.eql(\"ACTIVE\");",
                   "  });",
                   "}"
                 ]
@@ -1836,14 +1836,14 @@
       "name": "14 - Admin role lifecycle",
       "item": [
         {
-          "name": "[NORMAL][200] Assign Gate Agent role",
+          "name": "[NORMAL][200] Assign Passenger role",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "if (pm.response.code === 200) pm.test(\"Gate role is assigned\", () => pm.expect(pm.response.json().data.role).to.eql(\"GATE_AGENT\"));"
+                  "if (pm.response.code === 200) pm.test(\"Passenger role is assigned\", () => pm.expect(pm.response.json().data.role).to.eql(\"PASSENGER\"));"
                 ]
               }
             }
@@ -1869,7 +1869,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"role\": \"GATE_AGENT\",\n  \"reason\": \"Automated role assignment test\"\n}",
+              "raw": "{\n  \"role\": \"PASSENGER\",\n  \"reason\": \"Automated role assignment test\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1881,18 +1881,7 @@
           }
         },
         {
-          "name": "[NORMAL][200] Revoke Gate Agent role to Passenger",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code === 200) pm.test(\"Passenger role is restored\", () => pm.expect(pm.response.json().data.role).to.eql(\"PASSENGER\"));"
-                ]
-              }
-            }
-          ],
+          "name": "[ABNORMAL][400][ERR:VALIDATION_ERROR] Reject unsupported role",
           "request": {
             "method": "PATCH",
             "header": [
@@ -1914,7 +1903,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"role\": \"PASSENGER\",\n  \"reason\": \"Restore seed role after test\"\n}",
+              "raw": "{\n  \"role\": \"CREW\",\n  \"reason\": \"Unsupported role test\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

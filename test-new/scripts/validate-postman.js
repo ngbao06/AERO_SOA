@@ -88,7 +88,7 @@ let environment;
 try { environment = JSON.parse(fs.readFileSync(path.join(root, 'AERO_SOA.postman_environment.json'), 'utf8')); } catch (error) { fail(`Environment JSON invalid: ${error.message}`); }
 if (environment) {
   const keys = new Set((environment.values || []).map((v) => v.key));
-  for (const key of ['baseUrl', 'token', 'mockServerUrl', 'adminToken', 'passengerToken', 'gateToken']) {
+  for (const key of ['baseUrl', 'token', 'mockServerUrl', 'adminToken', 'passengerToken']) {
     if (!keys.has(key)) fail(`Environment missing ${key}`);
   }
   for (const variable of referencedVariables) {

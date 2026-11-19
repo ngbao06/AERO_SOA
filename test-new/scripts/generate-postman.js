@@ -8,7 +8,6 @@ let sequence = 1;
 
 const seed = {
   adminUserId: 'a1b2c3d4-0000-0000-0000-000000000001',
-  gateUserId: 'a1b2c3d4-0000-0000-0000-000000000002',
   passengerUserId: 'a1b2c3d4-0000-0000-0000-000000000003',
   passenger2UserId: 'a1b2c3d4-0000-0000-0000-000000000004',
   pendingUserId: 'a1b2c3d4-0000-0000-0000-000000000005',
@@ -203,12 +202,11 @@ function login(name, email, tokenName, layer, module, reset = false) {
   });
 }
 
-function bootstrap(layer, module, roles = ['admin', 'passenger', 'gate']) {
+function bootstrap(layer, module, roles = ['admin', 'passenger']) {
   const config = {
     admin: ['Login admin and save token', 'admin@aero.test', 'adminToken'],
     passenger: ['Login passenger and save token', 'passenger1@aero.test', 'passengerToken'],
-    passenger2: ['Login VIP passenger and save token', 'passenger2@aero.test', 'passenger2Token'],
-    gate: ['Login gate agent and save token', 'gateagent@aero.test', 'gateToken']
+    passenger2: ['Login VIP passenger and save token', 'passenger2@aero.test', 'passenger2Token']
   };
   return folder('00 - Bootstrap authentication', roles.map((role, index) => {
     const c = config[role];
@@ -268,7 +266,6 @@ const L3 = 'Tầng 3 — Cross-Service Saga';
     makeRequest({ name: 'Reject client supplied role', method: 'POST', url: '{{baseUrl}}/api/v1/auth/register', expected: 400, layer: L1, module, input: 'Dynamic invalid', body: { email: 'role_{{$timestamp}}@automated.test', password: 'Strong!Pass123', fullName: 'Role Injection', phone: '+84933333333', role: 'ADMIN' } }),
     login('Login admin and extract token', 'admin@aero.test', 'adminToken', L1, module, true),
     login('Login passenger and extract token', 'passenger1@aero.test', 'passengerToken', L1, module),
-    login('Login gate agent and extract token', 'gateagent@aero.test', 'gateToken', L1, module),
     makeRequest({ name: 'Reject wrong password', method: 'POST', url: '{{baseUrl}}/api/v1/auth/login', expected: 401, layer: L1, module, input: 'Fixed invalid', body: { email: 'admin@aero.test', password: 'Wrong!Password123' } }),
     makeRequest({ name: 'Reject invalid Google credential', method: 'POST', url: '{{baseUrl}}/api/v1/auth/google', expected: 401, layer: L1, module, input: 'Fixed invalid', body: { authorizationCode: 'invalid-authorization-code' } }),
     makeRequest({ name: 'Reject invalid email verification token', method: 'POST', url: '{{baseUrl}}/api/v1/auth/verify-email', expected: 422, layer: L1, module, input: 'Fixed invalid', body: { token: 'invalid-verification-token' } }),
@@ -287,7 +284,7 @@ const L3 = 'Tầng 3 — Cross-Service Saga';
     makeRequest({ name: 'Admin lists users', method: 'GET', url: '{{baseUrl}}/api/v1/users?page=1&pageSize=20&role=PASSENGER', expected: 200, layer: L1, module, auth: 'adminToken', tests: envelopeAssertions() }),
     makeRequest({ name: 'Admin gets seeded pending user', method: 'GET', url: `{{baseUrl}}/api/v1/users/${seed.pendingUserId}`, expected: 200, layer: L1, module, input: 'Fixed seed', auth: 'adminToken', tests: envelopeAssertions() }),
     makeRequest({ name: 'Admin gets unknown user', method: 'GET', url: '{{baseUrl}}/api/v1/users/ffffffff-ffff-4fff-8fff-ffffffffffff', expected: 404, layer: L1, module, input: 'Fixed missing', auth: 'adminToken' }),
-    makeRequest({ name: 'Admin assigns gate role to generated user', method: 'PATCH', url: '{{baseUrl}}/api/v1/users/{{registeredUserId}}/role', expected: 200, layer: L1, module, input: 'Extracted', auth: 'adminToken', body: { role: 'GATE_AGENT', reason: 'Automated RBAC test' }, tests: envelopeAssertions() }),
+    makeRequest({ name: 'Admin rejects unsupported role for generated user', method: 'PATCH', url: '{{baseUrl}}/api/v1/users/{{registeredUserId}}/role', expected: 400, layer: L1, module, input: 'Extracted', auth: 'adminToken', body: { role: 'CREW', reason: 'Automated RBAC test' }, tests: envelopeAssertions() }),
     makeRequest({ name: 'Admin activates generated user', method: 'PATCH', url: '{{baseUrl}}/api/v1/users/{{registeredUserId}}/status', expected: 200, layer: L1, module, input: 'Extracted', auth: 'adminToken', body: { status: 'ACTIVE', reason: 'Automated lifecycle test' }, tests: envelopeAssertions() }),
     makeRequest({ name: 'Admin soft deletes generated user', method: 'DELETE', url: '{{baseUrl}}/api/v1/users/{{registeredUserId}}', expected: 204, layer: L1, module, input: 'Extracted', auth: 'adminToken' })
   ];
@@ -382,16 +379,16 @@ const L3 = 'Tầng 3 — Cross-Service Saga';
   const tickets = [
     makeRequest({ name: 'Passenger lists own tickets', method: 'GET', url: '{{baseUrl}}/api/v1/tickets?page=1&pageSize=20', expected: 200, layer: L1, module, auth: 'passengerToken', tests: envelopeAssertions() }),
     makeRequest({ name: 'Passenger gets own seeded ticket', method: 'GET', url: `{{baseUrl}}/api/v1/tickets/${seed.ticketId}`, expected: 200, layer: L1, module, input: 'Fixed seed', auth: 'passengerToken', tests: envelopeAssertions() }),
-    makeRequest({ name: 'Gate agent finds ticket by PNR', method: 'GET', url: '{{baseUrl}}/api/v1/tickets/pnr/VN123PAX1', expected: 200, layer: L1, module, input: 'Fixed seed', auth: 'gateToken', tests: envelopeAssertions() }),
+    makeRequest({ name: 'Admin finds ticket by PNR', method: 'GET', url: '{{baseUrl}}/api/v1/tickets/pnr/VN123PAX1', expected: 200, layer: L1, module, input: 'Fixed seed', auth: 'adminToken', tests: envelopeAssertions() }),
     makeRequest({ name: 'Passenger cannot find ticket by PNR', method: 'GET', url: '{{baseUrl}}/api/v1/tickets/pnr/VN123PAX1', expected: 403, layer: L1, module, input: 'RBAC', auth: 'passengerToken' }),
     makeRequest({ name: 'Passenger cannot verify ticket', method: 'POST', url: '{{baseUrl}}/api/v1/tickets/verify', expected: 403, layer: L1, module, input: 'RBAC', auth: 'passengerToken', body: { pnrCode: 'VN123PAX1', qrCode: 'signed-qr-payload', flightId: seed.flightId } }),
-    makeRequest({ name: 'Reject invalid gate verification payload', method: 'POST', url: '{{baseUrl}}/api/v1/tickets/verify', expected: 400, layer: L1, module, input: 'Missing required field', auth: 'gateToken', body: { pnrCode: 'VN123PAX1', flightId: seed.flightId } }),
-    makeRequest({ name: 'Passenger cannot upgrade ticket', method: 'POST', url: `{{baseUrl}}/api/v1/tickets/${seed.ticketId}/upgrade`, expected: 403, layer: L1, module, input: 'RBAC + fixed seed', auth: 'passengerToken', body: { targetCabinClass: 'BUSINESS', reason: 'LOYALTY_BENEFIT', paymentReference: null } }),
-    makeRequest({ name: 'Gate upgrade of unknown ticket returns not found', method: 'POST', url: '{{baseUrl}}/api/v1/tickets/ffffffff-ffff-4fff-8fff-ffffffffffff/upgrade', expected: 404, layer: L1, module, input: 'Fixed missing', auth: 'gateToken', body: { targetCabinClass: 'BUSINESS', reason: 'LOYALTY_BENEFIT', paymentReference: null } }),
+    makeRequest({ name: 'Reject invalid boarding verification payload', method: 'POST', url: '{{baseUrl}}/api/v1/tickets/verify', expected: 400, layer: L1, module, input: 'Missing required field', auth: 'adminToken', body: { pnrCode: 'VN123PAX1', flightId: seed.flightId } }),
+    makeRequest({ name: 'Passenger cannot upgrade ticket', method: 'POST', url: `{{baseUrl}}/api/v1/tickets/${seed.ticketId}/upgrade`, expected: 403, layer: L1, module, input: 'RBAC + fixed seed', auth: 'passengerToken', body: { targetCabinClass: 'BUSINESS', reason: 'PAID_UPGRADE', paymentReference: 'UNKNOWN-UPGRADE-PAYMENT' } }),
+    makeRequest({ name: 'Admin upgrade of unknown ticket returns not found', method: 'POST', url: '{{baseUrl}}/api/v1/tickets/ffffffff-ffff-4fff-8fff-ffffffffffff/upgrade', expected: 404, layer: L1, module, input: 'Fixed missing', auth: 'adminToken', body: { targetCabinClass: 'BUSINESS', reason: 'PAID_UPGRADE', paymentReference: 'UNKNOWN-UPGRADE-PAYMENT' } }),
     makeRequest({ name: 'Passenger cannot mark ticket used', method: 'POST', url: `{{baseUrl}}/api/v1/tickets/${seed.ticketId}/use`, expected: 403, layer: L1, module, input: 'RBAC + fixed seed', auth: 'passengerToken' }),
-    makeRequest({ name: 'Gate use of unknown ticket returns not found', method: 'POST', url: '{{baseUrl}}/api/v1/tickets/ffffffff-ffff-4fff-8fff-ffffffffffff/use', expected: 404, layer: L1, module, input: 'Fixed missing', auth: 'gateToken' })
+    makeRequest({ name: 'Admin use of unknown ticket returns not found', method: 'POST', url: '{{baseUrl}}/api/v1/tickets/ffffffff-ffff-4fff-8fff-ffffffffffff/use', expected: 404, layer: L1, module, input: 'Fixed missing', auth: 'adminToken' })
   ];
-  writeJson('1-isolated-service/03_Booking_Seat_Ticket.postman_collection.json', collection('03. Isolated — Booking, Seat & Ticket', 'SRS 3.3/3.6; APIs.md sections 5 and 12.2.', [bootstrap(L1, module, ['passenger', 'gate']), folder('01 - Seat and booking lifecycle', seatBooking), folder('02 - Ticket access and RBAC', tickets)]));
+  writeJson('1-isolated-service/03_Booking_Seat_Ticket.postman_collection.json', collection('03. Isolated — Booking, Seat & Ticket', 'SRS 3.3/3.6; APIs.md sections 5 and 12.2.', [bootstrap(L1, module, ['passenger', 'admin']), folder('01 - Seat and booking lifecycle', seatBooking), folder('02 - Ticket access and RBAC', tickets)]));
 }
 
 // ---------------------------------------------------------------------------
@@ -503,7 +500,7 @@ const L3 = 'Tầng 3 — Cross-Service Saga';
     makeRequest({ name: 'Gateway health envelope', method: 'GET', url: '{{baseUrl}}/health', expected: 200, layer: L2, module, tests: schemaTest(strictObject(['status'], { status: { enum: ['UP'] } }), 'gateway health') }),
     makeRequest({ name: 'User profile schema', method: 'GET', url: '{{baseUrl}}/api/v1/users/me', expected: 200, layer: L2, module, auth: 'passengerToken', tests: schemaTest(strictObject(
       ['id', 'email', 'fullName', 'phone', 'dateOfBirth', 'role', 'status', 'createdAt', 'updatedAt'],
-      { id: uuidSchema, email: { type: 'string', format: 'email' }, fullName: { type: 'string' }, phone: { type: 'string' }, dateOfBirth: { type: 'string', format: 'date' }, role: { enum: ['PASSENGER', 'GATE_AGENT', 'ADMIN'] }, status: { enum: ['PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED', 'INACTIVE'] }, createdAt: isoDateTimeSchema, updatedAt: isoDateTimeSchema }
+      { id: uuidSchema, email: { type: 'string', format: 'email' }, fullName: { type: 'string' }, phone: { type: 'string' }, dateOfBirth: { type: 'string', format: 'date' }, role: { enum: ['PASSENGER', 'ADMIN'] }, status: { enum: ['PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED', 'INACTIVE'] }, createdAt: isoDateTimeSchema, updatedAt: isoDateTimeSchema }
     ), 'identity profile') }),
     makeRequest({ name: 'Flight search schema', method: 'GET', url: '{{baseUrl}}/api/v1/flights/search?departureAirport=HAN&arrivalAirport=SGN&departureDate={{contractSearchDate}}', expected: 200, layer: L2, module, input: 'Pre-request', pre: ['pm.collectionVariables.set("contractSearchDate", new Date(Date.now()+2*86400000).toISOString().slice(0,10));'], tests: schemaTest(strictObject(
       ['items', 'page', 'pageSize', 'totalItems', 'totalPages'],
@@ -620,7 +617,7 @@ const L3 = 'Tầng 3 — Cross-Service Saga';
 const envValues = [
   ['baseUrl', 'http://localhost'],
   ['mockServerUrl', 'http://localhost:1080'],
-  ['token', ''], ['adminToken', ''], ['passengerToken', ''], ['passenger2Token', ''], ['gateToken', ''],
+  ['token', ''], ['adminToken', ''], ['passengerToken', ''], ['passenger2Token', ''],
   ['seedPassword', 'AdminSecret!123'],
   ...Object.entries(seed),
   ['registeredUserId', ''], ['createdAirportId', ''], ['createdAirlineId', ''], ['createdPlaneId', ''], ['createdFlightId', ''],
