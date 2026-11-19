@@ -54,7 +54,8 @@ class LoyaltyMemberRepository:
         member = LoyaltyMember(
             user_id=user_id,
             tier=LoyaltyTierEnum.SILVER,
-            points_balance=0
+            points_balance=0,
+            flight_miles=0,
         )
         try:
             # A savepoint preserves locks already held by the caller.

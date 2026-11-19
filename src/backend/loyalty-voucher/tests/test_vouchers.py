@@ -856,3 +856,33 @@ async def test_expired_voucher_with_positive_timezone_offset_is_rejected():
     from fastapi import HTTPException
     with pytest.raises(HTTPException,match="expired"):
         await VoucherService(repository).validate_voucher(SimpleNamespace(code="OLD"),None)
+
+
+@pytest.mark.parametrize("method,path,body", [
+    ("POST", "/api/v1/vouchers/validate", {"code": "WELCOME10", "bookingId": str(uuid.uuid4())}),
+    ("GET", "/api/v1/vouchers", None),
+    ("GET", f"/api/v1/vouchers/{uuid.uuid4()}", None),
+])
+def test_voucher_endpoints_require_bearer_and_reject_forged_headers(method, path, body):
+    from app.main import app
+    api = TestClient(app)
+    forged_headers = {"X-User-Id": str(uuid.uuid4()), "X-User-Roles": "ADMIN"}
+    response = api.request(method, path, json=body, headers=forged_headers)
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "AUTHENTICATION_REQUIRED"
+
+
+@pytest.mark.asyncio
+async def test_voucher_detail_enforces_owner_or_admin_when_owned():
+    owner_id = uuid.uuid4()
+    other_id = uuid.uuid4()
+    owned_voucher = SimpleNamespace(id=uuid.uuid4(), owner_user_id=owner_id)
+    repository = AsyncMock(spec=VoucherRepository)
+    repository.get_by_id.return_value = owned_voucher
+    service = VoucherService(repository)
+
+    assert await service.get_voucher_by_id(owned_voucher.id, current_user_id=owner_id, is_admin=False) is owned_voucher
+    assert await service.get_voucher_by_id(owned_voucher.id, current_user_id=other_id, is_admin=True) is owned_voucher
+    with pytest.raises(HTTPException) as err:
+        await service.get_voucher_by_id(owned_voucher.id, current_user_id=other_id, is_admin=False)
+    assert err.value.status_code == 403

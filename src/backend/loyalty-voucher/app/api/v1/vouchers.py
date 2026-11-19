@@ -39,7 +39,7 @@ def get_voucher_controller(session: AsyncSession = Depends(get_db_session)) -> V
 @router.post("/validate", response_model=APIResponse[VoucherValidationData])
 async def validate_voucher(
     dto: ValidateVoucherRequest,
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_auth),
     controller: VoucherController = Depends(get_voucher_controller),
     request_id: str = Depends(get_request_id)
 ):
@@ -59,7 +59,7 @@ async def get_available_vouchers(
     page: int = Query(1, ge=1, description="Page number"),
     pageSize: int = Query(20, ge=1, le=100, description="Items per page"),
     includeExpired: bool = Query(False, description="Include expired catalog vouchers"),
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_auth),
     controller: VoucherController = Depends(get_voucher_controller),
     request_id: str = Depends(get_request_id)
 ):
@@ -89,11 +89,13 @@ async def get_my_vouchers(
 @router.get("/{voucher_id}", response_model=APIResponse[VoucherResponse])
 async def get_voucher_detail(
     voucher_id: UUID,
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_auth),
     controller: VoucherController = Depends(get_voucher_controller),
     request_id: str = Depends(get_request_id)
 ):
-    return await controller.get_voucher_detail(voucher_id, request_id)
+    return await controller.get_voucher_detail(
+        voucher_id, request_id, user_id=user.user_id, is_admin=user.is_admin()
+    )
 
 @router.post("", response_model=APIResponse[VoucherCreateResponse], status_code=status.HTTP_201_CREATED)
 async def create_voucher(

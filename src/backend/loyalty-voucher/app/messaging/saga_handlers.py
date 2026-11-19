@@ -256,6 +256,7 @@ async def handle_award_points(envelope: Dict[str, Any], session: AsyncSession) -
             member = await service.adjust_points(payload.userId, request, auto_commit=False)
         else:
             member = await service.get_or_create_member_for_update(payload.userId)
+        tier_upgrade = service.last_tier_upgrade
         receipt.result_event = build_event_envelope(
             "PointsAwarded", {"flightId": str(payload.flightId), "ticketId": str(payload.ticketId),
                               "userId": str(payload.userId), "points": payload.points,
@@ -272,10 +273,22 @@ async def handle_award_points(envelope: Dict[str, Any], session: AsyncSession) -
         }
         await session.commit()  # Receipt and balance commit in the same transaction.
     else:
+        service = None
+        member = None
+        tier_upgrade = None
         await session.commit()  # Release the replay lock before external I/O.
     await LoyaltyHistoryRepository().log_transaction(**receipt.audit_payload)
     event = await save_processed_command(receipt.command_id, operation_key, "PointsAwarded", receipt.result_event)
     await rabbitmq_manager.publish_event("loyalty.points_awarded", event)
+    if created and service and member and tier_upgrade:
+        await service.emit_tier_upgrade(
+            member,
+            tier_upgrade["previous_tier"],
+            tier_upgrade["new_tier"],
+            saga_id=message.sagaId,
+            correlation_id=message.correlationId,
+            causation_id=command_id,
+        )
 
 async def handle_flight_completed(envelope: Dict[str, Any], session: AsyncSession) -> None:
     from app.schemas.loyalty import FlightCompletedPayload

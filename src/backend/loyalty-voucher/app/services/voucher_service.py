@@ -33,12 +33,23 @@ class VoucherService:
             page=page, limit=limit, include_expired=include_expired
         )
 
-    async def get_voucher_by_id(self, voucher_id: UUID) -> Voucher:
+    async def get_voucher_by_id(
+        self,
+        voucher_id: UUID,
+        current_user_id: Optional[UUID] = None,
+        is_admin: bool = False,
+    ) -> Voucher:
         voucher = await self.repository.get_by_id(voucher_id)
         if not voucher:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Voucher not found.",
+            )
+        owner_user_id = getattr(voucher, "owner_user_id", None)
+        if isinstance(owner_user_id, UUID) and not is_admin and owner_user_id != current_user_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Forbidden: You do not own this voucher.",
             )
         return voucher
 

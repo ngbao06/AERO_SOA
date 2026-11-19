@@ -90,8 +90,18 @@ class VoucherController:
             request_id=request_id,
         )
 
-    async def get_voucher_detail(self, voucher_id: UUID, request_id: str):
-        voucher = await self.service.get_voucher_by_id(voucher_id=voucher_id)
+    async def get_voucher_detail(
+        self,
+        voucher_id: UUID,
+        request_id: str,
+        user_id: Optional[UUID] = None,
+        is_admin: bool = False,
+    ):
+        voucher = await self.service.get_voucher_by_id(
+            voucher_id=voucher_id,
+            current_user_id=user_id,
+            is_admin=is_admin,
+        )
         data = VoucherResponse.model_validate(voucher)
         return APIResponse.ok(
             data=data,
