@@ -19,6 +19,18 @@ import {
 import { ticketPushHandler } from '../services/notification/websocket.service.js';
 import { CampaignSendHandler, CAMPAIGN_SEND_EVENT_TYPE, CAMPAIGN_SEND_ROUTING_KEY } from './campaignSend.consumer.js';
 import { PaymentStartedHandler, PAYMENT_STARTED_EVENT_TYPE, PAYMENT_STARTED_ROUTING_KEY } from './paymentStarted.consumer.js';
+import {
+  PaymentFailedHandler,
+  FlightEventHandler,
+  PAYMENT_FAILED_EVENT_TYPE,
+  PAYMENT_FAILED_ROUTING_KEY,
+  FLIGHT_STATUS_CHANGED_EVENT_TYPE,
+  FLIGHT_DEPARTED_EVENT_TYPE,
+  FLIGHT_COMPLETED_EVENT_TYPE,
+  FLIGHT_STATUS_CHANGED_ROUTING_KEY,
+  FLIGHT_DEPARTED_ROUTING_KEY,
+  FLIGHT_COMPLETED_ROUTING_KEY
+} from './businessEvents.consumer.js';
 
 export { NonRetryableNotificationError };
 
@@ -128,6 +140,8 @@ export const startNotificationConsumer = async ({
   ticketHandler = new TicketIssuedHandler(),
   campaignHandler = new CampaignSendHandler(),
   paymentHandler = new PaymentStartedHandler(),
+  paymentFailedHandler = new PaymentFailedHandler(),
+  flightEventHandler = new FlightEventHandler(),
   pushHandler = ticketPushHandler,
   retryPublisher = publishMessage
 } = {}) => {
@@ -152,6 +166,14 @@ export const startNotificationConsumer = async ({
         }
         if (event?.eventType === CAMPAIGN_SEND_EVENT_TYPE || event?.campaignId) selectedHandler = campaignHandler;
         if (event?.eventType === PAYMENT_STARTED_EVENT_TYPE) selectedHandler = paymentHandler;
+        if (event?.eventType === PAYMENT_FAILED_EVENT_TYPE) selectedHandler = paymentFailedHandler;
+        if (
+          event?.eventType === FLIGHT_STATUS_CHANGED_EVENT_TYPE ||
+          event?.eventType === FLIGHT_DEPARTED_EVENT_TYPE ||
+          event?.eventType === FLIGHT_COMPLETED_EVENT_TYPE
+        ) {
+          selectedHandler = flightEventHandler;
+        }
       } else if (routingKey === USER_REGISTERED_ROUTING_KEY) {
         selectedHandler = handler;
       } else if (routingKey === TICKET_ISSUED_ROUTING_KEY) {
@@ -161,6 +183,14 @@ export const startNotificationConsumer = async ({
         selectedHandler = campaignHandler;
       } else if (routingKey === PAYMENT_STARTED_ROUTING_KEY) {
         selectedHandler = paymentHandler;
+      } else if (routingKey === PAYMENT_FAILED_ROUTING_KEY) {
+        selectedHandler = paymentFailedHandler;
+      } else if (
+        routingKey === FLIGHT_STATUS_CHANGED_ROUTING_KEY ||
+        routingKey === FLIGHT_DEPARTED_ROUTING_KEY ||
+        routingKey === FLIGHT_COMPLETED_ROUTING_KEY
+      ) {
+        selectedHandler = flightEventHandler;
       }
       if (!selectedHandler) {
         channel.nack(message, false, false);
@@ -279,7 +309,7 @@ export const startNotificationConsumer = async ({
     }
   }, { noAck: false });
   consumerTag = result.consumerTag;
-  console.log(`[NotificationWorker] Consuming UserRegistered, TicketIssued, PaymentStarted and CampaignSend from [${env.RABBITMQ.QUEUES.NOTIFICATION_EVENTS}]`);
+  console.log(`[NotificationWorker] Consuming UserRegistered, TicketIssued, PaymentStarted, PaymentFailed, Flight events and CampaignSend from [${env.RABBITMQ.QUEUES.NOTIFICATION_EVENTS}]`);
 
   return {
     close: async () => {

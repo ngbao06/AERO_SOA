@@ -68,7 +68,7 @@ User.init(
       allowNull: true
     },
     role: {
-      type: DataTypes.ENUM('PASSENGER', 'GATE_AGENT', 'ADMIN'),
+      type: DataTypes.ENUM('PASSENGER', 'ADMIN'),
       allowNull: false,
       defaultValue: 'PASSENGER'
     },

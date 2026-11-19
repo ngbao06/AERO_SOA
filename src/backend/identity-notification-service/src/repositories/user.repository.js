@@ -45,14 +45,16 @@ export class UserRepository {
   }
 
   async findAll({ page = 1, limit = 20, email, role, status, includeDeleted }) {
+    const withDeleted = includeDeleted === 'true' || includeDeleted === true;
     const where = {};
-    if (includeDeleted !== 'true' && includeDeleted !== true) where.deleted_at = null;
+    if (!withDeleted) where.deleted_at = null;
     if (email) where.email = { [Op.iLike]: `%${email.toLowerCase().trim()}%` };
     if (role) where.role = role;
     if (status) where.status = status;
 
     return this.model.findAndCountAll({
       where,
+      paranoid: !withDeleted,
       limit: Number(limit),
       offset: (Number(page) - 1) * Number(limit),
       order: [['created_at', 'DESC']]

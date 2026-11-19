@@ -8,6 +8,9 @@ import { activityLogRepository } from '../../repositories/activityLog.repository
 import { emailService } from '../notification/email.service.js';
 
 const ALGORITHM = 'aes-256-gcm';
+const MAX_EMAIL_OTP_ATTEMPTS = 5;
+const MAX_EMAIL_OTP_REQUESTS = 5;
+const EMAIL_OTP_QUOTA_TTL_SECONDS = 900; // 15 minutes
 
 export function encryptIdentityDocument(text) {
   if (!text) return text;
@@ -177,6 +180,18 @@ export class UserService {
       ]);
     }
 
+    const quotaKey = `email_change_quota:${userId}`;
+    const quota = await this.tokenRepository.getEmailVerificationToken(quotaKey);
+    const requestCount = (quota?.count || 0) + 1;
+    if (requestCount > MAX_EMAIL_OTP_REQUESTS) {
+      throw new AppError(
+        'Too many email change OTP requests. Please try again later.',
+        429,
+        'RATE_LIMIT_EXCEEDED',
+        [{ field: 'newEmail', issue: 'OTP request limit exceeded' }]
+      );
+    }
+
     // Sinh OTP 6 số ngẫu nhiên
     const otp = crypto.randomInt(100000, 1000000).toString();
     const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
@@ -184,7 +199,7 @@ export class UserService {
 
     await this.tokenRepository.saveEmailVerificationToken(
       cacheKey,
-      { userId, newEmail, otp, otpHash },
+      { userId, newEmail, otp, otpHash, attempts: 0 },
       300 // 5 phút
     );
 
@@ -200,6 +215,12 @@ export class UserService {
       throw error;
     }
 
+    await this.tokenRepository.saveEmailVerificationToken(
+      quotaKey,
+      { userId, count: requestCount, updatedAt: new Date().toISOString() },
+      EMAIL_OTP_QUOTA_TTL_SECONDS
+    );
+
     const [namePart, domainPart] = newEmail.split('@');
     const maskedEmail = `${namePart[0]}***@${domainPart}`;
 
@@ -213,16 +234,49 @@ export class UserService {
    */
   async verifyEmailChange(userId, { otp, code }, actor) {
     const targetOtp = (otp || code || '').trim();
-    const stored = await this.tokenRepository.getEmailVerificationToken(`email_change:${userId}`);
+    const cacheKey = `email_change:${userId}`;
+    const stored = await this.tokenRepository.getEmailVerificationToken(cacheKey);
+
+    if (!stored) {
+      throw new AppError('Invalid or expired OTP', 422, 'BUSINESS_RULE_VIOLATION', [
+        { field: 'otp', issue: 'Invalid or expired OTP' }
+      ]);
+    }
+
+    if ((stored.attempts || 0) >= MAX_EMAIL_OTP_ATTEMPTS) {
+      await this.tokenRepository.deleteEmailVerificationToken(cacheKey).catch(() => {});
+      throw new AppError(
+        'Too many failed OTP attempts. Please request a new OTP.',
+        429,
+        'RATE_LIMIT_EXCEEDED',
+        [{ field: 'otp', issue: 'Maximum verification attempts exceeded' }]
+      );
+    }
 
     const targetOtpHash = crypto.createHash('sha256').update(targetOtp).digest('hex');
     const hashMatches =
-      typeof stored?.otpHash === 'string' &&
+      typeof stored.otpHash === 'string' &&
       stored.otpHash.length === targetOtpHash.length &&
       crypto.timingSafeEqual(Buffer.from(targetOtpHash, 'utf8'), Buffer.from(stored.otpHash, 'utf8'));
-    const legacyOtpMatches = !stored?.otpHash && stored?.otp === targetOtp;
+    const legacyOtpMatches = !stored.otpHash && stored.otp === targetOtp;
 
-    if (!stored || !targetOtp || (!hashMatches && !legacyOtpMatches)) {
+    if (!targetOtp || (!hashMatches && !legacyOtpMatches)) {
+      const nextAttempts = (stored.attempts || 0) + 1;
+      if (nextAttempts >= MAX_EMAIL_OTP_ATTEMPTS) {
+        await this.tokenRepository.deleteEmailVerificationToken(cacheKey).catch(() => {});
+        throw new AppError(
+          'Too many failed OTP attempts. Please request a new OTP.',
+          429,
+          'RATE_LIMIT_EXCEEDED',
+          [{ field: 'otp', issue: 'Maximum verification attempts exceeded' }]
+        );
+      }
+
+      await this.tokenRepository.saveEmailVerificationToken(
+        cacheKey,
+        { ...stored, attempts: nextAttempts },
+        300
+      );
       throw new AppError('Invalid or expired OTP', 422, 'BUSINESS_RULE_VIOLATION', [
         { field: 'otp', issue: 'Invalid or expired OTP' }
       ]);
@@ -234,7 +288,8 @@ export class UserService {
       email_verified_at: verifiedAt
     });
 
-    await this.tokenRepository.deleteEmailVerificationToken(`email_change:${userId}`);
+    await this.tokenRepository.deleteEmailVerificationToken(cacheKey);
+    await this.tokenRepository.deleteEmailVerificationToken(`email_change_quota:${userId}`).catch(() => {});
     await this.audit(actor, 'EMAIL_CHANGED', userId, { emailVerified: true });
 
     return {

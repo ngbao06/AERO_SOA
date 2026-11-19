@@ -345,7 +345,8 @@ export class AuthService {
       userId: dbUser.id,
       email: dbUser.email,
       role: dbUser.role,
-      roles: [dbUser.role]
+      roles: [dbUser.role],
+      jti: user.jti || null
     };
   }
 }

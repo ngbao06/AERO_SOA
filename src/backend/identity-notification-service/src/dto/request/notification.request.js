@@ -19,7 +19,7 @@ export const createCampaignSchema = z.object({
   audience: z
     .object({
       tiers: z.array(z.enum(['SILVER', 'GOLD', 'DIAMOND'])).optional(),
-      roles: z.array(z.enum(['PASSENGER', 'GATE_AGENT', 'ADMIN'])).optional(),
+      roles: z.array(z.enum(['PASSENGER', 'ADMIN'])).optional(),
       userIds: z.array(z.string().uuid()).optional()
     })
     .optional(),

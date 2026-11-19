@@ -35,7 +35,15 @@ export const assertNotificationTopology = async (targetChannel) => {
     }
   });
 
-  for (const routingKey of [routes.USER_REGISTERED, routes.TICKET_ISSUED, routes.CAMPAIGN_SEND, routes.PAYMENT_STARTED, routes.RETRY_RETURN]) {
+  for (const routingKey of [
+    routes.USER_REGISTERED,
+    routes.TICKET_ISSUED,
+    routes.CAMPAIGN_SEND,
+    routes.PAYMENT_STARTED,
+    routes.PAYMENT_FAILED,
+    routes.FLIGHT_EVENTS_WILDCARD,
+    routes.RETRY_RETURN
+  ]) {
     await targetChannel.bindQueue(queueName, EVENTS, routingKey);
   }
   await targetChannel.unbindQueue(queueName, EVENTS, 'flight.status.changed');

@@ -98,6 +98,11 @@ export const env = {
             USER_REGISTERED: process.env.RABBITMQ_ROUTING_KEY_USER_REGISTERED || 'identity.user.registered',
             CAMPAIGN_SEND: process.env.RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND || 'notification.campaign.send',
             PAYMENT_STARTED: process.env.RABBITMQ_ROUTING_KEY_PAYMENT_STARTED || 'payment.started',
+            PAYMENT_FAILED: process.env.RABBITMQ_ROUTING_KEY_PAYMENT_FAILED || 'payment.failed',
+            FLIGHT_STATUS_CHANGED: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_STATUS_CHANGED || 'flight.status.changed',
+            FLIGHT_DEPARTED: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_DEPARTED || 'flight.departed',
+            FLIGHT_COMPLETED: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_COMPLETED || 'flight.completed',
+            FLIGHT_EVENTS_WILDCARD: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_WILDCARD || 'flight.*',
             RETRY_5S: 'notification.retry.5s',
             RETRY_30S: 'notification.retry.30s',
             RETRY_120S: 'notification.retry.120s',
@@ -131,6 +136,12 @@ export const env = {
         CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
         CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
         REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI
+    },
+
+    // Internal service-to-service communication (Database-per-Service)
+    INTERNAL: {
+        BOOKING_SERVICE_URL: (process.env.BOOKING_SERVICE_URL || 'http://booking-seat-service:8082').replace(/\/+$/, ''),
+        SERVICE_SECRET: process.env.INTERNAL_SERVICE_SECRET || ''
     }
 };
 

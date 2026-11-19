@@ -150,8 +150,9 @@ async function runAuthTestSuite() {
         resLoginSuccess.body.data.accessToken &&
         resLoginSuccess.body.data.refreshToken &&
         resLoginSuccess.body.data.expiresIn === 900 &&
-        resLoginSuccess.body.data.userProfile?.email === 'passenger1@aero.vn',
-      'POST /auth/login returns 200 with tokens and user profile',
+        resLoginSuccess.body.data.user?.email === 'passenger1@aero.vn' &&
+        resLoginSuccess.body.data.userProfile === undefined,
+      'POST /auth/login returns 200 with tokens and standard data.user profile',
       resLoginSuccess
     );
 
@@ -251,7 +252,8 @@ async function runAuthTestSuite() {
         resGoogle.body.success === true &&
         resGoogle.body.data.accessToken &&
         resGoogle.body.data.refreshToken &&
-        resGoogle.body.data.userProfile?.email === 'google.passenger@aero.vn',
+        resGoogle.body.data.user?.email === 'google.passenger@aero.vn' &&
+        resGoogle.body.data.userProfile === undefined,
       'POST /auth/google returns 200 with token pair for verified Google user',
       resGoogle
     );
@@ -293,7 +295,7 @@ async function runAuthTestSuite() {
       assert(
         resCallback.status === 200 && resCallback.body.success === true &&
           resCallback.body.data?.accessToken && resCallback.body.data?.refreshToken &&
-          resCallback.body.data?.userProfile?.id === resGoogle.body.data?.userProfile?.id,
+          resCallback.body.data?.user?.id === resGoogle.body.data?.user?.id,
         `POST /auth/callback/google accepts ${contentType} code and returns tokens for existing Google user`,
         resCallback
       );
@@ -427,8 +429,9 @@ async function runAuthTestSuite() {
       resVerifyToken.status === 200 &&
         resVerifyToken.headers['x-user-id'] &&
         resVerifyToken.headers['x-user-roles'] &&
+        resVerifyToken.headers['x-token-jti'] &&
         resVerifyToken.body.data.userId === createdUserId,
-      'GET /auth/verify validates JWT and sets X-User-Id / X-User-Roles headers',
+      'GET /auth/verify validates JWT and sets X-User-Id / X-User-Roles / X-Token-Jti headers',
       resVerifyToken
     );
 

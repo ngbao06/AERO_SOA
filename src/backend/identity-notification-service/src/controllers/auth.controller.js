@@ -159,6 +159,9 @@ export class AuthController {
       res.setHeader('X-User-Id', verified.userId);
       res.setHeader('X-User-Roles', verified.role);
       res.setHeader('X-User-Role', verified.role);
+      if (verified.jti || req.user?.jti) {
+        res.setHeader('X-Token-Jti', verified.jti || req.user.jti);
+      }
 
       return ApiResponse.success(res, {
         statusCode: 200,

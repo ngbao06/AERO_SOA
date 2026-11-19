@@ -8,7 +8,7 @@ export { authenticate, optionalAuthenticate };
  * Middleware phân quyền dựa trên Role (Role-Based Access Control)
  * Tuân thủ Section 1.3 và Section 5 trong AI_RULES.md
  * 
- * @param {...string} allowedRoles - Danh sách các role được phép truy cập (PASSENGER, GATE_AGENT, ADMIN)
+ * @param {...string} allowedRoles - Danh sách các role được phép truy cập (PASSENGER, ADMIN)
  */
 export const authorize = (...args) => {
   const options = typeof args[args.length - 1] === 'object' && args[args.length - 1] !== null ? args.pop() : {};
@@ -77,11 +77,6 @@ export const authorize = (...args) => {
 export const requireAdmin = authorize('ADMIN', { strict: true });
 
 /**
- * Shortcut yêu cầu quyền GATE_AGENT hoặc ADMIN
- */
-export const requireGateAgentOrAdmin = authorize('GATE_AGENT', 'ADMIN', { strict: true });
-
-/**
  * Middleware kiểm tra quyền sở hữu resource hoặc là ADMIN (Owner or Admin pattern)
  * Ví dụ: user chỉ được xem notification của chính mình trừ khi là ADMIN
  * 
@@ -128,6 +123,5 @@ export default {
   optionalAuthenticate,
   authorize,
   requireAdmin,
-  requireGateAgentOrAdmin,
   requireOwnerOrAdmin
 };

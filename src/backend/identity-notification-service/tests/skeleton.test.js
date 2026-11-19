@@ -167,8 +167,8 @@ async function runTests() {
   const resPatchRole = await request(app)
     .patch(`/api/v1/users/${targetUserId}/role`)
     .set('Authorization', `Bearer ${adminToken}`)
-    .send({ role: 'GATE_AGENT', reason: 'Assign gate duty' });
-  assert(resPatchRole.status === 200 && resPatchRole.body.data.role === 'GATE_AGENT', 'PATCH /api/v1/users/:userId/role (Admin) returns 200', resPatchRole);
+    .send({ role: 'PASSENGER', reason: 'Reset user role to passenger' });
+  assert(resPatchRole.status === 200 && resPatchRole.body.data.role === 'PASSENGER', 'PATCH /api/v1/users/:userId/role (Admin) returns 200', resPatchRole);
 
   // PATCH /users/:userId/status (as Admin)
   const resPatchStatus = await request(app)

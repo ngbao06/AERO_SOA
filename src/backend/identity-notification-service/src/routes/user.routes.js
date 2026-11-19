@@ -75,7 +75,7 @@ router.get('/:userId', authenticate, requireAdmin, validate(userIdParamSchema, '
 
 /**
  * @route   PATCH /api/v1/users/:userId/role
- * @desc    Phân quyền người dùng (PASSENGER hoặc GATE_AGENT)
+ * @desc    Phân quyền người dùng (PASSENGER)
  * @access  Admin only
  */
 router.patch(

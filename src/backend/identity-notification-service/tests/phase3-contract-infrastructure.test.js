@@ -75,6 +75,8 @@ test('RabbitMQ topology declares all bindings, retry delays and final DLQ', asyn
   assert.ok(mainBindings.includes('identity.user.registered'));
   assert.ok(mainBindings.includes('ticket.issued'));
   assert.ok(mainBindings.includes('notification.campaign.send'));
+  assert.ok(mainBindings.includes('payment.failed'));
+  assert.ok(mainBindings.includes('flight.*'));
   assert.ok(calls.some(([kind, queue, exchange, routingKey]) =>
     kind === 'unbinding' && queue === env.RABBITMQ.QUEUES.NOTIFICATION_EVENTS &&
     exchange === env.RABBITMQ.EXCHANGES.EVENTS && routingKey === 'flight.status.changed'

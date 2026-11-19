@@ -100,6 +100,37 @@ export class EmailService {
     });
     return { messageId: result?.messageId || null, response: result?.response || null };
   }
+
+  async sendPaymentFailedNotice({ to, fullName, bookingId, paymentId, code, reason }) {
+    const safeName = escapeHtml(fullName || 'Passenger');
+    const safeBooking = escapeHtml(bookingId);
+    const safePayment = escapeHtml(paymentId);
+    const safeCode = escapeHtml(code);
+    const safeReason = escapeHtml(reason);
+    const result = await this.mailer({
+      to,
+      subject: `AERO Payment Failed - Booking ${bookingId}`,
+      text: `Hello ${fullName || 'Passenger'}, payment ${paymentId} for booking ${bookingId} failed (${code}): ${reason}.`,
+      html: `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#172033"><h1>Payment Failed</h1><p>Hello ${safeName},</p><p>Your payment <strong>${safePayment}</strong> for booking <strong>${safeBooking}</strong> could not be completed.</p><p>Code: ${safeCode}<br>Reason: ${safeReason}</p><p>Your seat lock has been released cleanly. Please create a new booking if you wish to retry.</p></body></html>`
+    });
+    return { messageId: result?.messageId || null, response: result?.response || null };
+  }
+
+  async sendFlightStatusNotice({ to, fullName, flightId, oldStatus, newStatus, estimatedDepartureTime, reason }) {
+    const safeName = escapeHtml(fullName || 'Passenger');
+    const safeFlight = escapeHtml(flightId);
+    const safeOld = escapeHtml(oldStatus || 'SCHEDULED');
+    const safeNew = escapeHtml(newStatus);
+    const safeReason = escapeHtml(reason || '');
+    const safeEst = escapeHtml(estimatedDepartureTime || '');
+    const result = await this.mailer({
+      to,
+      subject: `AERO Flight Update - ${flightId} (${newStatus})`,
+      text: `Hello ${fullName || 'Passenger'}, flight ${flightId} status changed from ${oldStatus || 'SCHEDULED'} to ${newStatus}.${reason ? ` Reason: ${reason}` : ''}`,
+      html: `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#172033"><h1>Flight Status Update</h1><p>Hello ${safeName},</p><p>Flight <strong>${safeFlight}</strong> status changed from <strong>${safeOld}</strong> to <strong>${safeNew}</strong>.</p>${safeEst ? `<p>Estimated departure: ${safeEst}</p>` : ''}${safeReason ? `<p>Note: ${safeReason}</p>` : ''}</body></html>`
+    });
+    return { messageId: result?.messageId || null, response: result?.response || null };
+  }
 }
 
 export const emailService = new EmailService();

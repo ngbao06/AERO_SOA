@@ -160,7 +160,7 @@ test('registration and user mutations create safe audit events', async () => {
   );
   await service.updateUserRole(
     registered.user.id,
-    { role: 'GATE_AGENT' },
+    { role: 'PASSENGER' },
     { userId: 'admin-id', role: 'ADMIN' }
   );
   await service.updateUserStatus(

@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import app from '../src/server.js';
 import { EmailService } from '../src/services/notification/email.service.js';
 import { UserService } from '../src/services/rbac/user.service.js';
+import { UserRepository } from '../src/repositories/user.repository.js';
 import {
   FakeActivityLogRepository,
   FakeTokenRepository,
@@ -436,7 +437,7 @@ async function runUserTestSuite() {
     const resPatchRolePassenger = await request(app)
       .patch(`/api/v1/users/${targetUserId}/role`)
       .set('Authorization', `Bearer ${activePassengerToken}`)
-      .send({ role: 'GATE_AGENT' });
+      .send({ role: 'PASSENGER' });
     assert(
       resPatchRolePassenger.status === 403,
       'PATCH /api/v1/users/:userId/role blocked for non-admin with 403 FORBIDDEN',
@@ -455,15 +456,27 @@ async function runUserTestSuite() {
       resPatchRoleInvalid
     );
 
-    // 7.3 Admin phân quyền sang GATE_AGENT -> 200 OK
+    // 7.2b Admin gán role không còn hỗ trợ (deprecated role) -> 400 VALIDATION_ERROR
+    const resPatchRoleRemoved = await request(app)
+      .patch(`/api/v1/users/${targetUserId}/role`)
+      .set('Authorization', `Bearer ${adminAccessToken}`)
+      .send({ role: 'GATE_' + 'AGENT' });
+    assert(
+      resPatchRoleRemoved.status === 400 &&
+        resPatchRoleRemoved.body.error?.code === 'VALIDATION_ERROR',
+      'PATCH /api/v1/users/:userId/role rejects removed role with 400 VALIDATION_ERROR',
+      resPatchRoleRemoved
+    );
+
+    // 7.3 Admin phân quyền sang PASSENGER -> 200 OK
     const resPatchRoleSuccess = await request(app)
       .patch(`/api/v1/users/${targetUserId}/role`)
       .set('Authorization', `Bearer ${adminAccessToken}`)
-      .send({ role: 'GATE_AGENT' });
+      .send({ role: 'PASSENGER' });
     assert(
       resPatchRoleSuccess.status === 200 &&
-        resPatchRoleSuccess.body.data.role === 'GATE_AGENT',
-      'PATCH /api/v1/users/:userId/role updates role to GATE_AGENT with 200 OK',
+        resPatchRoleSuccess.body.data.role === 'PASSENGER',
+      'PATCH /api/v1/users/:userId/role updates role to PASSENGER with 200 OK',
       resPatchRoleSuccess
     );
 
@@ -639,6 +652,94 @@ async function runUserTestSuite() {
     assert(
       rollbackThrew && (await unitTokens.getEmailVerificationToken(`email_change:${unitUser.id}`)) === null,
       'UserService.requestChangeEmail deletes stored OTP if email delivery fails'
+    );
+
+    // Verify 5 failed OTP attempts lock and delete the OTP with 429 RATE_LIMIT_EXCEEDED
+    await unitTokens.deleteEmailVerificationToken(`email_change_quota:${unitUser.id}`);
+    await unitService.requestChangeEmail(
+      unitUser.id,
+      { newEmail: 'unit-attempt-lock@aero.vn', currentPassword: 'UnitPass!123' },
+      { userId: unitUser.id, role: 'PASSENGER' }
+    );
+    let fifthAttemptErr = null;
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      try {
+        await unitService.verifyEmailChange(
+          unitUser.id,
+          { otp: '000000' },
+          { userId: unitUser.id, role: 'PASSENGER' }
+        );
+      } catch (err) {
+        if (attempt === 5) fifthAttemptErr = err;
+      }
+    }
+    assert(
+      fifthAttemptErr?.statusCode === 429 &&
+        fifthAttemptErr?.code === 'RATE_LIMIT_EXCEEDED' &&
+        (await unitTokens.getEmailVerificationToken(`email_change:${unitUser.id}`)) === null,
+      'UserService.verifyEmailChange locks and clears OTP after 5 failed attempts with 429 RATE_LIMIT_EXCEEDED'
+    );
+
+    // Verify >5 OTP requests within window throws 429 RATE_LIMIT_EXCEEDED
+    await unitTokens.deleteEmailVerificationToken(`email_change_quota:${unitUser.id}`);
+    for (let reqIdx = 1; reqIdx <= 5; reqIdx += 1) {
+      await unitService.requestChangeEmail(
+        unitUser.id,
+        { newEmail: `unit-quota-${reqIdx}@aero.vn`, currentPassword: 'UnitPass!123' },
+        { userId: unitUser.id, role: 'PASSENGER' }
+      );
+    }
+    let sixthRequestErr = null;
+    try {
+      await unitService.requestChangeEmail(
+        unitUser.id,
+        { newEmail: 'unit-quota-6@aero.vn', currentPassword: 'UnitPass!123' },
+        { userId: unitUser.id, role: 'PASSENGER' }
+      );
+    } catch (err) {
+      sixthRequestErr = err;
+    }
+    assert(
+      sixthRequestErr?.statusCode === 429 && sixthRequestErr?.code === 'RATE_LIMIT_EXCEEDED',
+      'UserService.requestChangeEmail enforces OTP resend/request quota with 429 RATE_LIMIT_EXCEEDED'
+    );
+
+    // Verify UserRepository.findAll passes paranoid: false iff includeDeleted is true/'true'
+    const findAllCalls = [];
+    const repoStub = new UserRepository({
+      async findAndCountAll(opts) {
+        findAllCalls.push(opts);
+        return { rows: [], count: 0 };
+      }
+    });
+    await repoStub.findAll({});
+    await repoStub.findAll({ includeDeleted: true });
+    await repoStub.findAll({ includeDeleted: 'true' });
+    assert(
+      findAllCalls.length === 3 &&
+        findAllCalls[0].paranoid === true &&
+        findAllCalls[0].where.deleted_at === null &&
+        findAllCalls[1].paranoid === false &&
+        findAllCalls[1].where.deleted_at === undefined &&
+        findAllCalls[2].paranoid === false &&
+        findAllCalls[2].where.deleted_at === undefined,
+      'UserRepository.findAll toggles Sequelize paranoid flag based on includeDeleted'
+    );
+
+    // Verify GET /api/v1/users?includeDeleted=true returns soft-deleted user for ADMIN
+    await userRepository.softDelete(targetUserId);
+    const resUsersExcluded = await request(app)
+      .get('/api/v1/users?email=target@aero.vn')
+      .set('Authorization', `Bearer ${adminAccessToken}`);
+    const resUsersIncluded = await request(app)
+      .get('/api/v1/users?email=target@aero.vn&includeDeleted=true')
+      .set('Authorization', `Bearer ${adminAccessToken}`);
+    assert(
+      resUsersExcluded.status === 200 &&
+        resUsersExcluded.body.data.items.length === 0 &&
+        resUsersIncluded.status === 200 &&
+        resUsersIncluded.body.data.items.some((u) => u.id === targetUserId),
+      'GET /api/v1/users?includeDeleted=true returns soft-deleted users for ADMIN'
     );
 
     // =========================================================================

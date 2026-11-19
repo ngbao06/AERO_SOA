@@ -96,11 +96,11 @@ export const verifyEmailChangeSchema = z.union([
 
 /**
  * Schema Admin cập nhật quyền role (PATCH /api/v1/users/:userId/role)
- * Tuân thủ APIs.md line 1343: Chỉ cho phép gán PASSENGER hoặc GATE_AGENT (Không cho phép tự phong ADMIN)
+ * Chỉ cho phép gán PASSENGER (Không cho phép tự phong ADMIN)
  */
 export const adminUpdateRoleSchema = z.object({
-  role: z.enum(['PASSENGER', 'GATE_AGENT'], {
-    required_error: 'Role is required and must be PASSENGER or GATE_AGENT'
+  role: z.enum(['PASSENGER'], {
+    required_error: 'Role is required and must be PASSENGER'
   }),
   reason: z.string().optional()
 });
@@ -134,7 +134,7 @@ export const userFilterQuerySchema = z.object({
     .optional()
     .transform((val) => (val ? Math.min(100, Math.max(1, parseInt(val, 10))) : 20)),
   email: z.string().optional(),
-  role: z.enum(['PASSENGER', 'GATE_AGENT', 'ADMIN']).optional(),
+  role: z.enum(['PASSENGER', 'ADMIN']).optional(),
   status: z.enum(['PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED', 'INACTIVE']).optional(),
   includeDeleted: z
     .string()
