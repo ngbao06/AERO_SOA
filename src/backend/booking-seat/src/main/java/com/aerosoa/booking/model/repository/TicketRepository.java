@@ -18,6 +18,7 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
     Optional<Ticket> findByPnrCodeAndDeletedAtIsNull(String pnrCode);
     List<Ticket> findByStatusAndDeletedAtIsNull(TicketStatus status);
     boolean existsBySeatIdAndStatusNotAndDeletedAtIsNull(UUID seatId, TicketStatus status);
+    boolean existsByUpgradePaymentReferenceAndDeletedAtIsNull(String upgradePaymentReference);
 
     @Modifying(flushAutomatically = true)
     @Query(value = "UPDATE tickets SET status = 'VOIDED', updated_at = now() " +

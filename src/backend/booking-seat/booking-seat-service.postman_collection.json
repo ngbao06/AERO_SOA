@@ -73,6 +73,11 @@
     {
       "key": "lockedTicketId",
       "value": "167cb56b-dc59-146c-5ef7-1d6043edc065"
+    },
+    {
+      "key": "upgradePaymentReference",
+      "value": "",
+      "description": "COMPLETED payment reference for issuedTicketId booking with amount exactly equal to the calculated upgrade fee"
     }
   ],
   "event": [
@@ -1148,7 +1153,7 @@
             "header": [
               {
                 "key": "X-User-Roles",
-                "value": "GATE_AGENT"
+                "value": "ADMIN"
               },
               {
                 "key": "X-Request-Id",
@@ -1187,7 +1192,7 @@
               },
               {
                 "key": "X-User-Roles",
-                "value": "GATE_AGENT"
+                "value": "ADMIN"
               },
               {
                 "key": "X-Request-Id",
@@ -1221,7 +1226,7 @@
             "header": [
               {
                 "key": "X-User-Roles",
-                "value": "GATE_AGENT"
+                "value": "ADMIN"
               }
             ],
             "url": "{{baseUrl}}/api/v1/tickets/pnr/{{seedLockedPnrCode}}"
@@ -1244,7 +1249,7 @@
             "header": [
               {
                 "key": "X-User-Roles",
-                "value": "GATE_AGENT"
+                "value": "ADMIN"
               }
             ],
             "url": "{{baseUrl}}/api/v1/tickets/pnr/INVALIDPNR"
@@ -1272,7 +1277,7 @@
               },
               {
                 "key": "X-User-Roles",
-                "value": "GATE_AGENT"
+                "value": "ADMIN"
               }
             ],
             "body": {
@@ -1314,7 +1319,7 @@
               },
               {
                 "key": "X-User-Roles",
-                "value": "GATE_AGENT"
+                "value": "ADMIN"
               }
             ],
             "body": {
@@ -1346,7 +1351,7 @@
               },
               {
                 "key": "X-User-Roles",
-                "value": "GATE_AGENT"
+                "value": "ADMIN"
               }
             ],
             "body": {
@@ -1378,7 +1383,7 @@
               },
               {
                 "key": "X-User-Roles",
-                "value": "GATE_AGENT"
+                "value": "ADMIN"
               }
             ],
             "body": {
@@ -1400,7 +1405,7 @@
         },
         {
           "name": "7.8 Upgrade ticket (Normal - requires ISSUED status)",
-          "description": "Uses the seeded KMLC01 ISSUED Economy ticket and the seeded available Business seat 3F.",
+          "description": "Uses the seeded KMLC01 ISSUED Economy ticket, available Business seat 3F, and a COMPLETED authoritative payment reference whose amount exactly equals the server-calculated upgrade fee.",
           "request": {
             "method": "POST",
             "header": [
@@ -1414,12 +1419,12 @@
               },
               {
                 "key": "X-User-Roles",
-                "value": "GATE_AGENT"
+                "value": "ADMIN"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}"
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"PAID_UPGRADE\",\n  \"paymentReference\": \"{{upgradePaymentReference}}\"\n}"
             },
             "url": "{{baseUrl}}/api/v1/tickets/{{issuedTicketId}}/upgrade"
           },
@@ -1454,12 +1459,12 @@
               },
               {
                 "key": "X-User-Roles",
-                "value": "GATE_AGENT"
+                "value": "ADMIN"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}"
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"PAID_UPGRADE\",\n  \"paymentReference\": \"UNKNOWN-UPGRADE-PAYMENT\"\n}"
             },
             "url": "{{baseUrl}}/api/v1/tickets/{{lockedTicketId}}/upgrade"
           },
@@ -1475,7 +1480,7 @@
           ]
         },
         {
-          "name": "7.8.2 Upgrade without Gate/Admin role (Security)",
+          "name": "7.8.2 Upgrade without Admin role (Security)",
           "request": {
             "method": "POST",
             "header": [
@@ -1490,7 +1495,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\"\n}"
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"PAID_UPGRADE\",\n  \"paymentReference\": \"UNKNOWN-UPGRADE-PAYMENT\"\n}"
             },
             "url": "{{baseUrl}}/api/v1/tickets/{{issuedTicketId}}/upgrade"
           },
@@ -1499,7 +1504,7 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Status 403 without Gate/Admin role', () => pm.response.to.have.status(403));"
+                  "pm.test('Status 403 without Admin role', () => pm.response.to.have.status(403));"
                 ]
               }
             }
@@ -1517,7 +1522,7 @@
               },
               {
                 "key": "X-User-Roles",
-                "value": "GATE_AGENT"
+                "value": "ADMIN"
               }
             ],
             "url": "{{baseUrl}}/api/v1/tickets/{{issuedTicketId}}/use"
@@ -1547,7 +1552,7 @@
             "header": [
               {
                 "key": "X-User-Roles",
-                "value": "GATE_AGENT"
+                "value": "ADMIN"
               },
               {
                 "key": "Content-Type",

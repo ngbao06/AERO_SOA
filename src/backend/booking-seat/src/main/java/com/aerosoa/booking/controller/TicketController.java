@@ -64,9 +64,9 @@ public class TicketController {
     @GetMapping("/pnr/{pnrCode}")
     public ResponseEntity<ApiResponse<PnrTicketResponse>> byPnr(
             @PathVariable String pnrCode,
+            @RequestHeader(value = "X-User-Id", required = false) UUID userId,
             @RequestHeader(value = "X-User-Roles", required = false) String roles) {
-        requireGateOrAdmin(roles);
-        PnrTicketResponse result = ticketService.getByPnr(pnrCode);
+        PnrTicketResponse result = ticketService.getByPnr(pnrCode, userId, hasPrivilegedRole(roles));
         return ResponseEntity.ok(success(result.getTicketId(), "Ticket retrieved successfully", result));
     }
 
@@ -74,7 +74,7 @@ public class TicketController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> verify(
             @Valid @RequestBody TicketVerifyRequest request,
             @RequestHeader(value = "X-User-Roles", required = false) String roles) {
-        requireGateOrAdmin(roles);
+        requireAdmin(roles);
         Map<String, Object> result = ticketService.verify(request.getPnrCode(), request.getQrCode(), request.getFlightId());
         UUID ticketId = (UUID) result.get("ticketId");
         return ResponseEntity.ok(success(ticketId, "Ticket verification completed", result));
@@ -84,7 +84,7 @@ public class TicketController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> use(
             @PathVariable UUID ticketId,
             @RequestHeader(value = "X-User-Roles", required = false) String roles) {
-        requireGateOrAdmin(roles);
+        requireAdmin(roles);
         return ResponseEntity.ok(success(ticketId, "Ticket marked as used", ticketService.use(ticketId)));
     }
 
@@ -93,17 +93,18 @@ public class TicketController {
             @PathVariable UUID ticketId,
             @Valid @RequestBody TicketUpgradeRequest request,
             @RequestHeader(value = "X-User-Roles", required = false) String roles) {
-        requireGateOrAdmin(roles);
+        requireAdmin(roles);
         return ResponseEntity.ok(success(ticketId, "Ticket upgraded successfully",
                 ticketService.upgrade(ticketId, request.getTargetCabinClass(), request.getReason(), request.getPaymentReference())));
     }
 
     private boolean hasPrivilegedRole(String roles) {
         return roles != null && List.of(roles.split("[,\\s]+")).stream()
-                .anyMatch(role -> role.equals("GATE_AGENT") || role.equals("ADMIN"));
+                .map(String::trim)
+                .anyMatch("ADMIN"::equalsIgnoreCase);
     }
 
-    private void requireGateOrAdmin(String roles) {
+    private void requireAdmin(String roles) {
         if (!hasPrivilegedRole(roles)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "ROLE_REQUIRED");
         }
