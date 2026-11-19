@@ -54,8 +54,16 @@ axiosClient.interceptors.response.use(
         document.cookie = 'aero_access_token=; path=/; max-age=0; SameSite=Lax';
         document.cookie = 'aero_admin_token=; path=/; max-age=0; SameSite=Lax';
       }
-      if (window.location.pathname !== '/login' && window.location.pathname !== '/') {
-        window.location.href = '/login';
+      const basePath = (import.meta.env.BASE_URL || '/admin/').replace(/\/+$/, '');
+      const currentPath = window.location.pathname;
+      if (
+        currentPath !== '/login' &&
+        currentPath !== '/' &&
+        currentPath !== `${basePath}/login` &&
+        currentPath !== basePath &&
+        currentPath !== `${basePath}/`
+      ) {
+        window.location.href = `${basePath}/login`;
       }
     }
 
