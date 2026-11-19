@@ -163,10 +163,6 @@ export default function DashboardPage() {
       (b) => b.status === 'CANCELLED' || b.status === 'EXPIRED'
     ).length;
 
-    const grossFromBookings = bookings.reduce(
-      (sum, b) => sum + (b.status !== 'CANCELLED' && b.status !== 'EXPIRED' ? Number(b.subtotalAmount || b.totalAmount || 0) : 0),
-      0
-    );
     const netFromBookings = confirmedBookingsList.reduce(
       (sum, b) => sum + Number(b.totalAmount || 0),
       0
@@ -174,7 +170,6 @@ export default function DashboardPage() {
 
     const apiRevenue = Number(dashboardMetrics?.totalRevenue || 0);
     const netRevenue = apiRevenue > 0 ? apiRevenue : netFromBookings;
-    const grossRevenue = grossFromBookings >= netRevenue ? grossFromBookings : netRevenue;
 
     const totalBookingsCount = bookings.length || Number(dashboardMetrics?.successfulBookings || 0);
     const confirmedBookingsCount =
@@ -201,8 +196,8 @@ export default function DashboardPage() {
     const lf = lfRatio.toFixed(1).replace('.', ',');
 
     return {
-      grossRevenue,
       netRevenue,
+      confirmedBookingsRevenue: netFromBookings,
       totalBookings: totalBookingsCount,
       confirmedBookings: confirmedBookingsCount,
       pendingBookings: pendingBookingsCount,
@@ -217,11 +212,10 @@ export default function DashboardPage() {
     };
   }, [flights, bookings, dashboardMetrics, loadFactorReport]);
 
-  // 1. Cấu hình Biểu đồ đường (Line Chart): Doanh thu theo Ngày / Tuần / Tháng từ API
+  // 1. Cấu hình Biểu đồ đường (Line Chart): Doanh thu thuần theo Ngày / Tuần / Tháng từ API
   const lineChartData = useMemo(() => {
     let labels = [];
     let netSeries = [];
-    let grossSeries = [];
 
     if (revenueByDay.length > 0) {
       const sorted = [...revenueByDay].sort((a, b) => String(a.key).localeCompare(String(b.key)));
@@ -231,33 +225,29 @@ export default function DashboardPage() {
         const parts = String(item.key).split('-');
         return parts.length === 3 ? `${parts[2]}/${parts[1]}` : item.key;
       });
-      netSeries = sliced.map((item) => Math.round((Number(item.revenue) || 0) / 1000000));
-      grossSeries = netSeries.map((val) => Math.round(val * 1.058));
+      netSeries = sliced.map((item) => Number(((Number(item.revenue) || 0) / 1000000).toFixed(2)));
     } else if (bookings.length > 0) {
       const grouped = {};
       bookings.forEach((b) => {
+        if (b.status !== 'CONFIRMED') return;
         const dateKey = b.createdAt
           ? new Date(b.createdAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })
           : 'Hôm nay';
         if (!grouped[dateKey]) {
-          grouped[dateKey] = { gross: 0, net: 0 };
+          grouped[dateKey] = 0;
         }
-        grouped[dateKey].gross += Number(b.subtotalAmount || b.totalAmount || 0) / 1000000;
-        if (b.status === 'CONFIRMED') {
-          grouped[dateKey].net += Number(b.totalAmount || 0) / 1000000;
-        }
+        grouped[dateKey] += Number(b.totalAmount || 0) / 1000000;
       });
       labels = Object.keys(grouped);
-      grossSeries = labels.map((k) => Number(grouped[k].gross.toFixed(2)));
-      netSeries = labels.map((k) => Number(grouped[k].net.toFixed(2)));
+      netSeries = labels.map((k) => Number(grouped[k].toFixed(2)));
     }
 
     return {
       labels,
       datasets: [
         {
-          label: 'Doanh thu thực tế (Gross)',
-          data: grossSeries,
+          label: 'Doanh thu thuần (Net Revenue)',
+          data: netSeries,
           borderColor: '#0194F3',
           backgroundColor: 'rgba(1, 148, 243, 0.08)',
           borderWidth: 2.5,
@@ -266,19 +256,6 @@ export default function DashboardPage() {
           pointBackgroundColor: '#0194F3',
           tension: 0.32,
           fill: true,
-        },
-        {
-          label: 'Doanh thu sau hoàn (Net)',
-          data: netSeries,
-          borderColor: '#FF5E1F',
-          backgroundColor: 'transparent',
-          borderWidth: 2,
-          borderDash: [6, 4],
-          pointRadius: 3,
-          pointHoverRadius: 5,
-          pointBackgroundColor: '#FF5E1F',
-          tension: 0.32,
-          fill: false,
         },
       ],
     };
@@ -526,7 +503,7 @@ export default function DashboardPage() {
         <div className="page-header-text">
           <h2 className="page-main-title">Tổng quan Điều hành &amp; Doanh thu</h2>
           <p className="page-description">
-            Theo dõi chỉ số doanh thu Gross/Net, tình trạng giữ chỗ Saga, hệ số lấp đầy ghế (Load Factor) và OTP
+            Theo dõi doanh thu thuần (sau hoàn tiền), tình trạng giữ chỗ Saga, hệ số lấp đầy ghế (Load Factor) và OTP
           </p>
         </div>
         <div className="page-actions">
@@ -556,15 +533,15 @@ export default function DashboardPage() {
 
       {/* ==================== Ô 1: DẢI 4 THẺ CHỈ SỐ NHANH (KPI STRIP) ==================== */}
       <div className="dash-kpi-strip">
-        {/* KPI 1: Gross Revenue & Net Revenue */}
+        {/* KPI 1: Net Revenue */}
         <div className="dash-kpi-cell">
           <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Doanh thu sau hoàn (Net)</span>
+            <span className="dash-kpi-label">Doanh thu thuần (Net)</span>
             <span className="dash-pill dash-pill-success">Live API</span>
           </div>
           <div className="dash-kpi-value">{formatBillionVND(kpi.netRevenue)}</div>
           <div className="dash-kpi-foot">
-            Thực tế (Gross): <strong style={{ color: 'var(--navy)' }}>{formatBillionVND(kpi.grossRevenue)}</strong>
+            Ghi nhận thực tế từ <strong style={{ color: 'var(--navy)' }}>{kpi.confirmedBookings}</strong> đơn hoàn tất (30 ngày)
           </div>
         </div>
 
@@ -614,9 +591,9 @@ export default function DashboardPage() {
           <div>
             <div className="dash-card-head">
               <div>
-                <h3 className="dash-card-title">Doanh thu theo Thời gian (Gross &amp; Net Revenue)</h3>
+                <h3 className="dash-card-title">Doanh thu thuần theo Thời gian (Net Revenue)</h3>
                 <span className="dash-card-subtitle">
-                  Đơn vị: Triệu VNĐ · Dữ liệu từ Analytics &amp; Booking Service
+                  Đơn vị: Triệu VNĐ · Dữ liệu thực tế từ Analytics &amp; Booking Service
                 </span>
               </div>
               <div className="dash-period-tabs" role="tablist" aria-label="Chọn chu kỳ thời gian">
@@ -648,11 +625,7 @@ export default function DashboardPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '20px', fontSize: '12.5px', marginBottom: '12px' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: '#0C2340' }}>
                 <span style={{ width: '12px', height: '3px', backgroundColor: '#0194F3', borderRadius: '2px', display: 'inline-block' }} />
-                Doanh thu thực tế (Gross)
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: '#0C2340' }}>
-                <span style={{ width: '12px', height: '0px', borderBottom: '2.5px dashed #FF5E1F', display: 'inline-block' }} />
-                Doanh thu sau hoàn (Net)
+                Doanh thu thuần sau hoàn tiền (Net Revenue)
               </span>
             </div>
           </div>
