@@ -137,6 +137,17 @@ class PaymentCompletedPayload(EventPayload):
     transactionReference: str = Field(min_length=1)
 
 
+class PaymentRefundedPayload(EventPayload):
+    paymentId: UUID
+    bookingId: UUID
+    refundId: Optional[UUID] = None
+    amount: Money
+    reason: Optional[str] = Field(default=None, min_length=1)
+    providerRefundId: Optional[str] = Field(default=None, min_length=1)
+    refundReference: Optional[str] = Field(default=None, min_length=1)
+    status: Optional[Literal["REFUNDED"]] = None
+
+
 class IssuedTicketPayload(EventPayload):
     ticketId: UUID
     seatId: UUID

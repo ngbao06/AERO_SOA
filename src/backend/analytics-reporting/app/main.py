@@ -16,6 +16,7 @@ from app.messaging.connection import rabbitmq
 from app.messaging.consumer import start_consumer
 from app.api.v1 import reports
 from app.middlewares.auth_middleware import AuthMiddleware
+from app.schemas.envelope import success_response
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -124,5 +125,10 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 app.include_router(reports.router, prefix="/api/v1")
 
 @app.get("/health")
-async def health_check():
-    return {"status": "ok", "service": settings.PROJECT_NAME}
+async def health_check(request: Request):
+    request_id = getattr(request.state, "request_id", None) or request.headers.get("x-request-id") or str(uuid.uuid4())
+    return success_response(
+        data={"status": "UP", "service": settings.PROJECT_NAME},
+        message="Analytics & Reporting Service is healthy",
+        request_id=request_id,
+    )

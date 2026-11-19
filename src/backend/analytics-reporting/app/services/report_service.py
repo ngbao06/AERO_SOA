@@ -63,8 +63,9 @@ class ReportService:
         if event["state"] == "done":
             return True
         version = await self.repo.next_projection_version()
-        if event["event_type"] == "PaymentCompleted":
+        if event["event_type"] in ("PaymentCompleted", "PaymentRefunded"):
             await self.repo.project_revenue(event["date"], version)
+            await self.project_payment_route(event)
         else:
             flight_id = event["flight_id"]
             if event["event_type"] == "TicketIssued":
@@ -219,10 +220,11 @@ async def verify_read_models(db):
         pending += event.get("state") != "done"
         if event["event_type"] == "BookingCreated":
             bookings[event["booking_id"]] = event["flight_id"]
-        elif event["event_type"] == "PaymentCompleted":
+        elif event["event_type"] in ("PaymentCompleted", "PaymentRefunded"):
             payments.append(event)
-            revenue[event["date"]][0] += Decimal(event["payload"]["amount"])
-            revenue[event["date"]][1] += 1
+            sign = -1 if event["event_type"] == "PaymentRefunded" else 1
+            revenue[event["date"]][0] += sign * Decimal(event["payload"]["amount"])
+            revenue[event["date"]][1] += sign
         elif event["event_type"] == "TicketIssued":
             issued.append(event)
     flights = {row["flight_id"]: row for row in models["flight_occupancy"]}
@@ -239,8 +241,9 @@ async def verify_read_models(db):
         if not route:
             unresolved_routes += 1
             continue
-        routes[route][0] += Decimal(event["payload"]["amount"])
-        routes[route][1] += 1
+        sign = -1 if event["event_type"] == "PaymentRefunded" else 1
+        routes[route][0] += sign * Decimal(event["payload"]["amount"])
+        routes[route][1] += sign
     differences = []
     for name, key, actual, expected in _audit_comparisons(models, revenue, routes, tickets, flights):
         if actual != expected:
@@ -281,7 +284,7 @@ async def repair_read_models(db):
     repo, service = ReportRepository(db), ReportService()
     service.repo = repo
     events, models = await repo.projection_audit_data()
-    payments = [event for event in events if event["event_type"] == "PaymentCompleted"]
+    payments = [event for event in events if event["event_type"] in ("PaymentCompleted", "PaymentRefunded")]
     for day in {event["date"] for event in payments}:
         await repo.project_revenue(day, await repo.next_projection_version())
     for metadata in models["flight_occupancy"]:

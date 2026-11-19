@@ -163,18 +163,26 @@ class ReportRepository:
         if envelope.eventId is None:
             raise ValueError("Domain events require eventId")
         payload = envelope.payload
-        logical_fields = {"BookingCreated": "bookingId", "PaymentCompleted": "paymentId", "TicketIssued": "bookingId"}
+        event_type = "PaymentRefunded" if envelope.eventType == "RefundCompleted" else envelope.eventType
+        logical_fields = {
+            "BookingCreated": "bookingId",
+            "PaymentCompleted": "paymentId",
+            "PaymentRefunded": "paymentId",
+            "TicketIssued": "bookingId",
+        }
         identity = str(envelope.eventId)
-        logical_id = payload.get(logical_fields.get(envelope.eventType, ""), identity)
+        logical_id = payload.get(logical_fields.get(event_type, ""), identity)
         doc = {
-            "_id": identity, "event_id": identity, "event_type": envelope.eventType,
-            "business_key": f"{envelope.eventType}:{logical_id}", "payload": payload,
+            "_id": identity, "event_id": identity, "event_type": event_type,
+            "business_key": f"{event_type}:{logical_id}", "payload": payload,
             "envelope": envelope.model_dump(mode="json", exclude_none=True),
             "occurred_at": utc_datetime(envelope.occurredAt),
             "date": utc_datetime(envelope.occurredAt).date().isoformat(),
             "booking_id": payload.get("bookingId"), "flight_id": payload.get("flightId"),
             "state": "pending", "received_at": datetime.now(timezone.utc),
         }
+        if event_type in ("PaymentCompleted", "PaymentRefunded"):
+            doc["route_state"] = "pending"
         try:
             await self.db["processed_events"].insert_one(doc)
             return doc
@@ -218,7 +226,7 @@ class ReportRepository:
             "event_type": "TicketIssued", "booking_id": booking_id, "state": "pending",
         }, {"$unset": {"next_attempt_at": ""}})
         await self.db["processed_events"].update_many({
-            "event_type": "PaymentCompleted", "booking_id": booking_id, "route_state": {"$ne": "done"},
+            "event_type": {"$in": ["PaymentCompleted", "PaymentRefunded"]}, "booking_id": booking_id, "route_state": {"$ne": "done"},
         }, {"$unset": {"next_route_attempt_at": ""}})
 
     async def flight_metadata(self, flight_id):
@@ -233,7 +241,7 @@ class ReportRepository:
 
     async def pending_route_events(self):
         return await self.db["processed_events"].find({
-            "event_type": "PaymentCompleted", "route_state": {"$ne": "done"},
+            "event_type": {"$in": ["PaymentCompleted", "PaymentRefunded"]}, "route_state": {"$ne": "done"},
             "$or": [{"next_route_attempt_at": {"$exists": False}},
                     {"next_route_attempt_at": {"$lte": datetime.now(timezone.utc)}}],
         }).sort("received_at", 1).limit(100).to_list(length=100)
@@ -273,9 +281,18 @@ class ReportRepository:
             "baseline_bookings": {"$ifNull": ["$successful_bookings", 0]}, "projection_version": 0,
         })
         rows = await self.db["processed_events"].aggregate([
-            {"$match": {"event_type": "PaymentCompleted", "date": date}},
-            {"$group": {"_id": None, "amount": {"$sum": {"$toDecimal": "$payload.amount"}},
-                        "bookings": {"$sum": 1}}},
+            {"$match": {"event_type": {"$in": ["PaymentCompleted", "PaymentRefunded"]}, "date": date}},
+            {"$group": {
+                "_id": None,
+                "amount": {"$sum": {"$cond": [
+                    {"$eq": ["$event_type", "PaymentCompleted"]},
+                    {"$toDecimal": "$payload.amount"},
+                    {"$multiply": [{"$toDecimal": "$payload.amount"}, -1]},
+                ]}},
+                "bookings": {"$sum": {"$cond": [
+                    {"$eq": ["$event_type", "PaymentCompleted"]}, 1, -1
+                ]}},
+            }},
         ], maxTimeMS=settings.QUERY_TIMEOUT_MS).to_list(length=1)
         amount = money_string(rows[0]["amount"]) if rows else "0.00"
         total = Decimal(money_string(baseline["baseline_revenue"])) + Decimal(amount)
@@ -327,11 +344,23 @@ class ReportRepository:
             ], "as": "booking"}},
             {"$unwind": "$booking"},
             {"$lookup": {"from": "processed_events", "let": {"booking": "$booking.booking_id"}, "pipeline": [
-                {"$match": {"event_type": "PaymentCompleted", "$expr": {"$eq": ["$booking_id", "$$booking"]}}},
+                {"$match": {
+                    "event_type": {"$in": ["PaymentCompleted", "PaymentRefunded"]},
+                    "$expr": {"$eq": ["$booking_id", "$$booking"]},
+                }},
             ], "as": "payment"}},
             {"$unwind": "$payment"},
-            {"$group": {"_id": None, "amount": {"$sum": {"$toDecimal": "$payment.payload.amount"}},
-                        "bookings": {"$sum": 1}}},
+            {"$group": {
+                "_id": None,
+                "amount": {"$sum": {"$cond": [
+                    {"$eq": ["$payment.event_type", "PaymentCompleted"]},
+                    {"$toDecimal": "$payment.payload.amount"},
+                    {"$multiply": [{"$toDecimal": "$payment.payload.amount"}, -1]},
+                ]}},
+                "bookings": {"$sum": {"$cond": [
+                    {"$eq": ["$payment.event_type", "PaymentCompleted"]}, 1, -1
+                ]}},
+            }},
         ], maxTimeMS=settings.QUERY_TIMEOUT_MS).to_list(length=1)
         amount = Decimal(money_string(rows[0]["amount"])) if rows else Decimal(0)
         total = Decimal(money_string(baseline["baseline_revenue"])) + amount

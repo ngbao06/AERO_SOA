@@ -350,9 +350,9 @@ async def ingestion(broker,mongo):
         await completed.put(message.message_id)
     await queue.consume(observed)
     exchange=await broker.channel.declare_exchange(f"analytics.integration.{uuid4().hex}",type="topic",auto_delete=True)
-    for key in ("payment.completed","booking.created","ticket.issued","flight.departed","flight.status.changed","flight.completed"):
+    for key in ("payment.completed","payment.refunded","booking.created","ticket.issued","flight.departed","flight.status.changed","flight.completed"):
         await queue.bind(exchange,routing_key=key)
-    routes={"PaymentCompleted":"payment.completed","BookingCreated":"booking.created","TicketIssued":"ticket.issued",
+    routes={"PaymentCompleted":"payment.completed","PaymentRefunded":"payment.refunded","BookingCreated":"booking.created","TicketIssued":"ticket.issued",
             "FlightDeparted":"flight.departed","FlightStatusChanged":"flight.status.changed","FlightCompleted":"flight.completed"}
     async def deliver(body):
         await exchange.publish(aio_pika.Message(body=json.dumps(body).encode(),message_id=body["eventId"]),
@@ -621,3 +621,57 @@ async def test_indexed_dashboard_query_p95_under_one_second_on_real_mongo(mongo)
         indexes = await collection.index_information()
         assert names <= indexes.keys()
         assert all("expireAfterSeconds" not in index for index in indexes.values())
+
+
+@pytest.mark.asyncio
+async def test_refund_event_deducts_revenue_and_route_popularity_idempotently(client, mongo, ingestion):
+    from app.services.report_service import verify_read_models as verify
+
+    flight_id, booking_id, payment_id = str(uuid4()), str(uuid4()), str(uuid4())
+    await mongo.flight_occupancy.insert_one({
+        "flight_id": flight_id,
+        "route_key": "SGN-HAN",
+        "departure_time": utc(RANGE["from"]),
+        "total_seats": 100,
+        "sold_seats": 1,
+        "status": "SCHEDULED",
+    })
+    await ingestion(event("BookingCreated", {
+        "bookingId": booking_id,
+        "userId": str(uuid4()),
+        "flightId": flight_id,
+        "sagaId": str(uuid4()),
+        "status": "PENDING_PAYMENT",
+        "amountSnapshot": "200.00",
+        "expiresAt": "2026-10-02T00:00:00Z",
+    }))
+    await ingestion(event("PaymentCompleted", {
+        "paymentId": payment_id,
+        "bookingId": booking_id,
+        "amount": "200.00",
+        "transactionReference": "tx-refund-test",
+    }))
+    refund = event("PaymentRefunded", {
+        "paymentId": payment_id,
+        "bookingId": booking_id,
+        "refundId": str(uuid4()),
+        "amount": "200.00",
+        "reason": "CANCELLED_BY_PASSENGER",
+        "providerRefundId": "RF-TEST-1",
+        "refundReference": "RF-TEST-1",
+        "status": "REFUNDED",
+    })
+    await ingestion(refund)
+    await ingestion(refund)
+    await ingestion({**refund, "eventId": str(uuid4())})
+
+    response = await client.get("/api/v1/reports/dashboard", params=RANGE)
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["metrics"]["totalRevenue"] == "0.00"
+    assert response.json()["data"]["metrics"]["successfulBookings"] == 0
+
+    route_row = await mongo.route_popularity.find_one({"route_key": "SGN-HAN"})
+    assert str(route_row["total_revenue"]) == "0.00"
+    assert route_row["bookings_count"] == 0
+    assert await mongo.processed_events.count_documents({"event_type": "PaymentRefunded"}) == 1
+    assert (await verify(mongo))["consistent"]
