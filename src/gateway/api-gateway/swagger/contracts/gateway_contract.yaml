@@ -26,6 +26,8 @@ tags:
     description: Service health and token verification probes
   - name: Public Flights
     description: 'Public flight search, flight details, and seat availability'
+  - name: Public Airports
+    description: Public airport discovery for flight search and booking
   - name: Admin Flights
     description: 'Administrative flight scheduling, updates, operational status transitions, and soft delete'
   - name: Admin Airports
@@ -604,7 +606,6 @@ paths:
             type: string
             enum:
               - PASSENGER
-              - GATE_AGENT
               - ADMIN
         - name: status
           in: query
@@ -719,7 +720,7 @@ paths:
       tags:
         - Admin User Management
       operationId: updateUserRole
-      summary: Assign PASSENGER or GATE_AGENT role to user (ADMIN only)
+      summary: Assign PASSENGER role to user (ADMIN only)
       security:
         - bearerAuth: []
       parameters:
@@ -1440,10 +1441,11 @@ paths:
   /airports:
     get:
       tags:
-        - Admin Airports
+        - Public Airports
       operationId: listAirports
-      summary: List and filter airports with pagination (ADMIN only)
+      summary: List and filter airports with pagination
       security:
+        - {}
         - bearerAuth: []
       parameters:
         - name: page
@@ -1481,6 +1483,7 @@ paths:
               - INACTIVE
         - name: includeDeleted
           in: query
+          description: 'Honored only for an authenticated ADMIN; otherwise treated as false.'
           schema:
             type: boolean
             default: false
@@ -1491,18 +1494,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnvelopeAirportList'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '403':
-          description: Requires ADMIN role
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
     post:
       tags:
         - Admin Airports
@@ -2607,7 +2598,7 @@ paths:
             $ref: '#/components/schemas/BookingStatus'
         - name: userId
           in: query
-          description: Optional user filter (effective only for ADMIN / GATE_AGENT)
+          description: Optional user filter (effective only for ADMIN)
           schema:
             type: string
             format: uuid
@@ -2870,7 +2861,7 @@ paths:
       tags:
         - Tickets & Gate Operations
       operationId: getTicketById
-      summary: 'Get e-ticket details (Owner, GATE_AGENT, or ADMIN)'
+      summary: 'Get e-ticket details (Owner or ADMIN)'
       security:
         - bearerAuth: []
       parameters:
@@ -2904,7 +2895,7 @@ paths:
       tags:
         - Tickets & Gate Operations
       operationId: getTicketByPnr
-      summary: Lookup e-ticket by PNR code for gate check-in (GATE_AGENT or ADMIN)
+      summary: Lookup e-ticket by PNR code for check-in (Owner or ADMIN)
       security:
         - bearerAuth: []
       parameters:
@@ -2928,7 +2919,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
         '403':
-          description: Requires GATE_AGENT or ADMIN role
+          description: Requires ADMIN role
           content:
             application/json:
               schema:
@@ -2944,7 +2935,7 @@ paths:
       tags:
         - Tickets & Gate Operations
       operationId: verifyTicketAtGate
-      summary: 'Verify PNR code, signed QR payload, flight match, and boarding cutoff (GATE_AGENT or ADMIN)'
+      summary: 'Verify PNR code, signed QR payload, flight match, and boarding cutoff (ADMIN)'
       security:
         - bearerAuth: []
       requestBody:
@@ -2973,7 +2964,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
         '403':
-          description: Requires GATE_AGENT or ADMIN role
+          description: Requires ADMIN role
           content:
             application/json:
               schema:
@@ -2989,7 +2980,7 @@ paths:
       tags:
         - Tickets & Gate Operations
       operationId: upgradeTicketAtGate
-      summary: Upgrade ticket from Economy to Business at gate (GATE_AGENT or ADMIN)
+      summary: Upgrade ticket from Economy to Business (ADMIN)
       description: Atomically locks an available BUSINESS seat and upgrades the ticket before flight departure.
       security:
         - bearerAuth: []
@@ -3026,7 +3017,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
         '403':
-          description: Requires GATE_AGENT or ADMIN role
+          description: Requires ADMIN role
           content:
             application/json:
               schema:
@@ -3054,7 +3045,7 @@ paths:
       tags:
         - Tickets & Gate Operations
       operationId: markTicketUsed
-      summary: Mark e-ticket as USED after passenger boards (GATE_AGENT or ADMIN)
+      summary: Mark e-ticket as USED after passenger boards (ADMIN)
       security:
         - bearerAuth: []
       parameters:
@@ -3078,7 +3069,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
         '403':
-          description: Requires GATE_AGENT or ADMIN role
+          description: Requires ADMIN role
           content:
             application/json:
               schema:
@@ -4865,8 +4856,7 @@ components:
           type: string
           enum:
             - PASSENGER
-            - GATE_AGENT
-          example: GATE_AGENT
+          example: PASSENGER
         reason:
           type: string
           example: Assign gate duty
@@ -4884,7 +4874,6 @@ components:
           type: string
           enum:
             - PASSENGER
-            - GATE_AGENT
         updatedAt:
           type: string
           format: date-time
@@ -4952,7 +4941,6 @@ components:
           type: string
           enum:
             - PASSENGER
-            - GATE_AGENT
             - ADMIN
         status:
           type: string
@@ -5013,7 +5001,6 @@ components:
           type: string
           enum:
             - PASSENGER
-            - GATE_AGENT
             - ADMIN
         iss:
           type: string
@@ -5048,8 +5035,6 @@ components:
           type: integer
           example: 604800
         user:
-          $ref: '#/components/schemas/UserProfile'
-        userProfile:
           $ref: '#/components/schemas/UserProfile'
     RefreshTokenData:
       type: object
@@ -5183,7 +5168,6 @@ components:
                 type: string
                 enum:
                   - PASSENGER
-                  - GATE_AGENT
                   - ADMIN
             userIds:
               type: array
@@ -5363,7 +5347,6 @@ components:
               type: string
               enum:
                 - PASSENGER
-                - GATE_AGENT
                 - ADMIN
         error:
           nullable: true
@@ -7184,11 +7167,13 @@ components:
           $ref: '#/components/schemas/CabinClass'
         reason:
           type: string
-          example: LOYALTY_BENEFIT
+          description: Audit note only; it never bypasses payment verification
+          example: PAID_UPGRADE
         paymentReference:
           type: string
-          nullable: true
-          example: provider-reference-or-null
+          minLength: 1
+          description: Required when the server-calculated upgrade fee is positive
+          example: VNPAY-UPGRADE-123456
     TicketUpgradedData:
       type: object
       required:

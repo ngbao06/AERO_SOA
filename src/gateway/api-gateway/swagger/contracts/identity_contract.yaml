@@ -520,7 +520,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [PASSENGER, GATE_AGENT, ADMIN]
+            enum: [PASSENGER, ADMIN]
         - name: status
           in: query
           schema:
@@ -629,7 +629,7 @@ paths:
     patch:
       tags: [Admin User Management]
       operationId: updateUserRole
-      summary: Assign PASSENGER or GATE_AGENT role to user (ADMIN only)
+      summary: Assign PASSENGER role to user (ADMIN only)
       security:
         - bearerAuth: []
       parameters:
@@ -1129,8 +1129,8 @@ components:
       properties:
         role:
           type: string
-          enum: [PASSENGER, GATE_AGENT]
-          example: GATE_AGENT
+          enum: [PASSENGER]
+          example: PASSENGER
         reason:
           type: string
           example: Assign gate duty
@@ -1147,7 +1147,7 @@ components:
           format: uuid
         role:
           type: string
-          enum: [PASSENGER, GATE_AGENT]
+          enum: [PASSENGER]
         updatedAt:
           type: string
           format: date-time
@@ -1208,7 +1208,7 @@ components:
           nullable: true
         role:
           type: string
-          enum: [PASSENGER, GATE_AGENT, ADMIN]
+          enum: [PASSENGER, ADMIN]
         status:
           type: string
           enum: [PENDING_VERIFICATION, ACTIVE, INACTIVE, SUSPENDED]
@@ -1264,7 +1264,7 @@ components:
           format: email
         role:
           type: string
-          enum: [PASSENGER, GATE_AGENT, ADMIN]
+          enum: [PASSENGER, ADMIN]
         iss:
           type: string
           example: aero-identity-service
@@ -1299,8 +1299,6 @@ components:
           type: integer
           example: 604800
         user:
-          $ref: '#/components/schemas/UserProfile'
-        userProfile:
           $ref: '#/components/schemas/UserProfile'
 
     RefreshTokenData:
@@ -1420,7 +1418,7 @@ components:
               type: array
               items:
                 type: string
-                enum: [PASSENGER, GATE_AGENT, ADMIN]
+                enum: [PASSENGER, ADMIN]
             userIds:
               type: array
               items:
@@ -1566,7 +1564,7 @@ components:
               format: email
             role:
               type: string
-              enum: [PASSENGER, GATE_AGENT, ADMIN]
+              enum: [PASSENGER, ADMIN]
         error:
           nullable: true
         timestamp:

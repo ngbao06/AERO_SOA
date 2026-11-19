@@ -14,9 +14,12 @@
     { "$ref": "#/$defs/VoucherRestored" },
     { "$ref": "#/$defs/VoucherRestoreFailed" },
     { "$ref": "#/$defs/InitiatePaymentCommand" },
+    { "$ref": "#/$defs/PaymentInitiated" },
     { "$ref": "#/$defs/PaymentCompleted" },
     { "$ref": "#/$defs/PaymentFailed" },
     { "$ref": "#/$defs/PaymentExpired" },
+    { "$ref": "#/$defs/PaymentRefunded" },
+    { "$ref": "#/$defs/PaymentRefundFailed" },
     { "$ref": "#/$defs/IssueTicketsCommand" },
     { "$ref": "#/$defs/TicketIssued" },
     { "$ref": "#/$defs/TicketIssuanceFailed" },
@@ -28,7 +31,8 @@
     { "$ref": "#/$defs/FlightDeparted" },
     { "$ref": "#/$defs/FlightCompleted" },
     { "$ref": "#/$defs/AwardPointsCommand" },
-    { "$ref": "#/$defs/PointsAwarded" }
+    { "$ref": "#/$defs/PointsAwarded" },
+    { "$ref": "#/$defs/TierUpgraded" }
   ],
   "$defs": {
     "Envelope": {
@@ -304,6 +308,31 @@
         }
       ]
     },
+    "PaymentInitiated": {
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "PaymentInitiated" },
+            "payload": {
+              "type": "object",
+              "required": ["paymentId", "bookingId", "amount", "method", "status", "expiresAt"],
+              "properties": {
+                "paymentId": { "$ref": "#/$defs/UUID" },
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "amount": { "$ref": "#/$defs/Money" },
+                "method": { "type": "string", "enum": ["BANK_TRANSFER", "VNPAY", "MOMO"] },
+                "status": { "const": "PROCESSING" },
+                "checkoutUrl": { "type": "string" },
+                "expiresAt": { "type": "string", "format": "date-time" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
     "PaymentCompleted": {
       "allOf": [
         { "$ref": "#/$defs/Envelope" },
@@ -339,6 +368,7 @@
               "properties": {
                 "paymentId": { "$ref": "#/$defs/UUID" },
                 "bookingId": { "$ref": "#/$defs/UUID" },
+                "userId": { "$ref": "#/$defs/UUID" },
                 "code": { "type": "string", "enum": ["PAYMENT_DECLINED", "AMOUNT_MISMATCH", "PAYMENT_GATEWAY_ERROR"] },
                 "reason": { "type": "string" }
               },
@@ -362,6 +392,55 @@
                 "paymentId": { "$ref": "#/$defs/UUID" },
                 "bookingId": { "$ref": "#/$defs/UUID" },
                 "expiresAt": { "type": "string", "format": "date-time" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "PaymentRefunded": {
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "PaymentRefunded" },
+            "payload": {
+              "type": "object",
+              "required": ["paymentId", "bookingId", "refundId", "amount", "reason", "providerRefundId", "status"],
+              "properties": {
+                "paymentId": { "$ref": "#/$defs/UUID" },
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "refundId": { "$ref": "#/$defs/UUID" },
+                "amount": { "$ref": "#/$defs/Money" },
+                "reason": { "type": "string", "minLength": 1 },
+                "providerRefundId": { "type": "string", "minLength": 1 },
+                "refundReference": { "type": "string", "minLength": 1 },
+                "status": { "const": "REFUNDED" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "PaymentRefundFailed": {
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "PaymentRefundFailed" },
+            "payload": {
+              "type": "object",
+              "required": ["paymentId", "bookingId", "code", "reason"],
+              "properties": {
+                "paymentId": { "$ref": "#/$defs/UUID" },
+                "bookingId": { "$ref": "#/$defs/UUID" },
+                "refundId": { "anyOf": [{ "$ref": "#/$defs/UUID" }, { "type": "null" }] },
+                "code": { "type": "string", "enum": ["REFUND_REJECTED", "PAYMENT_GATEWAY_ERROR"] },
+                "reason": { "type": "string", "minLength": 1 }
               },
               "additionalProperties": false
             }
@@ -642,6 +721,29 @@
                 "userId": { "$ref": "#/$defs/UUID" },
                 "points": { "type": "integer", "minimum": 0 },
                 "balanceAfter": { "type": "integer", "minimum": 0 }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "TierUpgraded": {
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "TierUpgraded" },
+            "payload": {
+              "type": "object",
+              "required": ["userId", "previousTier", "newTier", "pointsBalance", "flightMiles"],
+              "properties": {
+                "userId": { "$ref": "#/$defs/UUID" },
+                "previousTier": { "type": "string", "enum": ["SILVER", "GOLD", "DIAMOND"] },
+                "newTier": { "type": "string", "enum": ["SILVER", "GOLD", "DIAMOND"] },
+                "pointsBalance": { "type": "integer", "minimum": 0 },
+                "flightMiles": { "type": "integer", "minimum": 0 }
               },
               "additionalProperties": false
             }

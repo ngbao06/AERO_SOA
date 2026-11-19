@@ -16,6 +16,8 @@ tags:
     description: Payment session creation (with Idempotency-Key), status queries, cancellation, and refund
   - name: Provider Webhooks & IPN
     description: Third-party payment gateway IPN/webhook callbacks (VNPay, MoMo, Bank Transfer, Mock)
+  - name: Internal Service API
+    description: Authenticated service-to-service payment verification; never exposed by API Gateway
 
 paths:
   /payments:
@@ -434,6 +436,50 @@ paths:
               schema:
                 $ref: '#/components/schemas/MoMoIpnAck'
 
+  /internal/payments/verify-reference/{reference}:
+    get:
+      tags: [Internal Service API]
+      operationId: verifyPaymentReferenceInternal
+      summary: Verify authoritative payment details by payment ID or provider transaction reference
+      description: Used by Booking & Seat for cabin-upgrade verification. Blocked by API Gateway.
+      servers:
+        - url: http://payment-service:8000/api/v1
+      parameters:
+        - name: X-Internal-Service
+          in: header
+          required: true
+          schema: { type: string, minLength: 1 }
+        - name: X-Internal-Secret
+          in: header
+          required: true
+          schema: { type: string, minLength: 1 }
+        - name: reference
+          in: path
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: Authoritative payment details returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeInternalPaymentVerification'
+        '401':
+          description: Missing internal credentials
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvelopeError' }
+        '403':
+          description: Invalid internal credentials
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvelopeError' }
+        '404':
+          description: Payment reference not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvelopeError' }
+
   /payments/webhook/ipn:
     post:
       tags: [Provider Webhooks & IPN]
@@ -562,6 +608,21 @@ components:
         expiresAt:
           type: string
           format: date-time
+
+    InternalPaymentVerificationData:
+      type: object
+      required: [paymentId, bookingId, userId, amount, currency, status, method]
+      properties:
+        paymentId: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        amount: { type: string, example: '1500000.00' }
+        currency: { type: string, enum: [VND] }
+        status: { $ref: '#/components/schemas/PaymentStatus' }
+        method: { $ref: '#/components/schemas/PaymentMethod' }
+        providerTransactionId:
+          type: string
+          nullable: true
 
     PaymentCancelledData:
       type: object
@@ -813,6 +874,17 @@ components:
         requestId:
           type: string
           format: uuid
+
+    EnvelopeInternalPaymentVerification:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success: { type: boolean, enum: [true] }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/InternalPaymentVerificationData' }
+        error: { nullable: true }
+        timestamp: { type: string, format: date-time }
+        requestId: { type: string, format: uuid }
 
     EnvelopeError:
       type: object
