@@ -400,6 +400,62 @@ class PaymentController extends Controller
     }
 
     /**
+     * Internal service-to-service endpoint to authoritatively verify a payment reference
+     * (by payment UUID or provider_transaction_id) for cabin upgrades or reconciliation.
+     */
+    public function verifyReferenceInternal(
+        string $reference,
+        \App\Services\Booking\BookingServiceClient $bookingClient
+    ): JsonResponse {
+        $trimmed = trim($reference);
+        if ($trimmed === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Payment reference is required',
+                'data' => null,
+                'error' => ['code' => 'VALIDATION_ERROR', 'details' => []],
+                'timestamp' => now()->toIso8601ZuluString(),
+                'requestId' => (string) \Illuminate\Support\Str::uuid(),
+            ], 400);
+        }
+
+        $query = \App\Models\Payment::query()->where('provider_transaction_id', $trimmed);
+        if (\Illuminate\Support\Str::isUuid($trimmed)) {
+            $query->orWhere('id', $trimmed);
+        }
+
+        $payment = $query->first();
+        if (!$payment) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Payment reference not found',
+                'data' => null,
+                'error' => ['code' => 'RESOURCE_NOT_FOUND', 'details' => []],
+                'timestamp' => now()->toIso8601ZuluString(),
+                'requestId' => (string) \Illuminate\Support\Str::uuid(),
+            ], 404);
+        }
+
+        $booking = $bookingClient->getBooking((string) $payment->booking_id);
+        $userId = $booking['userId'] ?? null;
+
+        return $this->successResponse(
+            [
+                'paymentId' => (string) $payment->id,
+                'bookingId' => (string) $payment->booking_id,
+                'userId' => $userId,
+                'amount' => number_format((float) $payment->amount, 2, '.', ''),
+                'currency' => 'VND',
+                'status' => $payment->status->value,
+                'method' => $payment->method->value,
+                'providerTransactionId' => $payment->provider_transaction_id,
+            ],
+            'Payment reference verified successfully',
+            200
+        );
+    }
+
+    /**
      * Health check endpoint with standard response envelope
      */
     public function health(): JsonResponse

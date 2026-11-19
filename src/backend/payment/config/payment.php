@@ -1,6 +1,6 @@
 <?php
 
-$publicUrl = rtrim((string) env('PAYMENT_PUBLIC_URL', env('APP_PUBLIC_URL', env('GATEWAY_URL', 'http://localhost:8082'))), '/');
+$publicUrl = rtrim((string) env('PAYMENT_PUBLIC_URL', env('APP_PUBLIC_URL', env('GATEWAY_URL', 'http://localhost'))), '/');
 
 return [
     'ttl_seconds' => (int) env('PAYMENT_TTL_SECONDS', 300), // 5 minutes TTL for payment
@@ -23,7 +23,8 @@ return [
         'refund_endpoint' => env('MOMO_REFUND_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/refund'),
         'query_endpoint' => env('MOMO_QUERY_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/query'),
         'redirect_url' => env('MOMO_REDIRECT_URL', "{$publicUrl}/api/v1/payments/providers/momo/callback"),
-        'ipn_url' => env('MOMO_IPN_URL', "{$publicUrl}/api/v1/payments/providers/momo/callback"),
+        'ipn_url' => env('MOMO_IPN_URL', ''),
+        'allow_local_ipn' => filter_var(env('MOMO_ALLOW_LOCAL_IPN', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
     'bank_transfer' => [

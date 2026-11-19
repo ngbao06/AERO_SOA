@@ -150,6 +150,29 @@ class OutboxService
     }
 
     /**
+     * Record PaymentInitiated event conforming to shared/contracts/events/saga-messages.json#/$defs/PaymentInitiated
+     */
+    public function recordPaymentInitiated(
+        Payment $payment,
+        string $checkoutUrl = '',
+        ?string $sagaId = null,
+        ?string $correlationId = null,
+        ?string $causationId = null
+    ): OutboxEvent {
+        $payload = [
+            'paymentId' => (string) $payment->id,
+            'bookingId' => (string) $payment->booking_id,
+            'amount' => number_format((float) $payment->amount, 2, '.', ''),
+            'method' => $payment->method->value,
+            'status' => 'PROCESSING',
+            'checkoutUrl' => $checkoutUrl,
+            'expiresAt' => $payment->expires_at ? $payment->expires_at->toIso8601ZuluString() : now()->addMinutes(5)->toIso8601ZuluString(),
+        ];
+
+        return $this->record('PaymentInitiated', $payment, $payload, $sagaId, $correlationId, $causationId);
+    }
+
+    /**
      * Record PaymentCompleted event conforming to shared/contracts/events/saga-messages.json#/$defs/PaymentCompleted
      */
     public function recordPaymentCompleted(
@@ -178,11 +201,25 @@ class OutboxService
         string $code = 'PAYMENT_DECLINED',
         ?string $sagaId = null,
         ?string $correlationId = null,
-        ?string $causationId = null
+        ?string $causationId = null,
+        ?string $userId = null
     ): OutboxEvent {
         $validCodes = ['PAYMENT_DECLINED', 'AMOUNT_MISMATCH', 'PAYMENT_GATEWAY_ERROR'];
         if (!in_array($code, $validCodes, true)) {
             $code = 'PAYMENT_GATEWAY_ERROR';
+        }
+
+        $resolvedUserId = $userId;
+        if (empty($resolvedUserId)) {
+            try {
+                $bookingClient = app(\App\Services\Booking\BookingServiceClient::class);
+                $bookingData = $bookingClient->getBooking((string) $payment->booking_id);
+                if (!empty($bookingData['userId']) && Str::isUuid((string) $bookingData['userId'])) {
+                    $resolvedUserId = (string) $bookingData['userId'];
+                }
+            } catch (Throwable) {
+                // Non-fatal: keep PaymentFailed emission resilient if Booking is temporarily unavailable
+            }
         }
 
         $payload = [
@@ -191,6 +228,9 @@ class OutboxService
             'code' => $code,
             'reason' => (string) $reason,
         ];
+        if (!empty($resolvedUserId) && Str::isUuid($resolvedUserId)) {
+            $payload['userId'] = $resolvedUserId;
+        }
 
         return $this->record('PaymentFailed', $payment, $payload, $sagaId, $correlationId, $causationId);
     }
@@ -259,5 +299,33 @@ class OutboxService
         ];
 
         return $this->record('PaymentRefunded', $payment, $payload, $sagaId, $correlationId, $causationId);
+    }
+
+    /**
+     * Record PaymentRefundFailed event conforming to shared/contracts/events/saga-messages.json#/$defs/PaymentRefundFailed
+     */
+    public function recordPaymentRefundFailed(
+        Payment $payment,
+        string $reason,
+        string $code = 'PAYMENT_GATEWAY_ERROR',
+        ?string $refundId = null,
+        ?string $sagaId = null,
+        ?string $correlationId = null,
+        ?string $causationId = null
+    ): OutboxEvent {
+        $validCodes = ['REFUND_REJECTED', 'PAYMENT_GATEWAY_ERROR'];
+        if (!in_array($code, $validCodes, true)) {
+            $code = 'PAYMENT_GATEWAY_ERROR';
+        }
+
+        $payload = [
+            'paymentId' => (string) $payment->id,
+            'bookingId' => (string) $payment->booking_id,
+            'refundId' => $refundId,
+            'code' => $code,
+            'reason' => $reason,
+        ];
+
+        return $this->record('PaymentRefundFailed', $payment, $payload, $sagaId, $correlationId, $causationId);
     }
 }

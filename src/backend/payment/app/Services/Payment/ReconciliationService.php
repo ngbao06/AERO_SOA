@@ -567,7 +567,7 @@ class ReconciliationService
             ]);
 
             if ($isExpired) {
-                $this->outboxService->recordPaymentExpired($locked);
+                $this->outboxService->recordPaymentExpired($locked, $sagaId);
             } else {
                 $this->outboxService->recordPaymentFailed(
                     $locked,

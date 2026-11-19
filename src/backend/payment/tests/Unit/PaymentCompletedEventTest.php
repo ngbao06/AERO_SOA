@@ -214,4 +214,76 @@ class PaymentCompletedEventTest extends TestCase
             return true;
         });
     }
+
+    public function test_record_and_publish_payment_initiated_event_structure(): void
+    {
+        $bookingId = (string) Str::uuid();
+        $sagaId = (string) Str::uuid();
+
+        /** @var Payment $payment */
+        $payment = Payment::create([
+            'booking_id' => $bookingId,
+            'idempotency_key' => 'idem_' . Str::random(24),
+            'amount' => '1500000.00',
+            'method' => PaymentMethod::VNPAY,
+            'status' => PaymentStatus::PROCESSING,
+            'expires_at' => now()->addMinutes(5),
+        ]);
+
+        $outboxEvent = $this->outboxService->recordPaymentInitiated(
+            $payment,
+            'https://sandbox.vnpayment.vn/pay',
+            $sagaId
+        );
+
+        $this->assertEquals('PaymentInitiated', $outboxEvent->event_type);
+        $this->assertEquals('PUBLISHED', $outboxEvent->status);
+
+        $this->rabbitFake->assertPublished('payment.initiated', function ($message) use ($payment, $bookingId, $sagaId) {
+            $this->assertEquals('PaymentInitiated', $message['eventType']);
+            $this->assertEquals($sagaId, $message['sagaId']);
+            $this->assertEquals((string) $payment->id, $message['payload']['paymentId']);
+            $this->assertEquals($bookingId, $message['payload']['bookingId']);
+            $this->assertEquals('1500000.00', $message['payload']['amount']);
+            $this->assertEquals('PROCESSING', $message['payload']['status']);
+            return true;
+        });
+    }
+
+    public function test_record_and_publish_payment_refund_failed_event_structure(): void
+    {
+        $bookingId = (string) Str::uuid();
+        $sagaId = (string) Str::uuid();
+
+        /** @var Payment $payment */
+        $payment = Payment::create([
+            'booking_id' => $bookingId,
+            'idempotency_key' => 'idem_' . Str::random(24),
+            'amount' => '1500000.00',
+            'method' => PaymentMethod::MOMO,
+            'status' => PaymentStatus::COMPLETED,
+            'expires_at' => now()->addMinutes(5),
+        ]);
+
+        $outboxEvent = $this->outboxService->recordPaymentRefundFailed(
+            $payment,
+            'Gateway timeout',
+            'PAYMENT_GATEWAY_ERROR',
+            null,
+            $sagaId
+        );
+
+        $this->assertEquals('PaymentRefundFailed', $outboxEvent->event_type);
+        $this->assertEquals('PUBLISHED', $outboxEvent->status);
+
+        $this->rabbitFake->assertPublished('payment.refund.failed', function ($message) use ($payment, $bookingId, $sagaId) {
+            $this->assertEquals('PaymentRefundFailed', $message['eventType']);
+            $this->assertEquals($sagaId, $message['sagaId']);
+            $this->assertEquals((string) $payment->id, $message['payload']['paymentId']);
+            $this->assertEquals($bookingId, $message['payload']['bookingId']);
+            $this->assertEquals('PAYMENT_GATEWAY_ERROR', $message['payload']['code']);
+            $this->assertEquals('Gateway timeout', $message['payload']['reason']);
+            return true;
+        });
+    }
 }

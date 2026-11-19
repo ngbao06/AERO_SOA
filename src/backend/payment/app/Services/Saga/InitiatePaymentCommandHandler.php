@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\PaymentTransaction;
 use App\Repositories\Contracts\IdempotencyRepositoryInterface;
 use App\Repositories\Contracts\PaymentRepositoryInterface;
+use App\Services\Event\OutboxService;
 use App\Services\Payment\Gateways\GatewayFactory;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -19,11 +20,16 @@ use Illuminate\Support\Str;
 
 class InitiatePaymentCommandHandler
 {
+    protected OutboxService $outboxService;
+
     public function __construct(
         protected PaymentRepositoryInterface $paymentRepository,
         protected IdempotencyRepositoryInterface $idempotencyRepository,
-        protected GatewayFactory $gatewayFactory
-    ) {}
+        protected GatewayFactory $gatewayFactory,
+        ?OutboxService $outboxService = null
+    ) {
+        $this->outboxService = $outboxService ?? app(OutboxService::class);
+    }
 
     /**
      * Handle incoming InitiatePaymentCommand envelope
@@ -108,7 +114,7 @@ class InitiatePaymentCommandHandler
             }
 
             // 4. Atomic creation of Payment session and PaymentTransaction
-            return DB::transaction(function () use (
+            $result = DB::transaction(function () use (
                 $commandId,
                 $sagaId,
                 $correlationId,
@@ -153,6 +159,15 @@ class InitiatePaymentCommandHandler
                     ],
                 ]);
 
+                // Record PaymentInitiated outbox event so Booking Saga stores paymentId
+                $this->outboxService->recordPaymentInitiated(
+                    $payment,
+                    $checkoutUrl,
+                    $sagaId,
+                    $correlationId,
+                    $commandId
+                );
+
                 // Save mappings in Redis
                 $this->idempotencyRepository->set("idempotency:saga:{$sagaId}", ['paymentId' => (string) $payment->id], $idempotencyTtl);
                 $this->idempotencyRepository->set("payment:saga:{$payment->id}", ['sagaId' => $sagaId], $idempotencyTtl);
@@ -175,6 +190,10 @@ class InitiatePaymentCommandHandler
                     'checkoutUrl' => $checkoutUrl,
                 ];
             });
+
+            $this->outboxService->flushPendingAfterCommit();
+
+            return $result;
         } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
             $existingPayment = $this->paymentRepository->findByIdempotencyKey($idempotencyKey)
                 ?? Payment::where('booking_id', $bookingId)

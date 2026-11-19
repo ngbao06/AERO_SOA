@@ -67,6 +67,7 @@ class BookingServiceClient
                         'status' => isset($data['status']) ? (string) $data['status'] : null,
                         'totalAmount' => $rawAmount !== null ? number_format((float) $rawAmount, 2, '.', '') : null,
                         'expiresAt' => $data['expiresAt'] ?? null,
+                        'sagaId' => isset($data['sagaId']) && Str::isUuid((string) $data['sagaId']) ? (string) $data['sagaId'] : null,
                     ];
                 }
             } else {

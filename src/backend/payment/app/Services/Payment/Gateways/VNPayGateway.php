@@ -23,7 +23,7 @@ class VNPayGateway implements PaymentGatewayInterface
         $this->hashSecret = (string) config('payment.vnpay.hash_secret');
         $this->vnpUrl = (string) config('payment.vnpay.url', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html');
         $this->refundUrl = (string) config('payment.vnpay.refund_url', 'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction');
-        $this->returnUrl = (string) config('payment.vnpay.return_url', 'http://localhost:8082/api/v1/payments/providers/vnpay/callback');
+        $this->returnUrl = (string) config('payment.vnpay.return_url', 'http://localhost/api/v1/payments/providers/vnpay/callback');
 
         if (empty($this->tmnCode) || empty($this->hashSecret)) {
             if (app()->environment('production')) {
