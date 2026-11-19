@@ -26,6 +26,7 @@ services:
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-aero_admin}:${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}@message-broker:5672/
       RABBITMQ_EVENT_EXCHANGE: aero.saga.events
       RABBITMQ_COMMAND_EXCHANGE: aero.saga.commands
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
     expose:
       - "8081"
       - "50051"
@@ -71,6 +72,7 @@ services:
       BOOKING_IDENTITY_ENCRYPTION_KEY: ${BOOKING_IDENTITY_ENCRYPTION_KEY:-local-booking-identity-encryption-key-change-in-production}
       BOOKING_SAGA_PAYMENT_METHOD: ${BOOKING_SAGA_PAYMENT_METHOD:-BANK_TRANSFER}
       PAYMENT_SERVICE_URL: http://payment-service:8083
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
     expose:
       - "8082"
     networks:
@@ -103,6 +105,11 @@ services:
       APP_URL: ${GATEWAY_URL:-http://localhost}
       LOG_CHANNEL: stderr
       DB_CONNECTION: pgsql
+      DB_HOST: postgres-db
+      DB_PORT: 5432
+      DB_DATABASE: ${POSTGRES_PAYMENT_DB:-payment_db}
+      DB_USERNAME: ${POSTGRES_PAYMENT_USER:-payment_user}
+      DB_PASSWORD: ${POSTGRES_PAYMENT_PASSWORD:-payment_dev_secret_123}
       POSTGRES_HOST: postgres-db
       POSTGRES_PORT: 5432
       POSTGRES_PAYMENT_USER: ${POSTGRES_PAYMENT_USER:-payment_user}
@@ -122,13 +129,14 @@ services:
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET}
       VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
-      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:8082/api/v1/payments/providers/vnpay/callback}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost/api/v1/payments/providers/vnpay/callback}
       MOMO_PARTNER_CODE: ${MOMO_PARTNER_CODE}
       MOMO_ACCESS_KEY: ${MOMO_ACCESS_KEY}
       MOMO_SECRET_KEY: ${MOMO_SECRET_KEY}
       MOMO_ENDPOINT: ${MOMO_ENDPOINT:-https://test-payment.momo.vn/v2/gateway/api/create}
-      MOMO_REDIRECT_URL: ${MOMO_REDIRECT_URL:-http://localhost:8082/api/v1/payments/providers/momo/callback}
-      MOMO_IPN_URL: ${MOMO_IPN_URL:-http://localhost:8082/api/v1/payments/providers/momo/callback}
+      MOMO_REDIRECT_URL: ${MOMO_REDIRECT_URL:-http://localhost/booking/result}
+      MOMO_IPN_URL: ${MOMO_IPN_URL:-}
+      MOMO_ALLOW_LOCAL_IPN: ${MOMO_ALLOW_LOCAL_IPN:-false}
       BANK_TRANSFER_WEBHOOK_SECRET: ${BANK_TRANSFER_WEBHOOK_SECRET:-bank_transfer_secret_key_2026}
       RABBITMQ_HOST: message-broker
       RABBITMQ_PORT: 5672
@@ -184,6 +192,11 @@ services:
       APP_URL: ${GATEWAY_URL:-http://localhost}
       LOG_CHANNEL: stderr
       DB_CONNECTION: pgsql
+      DB_HOST: postgres-db
+      DB_PORT: 5432
+      DB_DATABASE: ${POSTGRES_PAYMENT_DB:-payment_db}
+      DB_USERNAME: ${POSTGRES_PAYMENT_USER:-payment_user}
+      DB_PASSWORD: ${POSTGRES_PAYMENT_PASSWORD:-payment_dev_secret_123}
       POSTGRES_HOST: postgres-db
       POSTGRES_PORT: 5432
       POSTGRES_PAYMENT_USER: ${POSTGRES_PAYMENT_USER:-payment_user}
@@ -203,13 +216,14 @@ services:
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET}
       VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
-      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:8082/api/v1/payments/providers/vnpay/callback}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost/api/v1/payments/providers/vnpay/callback}
       MOMO_PARTNER_CODE: ${MOMO_PARTNER_CODE}
       MOMO_ACCESS_KEY: ${MOMO_ACCESS_KEY}
       MOMO_SECRET_KEY: ${MOMO_SECRET_KEY}
       MOMO_ENDPOINT: ${MOMO_ENDPOINT:-https://test-payment.momo.vn/v2/gateway/api/create}
-      MOMO_REDIRECT_URL: ${MOMO_REDIRECT_URL:-http://localhost:8082/api/v1/payments/providers/momo/callback}
-      MOMO_IPN_URL: ${MOMO_IPN_URL:-http://localhost:8082/api/v1/payments/providers/momo/callback}
+      MOMO_REDIRECT_URL: ${MOMO_REDIRECT_URL:-http://localhost/booking/result}
+      MOMO_IPN_URL: ${MOMO_IPN_URL:-}
+      MOMO_ALLOW_LOCAL_IPN: ${MOMO_ALLOW_LOCAL_IPN:-false}
       BANK_TRANSFER_WEBHOOK_SECRET: ${BANK_TRANSFER_WEBHOOK_SECRET:-bank_transfer_secret_key_2026}
       RABBITMQ_HOST: message-broker
       RABBITMQ_PORT: 5672
@@ -313,6 +327,8 @@ services:
       RABBITMQ_ROUTING_KEY_TICKET_ISSUED: ${RABBITMQ_ROUTING_KEY_TICKET_ISSUED:-ticket.issued}
       RABBITMQ_ROUTING_KEY_USER_REGISTERED: ${RABBITMQ_ROUTING_KEY_USER_REGISTERED:-identity.user.registered}
       RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND: ${RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND:-notification.campaign.send}
+      BOOKING_SERVICE_URL: http://booking-seat-service:8082
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
       RABBITMQ_ROUTING_KEY_PAYMENT_STARTED: ${RABBITMQ_ROUTING_KEY_PAYMENT_STARTED:-payment.started}
       RABBITMQ_NOTIFICATION_RETRY_EXCHANGE: ${RABBITMQ_NOTIFICATION_RETRY_EXCHANGE:-aero.notification.retry}
       NOTIFICATION_WORKER_ENABLED: ${NOTIFICATION_WORKER_ENABLED:-true}
@@ -360,7 +376,7 @@ services:
       ENVIRONMENT: ${APP_ENV:-production}
       MONGODB_URL: mongodb://${MONGO_ANALYTICS_USER:-analytics_service_user}:${MONGO_ANALYTICS_PASSWORD:-analytics_mongo_secret_123}@mongo-db:27017/${MONGO_ANALYTICS_DB:-reporting_mongo}?authSource=admin
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-aero_admin}:${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}@message-broker:5672/
-      JWT_SECRET_KEY: ${JWT_SECRET:-local-aero-jwt-secret-change-in-production}
+      JWT_SECRET_KEY: ${JWT_ACCESS_SECRET:-local-aero-access-secret-change-in-production}
       JWT_ALGORITHM: HS256
     expose:
       - "8086"

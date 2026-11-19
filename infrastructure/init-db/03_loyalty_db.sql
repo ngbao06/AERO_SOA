@@ -9,6 +9,7 @@ CREATE TABLE loyalty_members (
     user_id UUID NOT NULL,
     tier loyalty_tier NOT NULL DEFAULT 'SILVER',
     points_balance INTEGER NOT NULL DEFAULT 0 CHECK (points_balance >= 0),
+    flight_miles INTEGER NOT NULL DEFAULT 0 CHECK (flight_miles >= 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at TIMESTAMPTZ
