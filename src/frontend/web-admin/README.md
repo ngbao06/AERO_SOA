@@ -26,7 +26,7 @@ Cổng quản trị web dành riêng cho Quản trị viên (Admin) và Điều 
 | **Đặt chỗ & Saga** | `/bookings` | Xem danh sách đặt vé, chi tiết hành khách, theo dõi trạng thái điều phối Saga phân tán, can thiệp hủy và hoàn tiền vé (Refund). | `GET /api/v1/bookings`, `GET /api/v1/bookings/{id}/status`, `POST /api/v1/bookings/{id}/cancel`, `POST /api/v1/payments/{id}/refund` |
 | **Ưu đãi Voucher** | `/vouchers` | Phát hành voucher đơn lẻ hoặc tạo chiến dịch số lượng lớn (Bulk Campaign), vô hiệu hóa hoặc xóa voucher. | `GET`, `POST`, `PATCH`, `DELETE /api/v1/vouchers`, `POST /api/v1/vouchers/bulk` |
 | **Quy tắc thăng hạng** | `/tier-rules` | Cấu hình ngưỡng điểm/dặm bay tối thiểu cho Silver, Gold, Diamond; công cụ can thiệp điều chỉnh điểm Loyalty vào Ledger (EARN/REDEEM/REFUND). | `GET`, `POST`, `PATCH`, `DELETE /api/v1/tier-rules`, `POST /api/v1/loyalty/users/{id}/adjustments` |
-| **Quản lý người dùng** | `/users` | Phân quyền RBAC (`PASSENGER`, `GATE_AGENT`, `ADMIN`), tạm khóa hoặc kích hoạt tài khoản. | `GET`, `PATCH`, `DELETE /api/v1/users` |
+| **Quản lý người dùng** | `/users` | Phân quyền RBAC (`PASSENGER`, `ADMIN`), tạm khóa hoặc kích hoạt tài khoản. | `GET`, `PATCH`, `DELETE /api/v1/users` |
 | **Báo cáo & Phân tích** | `/reports` | Xem báo cáo doanh thu theo Hãng bay/Tuyến bay/Ngày, hệ số tải trọng ghế, lịch sử Snapshots. | `GET /api/v1/reports/*` |
 
 ---

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, RefreshCw, Award, Edit, Trash2, Sliders } from 'lucide-react';
+import { Plus, RefreshCw, Award, Edit, Trash2, Sliders, Power } from 'lucide-react';
 import loyaltyApi from '../api/loyaltyApi';
 import DataTable from '../components/common/DataTable';
 import Badge from '../components/common/Badge';
@@ -14,6 +14,7 @@ export default function TierRulesPage() {
 
   // Modals state
   const [isRuleModalOpen, setIsRuleModalOpen] = useState(false);
+  const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
   const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [selectedRule, setSelectedRule] = useState(null);
@@ -22,6 +23,11 @@ export default function TierRulesPage() {
     tier: 'GOLD',
     minimumPoints: 10000,
     minimumFlightMiles: 5000,
+  });
+
+  const [statusForm, setStatusForm] = useState({
+    status: 'INACTIVE',
+    reason: '',
   });
 
   const [adjustForm, setAdjustForm] = useState({
@@ -73,9 +79,42 @@ export default function TierRulesPage() {
     setIsRuleModalOpen(true);
   };
 
+  const handleOpenStatus = (rule) => {
+    setSelectedRule(rule);
+    setStatusForm({
+      status: rule.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
+      reason: '',
+    });
+    setIsStatusModalOpen(true);
+  };
+
   const handleOpenDelete = (rule) => {
     setSelectedRule(rule);
     setIsDeleteModalOpen(true);
+  };
+
+  const handleStatusSubmit = async (e) => {
+    e.preventDefault();
+    if (!statusForm.reason.trim()) {
+      showToast('Vui lòng nhập lý do thay đổi trạng thái quy tắc hạng.', 'warning');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await loyaltyApi.updateTierRuleStatus(
+        selectedRule.id,
+        statusForm.status,
+        statusForm.reason.trim()
+      );
+      showToast(`Đã chuyển quy tắc hạng ${selectedRule.tier} sang trạng thái ${statusForm.status}!`, 'success');
+      setIsStatusModalOpen(false);
+      loadRules();
+    } catch (err) {
+      showToast(err.message || 'Không thể cập nhật trạng thái quy tắc hạng.', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleRuleSubmit = async (e) => {
@@ -188,6 +227,14 @@ export default function TierRulesPage() {
             title="Sửa ngưỡng thăng hạng"
           >
             <Edit size={15} />
+          </button>
+          <button
+            type="button"
+            className="action-btn action-primary"
+            onClick={() => handleOpenStatus(item)}
+            title={item.status === 'ACTIVE' ? 'Vô hiệu hóa quy tắc hạng' : 'Kích hoạt quy tắc hạng'}
+          >
+            <Power size={15} />
           </button>
           <button
             type="button"
@@ -322,6 +369,7 @@ export default function TierRulesPage() {
               >
                 <option value="EARN">Cộng điểm (EARN)</option>
                 <option value="REDEEM">Trừ điểm (REDEEM)</option>
+                <option value="REFUND">Hoàn điểm (REFUND)</option>
               </select>
             </div>
             <div className="form-group">
@@ -336,6 +384,15 @@ export default function TierRulesPage() {
             </div>
           </div>
           <div className="form-group">
+            <label className="form-label">Mã tham chiếu (Reference ID — tùy chọn)</label>
+            <input
+              type="text"
+              placeholder="VD: Booking ID hoặc mã giao dịch hoàn tiền"
+              value={adjustForm.referenceId}
+              onChange={(e) => setAdjustForm({ ...adjustForm, referenceId: e.target.value })}
+            />
+          </div>
+          <div className="form-group">
             <label className="form-label">Lý do điều chỉnh (Audit Reason) <span className="required-mark">*</span></label>
             <input
               type="text"
@@ -347,6 +404,44 @@ export default function TierRulesPage() {
           <span className="form-hint">
             * Theo quy tắc nghiệp vụ FR-LOY-07: Số dư điểm không được phép âm trong bất kỳ trường hợp nào.
           </span>
+        </form>
+      </Modal>
+
+      {/* Modal Bật / Tắt Trạng Thái Quy Tắc Hạng */}
+      <Modal
+        isOpen={isStatusModalOpen}
+        onClose={() => setIsStatusModalOpen(false)}
+        title={`Thay đổi trạng thái quy tắc hạng ${selectedRule?.tier || ''}`}
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setIsStatusModalOpen(false)}>Hủy</button>
+            <button type="button" className="btn btn-primary" onClick={handleStatusSubmit} disabled={isSubmitting}>
+              {isSubmitting ? 'Đang cập nhật...' : 'Lưu trạng thái'}
+            </button>
+          </>
+        }
+      >
+        <form onSubmit={handleStatusSubmit}>
+          <div className="form-group">
+            <label className="form-label">Trạng thái áp dụng</label>
+            <select
+              value={statusForm.status}
+              onChange={(e) => setStatusForm({ ...statusForm, status: e.target.value })}
+            >
+              <option value="ACTIVE">Đang áp dụng (ACTIVE)</option>
+              <option value="INACTIVE">Vô hiệu hóa (INACTIVE)</option>
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Lý do thay đổi <span className="required-mark">*</span></label>
+            <input
+              type="text"
+              placeholder="VD: Tạm ngưng chương trình nâng hạng quý 4"
+              value={statusForm.reason}
+              onChange={(e) => setStatusForm({ ...statusForm, reason: e.target.value })}
+              required
+            />
+          </div>
         </form>
       </Modal>
 

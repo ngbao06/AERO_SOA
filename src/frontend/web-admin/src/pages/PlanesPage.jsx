@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, RefreshCw, Trash2, Wrench } from 'lucide-react';
+import { Plus, RefreshCw, Trash2, Wrench, Edit } from 'lucide-react';
 import catalogApi from '../api/catalogApi';
 import DataTable from '../components/common/DataTable';
 import Badge from '../components/common/Badge';
@@ -7,6 +7,29 @@ import Modal from '../components/common/Modal';
 import ConfirmModal from '../components/common/ConfirmModal';
 import { useToastStore } from '../stores/useToastStore';
 import './CommonPage.css';
+
+const buildCabinLayout = (maxSeats) => {
+  const totalSeats = Number(maxSeats);
+  const totalRows = Math.ceil(totalSeats / 6);
+  const rows = [];
+  let currentSeats = 0;
+  for (let r = 1; r <= totalRows; r++) {
+    const isBusiness = r <= 4;
+    const rowSeats = [];
+    const cols = ['A', 'B', 'C', 'D', 'E', 'F'];
+    for (const col of cols) {
+      if (currentSeats < totalSeats) {
+        rowSeats.push({
+          number: `${r}${col}`,
+          cabinClass: isBusiness ? 'BUSINESS' : 'ECONOMY',
+        });
+        currentSeats++;
+      }
+    }
+    rows.push({ row: r, seats: rowSeats });
+  }
+  return { rows };
+};
 
 export default function PlanesPage() {
   const [planes, setPlanes] = useState([]);
@@ -77,10 +100,21 @@ export default function PlanesPage() {
   }, [loadData]);
 
   const handleOpenCreate = () => {
+    setSelectedPlane(null);
     setFormData({
       airlineId: airlines[0]?.id || '',
       registrationCode: '',
       maxSeats: 180,
+    });
+    setIsCreateModalOpen(true);
+  };
+
+  const handleOpenEdit = (plane) => {
+    setSelectedPlane(plane);
+    setFormData({
+      airlineId: plane.airlineId || airlines[0]?.id || '',
+      registrationCode: plane.registrationCode || '',
+      maxSeats: plane.maxSeats || 180,
     });
     setIsCreateModalOpen(true);
   };
@@ -98,40 +132,42 @@ export default function PlanesPage() {
 
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
-    setIsSubmitting(true);
-
-    // Auto-generate standard cabin layout according to maxSeats (Rows 1-4 Business, Rows 5+ Economy)
-    const totalRows = Math.ceil(Number(formData.maxSeats) / 6);
-    const rows = [];
-    let currentSeats = 0;
-    for (let r = 1; r <= totalRows; r++) {
-      const isBusiness = r <= 4;
-      const rowSeats = [];
-      const cols = ['A', 'B', 'C', 'D', 'E', 'F'];
-      for (const col of cols) {
-        if (currentSeats < Number(formData.maxSeats)) {
-          rowSeats.push({
-            number: `${r}${col}`,
-            cabinClass: isBusiness ? 'BUSINESS' : 'ECONOMY',
-          });
-          currentSeats++;
-        }
-      }
-      rows.push({ row: r, seats: rowSeats });
+    if (!formData.airlineId || !formData.registrationCode.trim()) {
+      showToast('Vui lòng nhập đầy đủ hãng hàng không và số hiệu đăng ký.', 'warning');
+      return;
     }
 
+    setIsSubmitting(true);
+    const maxSeatsNum = Number(formData.maxSeats);
+    const keepExistingLayout =
+      selectedPlane &&
+      Number(selectedPlane.maxSeats) === maxSeatsNum &&
+      selectedPlane.cabinLayout &&
+      typeof selectedPlane.cabinLayout === 'object' &&
+      Object.keys(selectedPlane.cabinLayout).length > 0;
+
+    const payload = {
+      airlineId: formData.airlineId,
+      registrationCode: formData.registrationCode.trim().toUpperCase(),
+      maxSeats: maxSeatsNum,
+      cabinLayout: keepExistingLayout ? selectedPlane.cabinLayout : buildCabinLayout(maxSeatsNum),
+    };
+
     try {
-      await catalogApi.createPlane({
-        airlineId: formData.airlineId,
-        registrationCode: formData.registrationCode,
-        maxSeats: Number(formData.maxSeats),
-        cabinLayout: { rows },
-      });
-      showToast('Đã thêm máy bay mới vào hệ thống!', 'success');
+      if (selectedPlane) {
+        await catalogApi.updatePlane(selectedPlane.id, payload);
+        showToast(`Đã cập nhật thông tin máy bay ${payload.registrationCode}!`, 'success');
+      } else {
+        await catalogApi.createPlane(payload);
+        showToast('Đã thêm máy bay mới vào hệ thống!', 'success');
+      }
       setIsCreateModalOpen(false);
       loadData();
     } catch (err) {
-      showToast(err.message || 'Không thể thêm máy bay mới.', 'error');
+      showToast(
+        err.message || (selectedPlane ? 'Không thể cập nhật thông tin máy bay.' : 'Không thể thêm máy bay mới.'),
+        'error'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -195,6 +231,14 @@ export default function PlanesPage() {
       align: 'right',
       render: (item) => (
         <div className="table-actions">
+          <button
+            type="button"
+            className="action-btn"
+            onClick={() => handleOpenEdit(item)}
+            title="Chỉnh sửa thông tin máy bay"
+          >
+            <Edit size={15} />
+          </button>
           <button
             type="button"
             className="action-btn action-primary"
@@ -269,12 +313,12 @@ export default function PlanesPage() {
       <Modal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        title="Thêm Máy Bay Vào Đội Bay"
+        title={selectedPlane ? `Chỉnh sửa máy bay ${selectedPlane.registrationCode}` : 'Thêm Máy Bay Vào Đội Bay'}
         footer={
           <>
             <button type="button" className="btn btn-secondary" onClick={() => setIsCreateModalOpen(false)}>Hủy</button>
             <button type="button" className="btn btn-primary" onClick={handleCreateSubmit} disabled={isSubmitting}>
-              {isSubmitting ? 'Đang lưu...' : 'Thêm máy bay'}
+              {isSubmitting ? 'Đang lưu...' : selectedPlane ? 'Lưu thay đổi' : 'Thêm máy bay'}
             </button>
           </>
         }

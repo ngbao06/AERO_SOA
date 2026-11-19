@@ -62,7 +62,7 @@ export default function UsersPage() {
 
   const handleOpenRole = (user) => {
     setSelectedUser(user);
-    setRoleValue(user.role === 'GATE_AGENT' ? 'GATE_AGENT' : 'PASSENGER');
+    setRoleValue('PASSENGER');
     setIsRoleModalOpen(true);
   };
 
@@ -140,8 +140,7 @@ export default function UsersPage() {
       header: 'Vai trò (RBAC)',
       render: (item) => {
         const isAdm = item.role === 'ADMIN';
-        const isGate = item.role === 'GATE_AGENT';
-        const variant = isAdm ? 'danger' : isGate ? 'info' : 'neutral';
+        const variant = isAdm ? 'danger' : 'neutral';
         return <Badge variant={variant} withDot>{item.role}</Badge>;
       },
     },
@@ -165,7 +164,8 @@ export default function UsersPage() {
             type="button"
             className="action-btn action-primary"
             onClick={() => handleOpenRole(item)}
-            title="Phân quyền (ADMIN / GATE_AGENT / PASSENGER)"
+            title="Cập nhật vai trò người dùng (PASSENGER)"
+            disabled={item.role === 'ADMIN'}
           >
             <Shield size={15} />
           </button>
@@ -194,8 +194,8 @@ export default function UsersPage() {
     <div className="page-container">
       <div className="page-header">
         <div className="page-header-text">
-          <h2 className="page-main-title">Quản Lý Người Dùng & Phân Quyền (RBAC)</h2>
-          <p className="page-description">Quản lý tài khoản hành khách, nhân viên cổng (Gate Agent) và cấp quyền quản trị</p>
+          <h2 className="page-main-title">Quản Lý Người Dùng &amp; Phân Quyền (RBAC)</h2>
+          <p className="page-description">Quản lý tài khoản hành khách và quản trị viên hệ thống</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-secondary" onClick={loadUsers} disabled={isLoading}>
@@ -218,7 +218,6 @@ export default function UsersPage() {
           <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
             <option value="">Tất cả vai trò (Role)</option>
             <option value="PASSENGER">PASSENGER (Hành khách)</option>
-            <option value="GATE_AGENT">GATE_AGENT (Nhân viên cổng)</option>
             <option value="ADMIN">ADMIN (Quản trị viên)</option>
           </select>
         </div>
@@ -263,10 +262,9 @@ export default function UsersPage() {
             <label className="form-label">Vai trò RBAC</label>
             <select value={roleValue} onChange={(e) => setRoleValue(e.target.value)}>
               <option value="PASSENGER">PASSENGER — Hành khách mua vé</option>
-              <option value="GATE_AGENT">GATE_AGENT — Nhân viên soát vé & Nâng hạng tại quầy</option>
             </select>
             <span className="form-hint">
-              * Khi thay đổi role, token tiếp theo của user qua Gateway sẽ mang claim role mới.
+              * Hệ thống chỉ vận hành 2 vai trò PASSENGER và ADMIN. Tài khoản ADMIN được cấp trực tiếp trong cơ sở dữ liệu; thao tác này đặt lại quyền người dùng về PASSENGER.
             </span>
           </div>
         </form>
