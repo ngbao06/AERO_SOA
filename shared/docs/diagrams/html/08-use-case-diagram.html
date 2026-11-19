@@ -117,7 +117,7 @@
       <p class="subtitle">Mô hình hóa 4 nhóm Actor tương tác với 6 cụm Use Case phân theo Bounded Context của hệ thống đặt vé và khách hàng thân thiết AERO_SOA, kèm các quan hệ <code>&laquo;include&raquo;</code> và <code>&laquo;extend&raquo;</code> chuẩn nghiệp vụ.</p>
     </div>
     <div class="meta">
-      <div>Actors: Passenger · Gate Agent · Admin · External</div>
+      <div>Actors: Passenger · Operations Admin · External</div>
       <div>Use Case Clusters: 6 Bounded Contexts</div>
       <div>Profile: aero-web-client</div>
     </div>
@@ -126,7 +126,7 @@
   <div class="diagram-container">
     <svg viewBox="0 0 1320 790" role="img" aria-labelledby="uc-title uc-desc">
       <title id="uc-title">Use Case Diagram — Hệ thống AERO_SOA</title>
-      <desc id="uc-desc">Sơ đồ Use Case mô tả 4 Actor (Passenger/Guest, Gate Agent, System Admin, External Gateways) tương tác với 6 cụm chức năng chính trong ranh giới hệ thống AERO_SOA.</desc>
+      <desc id="uc-desc">Sơ đồ Use Case mô tả các Actor (Passenger/Guest, Operations Admin, System Admin, External Gateways) tương tác với 6 cụm chức năng chính trong ranh giới hệ thống AERO_SOA.</desc>
       <defs>
         <marker id="arrow-muted" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
           <polygon points="0 0, 8 3, 0 6" fill="#52606d"/>
@@ -159,7 +159,7 @@
       <!-- To UC5 (Loyalty & Voucher Wallet, right column x=680, y=350) -->
       <path d="M 196 180 H 644 Q 652 180 652 188 V 342 Q 652 350 660 350 H 680" fill="none" stroke="#07509e" stroke-width="1.3" marker-end="url(#arrow-link)"/>
 
-      <!-- Actor 2: Gate Agent (right edge x=196, y=540..640) -> UC3 Gate Check & Upgrade (x=270, y=590) -->
+      <!-- Actor 2: Operations Admin (right edge x=196, y=540..640) -> UC3 Boarding Check & Upgrade (x=270, y=590) -->
       <line x1="196" y1="590" x2="270" y2="590" stroke="#07509e" stroke-width="1.5" marker-end="url(#arrow-link)"/>
 
       <!-- Actor 3: System Admin (left edge x=1124, y=140..250) -> Right column UC clusters (right edge x=1050) -->
@@ -203,10 +203,10 @@
       <text x="38" y="224" font-size="10.5" fill="#52606d">  thanh toán, hoàn tiền,</text>
       <text x="38" y="240" font-size="10.5" fill="#52606d">  đổi điểm &amp; quản lý hồ sơ</text>
 
-      <!-- Actor 2: Gate Agent -->
+      <!-- Actor 2: Operations Admin -->
       <rect x="24" y="530" width="172" height="112" rx="8" fill="#edf2f7" stroke="#07509e" stroke-width="1.4"/>
       <text x="38" y="552" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" letter-spacing="0.08em" fill="#07509e">AIRPORT STAFF ACTOR</text>
-      <text x="38" y="572" font-family="'Plus Jakarta Sans', sans-serif" font-size="13.5" font-weight="700" fill="#1c2430">Gate Agent</text>
+      <text x="38" y="572" font-family="'Plus Jakarta Sans', sans-serif" font-size="13.5" font-weight="700" fill="#1c2430">Operations Admin</text>
       <text x="38" y="592" font-size="10.5" fill="#52606d">• Quét QR / Kiểm tra PNR</text>
       <text x="38" y="608" font-size="10.5" fill="#52606d">• Xác thực CCCD/Passport</text>
       <text x="38" y="624" font-size="10.5" fill="#52606d">• Nâng hạng ghế tại cổng</text>
@@ -331,7 +331,7 @@
       <p>Khách vãng lai được tìm chuyến bay và tra cứu mã PNR công khai. Khi đặt vé, thanh toán hoặc đổi điểm Loyalty, API Gateway bắt buộc xác thực JWT (Role <code>PASSENGER</code>).</p>
     </div>
     <div class="note-card">
-      <h3>2. Gate Agent (Nhân viên cổng)</h3>
+      <h3>2. Operations Admin (Nhân viên vận hành)</h3>
       <p>Thực hiện xác thực vé điện tử qua mã PNR/QR (<code>POST /api/v1/tickets/:id/verify</code>) và nâng hạng ghế trực tiếp tại sân bay (<code>POST /api/v1/tickets/:id/upgrade</code>).</p>
     </div>
     <div class="note-card">

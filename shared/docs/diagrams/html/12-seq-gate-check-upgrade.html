@@ -114,7 +114,7 @@
     <div>
       <div class="eyebrow">AERO_SOA · PHASE 4 · SEQUENCE DIAGRAM (GATE CHECK-IN &amp; SEAT UPGRADE)</div>
       <h1>12 — Sequence Diagram: Xác Thực Vé PNR/QR &amp; Nâng Hạng Ghế Tại Cổng (Gate Ops)</h1>
-      <p class="subtitle">Mô tả quy trình nghiệp vụ của <strong>Gate Agent</strong> tại sân bay: quét QR / tra cứu PNR, giải mã AES-GCM để đối chiếu giấy tờ tuỳ thân (CCCD/Passport), và thực hiện nâng hạng ghế trực tiếp sang khoang Thương gia (<code>BUSINESS</code>) với khoá Redis chống xung đột.</p>
+      <p class="subtitle">Mô tả quy trình nghiệp vụ của <strong>Operations Admin</strong> tại sân bay: quét QR / tra cứu PNR, giải mã AES-GCM để đối chiếu giấy tờ tuỳ thân (CCCD/Passport), và thực hiện nâng hạng ghế trực tiếp sang khoang Thương gia (<code>BUSINESS</code>) với khoá Redis chống xung đột.</p>
     </div>
     <div class="meta">
       <div>Lifelines: 5 · Messages: 11 · Fragment: 1 ALT</div>
@@ -126,7 +126,7 @@
   <div class="diagram-container">
     <svg viewBox="0 0 1320 790" role="img" aria-labelledby="seq12-title seq12-desc">
       <title id="seq12-title">Sequence Diagram — Kiểm tra Vé PNR/QR &amp; Nâng hạng Ghế tại Cổng</title>
-      <desc id="seq12-desc">Biểu đồ tuần tự 5 lifeline mô tả thao tác của nhân viên cổng bay (Gate Agent) xác thực vé điện tử qua mã PNR/QR và nâng hạng ghế với khoá Redis + Optimistic Locking.</desc>
+      <desc id="seq12-desc">Biểu đồ tuần tự 5 lifeline mô tả thao tác của nhân viên vận hành được phân quyền ADMIN khi xác thực vé điện tử qua mã PNR/QR và nâng hạng ghế với khoá Redis + Optimistic Locking.</desc>
       <defs>
         <marker id="arrow-sync" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
           <polygon points="0 0, 8 3, 0 6" fill="#07509e"/>
@@ -163,7 +163,7 @@
       <!-- ========================================================= -->
       <!-- ACTIVATION BARS -->
       <!-- ========================================================= -->
-      <!-- Gate Agent -->
+      <!-- Operations Admin -->
       <rect x="126" y="108" width="8" height="584" fill="rgba(28, 36, 48, 0.07)" stroke="#52606d" stroke-width="0.8"/>
       <!-- API Gateway -->
       <rect x="391" y="116" width="8" height="188" fill="rgba(28, 36, 48, 0.07)" stroke="#52606d" stroke-width="0.8"/>
@@ -181,13 +181,13 @@
       <!-- MESSAGES (11 Horizontal Arrows) -->
       <!-- ========================================================= -->
 
-      <!-- Msg 1: Gate Agent -> API Gateway (POST /api/v1/tickets/{id}/verify) -->
+      <!-- Msg 1: Operations Admin -> API Gateway (POST /api/v1/tickets/{id}/verify) -->
       <line x1="134" y1="124" x2="391" y2="124" stroke="#07509e" stroke-width="1.4" marker-end="url(#arrow-sync)"/>
       <text x="262" y="117" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="500" fill="#1c2430">1. POST /api/v1/tickets/{id}/verify (pnrCode, qrSignature, identityDoc)</text>
 
-      <!-- Msg 2: API Gateway -> TicketService (Forward with X-User-Roles: GATE_AGENT) -->
+      <!-- Msg 2: API Gateway -> TicketService (Forward with X-User-Roles: ADMIN) -->
       <line x1="399" y1="156" x2="656" y2="156" stroke="#07509e" stroke-width="1.4" marker-end="url(#arrow-sync)"/>
-      <text x="527" y="149" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#07509e">2. auth_request OK &rarr; forward X-User-Roles: GATE_AGENT</text>
+      <text x="527" y="149" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#07509e">2. auth_request OK &rarr; forward X-User-Roles: ADMIN</text>
 
       <!-- Msg 3: TicketService -> PostgreSQL (Load Ticket & Booking by ID/PNR) -->
       <line x1="664" y1="192" x2="1186" y2="192" stroke="#07509e" stroke-width="1.3" marker-end="url(#arrow-sync)"/>
@@ -200,11 +200,11 @@
       <!-- Self-Note on TicketService: Decrypt AES-GCM & Verify QR HMAC -->
       <text x="672" y="262" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#c8430e">SensitiveDataEncryptionService.decrypt() + TicketQrCodeService.verify()</text>
 
-      <!-- Msg 5: TicketService -> Gate Agent (200 OK Verified) -->
+      <!-- Msg 5: TicketService -> Operations Admin (200 OK Verified) -->
       <line x1="656" y1="292" x2="134" y2="292" stroke="#52606d" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-return)"/>
       <text x="395" y="285" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">5. 200 OK (valid=true, passengerFullName, currentSeat=12A ECONOMY)</text>
 
-      <!-- Msg 6: Gate Agent -> TicketService (POST /api/v1/tickets/{id}/upgrade) -->
+      <!-- Msg 6: Operations Admin -> TicketService (POST /api/v1/tickets/{id}/upgrade) -->
       <line x1="134" y1="364" x2="656" y2="364" stroke="#07509e" stroke-width="1.4" marker-end="url(#arrow-sync)"/>
       <text x="395" y="357" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="500" fill="#1c2430">6. POST /api/v1/tickets/{id}/upgrade (targetSeatId, targetClass=BUSINESS)</text>
 
@@ -221,12 +221,12 @@
       <line x1="1186" y1="524" x2="664" y2="524" stroke="#52606d" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-return)"/>
       <text x="925" y="517" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">9. Committed (seat=02A BUSINESS, new qrCodePayload)</text>
 
-      <!-- Msg 10 (HEADLINE SUCCESS — Solid Coral): TicketService -> Gate Agent -->
+      <!-- Msg 10 (HEADLINE SUCCESS — Solid Coral): TicketService -> Operations Admin -->
       <line x1="656" y1="572" x2="134" y2="572" stroke="#c8430e" stroke-width="2" marker-end="url(#arrow-accent)"/>
       <text x="395" y="564" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">10. 200 OK Upgraded Boarding Pass (Seat 02A BUSINESS + New QR Code)</text>
 
       <!-- Inside ALT Region 2: Seat Conflict -->
-      <!-- Msg 11: TicketService -> Gate Agent (409 SEAT_NOT_AVAILABLE) -->
+      <!-- Msg 11: TicketService -> Operations Admin (409 SEAT_NOT_AVAILABLE) -->
       <line x1="656" y1="664" x2="134" y2="664" stroke="#52606d" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-return)"/>
       <text x="395" y="657" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">11. 409 Conflict (error_code = SEAT_LOCKED_OR_BOOKED, keep Seat 12A)</text>
 
@@ -235,7 +235,7 @@
       <!-- ========================================================= -->
       <rect x="40" y="24" width="180" height="60" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
       <text x="130" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#07509e">AIRPORT STAFF</text>
-      <text x="130" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1c2430">Gate Agent</text>
+      <text x="130" y="64" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1c2430">Operations Admin</text>
 
       <rect x="300" y="24" width="190" height="60" rx="6" fill="#edf2f7" stroke="#1c2430" stroke-width="1.4"/>
       <text x="395" y="45" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" fill="#334e68">NGINX · :80</text>
@@ -270,7 +270,7 @@
   <div class="footer-notes">
     <div class="note-card">
       <h3>1. Bảo mật Dữ liệu Hành khách</h3>
-      <p>Số CCCD/Passport trong bảng <code>tickets</code> luôn được mã hóa AES-GCM (<code>SensitiveDataEncryptionService</code>) khi lưu trữ và chỉ giải mã trong bộ nhớ khi Gate Agent đối chiếu.</p>
+      <p>Số CCCD/Passport trong bảng <code>tickets</code> luôn được mã hóa AES-GCM (<code>SensitiveDataEncryptionService</code>) khi lưu trữ và chỉ giải mã trong bộ nhớ khi Operations Admin đối chiếu.</p>
     </div>
     <div class="note-card">
       <h3>2. Chữ ký QR Vé Điện tử</h3>
@@ -282,7 +282,7 @@
     </div>
     <div class="note-card">
       <h3>4. Chống Tranh chấp Ghế</h3>
-      <p>Ngay cả thao tác nâng hạng của Gate Agent cũng phải đi qua <code>SeatLockManager.tryAcquire</code> và kiểm tra <code>@Version</code> để không ghi đè lên ghế đang được hành khách khác giữ.</p>
+      <p>Ngay cả thao tác nâng hạng của Operations Admin cũng phải đi qua <code>SeatLockManager.tryAcquire</code> và kiểm tra <code>@Version</code> để không ghi đè lên ghế đang được hành khách khác giữ.</p>
     </div>
   </div>
 </div>

@@ -253,7 +253,9 @@ Compensation phải idempotent. Nếu một compensation thất bại, retry ri�
 Nhận `PaymentFailed` -> đánh dấu Saga `COMPENSATING` -> restore voucher -> release seat -> Booking `PAYMENT_FAILED`. Policy Booking hiện tại giữ `PAYMENT_FAILED` để bảo toàn nguyên nhân; không tự động chuyển tiếp `CANCELLED`. `compensationState` phân biệt đang xử lý, hoàn tất hoặc cần `MANUAL_REVIEW`. Chỉ phát cancellation notification sau khi compensation hoàn tất hoặc chuyển `MANUAL_REVIEW`.
 
 ### 7.4 Xuất vé thất bại sau khi đã thu tiền
-Nhận `TicketIssuanceFailed` -> giữ state `COMPENSATING_PAYMENT` -> phát refund -> chờ `RefundCompleted`/`RefundFailed` -> void ticket nếu cần -> restore voucher -> release seat. Nếu refund chưa xác nhận, giữ `MANUAL_REVIEW`; không báo khách đã hoàn tiền chỉ dựa trên command đã gửi.
+Nhận `TicketIssuanceFailed` -> giữ state `COMPENSATING_PAYMENT` -> phát `RefundPaymentCommand` -> chờ `PaymentRefunded`/`PaymentRefundFailed` (canonical) -> void ticket nếu cần -> restore voucher -> release seat. Nếu refund chưa xác nhận, giữ `MANUAL_REVIEW`; không báo khách đã hoàn tiền chỉ dựa trên command đã gửi.
+
+> **Ghi chú tương thích (Deprecated aliases):** `RefundCompleted` và `RefundFailed` chỉ còn được giữ ở Booking/Analytics consumer như alias tương thích ngược tạm thời trong giai đoạn chuyển đổi (dự kiến gỡ bỏ ở major version tiếp theo); producer mới bắt buộc phát `PaymentRefunded` / `PaymentRefundFailed`.
 
 ### 7.5 Flight chuyển DEPARTED giữa các bước
 Mọi command mutation seat/ticket phải kiểm tra flight status tại thời điểm commit. Nếu đã `DEPARTED`, từ chối lock/issue/cancel/upgrade theo FR-CAT-05 và đưa Saga vào compensation phù hợp. Event `FlightDeparted` phải được xử lý idempotent để khóa các seat/ticket chưa sử dụng một lần duy nhất.
@@ -285,7 +287,9 @@ Mọi command mutation seat/ticket phải kiểm tra flight status tại thời 
 | `ApplyVoucherCommand` | Command | Orchestrator -> Loyalty |
 | `VoucherApplied` / `VoucherApplyFailed` | Event | Loyalty -> Orchestrator |
 | `InitiatePaymentCommand` | Command | Orchestrator -> Payment |
+| `PaymentInitiated` | Event | Payment -> Orchestrator |
 | `PaymentCompleted` / `PaymentFailed` / `PaymentExpired` | Event | Payment -> Orchestrator |
+| `PaymentRefunded` / `PaymentRefundFailed` | Event | Payment -> Orchestrator, Analytics |
 | `IssueTicketsCommand` | Command | Orchestrator -> Booking |
 | `TicketIssued` / `TicketIssuanceFailed` | Event | Booking -> Notification, Analytics, Orchestrator |
 | `RestoreVoucherCommand` | Compensation | Orchestrator -> Loyalty |
@@ -308,11 +312,11 @@ Event có envelope hợp lệ nhưng `eventType` ngoài danh sách hỗ trợ ph
 
 Nghiệm thu history Booking: ghi `STARTED` trước `SEATS_LOCKED`, sau đó các bước thành công đúng thứ tự tới `CONFIRMED`; nhánh không voucher bỏ qua `VOUCHER_APPLIED`. Không yêu cầu persist riêng từng state trung gian. Transaction xuất vé được giữ nguyên; history `PAYMENT_COMPLETED`, `TICKET_ISSUED`, `CONFIRMED` được ghi sau commit cùng state cuối. Replay/reconciliation không thêm lại bước thành công đã ghi.
 
-Topology chuẩn dùng `aero.saga.commands` và `aero.saga.events`, bao gồm DLX của Notification retry queues. Đợt sửa này chỉ hỗ trợ database/broker dev mới, không reset volume cũ hoặc sửa Flyway history đã triển khai. Partial index vé do init SQL tạo; bỏ migration V3 drop/recreate index dư thừa. Consumer Booking kiểm tra đầy đủ envelope, bắt buộc `causationId` theo mục 1; Payment producer chưa đáp ứng vẫn là blocker tích hợp riêng.
+Topology chuẩn dùng `aero.saga.commands` và `aero.saga.events`, bao gồm DLX của Notification retry queues. Partial index vé do init SQL tạo; bỏ migration V3 drop/recreate index dư thừa. Consumer Booking kiểm tra đầy đủ envelope, bắt buộc `causationId` và khớp chặt `sagaId` với Booking đã lưu.
 
 Scheduler `booking.saga.expiry.fixed-delay-ms` (mặc định 10000 ms), `booking.saga.expiry.batch-size` (100) lấy batch `PENDING_PAYMENT` quá `expiresAt`, sắp theo `expiresAt`, `id`. Mỗi booking có transaction riêng, chỉ instance thắng cập nhật có điều kiện pending + quá hạn mới ghi compensation Outbox. TTL giữ 300 giây theo cấu hình lock hiện có; scheduler dùng `expiresAt` đã lưu, không tính lại TTL.
 
-**Giới hạn tích hợp hiện tại:** Payment chưa có consumer `InitiatePaymentCommand`/`CancelPaymentCommand`/`RefundPaymentCommand`; REST cancel/refund chưa phát `RefundCompleted`/`RefundFailed`. Payment Outbox hiện gán `sagaId = bookingId`, khác Saga ID Booking, nên các event đó vẫn bị từ chối cho đến khi producer sửa đúng contract. Các thay đổi này chỉ trong Booking, không tuyên bố đã hoàn tất payment/refund end-to-end. Flight publisher vẫn là TODO; không tạo alias `SeatReleased`/`VoucherReleased` hoặc giả lập xác nhận hoàn tiền.
+**Trạng thái tích hợp hiện tại:** Payment Service đã triển khai đầy đủ consumer `InitiatePaymentCommand`/`CancelPaymentCommand`/`RefundPaymentCommand`, resolve và gắn `sagaId` authoritative từ Booking Service vào `PaymentInitiated`, `PaymentCompleted`, `PaymentFailed`, `PaymentExpired`, `PaymentRefunded` và `PaymentRefundFailed` (với `RefundCompleted`/`RefundFailed` chỉ giữ lại ở consumer như alias deprecated trong giai đoạn chuyển đổi). Flight Catalog Outbox đã phát `FlightStatusChanged` và `FlightDeparted` đúng `previous_status`; không tạo alias `SeatReleased`/`VoucherReleased` hoặc giả lập xác nhận hoàn tiền.
 
 ## 9. Recovery, retry và DLQ
 

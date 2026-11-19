@@ -30,8 +30,7 @@ Tài liệu này đặc tả đầy đủ các yêu cầu chức năng và phi c
 AERO_SOA là một nền tảng thương mại điện tử chuyên biệt cho ngành hàng không, được xây dựng dưới dạng ứng dụng web đáp ứng đa thiết bị (Responsive Web — Desktop, Tablet, Mobile Web), cho phép:
 
 - Hành khách tìm kiếm chuyến bay, đặt vé, thanh toán trực tuyến, quản lý vé điện tử và tích lũy/sử dụng điểm thưởng trong chương trình khách hàng thân thiết.
-- Nhân viên cổng khởi hành (Gate Agent) thực hiện quét vé, xác minh hành khách và xử lý nâng hạng vé tại quầy trước giờ bay.
-- Quản trị viên hệ thống quản lý toàn bộ danh mục hạ tầng hàng không (sân bay, hãng bay, máy bay, chuyến bay), cấu hình chương trình khách hàng thân thiết, phát hành voucher và theo dõi các báo cáo vận hành/kinh doanh theo thời gian thực.
+- Quản trị viên hệ thống quản lý toàn bộ danh mục hạ tầng hàng không (sân bay, hãng bay, máy bay, chuyến bay), cấu hình chương trình khách hàng thân thiết, phát hành voucher, xác minh/nâng hạng vé và theo dõi các báo cáo vận hành/kinh doanh theo thời gian thực.
 
 Hệ thống được thiết kế theo kiến trúc **Microservices kết hợp Domain-Driven Design (DDD)**, đảm bảo khả năng mở rộng độc lập theo từng miền nghiệp vụ (bounded context), toàn vẹn dữ liệu trong các giao dịch phân tán thông qua **Saga Pattern**, và tối ưu hiệu năng đọc/ghi thông qua **CQRS** cùng chiến lược **Polyglot Persistence** (PostgreSQL, MongoDB, Redis).
 
@@ -63,13 +62,9 @@ Phần còn lại của tài liệu được tổ chức như sau: **Mục 2** t
 
 Là người dùng cuối, sử dụng hệ thống để tìm kiếm và đặt vé máy bay. Hành khách có thể đăng ký tài khoản qua email/mật khẩu hoặc Google OAuth2, tìm kiếm chuyến bay theo tiêu chí (điểm đi, điểm đến, ngày bay), chọn ghế ngồi, thanh toán, nhận vé điện tử, quản lý hồ sơ cá nhân và theo dõi điểm thưởng/hạng thành viên trong chương trình khách hàng thân thiết. Hành khách chỉ có quyền thao tác trên dữ liệu thuộc sở hữu của chính mình.
 
-#### 1.5.2 Nhân viên cổng khởi hành (Gate Agent)
+#### 1.5.2 Quản trị viên hệ thống (Admin)
 
-Là nhân viên vận hành tại sân bay, có trách nhiệm xác minh vé hành khách trước giờ khởi hành thông qua việc quét mã QR/PNR trên vé điện tử. Gate Agent có thẩm quyền xử lý yêu cầu nâng hạng ghế (từ Phổ thông lên Thương gia) khi hành khách đủ điều kiện (hạng thành viên Gold/Diamond hoặc trả phụ phí tại quầy). Gate Agent không có quyền chỉnh sửa thông tin chuyến bay, giá vé hay dữ liệu tài chính.
-
-#### 1.5.3 Quản trị viên hệ thống (Admin)
-
-Có thẩm quyền cao nhất trong hệ thống, chịu trách nhiệm quản lý toàn bộ danh mục hạ tầng hàng không (sân bay, hãng bay, máy bay, chuyến bay), cấu hình quy tắc thăng hạng thành viên, tạo và phát hành voucher, quản lý tài khoản người dùng (bao gồm Gate Agent), và truy cập các báo cáo/dashboard phân tích kinh doanh. Admin thao tác thông qua giao diện quản trị riêng biệt với các quyền hạn được kiểm soát chặt chẽ theo RBAC.
+Có thẩm quyền cao nhất trong hệ thống, chịu trách nhiệm quản lý toàn bộ danh mục hạ tầng hàng không (sân bay, hãng bay, máy bay, chuyến bay), cấu hình quy tắc thăng hạng thành viên, tạo và phát hành voucher, quản lý tài khoản người dùng, xác minh/nâng hạng vé và truy cập các báo cáo/dashboard phân tích kinh doanh. Admin thao tác thông qua giao diện quản trị riêng biệt với các quyền hạn được kiểm soát chặt chẽ theo RBAC.
 
 ---
 
@@ -167,7 +162,7 @@ Mỗi yêu cầu chức năng được đánh mã theo định dạng `FR-<Modul
 
 **FR-AUTH-05 — Phân quyền RBAC**
 
-- *Business Rules:* Hệ thống định nghĩa ba vai trò cố định (PASSENGER, GATE_AGENT, ADMIN) với tập quyền (permission) riêng biệt; mỗi request đến API Gateway được kiểm tra vai trò trước khi định tuyến đến service đích; Admin có thể gán/thu hồi vai trò Gate Agent cho tài khoản nhân viên.
+- *Business Rules:* Hệ thống định nghĩa hai vai trò cố định (PASSENGER, ADMIN) với tập quyền (permission) riêng biệt; mỗi request đến API Gateway được kiểm tra vai trò trước khi định tuyến đến service đích.
 
 ### 3.2 Module Flight & Hạ tầng hàng không (Catalog)
 
@@ -196,7 +191,7 @@ Mỗi yêu cầu chức năng được đánh mã theo định dạng `FR-<Modul
 
 **FR-CAT-05 — Quy tắc khóa dữ liệu khi chuyến bay khởi hành**
 
-- *Business Rules:* Khi trạng thái chuyến bay chuyển sang `DEPARTED` (do hệ thống tự động theo giờ khởi hành thực tế hoặc do Gate Agent xác nhận), hệ thống **tự động khóa toàn bộ ghế và vé còn ở trạng thái chưa sử dụng** của chuyến bay đó — không cho phép đặt mới, hủy, hoặc nâng hạng sau thời điểm này. Đây là một domain event (`FlightDeparted`) được phát ra để Booking & Seat Service lắng nghe và thực thi khóa.
+- *Business Rules:* Khi trạng thái chuyến bay chuyển sang `DEPARTED` (do hệ thống tự động theo giờ khởi hành thực tế hoặc do Admin xác nhận), hệ thống **tự động khóa toàn bộ ghế và vé còn ở trạng thái chưa sử dụng** của chuyến bay đó — không cho phép đặt mới, hủy, hoặc nâng hạng sau thời điểm này. Đây là một domain event (`FlightDeparted`) được phát ra để Booking & Seat Service lắng nghe và thực thi khóa.
 
 ### 3.3 Module Booking, Seats & Tickets (Chống Overbooking)
 
@@ -282,7 +277,7 @@ Mỗi yêu cầu chức năng được đánh mã theo định dạng `FR-<Modul
 
 - *Business Rules:* Điểm dặm bay **không được phép âm** trong bất kỳ trường hợp nào — mọi thao tác trừ điểm phải kiểm tra số dư trước khi thực hiện trong cùng một giao dịch cục bộ. Nếu giao dịch đặt vé thất bại sau khi điểm đã bị trừ (ví dụ dùng điểm đổi voucher rồi thanh toán thất bại), hệ thống thực hiện **Loyalty Refund** như một hành động bồi hoàn (compensating transaction) trong Saga.
 
-### 3.6 Module Gate Agent (Upgrade Vé tại cửa)
+### 3.6 Module Xác minh & Nâng hạng Vé (Admin)
 
 **FR-GATE-01 — Quét vé xác minh**
 

@@ -66,7 +66,7 @@ Scope phải thể hiện bounded context, ứng dụng hoặc phần dùng chun
 | `identity` | `identity-notification-service` |
 | `analytics` | `analytics-reporting-service` |
 | `web-client` | Frontend khách hàng |
-| `web-admin` | Frontend quản trị và Gate Agent |
+| `web-admin` | Frontend quản trị và vận hành sân bay (`ADMIN`) |
 | `contracts` | `shared/contracts` và schema version |
 | `docs` | Tài liệu trong `shared/docs` |
 | `infra` | Docker, Nginx, RabbitMQ, database bootstrap |

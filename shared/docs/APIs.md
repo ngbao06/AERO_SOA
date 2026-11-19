@@ -36,8 +36,7 @@ Gateway phải xóa hoặc ghi đè các header `X-User-Id`, `X-User-Roles`, `X-
 | --- | --- | --- |
 | Public | Không có `Authorization` | Đăng ký, đăng nhập, tìm kiếm chuyến bay, xem catalog public |
 | Passenger | `Authorization: Bearer <access_token>` | Dữ liệu và thao tác của chính user |
-| Gate Agent | Bearer token với role `GATE_AGENT` | Quét vé, xử lý upgrade tại gate |
-| Admin | Bearer token với role `ADMIN` | Quản trị catalog, user, voucher, tier rule, reports |
+| Admin | Bearer token với role `ADMIN` | Quản trị catalog, user, voucher, tier rule, reports, xác minh & nâng hạng vé |
 | Internal | mTLS/service credential + `X-Internal-Service` | Chỉ service được cấp quyền, không qua public Gateway |
 
 Access token có thời hạn 15 phút; refresh token có thời hạn 7 ngày. Gateway phải trả `401` khi token thiếu, sai chữ ký, hết hạn hoặc bị blacklist; trả `403` khi token hợp lệ nhưng không đủ role.
@@ -339,7 +338,7 @@ Response `200`: dùng đúng token response ở mục 3.3. Google user mới đ�
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/users` | `ADMIN` | List/filter user theo email, role, status |
 | `GET` | `/api/v1/users/{userId}` | `ADMIN` | Xem user |
-| `PATCH` | `/api/v1/users/{userId}/role` | `ADMIN` | Gán `PASSENGER`, `GATE_AGENT` hoặc `ADMIN` theo policy |
+| `PATCH` | `/api/v1/users/{userId}/role` | `ADMIN` | Gán vai trò `PASSENGER` theo policy (không cho phép tự gán `ADMIN`) |
 | `PATCH` | `/api/v1/users/{userId}/status` | `ADMIN` | Suspend/activate/inactivate |
 | `DELETE` | `/api/v1/users/{userId}` | `ADMIN` | Soft delete user |
 
@@ -941,28 +940,38 @@ Response `201`:
 | `POST` | `/api/v1/bookings/{bookingId}/cancel` | Owner/Admin | Chỉ trước `DEPARTED`; kích hoạt compensation |
 | `GET` | `/api/v1/bookings/{bookingId}/status` | Owner/Admin | Trạng thái Saga/booking đã chuẩn hóa |
 
-### 5.4 Ticket và gate upgrade
+### 5.4 Ticket và boarding operations
 
 | Method | Path | Auth | Mục đích |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/tickets` | Bearer | Ticket của passenger hiện tại |
-| `GET` | `/api/v1/tickets/{ticketId}` | Owner/Gate/Admin | Chi tiết e-ticket |
-| `GET` | `/api/v1/tickets/pnr/{pnrCode}` | `GATE_AGENT`/`ADMIN` | Tra cứu để làm thủ tục |
-| `POST` | `/api/v1/tickets/verify` | `GATE_AGENT`/`ADMIN` | Verify PNR/QR, flight và boarding cutoff |
-| `POST` | `/api/v1/tickets/{ticketId}/upgrade` | `GATE_AGENT`/`ADMIN` | Upgrade Economy -> Business |
-| `POST` | `/api/v1/tickets/{ticketId}/use` | `GATE_AGENT`/`ADMIN` | Đánh dấu ticket `USED` sau boarding |
+| `GET` | `/api/v1/tickets/{ticketId}` | Owner/`ADMIN` | Chi tiết e-ticket |
+| `GET` | `/api/v1/tickets/pnr/{pnrCode}` | Owner/`ADMIN` | Tra cứu để làm thủ tục |
+| `POST` | `/api/v1/tickets/verify` | `ADMIN` | Verify PNR/QR, flight và boarding cutoff |
+| `POST` | `/api/v1/tickets/{ticketId}/upgrade` | `ADMIN` | Upgrade Economy -> Business |
+| `POST` | `/api/v1/tickets/{ticketId}/use` | `ADMIN` | Đánh dấu ticket `USED` sau boarding |
 
 Upgrade request:
 
 ```json
 {
   "targetCabinClass": "BUSINESS",
-  "paymentReference": "provider-reference-or-null",
-  "reason": "LOYALTY_BENEFIT"
+  "paymentReference": "VNPAY-UPGRADE-123456",
+  "reason": "PAID_UPGRADE"
 }
 ```
 
-`paymentReference` không thay thế payment API; giá phụ phí được server tính hoặc xác minh. Không cho upgrade sau `DEPARTED`; ghế Business phải được lock atomically.
+`reason` chỉ là ghi chú audit từ client và không thể miễn kiểm tra payment. Khi phụ phí do server tính lớn hơn 0, `paymentReference` là bắt buộc và Payment Service phải xác nhận giao dịch `COMPLETED`, đúng booking, owner, tiền tệ và đúng chính xác số tiền phụ phí; reference đã dùng không được tái sử dụng. Không cho upgrade sau `DEPARTED`; ghế Business phải được lock atomically.
+
+### 5.5 Internal Booking API
+
+Các endpoint sau chỉ được gọi trực tiếp trong service network, bị API Gateway chặn và bắt buộc có `X-Internal-Service` + `X-Internal-Secret`:
+
+| Method | Path | Consumer | Mục đích |
+| --- | --- | --- | --- |
+| `GET` | `/internal/v1/flights/{flightId}/confirmed-bookings` | Flight Catalog | Kiểm tra flight có booking `CONFIRMED` trước thay đổi phá hủy |
+| `GET` | `/internal/v1/flights/{flightId}/affected-passengers` | Identity & Notification | Lấy danh sách owner của booking `CONFIRMED` để gửi thông báo |
+| `GET` | `/internal/v1/bookings/{bookingId}` | Payment, Identity & Notification | Lấy booking/owner authoritative theo đúng database ownership |
 
 ## 6. Payment API
 
@@ -1009,6 +1018,10 @@ Repeated request với cùng key và cùng fingerprint trả lại kết quả g
 | `POST` | `/api/v1/payments/providers/{provider}/callback` | Provider signature | Webhook/IPN, không dùng user JWT |
 
 Callback phải verify chữ ký provider, deduplicate theo provider transaction ID và phát `PaymentCompleted` hoặc `PaymentFailed`. Client không được gọi callback giả lập.
+
+### 6.3 Internal Payment verification
+
+`GET /api/v1/internal/payments/verify-reference/{reference}` chỉ dành cho service network, bị API Gateway chặn và bắt buộc `X-Internal-Service` + `X-Internal-Secret`. Booking & Seat dùng response authoritative (`paymentId`, `bookingId`, `userId`, `amount`, `currency`, `status`, `method`, `providerTransactionId`) để xác minh payment nâng hạng; client public không được gọi endpoint này.
 
 Refund request:
 
@@ -1363,12 +1376,12 @@ Request:
 
 ```json
 {
-  "role": "GATE_AGENT",
-  "reason": "Assign gate duty"
+  "role": "PASSENGER",
+  "reason": "Reset user role to passenger"
 }
 ```
 
-Giá trị role trong endpoint này: `PASSENGER` hoặc `GATE_AGENT`; `PASSENGER` là thao tác thu hồi quyền Gate Agent. Không cho endpoint này tự gán `ADMIN`. Response `200`:
+Giá trị role được phép gán qua endpoint này: `PASSENGER`. Không cho endpoint này tự gán `ADMIN`. Response `200`:
 
 ```json
 {
@@ -1376,7 +1389,7 @@ Giá trị role trong endpoint này: `PASSENGER` hoặc `GATE_AGENT`; `PASSENGER
   "message": "User role updated successfully",
   "data": {
     "userId": "UUID",
-    "role": "GATE_AGENT",
+    "role": "PASSENGER",
     "updatedAt": "ISO-8601"
   },
   "error": null,
@@ -1491,11 +1504,11 @@ Request không có body. Response `200`:
 
 Query: `page`, `pageSize`, `status`, `flightId`. Request không có body. Response `200` là danh sách ticket của JWT subject.
 
-**GET `/api/v1/tickets/{ticketId}`** — Owner/Gate/Admin
+**GET `/api/v1/tickets/{ticketId}`** — Owner/Admin
 
 Request không có body. Response `200` là ticket detail gồm `id`, `bookingId`, `seatNumber`, `cabinClass`, `pnrCode`, `status`, `qrCode`, `issuedAt`; `404` nếu không thuộc quyền truy cập.
 
-**GET `/api/v1/tickets/pnr/{pnrCode}`** — Gate/Admin
+**GET `/api/v1/tickets/pnr/{pnrCode}`** — Owner/Admin
 
 Request không có body. Response `200`:
 
@@ -1522,7 +1535,7 @@ Request không có body. Response `200`:
 
 Không trả password, identity document plaintext hoặc payment data.
 
-**POST `/api/v1/tickets/verify`** — Gate/Admin
+**POST `/api/v1/tickets/verify`** — Admin
 
 Request:
 
@@ -1557,15 +1570,15 @@ Response `200`:
 
 Vé không `ISSUED`, sai flight hoặc quá boarding cutoff trả `422 BUSINESS_RULE_VIOLATION`.
 
-**POST `/api/v1/tickets/{ticketId}/upgrade`** — Gate/Admin
+**POST `/api/v1/tickets/{ticketId}/upgrade`** — Admin
 
 Request:
 
 ```json
 {
   "targetCabinClass": "BUSINESS",
-  "reason": "LOYALTY_BENEFIT",
-  "paymentReference": "provider-reference-or-null"
+  "reason": "PAID_UPGRADE",
+  "paymentReference": "VNPAY-UPGRADE-123456"
 }
 ```
 
@@ -1590,7 +1603,7 @@ Response `200`:
 
 Ghế Business phải được lock atomically; không còn ghế trả `409 SEAT_ALREADY_LOCKED` hoặc `422 BUSINESS_RULE_VIOLATION`. Không upgrade sau `DEPARTED`.
 
-**POST `/api/v1/tickets/{ticketId}/use`** — Gate/Admin
+**POST `/api/v1/tickets/{ticketId}/use`** — Admin
 
 Request không có body. Response `200`:
 

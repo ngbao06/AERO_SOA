@@ -29,7 +29,7 @@
 Các enum dưới đây là toàn bộ enum được dùng trong DDL. Không dùng giá trị ngoài danh sách.
 
 ```sql
-CREATE TYPE user_role AS ENUM ('PASSENGER', 'GATE_AGENT', 'ADMIN');
+CREATE TYPE user_role AS ENUM ('PASSENGER', 'ADMIN');
 CREATE TYPE user_status AS ENUM ('PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED', 'INACTIVE');
 CREATE TYPE airport_status AS ENUM ('ACTIVE', 'UNDER_MAINTENANCE', 'INACTIVE');
 CREATE TYPE airline_status AS ENUM ('ACTIVE', 'INACTIVE');
@@ -260,6 +260,7 @@ PostgreSQL lưu trữ dữ liệu nghiệp vụ lõi, đòi hỏi tính toàn v�
 | user_id | UUID | External reference tới `identity_db.users(id)`, UNIQUE, NOT NULL |
 | tier | `loyalty_tier` | NOT NULL, DEFAULT 'SILVER' |
 | points_balance | INTEGER | NOT NULL, DEFAULT 0, CHECK (points_balance >= 0) — ràng buộc điểm không âm ngay ở tầng DB |
+| flight_miles | INTEGER | NOT NULL, DEFAULT 0, CHECK (flight_miles >= 0) — tổng dặm bay tích lũy để xét hạng |
 | updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
 | deleted_at | TIMESTAMPTZ | NULL — soft delete |
 
@@ -269,7 +270,7 @@ Các block sau chạy trong database tương ứng. `CREATE EXTENSION` cần quy
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE TYPE user_role AS ENUM ('PASSENGER', 'GATE_AGENT', 'ADMIN');
+CREATE TYPE user_role AS ENUM ('PASSENGER', 'ADMIN');
 CREATE TYPE user_status AS ENUM ('PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED', 'INACTIVE');
 
 CREATE TABLE users (
@@ -526,6 +527,7 @@ CREATE TABLE loyalty_members (
   user_id UUID NOT NULL,
   tier loyalty_tier NOT NULL DEFAULT 'SILVER',
   points_balance INTEGER NOT NULL DEFAULT 0 CHECK (points_balance >= 0),
+  flight_miles INTEGER NOT NULL DEFAULT 0 CHECK (flight_miles >= 0),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   deleted_at TIMESTAMPTZ
@@ -607,7 +609,7 @@ Chỉ mục: `{flight_id: 1, timestamp: -1}` phục vụ truy vấn lịch sử 
 {
   "_id": "ObjectId",
   "actor_id": "UUID",
-  "actor_role": "ADMIN | GATE_AGENT | PASSENGER",
+  "actor_role": "ADMIN | PASSENGER",
   "action": "string (ví dụ: SEAT_UPGRADE, VOUCHER_ISSUED)",
   "target_entity": "string",
   "target_id": "UUID",
@@ -778,7 +780,7 @@ const activityLogSchema = new Schema({
   },
   actor_role: {
     type: String,
-    enum: ['ADMIN', 'GATE_AGENT', 'PASSENGER', 'SYSTEM'],
+    enum: ['ADMIN', 'PASSENGER', 'SYSTEM'],
     required: true
   },
   action: {
@@ -1043,7 +1045,6 @@ Redis key/value conventions are part of the service contract. UUIDs, token IDs a
 | `cache:flight_search:{query_hash}` | String JSON `{schema_version,data,cached_at}` | 60–120s | Flight; invalidate on relevant catalog change |
 | `lock:seat:{flight_id}:{seat_number}` | String: random ownership token | **300s** | Booking; acquire with `SET ... NX PX 300000` |
 | `idempotency:payment:{idempotency_key}` | String JSON `{status,payment_id,response}` | 86400s | Payment; same key returns original result |
-| `session:gate_agent:{agent_id}` | Hash: `airport_id`, `shift_id`, `last_seen_at` | 28800s | Identity/Booking; refresh during active shift |
 
 ### Seat lock commands
 
@@ -1263,6 +1264,7 @@ erDiagram
     UUID user_id
     loyalty_tier tier
     INTEGER points_balance
+    INTEGER flight_miles
     TIMESTAMPTZ updated_at
     TIMESTAMPTZ deleted_at
   }
