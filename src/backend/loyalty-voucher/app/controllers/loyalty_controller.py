@@ -76,20 +76,20 @@ class LoyaltyController:
             request_id=request_id
         )
 
-    async def redeem_voucher(self, voucher_id: UUID, points_cost: int, user_id: UUID, request_id: str):
-        voucher, member = await self.service.redeem_voucher(
+    async def redeem_voucher(self, voucher_id: UUID, points_cost, user_id: UUID, request_id: str):
+        member_voucher, member, points_spent = await self.service.redeem_voucher(
             user_id=user_id,
             voucher_id=voucher_id,
             points_cost=points_cost
         )
         data = RedeemVoucherResponse(
-            voucher_id=voucher.id,
-            code=voucher.code,
-            points_spent=points_cost,
+            voucher_id=member_voucher.id,
+            code=member_voucher.code,
+            points_spent=points_spent,
             remaining_points=member.points_balance,
-            status=voucher.status.value,
-            expires_at=voucher.expires_at,
-            ledger_reference=voucher.id
+            status=member_voucher.status.value,
+            expires_at=member_voucher.expires_at,
+            ledger_reference=member_voucher.id
         )
         return APIResponse.ok(
             data=data,

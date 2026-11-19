@@ -77,15 +77,34 @@
   box-shadow: 0 3px 8px rgba(1, 148, 243, 0.25);
 }
 
-/* Gold Tier Banner */
-.loyalty-banner-gold {
-  background: linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%);
+/* Tier Banner (SILVER / GOLD / DIAMOND) */
+.loyalty-banner {
+  --loyalty-banner-muted: #E2E8F0;
+  background: linear-gradient(135deg, #94A3B8 0%, #64748B 50%, #475569 100%);
   border-radius: var(--radius-lg, 16px);
   padding: 28px;
   color: #ffffff;
   position: relative;
   overflow: hidden;
+  box-shadow: 0 8px 24px rgba(71, 85, 105, 0.28);
+}
+
+.loyalty-banner--silver {
+  --loyalty-banner-muted: #E2E8F0;
+  background: linear-gradient(135deg, #94A3B8 0%, #64748B 50%, #475569 100%);
+  box-shadow: 0 8px 24px rgba(71, 85, 105, 0.28);
+}
+
+.loyalty-banner--gold {
+  --loyalty-banner-muted: #FEF3C7;
+  background: linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%);
   box-shadow: 0 8px 24px rgba(217, 119, 6, 0.25);
+}
+
+.loyalty-banner--diamond {
+  --loyalty-banner-muted: #E0F2FE;
+  background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 50%, #1D4ED8 100%);
+  box-shadow: 0 8px 24px rgba(2, 132, 199, 0.28);
 }
 
 .loyalty-banner-header {
@@ -134,7 +153,7 @@
   font-size: 0.78rem;
   font-weight: 700;
   margin-bottom: 8px;
-  color: #FEF3C7;
+  color: var(--loyalty-banner-muted, #FEF3C7);
 }
 
 .loyalty-progress-track {
@@ -376,13 +395,13 @@
   font-family: monospace;
   letter-spacing: 1px;
   text-transform: uppercase;
-  color: #fef3c7;
+  color: var(--loyalty-banner-muted, #fef3c7);
   font-weight: 800;
 }
 
 .loyalty-points-line {
   font-size: 0.85rem;
-  color: #fef3c7;
+  color: var(--loyalty-banner-muted, #fef3c7);
   margin-top: 4px;
 }
 
@@ -393,7 +412,7 @@
 
 .loyalty-updated-label {
   font-size: 0.72rem;
-  color: #fef3c7;
+  color: var(--loyalty-banner-muted, #fef3c7);
   display: block;
 }
 

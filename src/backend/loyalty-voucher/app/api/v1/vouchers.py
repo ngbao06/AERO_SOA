@@ -5,6 +5,7 @@ from uuid import UUID
 
 from app.core.database import get_db_session
 from app.core.dependencies import get_current_user, require_auth, require_admin, get_request_id, AuthUser, require_internal
+from app.models.postgres_models import VoucherStatusEnum
 from app.repositories.postgres.voucher_repository import VoucherRepository
 from app.services.voucher_service import VoucherService
 from app.controllers.voucher_controller import VoucherController
@@ -14,6 +15,7 @@ from app.schemas.voucher import (
     VoucherBulkResponse,
     VoucherStatusUpdate,
     VoucherResponse,
+    VoucherMemberResponse,
     ValidateVoucherRequest,
     VoucherValidationData,
     RedeemVoucherRequest,
@@ -56,11 +58,33 @@ async def apply_voucher(
 async def get_available_vouchers(
     page: int = Query(1, ge=1, description="Page number"),
     pageSize: int = Query(20, ge=1, le=100, description="Items per page"),
+    includeExpired: bool = Query(False, description="Include expired catalog vouchers"),
     user: AuthUser = Depends(get_current_user),
     controller: VoucherController = Depends(get_voucher_controller),
     request_id: str = Depends(get_request_id)
 ):
-    return await controller.get_available_vouchers(user.user_id, page, pageSize, request_id)
+    return await controller.get_available_vouchers(
+        page, pageSize, request_id, include_expired=includeExpired or user.is_admin()
+    )
+
+@router.get("/me", response_model=APIResponse[PaginatedData[VoucherMemberResponse]])
+async def get_my_vouchers(
+    page: int = Query(1, ge=1, description="Page number"),
+    pageSize: int = Query(20, ge=1, le=100, description="Items per page"),
+    statusFilter: Optional[VoucherStatusEnum] = Query(None, alias="status", description="Filter by member voucher status"),
+    user: AuthUser = Depends(require_auth),
+    session: AsyncSession = Depends(get_db_session),
+    controller: VoucherController = Depends(get_voucher_controller),
+    request_id: str = Depends(get_request_id),
+):
+    from app.api.v1.loyalty import get_loyalty_controller
+
+    # Ensure new member is initialized & granted their 1-time WELCOME10 voucher
+    loyalty_controller = get_loyalty_controller(session)
+    await loyalty_controller.service.get_or_create_member(user.user_id)
+    return await controller.get_my_vouchers(
+        user.user_id, page, pageSize, request_id, status_filter=statusFilter
+    )
 
 @router.get("/{voucher_id}", response_model=APIResponse[VoucherResponse])
 async def get_voucher_detail(
@@ -69,7 +93,7 @@ async def get_voucher_detail(
     controller: VoucherController = Depends(get_voucher_controller),
     request_id: str = Depends(get_request_id)
 ):
-    return await controller.get_voucher_detail(voucher_id, user.user_id, user.is_admin(), request_id)
+    return await controller.get_voucher_detail(voucher_id, request_id)
 
 @router.post("", response_model=APIResponse[VoucherCreateResponse], status_code=status.HTTP_201_CREATED)
 async def create_voucher(
@@ -122,7 +146,7 @@ async def restore_voucher(
 @router.post("/{voucher_id}/redeem", response_model=APIResponse[RedeemVoucherResponse], status_code=status.HTTP_201_CREATED)
 async def redeem_voucher(
     voucher_id: UUID,
-    dto: RedeemVoucherRequest,
+    dto: Optional[RedeemVoucherRequest] = None,
     user: AuthUser = Depends(require_auth),
     session: AsyncSession = Depends(get_db_session),
     request_id: str = Depends(get_request_id)
@@ -130,4 +154,5 @@ async def redeem_voucher(
     # This remains slightly special since it cross-cuts with LoyaltyService
     from app.api.v1.loyalty import get_loyalty_controller
     loyalty_controller = get_loyalty_controller(session)
-    return await loyalty_controller.redeem_voucher(voucher_id, dto.points, user.user_id, request_id)
+    points_cost = dto.points if dto else None
+    return await loyalty_controller.redeem_voucher(voucher_id, points_cost, user.user_id, request_id)

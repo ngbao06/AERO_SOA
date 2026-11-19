@@ -52,6 +52,12 @@ const HISTORY_TYPE_META = {
   REFUND: { label: 'Hoàn điểm', bg: '#ECFDF5', color: '#059669' },
 };
 
+const TIER_BANNER_CLASS = {
+  SILVER: 'loyalty-banner--silver',
+  GOLD: 'loyalty-banner--gold',
+  DIAMOND: 'loyalty-banner--diamond',
+};
+
 export default function LoyaltySection({ subTab = 'points' }) {
   const showToast = useToastStore((state) => state.showToast);
   const user = useAuthStore((state) => state.user);
@@ -64,12 +70,12 @@ export default function LoyaltySection({ subTab = 'points' }) {
 
   const [profile, setProfile] = useState(null);
   const [history, setHistory] = useState([]);
-  const [vouchers, setVouchers] = useState([]);
+  const [myVouchers, setMyVouchers] = useState([]);
+  const [catalogVouchers, setCatalogVouchers] = useState([]);
   const [tierRules, setTierRules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const [redeemPointsByVoucher, setRedeemPointsByVoucher] = useState({});
   const [redeemingId, setRedeemingId] = useState(null);
 
   useEffect(() => {
@@ -86,15 +92,17 @@ export default function LoyaltySection({ subTab = 'points' }) {
     setLoading(true);
     setError(null);
     try {
-      const [profileRes, historyRes, vouchersRes, tierRulesRes] = await Promise.all([
+      const [profileRes, historyRes, myVouchersRes, catalogVouchersRes, tierRulesRes] = await Promise.all([
         loyaltyApi.getMyLoyaltyProfile(),
         loyaltyApi.getMyLoyaltyHistory({ page: 1, pageSize: 50 }),
+        loyaltyApi.getMyVouchers({ page: 1, pageSize: 100 }),
         loyaltyApi.getVouchers({ page: 1, pageSize: 50 }),
         loyaltyApi.getTierRules(),
       ]);
 
       const historyItems = Array.isArray(historyRes) ? historyRes : historyRes?.items || [];
-      const voucherItems = Array.isArray(vouchersRes) ? vouchersRes : vouchersRes?.items || [];
+      const myVoucherItems = Array.isArray(myVouchersRes) ? myVouchersRes : myVouchersRes?.items || [];
+      const catalogItems = Array.isArray(catalogVouchersRes) ? catalogVouchersRes : catalogVouchersRes?.items || [];
       const rulesItems = Array.isArray(tierRulesRes) ? tierRulesRes : tierRulesRes?.items || [];
 
       const activeRules = rulesItems
@@ -103,7 +111,8 @@ export default function LoyaltySection({ subTab = 'points' }) {
 
       setProfile(profileRes);
       setHistory(historyItems);
-      setVouchers(voucherItems);
+      setMyVouchers(myVoucherItems);
+      setCatalogVouchers(catalogItems);
       setTierRules(activeRules.length > 0 ? activeRules : rulesItems);
 
       if (profileRes) {
@@ -131,6 +140,7 @@ export default function LoyaltySection({ subTab = 'points' }) {
 
   const pointsBalance = Number(profile?.pointsBalance ?? profile?.points ?? 0);
   const currentTier = String(profile?.tier || 'SILVER').toUpperCase();
+  const tierBannerClass = TIER_BANNER_CLASS[currentTier] || 'loyalty-banner--silver';
 
   const tierProgress = useMemo(() => {
     if (tierRules.length === 0) {
@@ -181,22 +191,30 @@ export default function LoyaltySection({ subTab = 'points' }) {
 
   const availableVouchers = useMemo(() => {
     const now = Date.now();
-    return vouchers.filter((v) => {
+    return myVouchers.filter((v) => {
       if (v.status !== 'AVAILABLE') return false;
       if (!v.expiresAt) return true;
       return new Date(v.expiresAt).getTime() > now;
     });
-  }, [vouchers]);
+  }, [myVouchers]);
 
-  const redeemablePublicVouchers = useMemo(
-    () => availableVouchers.filter((v) => !v.ownerUserId),
-    [availableVouchers]
-  );
+  const redeemableCatalogVouchers = useMemo(() => {
+    const now = Date.now();
+    return catalogVouchers.filter((v) => {
+      if (Number(v.pointsCost || 0) <= 0) return false;
+      if (String(v.code || '').toUpperCase() === 'WELCOME10') return false;
+      if (!v.expiresAt) return true;
+      return new Date(v.expiresAt).getTime() > now;
+    });
+  }, [catalogVouchers]);
 
-  const usedOrExpiredVouchers = useMemo(
-    () => vouchers.filter((v) => v.status === 'USED' || v.status === 'EXPIRED' || v.status === 'CANCELLED'),
-    [vouchers]
-  );
+  const usedOrExpiredVouchers = useMemo(() => {
+    const now = Date.now();
+    return myVouchers.filter((v) => {
+      if (v.status === 'USED' || v.status === 'EXPIRED' || v.status === 'CANCELLED') return true;
+      return Boolean(v.expiresAt && new Date(v.expiresAt).getTime() <= now);
+    });
+  }, [myVouchers]);
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
@@ -218,11 +236,10 @@ export default function LoyaltySection({ subTab = 'points' }) {
   };
 
   const handleRedeemVoucher = async (voucher) => {
-    const rawInput = redeemPointsByVoucher[voucher.id];
-    const pointsCost = Number(rawInput !== undefined ? rawInput : 100);
+    const pointsCost = Number(voucher.pointsCost || 0);
 
     if (!Number.isInteger(pointsCost) || pointsCost < 1) {
-      showToast('Số điểm đổi voucher phải là số nguyên lớn hơn 0.', 'error', 3000);
+      showToast('Voucher này không hỗ trợ đổi bằng điểm.', 'error', 3000);
       return;
     }
 
@@ -237,7 +254,7 @@ export default function LoyaltySection({ subTab = 'points' }) {
 
     setRedeemingId(voucher.id);
     try {
-      const res = await loyaltyApi.redeemVoucher(voucher.id, pointsCost);
+      const res = await loyaltyApi.redeemVoucher(voucher.id);
       showToast(
         `Đổi thành công voucher ${res?.code || voucher.code}! Còn lại ${Number(res?.remainingPoints ?? 0).toLocaleString('vi-VN')} điểm.`,
         'success',
@@ -318,7 +335,7 @@ export default function LoyaltySection({ subTab = 'points' }) {
       {/* SUBTAB 1: POINTS & TIER */}
       {!loading && !error && activeTab === 'points' && (
         <div className="loyalty-sec-stack">
-          <div className="loyalty-banner-gold">
+          <div className={`loyalty-banner ${tierBannerClass}`}>
             <div className="loyalty-banner-header">
               <div>
                 <span className="loyalty-eyebrow">Thẻ Hội Viên AERO Loyalty</span>
@@ -475,7 +492,7 @@ export default function LoyaltySection({ subTab = 'points' }) {
               onClick={() => setVoucherSubTab('redeem')}
               className={`profile-tab-pill ${voucherSubTab === 'redeem' ? 'active' : ''}`}
             >
-              Đổi điểm lấy Voucher ({redeemablePublicVouchers.length})
+              Đổi điểm lấy Voucher ({redeemableCatalogVouchers.length})
             </button>
             <button
               type="button"
@@ -550,23 +567,16 @@ export default function LoyaltySection({ subTab = 'points' }) {
                 <span>Chọn voucher công khai để đổi điểm và gắn về sở hữu riêng</span>
               </div>
 
-              {redeemablePublicVouchers.length === 0 ? (
+              {redeemableCatalogVouchers.length === 0 ? (
                 <div className="loyalty-sec-state">
                   <Gift size={24} />
-                  <p>Hiện không có voucher công khai nào khả dụng để đổi điểm.</p>
+                  <p>Hiện không có voucher nào khả dụng để đổi điểm.</p>
                 </div>
               ) : (
                 <div className="redeem-catalog-grid">
-                  {redeemablePublicVouchers.map((vch) => {
-                    const inputPoints =
-                      redeemPointsByVoucher[vch.id] !== undefined
-                        ? redeemPointsByVoucher[vch.id]
-                        : 100;
-                    const numericPoints = Number(inputPoints);
-                    const canRedeem =
-                      Number.isInteger(numericPoints) &&
-                      numericPoints >= 1 &&
-                      pointsBalance >= numericPoints;
+                  {redeemableCatalogVouchers.map((vch) => {
+                    const pointsCost = Number(vch.pointsCost || 0);
+                    const canRedeem = pointsCost >= 1 && pointsBalance >= pointsCost;
 
                     return (
                       <div key={vch.id} className="redeem-card-item">
@@ -579,21 +589,8 @@ export default function LoyaltySection({ subTab = 'points' }) {
                           <p className="redeem-card-exp">Hạn dùng: {formatDate(vch.expiresAt)}</p>
 
                           <div className="redeem-points-field">
-                            <label htmlFor={`redeem-pts-${vch.id}`}>Số điểm sử dụng để đổi:</label>
-                            <input
-                              id={`redeem-pts-${vch.id}`}
-                              type="number"
-                              min={1}
-                              step={1}
-                              value={inputPoints}
-                              onChange={(e) =>
-                                setRedeemPointsByVoucher((prev) => ({
-                                  ...prev,
-                                  [vch.id]: e.target.value,
-                                }))
-                              }
-                              className="profile-input redeem-points-input"
-                            />
+                            <span>Điểm cần đổi:</span>
+                            <strong>{pointsCost.toLocaleString('vi-VN')} điểm</strong>
                           </div>
                         </div>
 
@@ -606,9 +603,9 @@ export default function LoyaltySection({ subTab = 'points' }) {
                           >
                             {redeemingId === vch.id
                               ? 'Đang đổi...'
-                              : pointsBalance < numericPoints
-                                ? 'Không đủ điểm'
-                                : 'Đổi điểm sở hữu voucher'}
+                              : pointsBalance < pointsCost
+                                ? `Thiếu ${(pointsCost - pointsBalance).toLocaleString('vi-VN')} điểm`
+                                : `Đổi ngay (${pointsCost.toLocaleString('vi-VN')} điểm)`}
                           </button>
                         </div>
                       </div>

@@ -6,8 +6,17 @@ from app.repositories.postgres.loyalty_member_repository import LoyaltyMemberRep
 from app.repositories.postgres.tier_rule_repository import TierRuleRepository
 from app.repositories.postgres.voucher_repository import VoucherRepository
 from app.repositories.mongo.loyalty_history_repository import LoyaltyHistoryRepository
-from app.models.postgres_models import LoyaltyMember, LoyaltyTierEnum, Voucher, VoucherStatusEnum
+from app.models.postgres_models import (
+    LoyaltyMember,
+    LoyaltyTierEnum,
+    Voucher,
+    VoucherMember,
+    VoucherStatusEnum,
+)
 from app.schemas.loyalty import AdjustmentTypeEnum, LoyaltyAdjustmentRequest
+
+WELCOME_VOUCHER_CODE = "WELCOME10"
+
 
 class LoyaltyService:
     def __init__(
@@ -22,10 +31,24 @@ class LoyaltyService:
         self.voucher_repo = voucher_repo
         self.history_repo = history_repo
 
+    async def _grant_welcome_voucher_for_new_member(self, user_id: UUID) -> None:
+        from datetime import datetime, timezone
+
+        welcome_voucher = await self.voucher_repo.get_by_code(WELCOME_VOUCHER_CODE)
+        if not welcome_voucher:
+            return
+        expires_at = welcome_voucher.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at <= datetime.now(timezone.utc):
+            return
+        await self.voucher_repo.grant_welcome_voucher_if_missing(user_id, welcome_voucher)
+
     async def get_or_create_member(self, user_id: UUID) -> LoyaltyMember:
         member = await self.member_repo.get_by_user_id(user_id)
         if not member:
             member = await self.member_repo.create(user_id)
+            await self._grant_welcome_voucher_for_new_member(user_id)
             await self.member_repo.session.commit()
         return member
 
@@ -33,6 +56,7 @@ class LoyaltyService:
         member = await self.member_repo.get_by_user_id_for_update(user_id)
         if not member:
             member = await self.member_repo.create(user_id)
+            await self._grant_welcome_voucher_for_new_member(user_id)
             member = await self.member_repo.get_by_user_id_for_update(user_id)
         return member
 
@@ -131,78 +155,78 @@ class LoyaltyService:
         )
         return updated_member
 
-    async def redeem_voucher(self, user_id: UUID, voucher_id: UUID, points_cost: int = 100) -> Tuple[Voucher, LoyaltyMember]:
+    async def redeem_voucher(
+        self, user_id: UUID, voucher_id: UUID, points_cost: Optional[int] = None
+    ) -> Tuple[VoucherMember, LoyaltyMember, int]:
+        from datetime import datetime, timezone
+
         if user_id is None:
             raise HTTPException(status_code=401, detail="Authentication required.")
-        voucher = await self.voucher_repo.get_by_id_for_update(voucher_id)
+        voucher = await self.voucher_repo.get_by_id(voucher_id)
         if not voucher:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Voucher not found."
+                detail="Voucher not found.",
             )
 
-        member = await self.get_or_create_member_for_update(user_id)
-        if member.points_balance < points_cost:
+        if voucher.code == WELCOME_VOUCHER_CODE or int(voucher.points_cost or 0) <= 0:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Insufficient points to redeem voucher. Available: {member.points_balance}, Required: {points_cost}"
+                detail="This voucher cannot be redeemed with points.",
             )
 
-        if voucher.status != VoucherStatusEnum.AVAILABLE:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Voucher is not available for redemption. Current status: {voucher.status.value}"
-            )
-
-        if voucher.owner_user_id and voucher.owner_user_id != user_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Voucher is personalized and belongs to another user."
-            )
-
-        from datetime import datetime, timezone
         expires_at = voucher.expires_at
         if expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=timezone.utc)
         if expires_at <= datetime.now(timezone.utc):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Voucher has expired and cannot be redeemed."
+                detail="Voucher has expired and cannot be redeemed.",
             )
 
-        # ponytail: rejects completed replays; closing the PostgreSQL/MongoDB
-        # commit gap requires a redemption record in the PostgreSQL transaction.
-        if await self.history_repo.has_redeemed_voucher(user_id, voucher_id):
+        required_points = int(voucher.points_cost)
+        member = await self.get_or_create_member_for_update(user_id)
+        if member.points_balance < required_points:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Voucher has already been redeemed by this user.",
+                detail=f"Insufficient points to redeem voucher. Available: {member.points_balance}, Required: {required_points}",
             )
 
-        # Trừ điểm loyalty
-        member.points_balance -= points_cost
+        # Trừ điểm loyalty theo points_cost từ bảng vouchers
+        member.points_balance -= required_points
         await self._evaluate_and_update_tier(member)
         await self.member_repo.update(member, auto_commit=False)
 
-        # Gán voucher cho user
-        voucher.owner_user_id = user_id
-        updated_voucher = await self.voucher_repo.update(voucher, auto_commit=False)
+        # Tạo bản ghi voucher riêng cho hội viên trong bảng vouchers_members
+        member_voucher = VoucherMember(
+            voucher_id=voucher.id,
+            code=voucher.code,
+            discount_type=voucher.discount_type,
+            discount_value=voucher.discount_value,
+            status=VoucherStatusEnum.AVAILABLE,
+            expires_at=voucher.expires_at,
+            owner_user_id=user_id,
+        )
+        created_member_voucher = await self.voucher_repo.create_member_voucher(
+            member_voucher, auto_commit=False
+        )
 
-        # Commit atomcially
+        # Commit atomically
         await self.member_repo.session.commit()
         await self.member_repo.session.refresh(member)
-        await self.voucher_repo.session.refresh(updated_voucher)
+        await self.voucher_repo.session.refresh(created_member_voucher)
 
         # Ghi log audit vào MongoDB
         await self.history_repo.log_transaction(
             user_id=user_id,
             transaction_type="REDEEM_VOUCHER",
-            points_change=-points_cost,
+            points_change=-required_points,
             balance_after=member.points_balance,
             description=f"Redeemed voucher {voucher.code}",
-            voucher_id=voucher.id
+            voucher_id=created_member_voucher.id,
         )
 
-        return updated_voucher, member
+        return created_member_voucher, member, required_points
 
 
 async def verify_points(session, db, repair_audit=False):

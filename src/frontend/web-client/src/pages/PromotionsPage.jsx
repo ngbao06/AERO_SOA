@@ -107,7 +107,7 @@ export default function PromotionsPage() {
       const items = Array.isArray(res) ? res : res?.items || [];
       const now = Date.now();
       const active = items.filter((v) => {
-        if (v.status !== 'AVAILABLE') return false;
+        if (v.status && v.status !== 'AVAILABLE') return false;
         if (!v.expiresAt) return true;
         return new Date(v.expiresAt).getTime() > now;
       });
@@ -396,8 +396,9 @@ export default function PromotionsPage() {
                   </div>
 
                   <p className="promo-voucher-meta">
-                    {voucher.ownerUserId ? 'Voucher ưu đãi cá nhân' : 'Voucher áp dụng toàn hệ thống'} ·{' '}
-                    Trạng thái: {voucher.status}
+                    {Number(voucher.pointsCost || 0) > 0
+                      ? `Đổi bằng ${Number(voucher.pointsCost).toLocaleString('vi-VN')} điểm tích lũy`
+                      : 'Quà tặng dành cho thành viên mới đăng nhập lần đầu'}
                   </p>
 
                   <div className="promo-voucher-actions">

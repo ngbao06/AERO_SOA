@@ -21,7 +21,7 @@
 | `flight_db` | `airports`, `airlines`, `planes`, `flights` | `flight_status_updates` | flight search cache |
 | `booking_db` | `seats`, `bookings`, `tickets` | `saga_instance_states`, `activity_logs` | seat locks |
 | `payment_db` | `payments`, `payment_transactions`, `refunds` | - | payment idempotency |
-| `loyalty_db` | `loyalty_members`, `vouchers`, `tier_rules`, `loyalty_command_receipts` | `loyalty_transaction_history`, `processed_commands`, `voucher_audit_trail`, `loyalty_flight_events` | - |
+| `loyalty_db` | `loyalty_members`, `vouchers`, `vouchers_members`, `tier_rules`, `loyalty_command_receipts` | `loyalty_transaction_history`, `processed_commands`, `voucher_audit_trail`, `loyalty_flight_events` | - |
 | `reporting_db` | - | `report_snapshots` | - |
 
 ## 3. PostgreSQL enum catalog
@@ -224,17 +224,32 @@ PostgreSQL lưu trữ dữ liệu nghiệp vụ lõi, đòi hỏi tính toàn v�
 | deleted_at | TIMESTAMPTZ | NULL — soft delete |
 | **Index:** | | `uq_refunds_payment_id_active` (UNIQUE), `idx_refunds_status` |
 
-**Bảng `vouchers`**
+**Bảng `vouchers`** (Catalog voucher & số điểm cần để đổi — không lưu trạng thái sử dụng hay người sở hữu)
 
 | Cột | Kiểu dữ liệu | Ràng buộc |
 | --- | --- | --- |
 | id | UUID | PK |
-| code | VARCHAR(30) | UNIQUE, NOT NULL |
+| code | VARCHAR(30) | UNIQUE (active), NOT NULL |
+| discount_type | `discount_type` | NOT NULL |
+| discount_value | NUMERIC(12,2) | NOT NULL |
+| points_cost | INTEGER | NOT NULL, DEFAULT 0, CHECK (points_cost >= 0) |
+| expires_at | TIMESTAMPTZ | NOT NULL |
+| deleted_at | TIMESTAMPTZ | NULL — soft delete |
+
+**Bảng `vouchers_members`** (Ví voucher sở hữu riêng của từng hội viên)
+
+| Cột | Kiểu dữ liệu | Ràng buộc |
+| --- | --- | --- |
+| id | UUID | PK |
+| voucher_id | UUID | FK → `vouchers(id)`, NOT NULL |
+| code | VARCHAR(30) | NOT NULL |
 | discount_type | `discount_type` | NOT NULL |
 | discount_value | NUMERIC(12,2) | NOT NULL |
 | status | `voucher_status` | NOT NULL, DEFAULT 'AVAILABLE' |
 | expires_at | TIMESTAMPTZ | NOT NULL |
-| owner_user_id | UUID | External reference tới `identity_db.users(id)`, NULL (NULL = voucher công khai) |
+| owner_user_id | UUID | External reference tới `identity_db.users(id)`, NOT NULL |
+| used_by_booking_id | UUID | External reference tới `booking_db.bookings(id)`, NULL |
+| used_at | TIMESTAMPTZ | NULL |
 | deleted_at | TIMESTAMPTZ | NULL — soft delete |
 
 **Bảng `loyalty_members`**
@@ -534,18 +549,34 @@ CREATE TABLE vouchers (
   code VARCHAR(30) NOT NULL,
   discount_type discount_type NOT NULL,
   discount_value NUMERIC(12,2) NOT NULL CHECK (discount_value > 0),
+  points_cost INTEGER NOT NULL DEFAULT 0 CHECK (points_cost >= 0),
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ,
+  CONSTRAINT vouchers_percent_chk CHECK (discount_type <> 'PERCENT' OR discount_value <= 100)
+);
+CREATE UNIQUE INDEX uq_vouchers_code_active ON vouchers (code) WHERE deleted_at IS NULL;
+
+CREATE TABLE vouchers_members (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  voucher_id UUID NOT NULL REFERENCES vouchers(id),
+  code VARCHAR(30) NOT NULL,
+  discount_type discount_type NOT NULL,
+  discount_value NUMERIC(12,2) NOT NULL CHECK (discount_value > 0),
   status voucher_status NOT NULL DEFAULT 'AVAILABLE',
   expires_at TIMESTAMPTZ NOT NULL,
-  owner_user_id UUID,
+  owner_user_id UUID NOT NULL,
   used_by_booking_id UUID,
   used_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   deleted_at TIMESTAMPTZ,
-    CONSTRAINT vouchers_percent_chk CHECK (discount_type <> 'PERCENT' OR discount_value <= 100)
+  CONSTRAINT vouchers_members_percent_chk CHECK (discount_type <> 'PERCENT' OR discount_value <= 100)
 );
-CREATE UNIQUE INDEX uq_vouchers_code_active ON vouchers (code) WHERE deleted_at IS NULL;
-CREATE INDEX idx_vouchers_owner_status ON vouchers (owner_user_id, status) WHERE deleted_at IS NULL;
+CREATE INDEX idx_vouchers_members_owner_status ON vouchers_members (owner_user_id, status) WHERE deleted_at IS NULL;
+CREATE INDEX idx_vouchers_members_code_owner ON vouchers_members (code, owner_user_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_vouchers_members_welcome_once ON vouchers_members (owner_user_id, code) WHERE code = 'WELCOME10' AND deleted_at IS NULL;
 ```
 
 ## 5. MongoDB schemas (Mongoose)

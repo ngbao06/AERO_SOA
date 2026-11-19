@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, RefreshCw, Layers, Trash2, Power } from 'lucide-react';
+import { Plus, RefreshCw, Layers, Trash2 } from 'lucide-react';
 import loyaltyApi from '../api/loyaltyApi';
 import DataTable from '../components/common/DataTable';
 import Badge from '../components/common/Badge';
@@ -26,7 +26,7 @@ export default function VouchersPage() {
     code: '',
     discountType: 'PERCENT',
     discountValue: '10',
-    ownerUserId: '',
+    pointsCost: '500',
     expiresAt: '',
   });
 
@@ -35,6 +35,7 @@ export default function VouchersPage() {
     prefix: 'AERO',
     discountType: 'FIXED',
     discountValue: '100000',
+    pointsCost: '1000',
     expiresAt: '',
   });
 
@@ -69,7 +70,7 @@ export default function VouchersPage() {
       code: '',
       discountType: 'PERCENT',
       discountValue: '10',
-      ownerUserId: '',
+      pointsCost: '500',
       expiresAt: nextMonth,
     });
     setIsSingleModalOpen(true);
@@ -82,20 +83,10 @@ export default function VouchersPage() {
       prefix: 'SEASON',
       discountType: 'FIXED',
       discountValue: '100000',
+      pointsCost: '1000',
       expiresAt: nextMonth,
     });
     setIsBulkModalOpen(true);
-  };
-
-  const handleToggleStatus = async (voucher) => {
-    const newStatus = voucher.status === 'AVAILABLE' ? 'CANCELLED' : 'AVAILABLE';
-    try {
-      await loyaltyApi.updateVoucherStatus(voucher.id, newStatus, 'Admin status update');
-      showToast(`Đã chuyển voucher ${voucher.code} sang ${newStatus}!`, 'success');
-      loadVouchers();
-    } catch (err) {
-      showToast(err.message || 'Không thể cập nhật trạng thái voucher.', 'error');
-    }
   };
 
   const handleOpenDelete = (voucher) => {
@@ -111,7 +102,7 @@ export default function VouchersPage() {
         code: singleForm.code.toUpperCase(),
         discountType: singleForm.discountType,
         discountValue: singleForm.discountValue,
-        ownerUserId: singleForm.ownerUserId || null,
+        pointsCost: Number(singleForm.pointsCost || 0),
         expiresAt: new Date(singleForm.expiresAt).toISOString(),
       });
       showToast('Đã phát hành voucher thành công!', 'success');
@@ -133,6 +124,7 @@ export default function VouchersPage() {
         prefix: bulkForm.prefix.toUpperCase(),
         discountType: bulkForm.discountType,
         discountValue: bulkForm.discountValue,
+        pointsCost: Number(bulkForm.pointsCost || 0),
         expiresAt: new Date(bulkForm.expiresAt).toISOString(),
       });
       showToast(`Đã xếp hàng đợi phát hành hàng loạt ${bulkForm.quantity} voucher!`, 'success');
@@ -177,15 +169,26 @@ export default function VouchersPage() {
       ),
     },
     {
-      header: 'Hạn sử dụng',
-      render: (item) => formatDateTime(item.expiresAt),
+      header: 'Điểm cần đổi',
+      render: (item) => {
+        const pts = Number(item.pointsCost || 0);
+        return pts > 0 ? (
+          <strong>{pts.toLocaleString('vi-VN')} điểm</strong>
+        ) : (
+          <Badge variant="info">Quà tặng (0 điểm)</Badge>
+        );
+      },
     },
     {
-      header: 'Trạng thái',
+      header: 'Hạn sử dụng',
       render: (item) => {
-        const variant = item.status === 'AVAILABLE' ? 'success' : item.status === 'USED' ? 'info' : 'danger';
-        const label = item.status === 'AVAILABLE' ? 'Khả dụng' : item.status === 'USED' ? 'Đã sử dụng' : 'Đã hủy';
-        return <Badge variant={variant} withDot>{label}</Badge>;
+        const isExpired = item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now();
+        return (
+          <span>
+            {formatDateTime(item.expiresAt)}{' '}
+            {isExpired && <Badge variant="danger">Hết hạn</Badge>}
+          </span>
+        );
       },
     },
     {
@@ -193,16 +196,6 @@ export default function VouchersPage() {
       align: 'right',
       render: (item) => (
         <div className="table-actions">
-          {item.status !== 'USED' && (
-            <button
-              type="button"
-              className="action-btn"
-              onClick={() => handleToggleStatus(item)}
-              title={item.status === 'AVAILABLE' ? 'Hủy hiệu lực voucher' : 'Kích hoạt lại'}
-            >
-              <Power size={15} color={item.status === 'AVAILABLE' ? 'var(--warning)' : 'var(--success)'} />
-            </button>
-          )}
           <button
             type="button"
             className="action-btn action-danger"
@@ -299,12 +292,15 @@ export default function VouchersPage() {
             </div>
           </div>
           <div className="form-group">
-            <label className="form-label">Gán riêng cho User ID (Tùy chọn)</label>
+            <label className="form-label">Số điểm cần để đổi <span className="required-mark">*</span></label>
             <input
-              type="text"
-              placeholder="Để trống nếu là voucher công khai"
-              value={singleForm.ownerUserId}
-              onChange={(e) => setSingleForm({ ...singleForm, ownerUserId: e.target.value })}
+              type="number"
+              min={0}
+              step={1}
+              placeholder="0 nếu là quà tặng, >0 nếu đổi bằng điểm"
+              value={singleForm.pointsCost}
+              onChange={(e) => setSingleForm({ ...singleForm, pointsCost: e.target.value })}
+              required
             />
           </div>
           <div className="form-group">
@@ -377,6 +373,17 @@ export default function VouchersPage() {
                 required
               />
             </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Số điểm cần để đổi <span className="required-mark">*</span></label>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={bulkForm.pointsCost}
+              onChange={(e) => setBulkForm({ ...bulkForm, pointsCost: e.target.value })}
+              required
+            />
           </div>
           <div className="form-group">
             <label className="form-label">Hạn sử dụng chung</label>
