@@ -8,6 +8,8 @@ springdoc:
     path: /v3/api-docs
 
 booking:
+  internal:
+    secret: ${INTERNAL_SERVICE_SECRET:local-internal-service-secret}
   seat-lock:
     ttl-seconds: ${BOOKING_SEAT_LOCK_TTL_SECONDS:300}
   payment:

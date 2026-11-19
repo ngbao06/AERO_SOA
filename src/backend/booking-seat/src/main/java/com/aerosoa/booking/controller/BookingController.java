@@ -69,6 +69,7 @@ public class BookingController {
             @RequestHeader("X-User-Id") UUID userId,
             @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles,
             @RequestParam(name = "userId", required = false) UUID userIdFilter,
+            @RequestParam(required = false) UUID flightId,
             @RequestParam(required = false) BookingStatus status,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
@@ -78,7 +79,9 @@ public class BookingController {
         UUID effectiveUserId = isPrivileged(roles)
                 ? userIdFilter          // null → all bookings; non-null → filter by that user
                 : userId;               // passenger always sees only their own bookings
-        Page<BookingResponse> result = bookingService.list(effectiveUserId, status, page, pageSize);
+        Page<BookingResponse> result = flightId == null
+                ? bookingService.list(effectiveUserId, status, page, pageSize)
+                : bookingService.list(effectiveUserId, flightId, status, page, pageSize);
         PageResponse<BookingResponse> data = PageResponse.<BookingResponse>builder()
                 .items(result.getContent())
                 .page(result.getNumber() + 1)
@@ -165,7 +168,7 @@ public class BookingController {
     private boolean isPrivileged(String roles) {
         return List.of(roles.split(",")).stream()
                 .map(String::trim)
-                .anyMatch(role -> "ADMIN".equalsIgnoreCase(role) || "GATE_AGENT".equalsIgnoreCase(role));
+                .anyMatch("ADMIN"::equalsIgnoreCase);
     }
 
     private <T> ApiResponse<T> response(String message, T data, String requestId) {
