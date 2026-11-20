@@ -22,8 +22,8 @@ const flightDb = process.env.MONGO_FLIGHT_DB || 'flight_mongo';
 // 1. Booking Service
 db = db.getSiblingDB(bookingDb);
 db.createCollection('saga_instance_states');
-db.saga_instance_states.createIndex({ "booking_id": 1 });
-db.saga_instance_states.createIndex({ "status": 1, "updated_at": 1 });
+db.saga_instance_states.createIndex({ bookingId: 1 }, { name: 'idx_saga_booking_id' });
+db.saga_instance_states.createIndex({ state: 1, updatedAt: 1 }, { name: 'idx_saga_state_updated_at' });
 
 // 2. Identity & Notification Service
 db = db.getSiblingDB(identityDb);

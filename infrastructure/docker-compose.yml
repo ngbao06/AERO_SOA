@@ -139,7 +139,7 @@ services:
       retries: 10
 
   node-exporter:
-    image: prom/node-exporter:latest
+    image: prom/node-exporter@sha256:1b4e4438faca4dd7e001dd445d161a4a2091b0fededa84093b3a8dfeae1f1be0
     restart: unless-stopped
     stop_grace_period: 10s
     command:
@@ -195,7 +195,7 @@ services:
       - aero-network
 
   alertmanager:
-    image: prom/alertmanager:latest
+    image: prom/alertmanager@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c
     restart: unless-stopped
     stop_grace_period: 15s
     command:
@@ -216,7 +216,7 @@ services:
       retries: 5
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
     restart: unless-stopped
     stop_grace_period: 20s
     command:
@@ -243,7 +243,7 @@ services:
       retries: 5
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana@sha256:0615ec4fbd4072004b7d86b46ded63013a74b7d6eb1119273dd89e8fa25c13cf
     restart: unless-stopped
     stop_grace_period: 20s
     environment:
