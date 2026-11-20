@@ -1129,6 +1129,7 @@ paths:
               - DELAYED
               - BOARDING
               - DEPARTED
+              - COMPLETED
               - CANCELLED
         - name: from
           in: query
@@ -1385,7 +1386,7 @@ paths:
       summary: Transition flight operational status (ADMIN only)
       description: >
         Allowed transitions: SCHEDULED -> DELAYED/BOARDING/CANCELLED, DELAYED -> BOARDING/CANCELLED, BOARDING ->
-        DEPARTED/CANCELLED.
+        DEPARTED/CANCELLED, DEPARTED -> COMPLETED.
       security:
         - bearerAuth: []
       parameters:
@@ -6033,6 +6034,7 @@ components:
             - DELAYED
             - BOARDING
             - DEPARTED
+            - COMPLETED
             - CANCELLED
         basePriceEconomy:
           type: string
@@ -6189,6 +6191,7 @@ components:
             - DELAYED
             - BOARDING
             - DEPARTED
+            - COMPLETED
             - CANCELLED
           example: DELAYED
         reason:
@@ -6218,6 +6221,7 @@ components:
             - DELAYED
             - BOARDING
             - DEPARTED
+            - COMPLETED
             - CANCELLED
         totalSeats:
           type: integer
@@ -6262,6 +6266,7 @@ components:
             - DELAYED
             - BOARDING
             - DEPARTED
+            - COMPLETED
             - CANCELLED
         departureTime:
           type: string

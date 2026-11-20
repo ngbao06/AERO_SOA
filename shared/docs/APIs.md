@@ -768,7 +768,7 @@ Request:
 }
 ```
 
-Server đặt `status = SCHEDULED`, sinh flight ID và phát event tạo seat ở Booking Service. Kiểm tra: airport đi khác airport đến, arrival sau departure, airport/airline/plane active, giá không âm. Response `201`:
+Server đặt `status = SCHEDULED`, sinh flight ID và ghi event `FlightCreated v1` (`flightId`, `flightNumber`, `planeId`, `seats[{seatNumber,cabinClass}]`) vào outbox trong cùng transaction để Booking Service khởi tạo sơ đồ ghế idempotent. Kiểm tra: airport đi khác airport đến, arrival sau departure, airport/airline/plane active, giá không âm. Response `201`:
 
 ```json
 {
@@ -817,11 +817,11 @@ Request:
 }
 ```
 
-Allowed transitions: `SCHEDULED -> DELAYED/BOARDING/CANCELLED`, `DELAYED -> BOARDING/CANCELLED`, `BOARDING -> DEPARTED/CANCELLED`. Khi chuyển `DEPARTED`, phát `FlightDeparted`; Booking khóa dữ liệu chưa sử dụng. Response `200` trả flight resource với status mới trong payload fenced cùng schema với `GET /api/v1/flights/{flightId}`; transition sai trả `409 INVALID_STATUS_TRANSITION`.
+Allowed transitions: `SCHEDULED -> DELAYED/BOARDING/CANCELLED`, `DELAYED -> BOARDING/CANCELLED`, `BOARDING -> DEPARTED/CANCELLED`, `DEPARTED -> COMPLETED`. Khi chuyển `DEPARTED`, phát `FlightDeparted`; Booking khóa dữ liệu chưa sử dụng. Khi chuyển `COMPLETED` (qua admin hoặc scheduler sau `arrivalTime`), phát `FlightStatusChanged` và `FlightCompleted` đúng một lần qua transactional outbox. Response `200` trả flight resource với status mới trong payload fenced cùng schema với `GET /api/v1/flights/{flightId}`; transition sai trả `409 INVALID_STATUS_TRANSITION`.
 
 **DELETE `/api/v1/flights/{flightId}`** — `ADMIN`
 
-Không có request body. Chỉ soft delete flight chưa `DEPARTED` và chưa có booking confirmed; response `204`. Nếu không đủ điều kiện trả `409 RESOURCE_CONFLICT`.
+Không có request body. Chỉ soft delete flight chưa `DEPARTED`/`COMPLETED` và chưa có booking confirmed; response `204`. Nếu không đủ điều kiện trả `409 RESOURCE_CONFLICT`.
 
 ## 5. Booking, Seat và Ticket API
 

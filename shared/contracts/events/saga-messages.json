@@ -27,6 +27,7 @@
     { "$ref": "#/$defs/CancelPaymentCommand" },
     { "$ref": "#/$defs/RefundPaymentCommand" },
     { "$ref": "#/$defs/ReleaseSeatLocksCommand" },
+    { "$ref": "#/$defs/FlightCreated" },
     { "$ref": "#/$defs/FlightStatusChanged" },
     { "$ref": "#/$defs/FlightDeparted" },
     { "$ref": "#/$defs/FlightCompleted" },
@@ -617,6 +618,40 @@
         }
       ]
     },
+    "FlightCreated": {
+      "allOf": [
+        { "$ref": "#/$defs/Envelope" },
+        {
+          "type": "object",
+          "properties": {
+            "eventType": { "const": "FlightCreated" },
+            "payload": {
+              "type": "object",
+              "required": ["flightId", "flightNumber", "planeId", "seats"],
+              "properties": {
+                "flightId": { "$ref": "#/$defs/UUID" },
+                "flightNumber": { "type": "string", "minLength": 2, "maxLength": 10 },
+                "planeId": { "$ref": "#/$defs/UUID" },
+                "seats": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": ["seatNumber", "cabinClass"],
+                    "properties": {
+                      "seatNumber": { "type": "string", "minLength": 1, "maxLength": 5 },
+                      "cabinClass": { "type": "string", "enum": ["ECONOMY", "BUSINESS"] }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
     "FlightStatusChanged": {
       "allOf": [
         { "$ref": "#/$defs/Envelope" },
@@ -630,7 +665,7 @@
               "properties": {
                 "flightId": { "$ref": "#/$defs/UUID" },
                 "oldStatus": { "type": "string" },
-                "newStatus": { "type": "string", "enum": ["SCHEDULED", "DELAYED", "BOARDING", "DEPARTED", "CANCELLED"] },
+                "newStatus": { "type": "string", "enum": ["SCHEDULED", "DELAYED", "BOARDING", "DEPARTED", "COMPLETED", "CANCELLED"] },
                 "estimatedDepartureTime": { "type": "string", "format": "date-time" },
                 "reason": { "type": "string" }
               },

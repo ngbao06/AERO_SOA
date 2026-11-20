@@ -34,7 +34,7 @@ CREATE TYPE user_status AS ENUM ('PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED', 
 CREATE TYPE airport_status AS ENUM ('ACTIVE', 'UNDER_MAINTENANCE', 'INACTIVE');
 CREATE TYPE airline_status AS ENUM ('ACTIVE', 'INACTIVE');
 CREATE TYPE plane_status AS ENUM ('ACTIVE', 'MAINTENANCE', 'RETIRED', 'INACTIVE');
-CREATE TYPE flight_status AS ENUM ('SCHEDULED', 'DELAYED', 'BOARDING', 'DEPARTED', 'CANCELLED');
+CREATE TYPE flight_status AS ENUM ('SCHEDULED', 'DELAYED', 'BOARDING', 'DEPARTED', 'COMPLETED', 'CANCELLED');
 CREATE TYPE cabin_class AS ENUM ('ECONOMY', 'BUSINESS');
 CREATE TYPE seat_status AS ENUM ('AVAILABLE', 'LOCKED', 'SOLD', 'BLOCKED');
 CREATE TYPE booking_status AS ENUM ('PENDING_PAYMENT', 'CONFIRMED', 'PAYMENT_FAILED', 'EXPIRED', 'CANCELLED');
@@ -302,7 +302,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE TYPE airport_status AS ENUM ('ACTIVE', 'UNDER_MAINTENANCE', 'INACTIVE');
 CREATE TYPE airline_status AS ENUM ('ACTIVE', 'INACTIVE');
 CREATE TYPE plane_status AS ENUM ('ACTIVE', 'MAINTENANCE', 'RETIRED', 'INACTIVE');
-CREATE TYPE flight_status AS ENUM ('SCHEDULED', 'DELAYED', 'BOARDING', 'DEPARTED', 'CANCELLED');
+CREATE TYPE flight_status AS ENUM ('SCHEDULED', 'DELAYED', 'BOARDING', 'DEPARTED', 'COMPLETED', 'CANCELLED');
 
 CREATE TABLE airports (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -377,11 +377,16 @@ CREATE TABLE flight_outbox_events (
   payload JSONB NOT NULL,
   status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
   retry_count INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  claim_token UUID,
+  claimed_by VARCHAR(100),
+  lease_expires_at TIMESTAMPTZ,
   last_error TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   published_at TIMESTAMPTZ
 );
-CREATE INDEX idx_flight_outbox_status_created ON flight_outbox_events (status, created_at);
+CREATE INDEX idx_flight_outbox_status_created ON flight_outbox_events (status, next_attempt_at, created_at);
+CREATE INDEX idx_flight_outbox_lease ON flight_outbox_events (status, lease_expires_at);
 
 CREATE TABLE flight_inbox_events (
   message_id UUID PRIMARY KEY,
