@@ -17,6 +17,7 @@ from app.messaging.consumer import start_consumer
 from app.api.v1 import reports
 from app.middlewares.auth_middleware import AuthMiddleware
 from app.schemas.envelope import success_response
+from prometheus_fastapi_instrumentator import Instrumentator
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -46,6 +47,8 @@ app = FastAPI(
     openapi_url="/openapi.json",
     lifespan=lifespan
 )
+
+Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
 
 # CORS configuration
 app.add_middleware(

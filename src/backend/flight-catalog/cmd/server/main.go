@@ -23,6 +23,7 @@ import (
 	"github.com/aero-soa/flight-catalog-service/internal/grpc/pb"
 	grpcServer "github.com/aero-soa/flight-catalog-service/internal/grpc/server"
 	grpcAuth "github.com/aero-soa/flight-catalog-service/internal/grpc/auth"
+	"github.com/aero-soa/flight-catalog-service/internal/middleware"
 	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
 	redisRepo "github.com/aero-soa/flight-catalog-service/internal/repository/redis"
 	"github.com/aero-soa/flight-catalog-service/internal/router"
@@ -128,7 +129,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("[gRPC] failed to listen on :%s: %v", grpcPort, err)
 	}
-	grpcSrv := grpc.NewServer(grpc.UnaryInterceptor(
+	grpcSrv := grpc.NewServer(grpc.ChainUnaryInterceptor(
+		middleware.UnaryMetricsInterceptor(),
 		grpcAuth.UnaryServerInterceptor(os.Getenv("INTERNAL_SERVICE_SECRET")),
 	))
 	pb.RegisterFlightCatalogServiceServer(grpcSrv, grpcServer.NewFlightServer(flights))

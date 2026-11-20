@@ -17,6 +17,7 @@ from app.api.v1.loyalty import router as loyalty_router
 from app.schemas.envelope import APIResponse
 from app.middlewares.auth_middleware import AuthMiddleware
 from app.core.config import settings
+from prometheus_fastapi_instrumentator import Instrumentator
 import asyncio
 
 @asynccontextmanager
@@ -45,6 +46,8 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan
 )
+
+Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
 
 # CORS Middleware
 app.add_middleware(

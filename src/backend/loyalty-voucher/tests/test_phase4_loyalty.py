@@ -311,5 +311,9 @@ def test_members_by_tiers_internal_endpoint_and_ready_and_cors(monkeypatch):
             ready = api.get("/ready")
             assert ready.status_code == 200
             assert ready.json()["data"]["status"] == "READY"
+
+        metrics_res = api.get("/metrics")
+        assert metrics_res.status_code == 200
+        assert "http_request_duration_seconds" in metrics_res.text or "http_requests_total" in metrics_res.text
     finally:
         loyalty_app.dependency_overrides.clear()
