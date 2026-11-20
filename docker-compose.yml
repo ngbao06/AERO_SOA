@@ -295,6 +295,8 @@ services:
       RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:-aero_admin}
       RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
+      BOOKING_SERVICE_URL: http://booking-seat-service:8082
+      FLIGHT_CATALOG_URL: http://flight-catalog-service:8081
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:3000,http://localhost:3001}
     expose:
       - "8084"
@@ -355,7 +357,9 @@ services:
       RABBITMQ_ROUTING_KEY_USER_REGISTERED: ${RABBITMQ_ROUTING_KEY_USER_REGISTERED:-identity.user.registered}
       RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND: ${RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND:-notification.campaign.send}
       BOOKING_SERVICE_URL: http://booking-seat-service:8082
+      LOYALTY_SERVICE_URL: http://loyalty-voucher-service:8084
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-local-internal-service-secret}
+      RABBITMQ_ROUTING_KEY_FLIGHT_WILDCARD: ${RABBITMQ_ROUTING_KEY_FLIGHT_WILDCARD:-flight.#}
       RABBITMQ_ROUTING_KEY_PAYMENT_STARTED: ${RABBITMQ_ROUTING_KEY_PAYMENT_STARTED:-payment.started}
       RABBITMQ_NOTIFICATION_RETRY_EXCHANGE: ${RABBITMQ_NOTIFICATION_RETRY_EXCHANGE:-aero.notification.retry}
       NOTIFICATION_WORKER_ENABLED: ${NOTIFICATION_WORKER_ENABLED:-true}

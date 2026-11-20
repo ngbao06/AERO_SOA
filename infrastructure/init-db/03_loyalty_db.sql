@@ -71,3 +71,12 @@ CREATE INDEX idx_vouchers_members_code_owner ON vouchers_members (code, owner_us
 WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX uq_vouchers_members_welcome_once ON vouchers_members (owner_user_id, code)
 WHERE code = 'WELCOME10' AND deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS loyalty_command_receipts (
+    command_id UUID PRIMARY KEY,
+    operation_key VARCHAR(100) NOT NULL UNIQUE,
+    request_hash VARCHAR(64) NOT NULL,
+    result_event JSONB NOT NULL,
+    audit_payload JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

@@ -60,14 +60,14 @@ dailyRevenueSeries.forEach((item) => {
 
 // 2. ROUTE POPULARITY (Top chặng bay nội địa & quốc tế)
 const topRoutesSeeds = [
-    { route_key: 'SGN → HAN', name: 'TP.HCM – Hà Nội',       bookings_count: 520, total_revenue: 5840000000, load_factor: 94.2 },
-    { route_key: 'HAN → SGN', name: 'Hà Nội – TP.HCM',       bookings_count: 498, total_revenue: 5560000000, load_factor: 92.6 },
-    { route_key: 'SGN → DAD', name: 'TP.HCM – Đà Nẵng',      bookings_count: 312, total_revenue: 2640000000, load_factor: 87.9 },
-    { route_key: 'HAN → DAD', name: 'Hà Nội – Đà Nẵng',      bookings_count: 248, total_revenue: 2110000000, load_factor: 84.5 },
-    { route_key: 'SGN → ICN', name: 'TP.HCM – Seoul (ICN)',  bookings_count: 196, total_revenue: 3420000000, load_factor: 89.1 },
-    { route_key: 'SGN → SIN', name: 'TP.HCM – Singapore',    bookings_count: 184, total_revenue: 2380000000, load_factor: 86.3 },
-    { route_key: 'SGN → PQC', name: 'TP.HCM – Phú Quốc',     bookings_count: 175, total_revenue: 1490000000, load_factor: 81.4 },
-    { route_key: 'HAN → CXR', name: 'Hà Nội – Cam Ranh',     bookings_count: 142, total_revenue: 1240000000, load_factor: 78.9 }
+    { route_key: 'SGN-HAN', name: 'TP.HCM – Hà Nội',       bookings_count: 520, total_revenue: 5840000000, load_factor: 94.2 },
+    { route_key: 'HAN-SGN', name: 'Hà Nội – TP.HCM',       bookings_count: 498, total_revenue: 5560000000, load_factor: 92.6 },
+    { route_key: 'SGN-DAD', name: 'TP.HCM – Đà Nẵng',      bookings_count: 312, total_revenue: 2640000000, load_factor: 87.9 },
+    { route_key: 'HAN-DAD', name: 'Hà Nội – Đà Nẵng',      bookings_count: 248, total_revenue: 2110000000, load_factor: 84.5 },
+    { route_key: 'SGN-ICN', name: 'TP.HCM – Seoul (ICN)',  bookings_count: 196, total_revenue: 3420000000, load_factor: 89.1 },
+    { route_key: 'SGN-SIN', name: 'TP.HCM – Singapore',    bookings_count: 184, total_revenue: 2380000000, load_factor: 86.3 },
+    { route_key: 'SGN-PQC', name: 'TP.HCM – Phú Quốc',     bookings_count: 175, total_revenue: 1490000000, load_factor: 81.4 },
+    { route_key: 'HAN-CXR', name: 'Hà Nội – Cam Ranh',     bookings_count: 142, total_revenue: 1240000000, load_factor: 78.9 }
 ];
 
 rDb.route_popularity.deleteMany({});
@@ -246,21 +246,21 @@ rDb.report_snapshots.insertMany([
         period_start: new Date(now.getTime() - 7 * 86400000),
         period_end: now,
         created_at: recentTimestamp,
-        data: { revenue: '10935000000', successfulBookings: 1110, loadFactor: 0.858 }
+        data: { totalRevenue: '10935000000.00', successfulBookings: 1110, loadFactor: 0.858 }
     },
     {
         snapshot_type: 'MONTHLY',
         period_start: currentMonthStart,
         period_end: currentMonthEnd,
         created_at: recentTimestamp,
-        data: { revenue: '28120000000', successfulBookings: 2840, loadFactor: 0.864 }
+        data: { totalRevenue: '28120000000.00', successfulBookings: 2840, loadFactor: 0.864 }
     },
     {
         snapshot_type: 'MONTHLY',
         period_start: prevMonthStart,
         period_end: prevMonthEnd,
         created_at: new Date(now.getTime() - 3600000),
-        data: { revenue: '22450000000', successfulBookings: 2310, loadFactor: 0.832 }
+        data: { totalRevenue: '22450000000.00', successfulBookings: 2310, loadFactor: 0.832 }
     }
 ]);
 

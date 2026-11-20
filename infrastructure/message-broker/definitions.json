@@ -380,9 +380,17 @@
         {
             "source": "aero.saga.events",
             "vhost": "/",
+            "destination": "loyalty.events.queue",
+            "destination_type": "queue",
+            "routing_key": "identity.user.registered",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
+            "vhost": "/",
             "destination": "notification.events.queue",
             "destination_type": "queue",
-            "routing_key": "flight.*",
+            "routing_key": "flight.#",
             "arguments": {}
         },
         {
