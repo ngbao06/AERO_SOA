@@ -78,8 +78,8 @@ SELECT
         WHEN row_idx BETWEEN 20 AND 22 THEN 'SOLD'::seat_status
         ELSE 'AVAILABLE'::seat_status
     END AS status,
-    CASE WHEN seat_number = '16A' THEN 'cb1b2c3d-0000-0000-0000-000000000001'::uuid ELSE NULL END,
-    CASE WHEN seat_number = '16A' THEN NOW() + INTERVAL '10 minutes' ELSE NULL END,
+    CASE WHEN seat_number = '16A' THEN 'b1b2c3d4-0000-0000-0000-000000000002'::uuid ELSE NULL END,
+    CASE WHEN seat_number = '16A' THEN NOW() + INTERVAL '15 minutes' ELSE NULL END,
     0, NOW(), NOW()
 FROM vn123_grid;
 
@@ -121,7 +121,8 @@ INSERT INTO bookings (
 INSERT INTO tickets (
     id, booking_id, seat_id, pnr_code, status, cabin_class, passenger_full_name, passenger_identity_document, issued_at, created_at, updated_at
 ) VALUES
-    ('cc1b2c3d-0000-0000-0000-000000000001', 'b1b2c3d4-0000-0000-0000-000000000001', 'e1b2c3d4-0000-0000-0000-00000000015a', 'VN123PAX1', 'ISSUED', 'ECONOMY', 'Passenger One', 'enc:id:00123456789', NOW() - INTERVAL '1 hour', NOW() - INTERVAL '1 hour', NOW());
+    ('cc1b2c3d-0000-0000-0000-000000000001', 'b1b2c3d4-0000-0000-0000-000000000001', 'e1b2c3d4-0000-0000-0000-00000000015a', 'VN123PAX1', 'ISSUED', 'ECONOMY', 'Passenger One', 'enc:id:00123456789', NOW() - INTERVAL '1 hour', NOW() - INTERVAL '1 hour', NOW()),
+    ('cc1b2c3d-0000-0000-0000-000000000002', 'b1b2c3d4-0000-0000-0000-000000000002', 'e1b2c3d4-0000-0000-0000-00000000016a', 'VN123PAY2', 'LOCKED', 'ECONOMY', 'Pending Passenger', 'enc:id:00123456780', NULL, NOW() - INTERVAL '5 minutes', NOW());
 
 -- 3. ĐỦ 180 GHẾ CHO VN999 (4f66e925-466a-486c-b85c-827747cd24e2, VN-A891 = 180 ghế)
 -- Giữ nguyên bookings/tickets rows 1-10 (KMLC01..KMLC60, KMLC31, 3F AVAILABLE) + thêm rows 21-30 AVAILABLE

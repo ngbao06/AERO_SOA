@@ -46,6 +46,29 @@ bDb.saga_instance_states.replaceOne(
     { upsert: true }
 );
 
+bDb.saga_instance_states.replaceOne(
+    { _id: UUID('ca1b2c3d-0000-0000-0000-000000000002') },
+    {
+        _id: UUID('ca1b2c3d-0000-0000-0000-000000000002'),
+        saga_id: 'ca1b2c3d-0000-0000-0000-000000000002',
+        booking_id: 'b1b2c3d4-0000-0000-0000-000000000002',
+        bookingId: UUID('b1b2c3d4-0000-0000-0000-000000000002'),
+        userId: UUID('a1b2c3d4-0000-0000-0000-000000000003'),
+        flightId: UUID('f1b2c3d4-0000-0000-0000-000000000123'),
+        status: 'PAYMENT_PENDING',
+        state: 'PAYMENT_PENDING',
+        seatLockOwner: UUID('b1b2c3d4-0000-0000-0000-000000000002'),
+        current_step: 'INITIATE_PAYMENT',
+        completedSteps: ['LOCK_SEATS', 'INITIATE_PAYMENT'],
+        compensationState: 'NONE',
+        attempts: 1,
+        version: NumberLong(1),
+        createdAt: minsAgo(5),
+        updatedAt: now
+    },
+    { upsert: true }
+);
+
 const sagaSeeds = [
     { saga: 'ca008901-0000-0000-0000-000000008901', booking: 'b0008901-0000-0000-0000-000000008901', user: 'a1b2c3d4-0000-0000-0000-000000000101', flight: 'd0000000-0000-0000-0000-000000000001', state: 'COMPLETED',       steps: ['LOCK_SEATS', 'APPLY_VOUCHER', 'INITIATE_PAYMENT', 'CONFIRM_BOOKING', 'ISSUE_TICKETS', 'ACCRUE_LOYALTY'], compState: 'NONE',      compReason: null, at: daysAgo(7) },
     { saga: 'ca008902-0000-0000-0000-000000008902', booking: 'b0008902-0000-0000-0000-000000008902', user: 'a1b2c3d4-0000-0000-0000-000000000102', flight: 'd0000000-0000-0000-0000-000000000001', state: 'COMPLETED',       steps: ['LOCK_SEATS', 'APPLY_VOUCHER', 'INITIATE_PAYMENT', 'CONFIRM_BOOKING', 'ISSUE_TICKETS', 'ACCRUE_LOYALTY'], compState: 'NONE',      compReason: null, at: daysAgo(7) },
@@ -91,6 +114,7 @@ sagaSeeds.forEach((s) => {
             flightId: UUID(s.flight),
             status: s.state,
             state: s.state,
+            seatLockOwner: s.state === 'PAYMENT_PENDING' ? UUID(s.booking) : null,
             current_step: s.steps[s.steps.length - 1],
             completedSteps: s.steps,
             compensationState: s.compState,
