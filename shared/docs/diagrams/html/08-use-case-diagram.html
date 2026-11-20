@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
@@ -224,7 +224,7 @@
       <rect x="1124" y="490" width="172" height="128" rx="8" fill="#edf2f7" stroke="#52606d" stroke-width="1.4"/>
       <text x="1138" y="512" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" letter-spacing="0.08em" fill="#52606d">SECONDARY ACTORS</text>
       <text x="1138" y="532" font-family="'Plus Jakarta Sans', sans-serif" font-size="13.5" font-weight="700" fill="#1c2430">External Gateways</text>
-      <text x="1138" y="552" font-size="10.5" fill="#52606d">• VNPAY / MoMo / Bank</text>
+      <text x="1138" y="552" font-size="10.5" fill="#52606d">• MoMo / Stripe</text>
       <text x="1138" y="568" font-size="10.5" fill="#52606d">  (Webhook IPN &amp; Refund)</text>
       <text x="1138" y="586" font-size="10.5" fill="#52606d">• Google OAuth2 Provider</text>
       <text x="1138" y="602" font-size="10.5" fill="#52606d">• SMTP / Socket.IO Push</text>
@@ -253,13 +253,13 @@
       <text x="455" y="331" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC2.2 Xem sơ đồ ghế (Seat Map) &amp; Tỷ giá theo hạng</text>
       <rect x="286" y="346" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
       <text x="455" y="363" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC2.3 Quản trị Chuyến bay, Tàu bay, Sân bay &amp; Hãng</text>
-      <text x="286" y="396" font-family="'JetBrains Mono', monospace" font-size="9" fill="#52606d">API: /api/v1/flights/* · /api/v1/flights/:id/seats · gRPC :9090</text>
+      <text x="286" y="396" font-family="'JetBrains Mono', monospace" font-size="9" fill="#52606d">API: /api/v1/flights/* · /api/v1/flights/:id/seats · gRPC :50051</text>
 
       <!-- Cluster 3: Booking, Saga & Gate Operations (Bottom Left — FOCAL) -->
       <rect x="270" y="450" width="370" height="256" rx="8" fill="rgba(200, 67, 14, 0.08)" stroke="#c8430e" stroke-width="1.8"/>
       <text x="286" y="472" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#c8430e">UC-03 · BOOKING SAGA, E-TICKET &amp; GATE OPS (FOCAL)</text>
       <rect x="286" y="484" width="338" height="28" rx="14" fill="#ffffff" stroke="#c8430e" stroke-width="1.4"/>
-      <text x="455" y="502" text-anchor="middle" font-size="11" font-weight="700" fill="#c8430e">UC3.1 Khởi tạo Booking &amp; Khoá ghế Redis TTL 600s</text>
+      <text x="455" y="502" text-anchor="middle" font-size="11" font-weight="700" fill="#c8430e">UC3.1 Khởi tạo Booking &amp; Khoá ghế Redis TTL 300s</text>
       <rect x="286" y="520" width="338" height="28" rx="14" fill="#ffffff" stroke="#c8430e" stroke-width="1.4"/>
       <text x="455" y="538" text-anchor="middle" font-size="11" font-weight="700" fill="#c8430e">UC3.2 Xác nhận Đặt vé (Saga Orchestration) &amp; Xuất PNR</text>
       <rect x="286" y="556" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
@@ -301,7 +301,7 @@
       <rect x="696" y="502" width="338" height="26" rx="13" fill="#ffffff" stroke="#c8430e" stroke-width="1.2"/>
       <text x="865" y="519" text-anchor="middle" font-size="11" font-weight="600" fill="#c8430e">UC4.1 Khởi tạo Thanh toán Idempotent (X-Idempotency-Key)</text>
       <rect x="696" y="534" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
-      <text x="865" y="551" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC4.2 Xác thực chữ ký HMAC-SHA512 &amp; Xử lý Webhook IPN</text>
+      <text x="865" y="551" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC4.2 Xác thực chữ ký Stripe-Signature HMAC-SHA256 &amp; Xử lý Webhook IPN</text>
       <rect x="696" y="566" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>
       <text x="865" y="583" text-anchor="middle" font-size="11" font-weight="600" fill="#1c2430">UC4.3 Yêu cầu Hoàn tiền (Refund) &amp; Bù trừ tự động Saga</text>
       <rect x="696" y="598" width="338" height="26" rx="13" fill="#ffffff" stroke="#52606d" stroke-width="1"/>

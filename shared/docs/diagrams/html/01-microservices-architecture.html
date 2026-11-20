@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
@@ -174,10 +174,10 @@
         <!-- API Gateway -> Loyalty & Analytics -->
         <path d="M 276 340 H 320 Q 328 340 328 348 V 568 Q 328 576 336 576 H 364" fill="none" stroke="#07509e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
 
-        <!-- Booking & Seat -> Flight Catalog (gRPC :9090) -->
+        <!-- Booking & Seat -> Flight Catalog (gRPC :50051) -->
         <line x1="484" y1="280" x2="484" y2="244" stroke="#c8430e" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
         <rect x="492" y="254" width="80" height="14" rx="2" fill="#f7f9fa"/>
-        <text x="532" y="264" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">GRPC :9090</text>
+        <text x="532" y="264" fill="#c8430e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">GRPC :50051</text>
 
         <!-- Payment Service -> Booking Service (REST Verify Booking) -->
         <line x1="444" y1="408" x2="444" y2="364" stroke="#07509e" stroke-width="1.1" stroke-dasharray="4,3" marker-end="url(#arrow-link)"/>
@@ -251,7 +251,7 @@
         <rect x="372" y="176" width="28" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.4)" stroke-width="0.8"/>
         <text x="386" y="185" fill="#1c2430" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">GO</text>
         <text x="484" y="200" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Flight &amp; Catalog Service</text>
-        <text x="484" y="216" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Go / Gin (:8081) + gRPC (:9090)</text>
+        <text x="484" y="216" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Go / Gin (:8081) + gRPC (:50051)</text>
         <text x="484" y="230" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Airports · Airlines · Planes · Flights</text>
 
         <!-- Node 5: Booking & Seat Service (FOCAL #1) -->
@@ -333,7 +333,7 @@
         <rect x="940" y="576" width="32" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.3)" stroke-width="0.8"/>
         <text x="956" y="585" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
         <text x="1044" y="600" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">3rd-Party Integrations</text>
-        <text x="1044" y="618" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">VNPAY / MoMo / Bank Gateways</text>
+        <text x="1044" y="618" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">MoMo / Stripe Gateways</text>
         <text x="1044" y="632" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">Google OAuth2 · Mailpit SMTP (:1025)</text>
 
         <!-- ===============================================================
@@ -373,7 +373,7 @@
         </div>
         <ul>
           <li><code>booking-seat-service (:8082)</code> đóng vai trò Saga Orchestrator và lưu tiến trình vào <code>booking_mongo.saga_instance_states</code>.</li>
-          <li>Kiểm tra trạng thái chuyến bay và lấy bảng giá cơ sở từ <code>flight-catalog (:9090)</code> qua gRPC độ trễ thấp trước khi khóa ghế.</li>
+          <li>Kiểm tra trạng thái chuyến bay và lấy bảng giá cơ sở từ <code>flight-catalog (:50051)</code> qua gRPC độ trễ thấp trước khi khóa ghế.</li>
           <li>Khóa ghế đồng thời qua Redisson (<code>lock:seat:{flight}:{seat}</code>, TTL 300s) kết hợp khóa lạc quan <code>version</code> trên PostgreSQL.</li>
         </ul>
       </div>
