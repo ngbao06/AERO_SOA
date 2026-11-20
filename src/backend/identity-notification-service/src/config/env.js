@@ -26,12 +26,16 @@ export const env = {
     ADMIN_URL: process.env.ADMIN_URL,
     CORS_ORIGINS: parseCorsOrigins(process.env.CORS_ORIGINS),
     ENCRYPTION_KEY: process.env.ENCRYPTION_KEY,
+    AUTH_COOKIE: {
+        SECURE: process.env.COOKIE_SECURE
+            ? process.env.COOKIE_SECURE === 'true'
+            : process.env.NODE_ENV === 'production',
+        SAME_SITE: process.env.COOKIE_SAME_SITE || 'lax'
+    },
 
     // JWT (Hỗ trợ cả JWT_SECRET và JWT_ACCESS_SECRET)
     JWT: {
-        ACCESS_SECRET: process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET,
         ACCESS_EXPIRES_IN: process.env.JWT_ACCESS_EXPIRES_IN || process.env.JWT_EXPIRES_IN,
-        REFRESH_SECRET: process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET,
         REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN,
         PRIVATE_KEY: process.env.JWT_PRIVATE_KEY ? process.env.JWT_PRIVATE_KEY.replace(/\\n/g, '\n') : '',
         PUBLIC_KEY: process.env.JWT_PUBLIC_KEY ? process.env.JWT_PUBLIC_KEY.replace(/\\n/g, '\n') : '',

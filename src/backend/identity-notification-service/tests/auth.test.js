@@ -5,6 +5,11 @@ import { authService } from '../src/services/auth/auth.service.js';
 import { GoogleOAuthService } from '../src/services/auth/google-oauth.service.js';
 import { installTestRepositories } from './helpers/fake.repositories.js';
 
+const cookieValue = (response, name) => {
+  const entry = response.headers['set-cookie']?.find((value) => value.startsWith(`${name}=`));
+  return entry ? entry.split(';', 1)[0].slice(name.length + 1) : null;
+};
+
 async function runAuthTestSuite() {
   console.log('================================================================');
   console.log('🧪 RUNNING COMPREHENSIVE AUTH ENDPOINTS TEST SUITE');
@@ -138,7 +143,8 @@ async function runAuthTestSuite() {
     );
 
     // 3.2 Đăng nhập thành công -> trả về Access Token (15m) & Refresh Token (7d)
-    const resLoginSuccess = await request(app)
+    const browserSession = request.agent(app);
+    const resLoginSuccess = await browserSession
       .post('/api/v1/auth/login')
       .send({
         email: 'passenger1@aero.vn',
@@ -147,17 +153,20 @@ async function runAuthTestSuite() {
     assert(
       resLoginSuccess.status === 200 &&
         resLoginSuccess.body.success === true &&
-        resLoginSuccess.body.data.accessToken &&
-        resLoginSuccess.body.data.refreshToken &&
+        cookieValue(resLoginSuccess, 'aero_access_token') &&
+        cookieValue(resLoginSuccess, 'aero_refresh_token') &&
+        cookieValue(resLoginSuccess, 'aero_csrf_token') &&
+        resLoginSuccess.body.data.accessToken === undefined &&
         resLoginSuccess.body.data.expiresIn === 900 &&
         resLoginSuccess.body.data.user?.email === 'passenger1@aero.vn' &&
         resLoginSuccess.body.data.userProfile === undefined,
-      'POST /auth/login returns 200 with tokens and standard data.user profile',
+      'POST /auth/login returns 200 with HttpOnly cookies and standard data.user profile',
       resLoginSuccess
     );
 
-    const { accessToken: initialAccessToken, refreshToken: initialRefreshToken } =
-      resLoginSuccess.body.data;
+    const initialAccessToken = cookieValue(resLoginSuccess, 'aero_access_token');
+    const initialRefreshToken = cookieValue(resLoginSuccess, 'aero_refresh_token');
+    let csrfToken = cookieValue(resLoginSuccess, 'aero_csrf_token');
 
     // 3.3 Tài khoản bị SUSPENDED -> 403 FORBIDDEN
     await userRepository.update(createdUserId, { status: 'SUSPENDED' });
@@ -250,11 +259,11 @@ async function runAuthTestSuite() {
     assert(
       resGoogle.status === 200 &&
         resGoogle.body.success === true &&
-        resGoogle.body.data.accessToken &&
-        resGoogle.body.data.refreshToken &&
+        cookieValue(resGoogle, 'aero_access_token') &&
+        cookieValue(resGoogle, 'aero_refresh_token') &&
         resGoogle.body.data.user?.email === 'google.passenger@aero.vn' &&
         resGoogle.body.data.userProfile === undefined,
-      'POST /auth/google returns 200 with token pair for verified Google user',
+      'POST /auth/google returns 200 with cookie session for verified Google user',
       resGoogle
     );
 
@@ -294,9 +303,9 @@ async function runAuthTestSuite() {
         .send({ code: 'valid-google-callback-code', state });
       assert(
         resCallback.status === 200 && resCallback.body.success === true &&
-          resCallback.body.data?.accessToken && resCallback.body.data?.refreshToken &&
+          cookieValue(resCallback, 'aero_access_token') && cookieValue(resCallback, 'aero_refresh_token') &&
           resCallback.body.data?.user?.id === resGoogle.body.data?.user?.id,
-        `POST /auth/callback/google accepts ${contentType} code and returns tokens for existing Google user`,
+        `POST /auth/callback/google accepts ${contentType} code and sets cookies for existing Google user`,
         resCallback
       );
       const replay = await browser.post('/api/v1/auth/callback/google')
@@ -320,10 +329,11 @@ async function runAuthTestSuite() {
     const redirectTarget = new URL(redirectCallback.headers.location, 'http://localhost');
     assert(
       redirectCallback.status === 302 &&
-        Boolean(redirectTarget.searchParams.get('accessToken')) &&
-        Boolean(redirectTarget.searchParams.get('refreshToken')) &&
+        redirectTarget.searchParams.get('auth') === 'success' &&
+        !redirectTarget.searchParams.has('accessToken') &&
+        cookieValue(redirectCallback, 'aero_access_token') &&
         redirectCallback.headers['cache-control'] === 'no-store',
-      'GET /auth/callback/google completes redirect flow and redirects with tokens',
+      'GET /auth/callback/google completes redirect flow without URL tokens',
       redirectCallback
     );
 
@@ -360,45 +370,44 @@ async function runAuthTestSuite() {
     console.log('\n--- 5. Testing Token Refresh & Rotation (/auth/refresh & /auth/refresh-token) ---');
 
     // 5.1 Refresh qua /api/v1/auth/refresh thành công (Token Rotation)
-    const resRefresh1 = await request(app)
+    const resRefresh1 = await browserSession
       .post('/api/v1/auth/refresh')
-      .send({
-        refreshToken: initialRefreshToken
-      });
+      .set('X-CSRF-Token', csrfToken)
+      .send({});
     assert(
       resRefresh1.status === 200 &&
         resRefresh1.body.success === true &&
-        resRefresh1.body.data.accessToken &&
-        resRefresh1.body.data.refreshToken &&
-        resRefresh1.body.data.refreshToken !== initialRefreshToken,
-      'POST /auth/refresh rotates token successfully and returns new pair',
+        cookieValue(resRefresh1, 'aero_access_token') &&
+        cookieValue(resRefresh1, 'aero_refresh_token') !== initialRefreshToken &&
+        resRefresh1.body.data.accessToken === undefined,
+      'POST /auth/refresh rotates the HttpOnly cookie session',
       resRefresh1
     );
 
-    const rotatedRefreshToken = resRefresh1.body.data.refreshToken;
+    const rotatedRefreshToken = cookieValue(resRefresh1, 'aero_refresh_token');
+    csrfToken = cookieValue(resRefresh1, 'aero_csrf_token');
 
     // 5.2 Test alias endpoint: /api/v1/auth/refresh-token thành công với token hợp lệ
-    const resRefreshAlias = await request(app)
+    const resRefreshAlias = await browserSession
       .post('/api/v1/auth/refresh-token')
-      .send({
-        refreshToken: rotatedRefreshToken
-      });
+      .set('X-CSRF-Token', csrfToken)
+      .send({});
     assert(
       resRefreshAlias.status === 200 &&
         resRefreshAlias.body.success === true &&
-        resRefreshAlias.body.data.accessToken &&
-        resRefreshAlias.body.data.refreshToken,
+        cookieValue(resRefreshAlias, 'aero_access_token') &&
+        cookieValue(resRefreshAlias, 'aero_refresh_token'),
       'POST /auth/refresh-token (alias) rotates token successfully',
       resRefreshAlias
     );
-    const newestRefreshToken = resRefreshAlias.body.data.refreshToken;
+    const newestRefreshToken = cookieValue(resRefreshAlias, 'aero_refresh_token');
 
     // 5.3 Tái sử dụng Refresh Token cũ đã bị xoay vòng -> 401 TOKEN_REVOKED (Cơ chế chống đánh cắp token)
     const resReuseOldToken = await request(app)
       .post('/api/v1/auth/refresh')
-      .send({
-        refreshToken: initialRefreshToken
-      });
+      .set('Cookie', [`aero_refresh_token=${initialRefreshToken}`, `aero_csrf_token=${csrfToken}`])
+      .set('X-CSRF-Token', csrfToken)
+      .send({});
     assert(
       resReuseOldToken.status === 401 &&
         (resReuseOldToken.body.error?.code === 'TOKEN_REVOKED' ||
@@ -420,7 +429,7 @@ async function runAuthTestSuite() {
         email: 'passenger1@aero.vn',
         password: 'StrongPassword!123'
       });
-    const freshAccessToken = resLoginForVerify.body.data.accessToken;
+    const freshAccessToken = cookieValue(resLoginForVerify, 'aero_access_token');
 
     const resVerifyToken = await request(app)
       .get('/api/v1/auth/verify')

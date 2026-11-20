@@ -103,10 +103,8 @@ export const googleCallbackSchema = z.object({
  * Tuân thủ APIs.md line 1186
  */
 export const refreshTokenSchema = z.object({
-  refreshToken: z
-    .string({ required_error: 'Refresh token is required' })
-    .min(1, 'Refresh token cannot be empty')
-});
+  refreshToken: z.string().min(1, 'Refresh token cannot be empty').optional()
+}).optional().default({});
 
 /**
  * Schema đăng xuất (POST /api/v1/auth/logout)

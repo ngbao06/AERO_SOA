@@ -13,6 +13,11 @@ import {
   installTestRepositories
 } from './helpers/fake.repositories.js';
 
+const cookieValue = (response, name) => {
+  const entry = response.headers['set-cookie']?.find((value) => value.startsWith(`${name}=`));
+  return entry ? entry.split(';', 1)[0].slice(name.length + 1) : null;
+};
+
 async function runUserTestSuite() {
   console.log('================================================================');
   console.log('🧪 RUNNING COMPREHENSIVE USER MODULE TEST SUITE');
@@ -90,14 +95,15 @@ async function runUserTestSuite() {
       email: 'passenger@aero.vn',
       password: passengerPassword
     });
-    const passengerAccessToken = loginPassenger.body.data.accessToken;
-    const passengerRefreshToken = loginPassenger.body.data.refreshToken;
+    const passengerAccessToken = cookieValue(loginPassenger, 'aero_access_token');
+    const passengerRefreshToken = cookieValue(loginPassenger, 'aero_refresh_token');
+    const passengerCsrfToken = cookieValue(loginPassenger, 'aero_csrf_token');
 
     const loginAdmin = await request(app).post('/api/v1/auth/login').send({
       email: 'admin@aero.vn',
       password: adminPassword
     });
-    const adminAccessToken = loginAdmin.body.data.accessToken;
+    const adminAccessToken = cookieValue(loginAdmin, 'aero_access_token');
 
     // =========================================================================
     // SECTION 1: GET /api/v1/users/me (Lấy hồ sơ cá nhân)
@@ -215,16 +221,17 @@ async function runUserTestSuite() {
       password: newPassengerPassword
     });
     assert(
-      resLoginNewPw.status === 200 && resLoginNewPw.body.data.accessToken,
+      resLoginNewPw.status === 200 && cookieValue(resLoginNewPw, 'aero_access_token'),
       'Login with new password succeeds with 200 OK',
       resLoginNewPw
     );
-    const activePassengerToken = resLoginNewPw.body.data.accessToken;
+    const activePassengerToken = cookieValue(resLoginNewPw, 'aero_access_token');
 
     // 3.5 Phiên Refresh Token cũ đã bị thu hồi do đổi mật khẩu
-    const resRefreshOldSession = await request(app).post('/api/v1/auth/refresh').send({
-      refreshToken: passengerRefreshToken
-    });
+    const resRefreshOldSession = await request(app).post('/api/v1/auth/refresh')
+      .set('Cookie', [`aero_refresh_token=${passengerRefreshToken}`, `aero_csrf_token=${passengerCsrfToken}`])
+      .set('X-CSRF-Token', passengerCsrfToken)
+      .send({});
     assert(
       resRefreshOldSession.status === 401 &&
         (resRefreshOldSession.body.error?.code === 'TOKEN_REVOKED' ||
@@ -312,11 +319,10 @@ async function runUserTestSuite() {
     const storedOtpRecord = await tokenRepository.getEmailVerificationToken(
       `email_change:${passengerId}`
     );
-    const validOtp = storedOtpRecord.otp;
+    const validOtp = emailService.sentEmailChangeOtps[0].otp;
     const expectedOtpHash = crypto.createHash('sha256').update(validOtp).digest('hex');
     assert(
-      storedOtpRecord.otpHash === expectedOtpHash &&
-        emailService.sentEmailChangeOtps[0].otp === validOtp,
+      storedOtpRecord.otp === undefined && storedOtpRecord.otpHash === expectedOtpHash,
       'Email change OTP record stores SHA-256 otpHash matching the emailed OTP'
     );
 
@@ -596,7 +602,7 @@ async function runUserTestSuite() {
     assert(
       sentUnitOtps.length === 1 &&
         sentUnitOtps[0].to === 'unit-hash@aero.vn' &&
-        sentUnitOtps[0].otp === changeReq.otp,
+        changeReq.otp === undefined,
       'UserService.requestChangeEmail delegates OTP delivery to injected email service'
     );
 
@@ -617,20 +623,25 @@ async function runUserTestSuite() {
       'UserService.verifyEmailChange verifies SHA-256 otpHash without relying on plaintext otp'
     );
 
-    // Verify legacy token shape { userId, newEmail, otp } (without otpHash) still works
+    // Verify legacy token shape { userId, newEmail, otp } (without otpHash) is rejected
     await unitTokens.saveEmailVerificationToken(
       `email_change:${unitUser.id}`,
       { userId: unitUser.id, newEmail: 'unit-legacy@aero.vn', otp: '778899' },
       300
     );
-    const verifiedLegacy = await unitService.verifyEmailChange(
-      unitUser.id,
-      { otp: '778899' },
-      { userId: unitUser.id, role: 'PASSENGER' }
-    );
+    let legacyRejected = false;
+    try {
+      await unitService.verifyEmailChange(
+        unitUser.id,
+        { otp: '778899' },
+        { userId: unitUser.id, role: 'PASSENGER' }
+      );
+    } catch (err) {
+      legacyRejected = err.statusCode === 422;
+    }
     assert(
-      verifiedLegacy.email === 'unit-legacy@aero.vn',
-      'UserService.verifyEmailChange supports legacy token shape without otpHash'
+      legacyRejected,
+      'UserService.verifyEmailChange rejects legacy plaintext-only otp records without otpHash'
     );
 
     // Verify failed email delivery rolls back Redis OTP key

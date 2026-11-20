@@ -199,7 +199,7 @@ export class UserService {
 
     await this.tokenRepository.saveEmailVerificationToken(
       cacheKey,
-      { userId, newEmail, otp, otpHash, attempts: 0 },
+      { userId, newEmail, otpHash, attempts: 0 },
       300 // 5 phút
     );
 
@@ -226,7 +226,7 @@ export class UserService {
 
     await this.audit(actor, 'EMAIL_CHANGE_REQUESTED', userId, { expiresInSeconds: 300 });
 
-    return { maskedEmail, expiresIn: 300, otp };
+    return { maskedEmail, expiresIn: 300 };
   }
 
   /**
@@ -258,9 +258,7 @@ export class UserService {
       typeof stored.otpHash === 'string' &&
       stored.otpHash.length === targetOtpHash.length &&
       crypto.timingSafeEqual(Buffer.from(targetOtpHash, 'utf8'), Buffer.from(stored.otpHash, 'utf8'));
-    const legacyOtpMatches = !stored.otpHash && stored.otp === targetOtp;
-
-    if (!targetOtp || (!hashMatches && !legacyOtpMatches)) {
+    if (!targetOtp || !hashMatches) {
       const nextAttempts = (stored.attempts || 0) + 1;
       if (nextAttempts >= MAX_EMAIL_OTP_ATTEMPTS) {
         await this.tokenRepository.deleteEmailVerificationToken(cacheKey).catch(() => {});

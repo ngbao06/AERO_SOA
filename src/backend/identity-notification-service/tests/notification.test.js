@@ -71,24 +71,29 @@ async function runNotificationTestSuite() {
       email_verified_at: new Date().toISOString()
     });
 
+    const cookieValue = (response, name) => {
+      const entry = response.headers['set-cookie']?.find((value) => value.startsWith(`${name}=`));
+      return entry ? entry.split(';', 1)[0].slice(name.length + 1) : null;
+    };
+
     // 3. Đăng nhập để nhận token JWT thực tế
     const loginP1 = await request(app).post('/api/v1/auth/login').send({
       email: 'p1@aero.vn',
       password: p1Password
     });
-    const p1Token = loginP1.body.data.accessToken;
+    const p1Token = cookieValue(loginP1, 'aero_access_token');
 
     const loginP2 = await request(app).post('/api/v1/auth/login').send({
       email: 'p2@aero.vn',
       password: p2Password
     });
-    const p2Token = loginP2.body.data.accessToken;
+    const p2Token = cookieValue(loginP2, 'aero_access_token');
 
     const loginAdmin = await request(app).post('/api/v1/auth/login').send({
       email: 'admin@aero.vn',
       password: adminPassword
     });
-    const adminToken = loginAdmin.body.data.accessToken;
+    const adminToken = cookieValue(loginAdmin, 'aero_access_token');
 
     // 4. Seed dữ liệu Notification Logs mẫu
     const log1Id = crypto.randomUUID();

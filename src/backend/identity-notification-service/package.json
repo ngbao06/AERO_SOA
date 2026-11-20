@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test tests/auth-config.test.js tests/phase1-security.test.js tests/phase2-persistence-lifecycle.test.js tests/phase3-contract-infrastructure.test.js tests/phase4-email-activation.test.js tests/phase5-ticket-email.test.js tests/phase6-websocket.test.js && node tests/auth.test.js && node tests/user.test.js && node tests/notification.test.js && node tests/skeleton.test.js",
+    "test": "node --test tests/auth-config.test.js tests/phase1-security.test.js tests/phase2-boundary-security.test.js tests/phase2-persistence-lifecycle.test.js tests/phase3-contract-infrastructure.test.js tests/phase4-email-activation.test.js tests/phase5-ticket-email.test.js tests/phase6-websocket.test.js && node tests/auth.test.js && node tests/user.test.js && node tests/notification.test.js && node tests/skeleton.test.js",
     "test:sprint5": "node --test tests/e2e-integration.test.mjs",
     "test:sprint5:real-email": "node tests/send-real-email.js",
     "test:auth-config": "node --test tests/auth-config.test.js",

@@ -25,10 +25,11 @@ app.use(
       'Authorization',
       'X-Request-Id',
       'X-Correlation-Id',
-      'X-User-Id',
-      'X-User-Roles'
+      'X-CSRF-Token',
+      'X-Original-Method'
     ],
-    exposedHeaders: ['X-Request-Id']
+    exposedHeaders: ['X-Request-Id'],
+    credentials: true
   })
 );
 

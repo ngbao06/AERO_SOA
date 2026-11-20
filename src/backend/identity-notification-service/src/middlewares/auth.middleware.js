@@ -2,15 +2,16 @@ import { verifyAccessToken } from '../config/jwt.js';
 import { env } from '../config/env.js';
 import { tokenService } from '../services/auth/token.service.js';
 import { ApiResponse } from '../dto/response/api.response.js';
+import { getAccessToken, requiresCsrf, validateCsrf } from '../security/auth-session.js';
 
 /**
  * Middleware xác thực Access Token (JWT Bearer)
  * Tuân thủ Section 1.3, 2.3 và 12.1 trong shared/docs/APIs.md
  */
 export const authenticate = async (req, res, next) => {
-  const authHeader = req.headers.authorization;
+  const { token, transport } = getAccessToken(req);
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  if (!token) {
     return ApiResponse.error(res, {
       statusCode: 401,
       code: 'AUTHENTICATION_REQUIRED',
@@ -18,7 +19,13 @@ export const authenticate = async (req, res, next) => {
     });
   }
 
-  const token = authHeader.split(' ')[1];
+  if (transport === 'cookie' && requiresCsrf(req) && !validateCsrf(req)) {
+    return ApiResponse.error(res, {
+      statusCode: 403,
+      code: 'CSRF_VALIDATION_FAILED',
+      message: 'Missing or invalid CSRF token'
+    });
+  }
 
   try {
     // 1. Xác minh chữ ký và thời hạn JWT
@@ -65,6 +72,7 @@ export const authenticate = async (req, res, next) => {
       roles: userRoles,
       jti: decoded.jti
     };
+    req.authTransport = transport;
 
     next();
   } catch (error) {
@@ -89,13 +97,11 @@ export const authenticate = async (req, res, next) => {
  * Không chặn request nếu không có token, nhưng nếu có token hợp lệ thì parse ra req.user
  */
 export const optionalAuthenticate = async (req, res, next) => {
-  const authHeader = req.headers.authorization;
+  const { token } = getAccessToken(req);
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  if (!token) {
     return next();
   }
-
-  const token = authHeader.split(' ')[1];
 
   try {
     const decoded = verifyAccessToken(token);

@@ -37,16 +37,11 @@ export const toVerifyEmailResponse = (user = {}) => {
  */
 export const toLoginResponse = ({
   user,
-  accessToken,
-  refreshToken,
   expiresIn = 900,
   refreshExpiresIn = 604800
 }) => {
   return {
-    accessToken,
-    tokenType: 'Bearer',
     expiresIn,
-    refreshToken,
     refreshExpiresIn,
     user: {
       id: user.id || user.userId,
@@ -64,16 +59,11 @@ export const toLoginResponse = ({
  * @param {Object} params
  */
 export const toTokenRefreshResponse = ({
-  accessToken,
-  refreshToken,
   expiresIn = 900,
   refreshExpiresIn = 604800
 }) => {
   return {
-    accessToken,
-    tokenType: 'Bearer',
     expiresIn,
-    refreshToken,
     refreshExpiresIn
   };
 };

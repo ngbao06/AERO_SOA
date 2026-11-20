@@ -7,6 +7,12 @@ import {
   toLoginResponse,
   toTokenRefreshResponse
 } from '../dto/response/auth.response.js';
+import {
+  clearAuthCookies,
+  getRefreshToken,
+  issueAuthCookies,
+  validateCsrf
+} from '../security/auth-session.js';
 
 const getClientMeta = (req) => ({
   ip: req.ip || req.connection?.remoteAddress,
@@ -17,7 +23,7 @@ const getClientMeta = (req) => ({
 
 const googleCookieName = 'aero_google_oauth';
 const googleCookieOptions = {
-  httpOnly: true, secure: env.NODE_ENV === 'production',
+  httpOnly: true, secure: env.AUTH_COOKIE.SECURE,
   sameSite: 'lax', path: '/api/v1/auth'
 };
 
@@ -59,6 +65,7 @@ export class AuthController {
   login = async (req, res, next) => {
     try {
       const result = await this.authService.login(req.body, getClientMeta(req));
+      issueAuthCookies(res, result);
       return ApiResponse.success(res, {
         statusCode: 200,
         message: 'Login successful',
@@ -71,14 +78,7 @@ export class AuthController {
 
   startGoogleLogin = async (req, res, next) => {
     try {
-      const referer = req.headers.referer || req.headers.origin;
-      let clientReturnUrl = env.CLIENT_URL || 'http://localhost';
-      if (referer) {
-        try {
-          const parsed = new URL(referer);
-          clientReturnUrl = `${parsed.protocol}//${parsed.host}`;
-        } catch {}
-      }
+      const clientReturnUrl = env.CLIENT_URL || 'http://localhost';
       const { url, browserToken } = await this.authService.startGoogleLogin(null, clientReturnUrl);
       res.setHeader('Cache-Control', 'no-store');
       res.cookie(googleCookieName, browserToken, { ...googleCookieOptions, maxAge: 600000 });
@@ -97,10 +97,11 @@ export class AuthController {
       const dto = req.method === 'GET' ? req.query : req.body;
       const result = await this.authService.googleCallback(dto, browserToken, getClientMeta(req));
       const responseData = toLoginResponse(result);
+      issueAuthCookies(res, result);
 
       if (req.method === 'GET') {
-        const clientRedirectUrl = result.clientReturnUrl || env.CLIENT_URL || 'http://localhost';
-        const target = `${clientRedirectUrl.replace(/\/+$/, '')}/?accessToken=${encodeURIComponent(responseData.accessToken)}&refreshToken=${encodeURIComponent(responseData.refreshToken || '')}`;
+        const clientRedirectUrl = env.CLIENT_URL || 'http://localhost';
+        const target = `${clientRedirectUrl.replace(/\/+$/, '')}/?auth=success`;
         return res.redirect(302, target);
       }
 
@@ -121,6 +122,7 @@ export class AuthController {
     res.setHeader('Cache-Control', 'no-store');
     try {
       const result = await this.authService.googleLogin(req.body, getClientMeta(req));
+      issueAuthCookies(res, result);
       return ApiResponse.success(res, {
         statusCode: 200,
         message: 'Google login successful',
@@ -133,7 +135,15 @@ export class AuthController {
 
   refreshToken = async (req, res, next) => {
     try {
-      const result = await this.authService.refreshToken(req.body.refreshToken, getClientMeta(req));
+      if (!validateCsrf(req)) {
+        return ApiResponse.error(res, {
+          statusCode: 403,
+          code: 'CSRF_VALIDATION_FAILED',
+          message: 'Missing or invalid CSRF token'
+        });
+      }
+      const result = await this.authService.refreshToken(getRefreshToken(req), getClientMeta(req));
+      issueAuthCookies(res, result);
       return ApiResponse.success(res, {
         statusCode: 200,
         message: 'Token refreshed successfully',
@@ -146,7 +156,9 @@ export class AuthController {
 
   logout = async (req, res, next) => {
     try {
-      await this.authService.logout(req.user, req.body?.refreshToken);
+      await this.authService.logout(req.user, getRefreshToken(req));
+      clearAuthCookies(res);
+      res.setHeader('Clear-Site-Data', '"cookies", "storage", "cache"');
       return ApiResponse.success(res, { statusCode: 204 });
     } catch (error) {
       next(error);
@@ -171,6 +183,17 @@ export class AuthController {
     } catch (error) {
       next(error);
     }
+  };
+
+  verifyAdmin = async (req, res, next) => {
+    if (!req.user?.roles?.includes('ADMIN')) {
+      return ApiResponse.error(res, {
+        statusCode: 403,
+        code: 'FORBIDDEN',
+        message: 'ADMIN role is required'
+      });
+    }
+    return this.verifyToken(req, res, next);
   };
 }
 

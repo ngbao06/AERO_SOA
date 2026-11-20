@@ -52,5 +52,6 @@ router.post(
   authController.logout,
 );
 router.get("/verify", authenticate, authController.verifyToken);
+router.get("/verify/admin", authenticate, authController.verifyAdmin);
 
 export default router;
