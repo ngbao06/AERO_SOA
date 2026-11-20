@@ -110,7 +110,7 @@ class InitiatePaymentCommandHandler
                 ->first();
 
             if ($existingBookingPayment) {
-                return $this->buildIdempotentResult($existingBookingPayment, $sagaId, $bookingId, $currentFingerprint);
+                return $this->buildIdempotentResult($existingBookingPayment, $sagaId, $bookingId, $currentFingerprint, true);
             }
 
             // 4. Atomic creation of Payment session and PaymentTransaction
@@ -139,6 +139,14 @@ class InitiatePaymentCommandHandler
                 // Generate payment gateway checkout URL
                 $gateway = $this->gatewayFactory->make($rawMethod);
                 $checkoutUrl = $gateway->generatePaymentUrl($payment);
+                if ($rawMethod === \App\Enums\PaymentMethod::STRIPE->value) {
+                    $sessionId = basename((string) parse_url($checkoutUrl, PHP_URL_PATH));
+                    if (str_starts_with($sessionId, 'cs_')) {
+                        $payment = $this->paymentRepository->update($payment, [
+                            'provider_transaction_id' => $sessionId,
+                        ]);
+                    }
+                }
 
                 // Create PaymentTransaction audit record linking saga_id and booking_id
                 $this->paymentRepository->logTransaction([
@@ -233,15 +241,22 @@ class InitiatePaymentCommandHandler
         }
     }
 
-    protected function buildIdempotentResult(Payment $payment, string $sagaId, string $bookingId, string $currentFingerprint): array
-    {
-        $existingFingerprint = hash('sha256', "{$sagaId}|{$payment->booking_id}|" . number_format((float) $payment->amount, 2, '.', '') . "|{$payment->method->value}");
-        if ($existingFingerprint !== $currentFingerprint || (string) $payment->booking_id !== $bookingId) {
+    protected function buildIdempotentResult(
+        Payment $payment,
+        string $sagaId,
+        string $bookingId,
+        string $currentFingerprint,
+        bool $allowMethodDiff = false
+    ): array {
+        $existingAmount = number_format((float) $payment->amount, 2, '.', '');
+        $existingFingerprint = hash('sha256', "{$sagaId}|{$payment->booking_id}|{$existingAmount}|{$payment->method->value}");
+        if ((string) $payment->booking_id !== $bookingId || (!$allowMethodDiff && $existingFingerprint !== $currentFingerprint)) {
             throw new IdempotencyConflictException('Idempotency conflict: key already used with different parameters');
         }
 
         $initTx = $payment->transactions()
             ->where('type', TransactionType::PAYMENT->value)
+            ->latest('created_at')
             ->first();
 
         $checkoutUrl = $initTx?->raw_response['checkoutUrl'] ?? '';

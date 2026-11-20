@@ -150,19 +150,72 @@ class PaymentService
             $sagaId = (string) ($booking['sagaId'] ?? $data['sagaId'] ?? request()?->header('X-Saga-Id') ?? $bookingId);
 
             $responseData = DB::transaction(function () use ($bookingId, $idempotencyKey, $fixedAmount, $method, $expiresAt, $currentFingerprint, $idempotencyTtl, $sagaId) {
-                /** @var Payment $payment */
-                $payment = $this->paymentRepository->create([
-                    'booking_id' => $bookingId,
-                    'idempotency_key' => $idempotencyKey,
-                    'amount' => $fixedAmount,
-                    'method' => $method,
-                    'status' => PaymentStatus::PROCESSING,
-                    'expires_at' => $expiresAt,
-                ]);
+                /** @var Payment|null $existingActivePayment */
+                $existingActivePayment = Payment::where('booking_id', $bookingId)
+                    ->where('status', PaymentStatus::PROCESSING)
+                    ->lockForUpdate()
+                    ->latest('created_at')
+                    ->first();
+
+                if ($existingActivePayment && !$existingActivePayment->isExpired()) {
+                    $latestTx = $existingActivePayment->transactions()
+                        ->where('type', TransactionType::PAYMENT->value)
+                        ->latest('created_at')
+                        ->first();
+                    $existingCheckoutUrl = ($latestTx && is_array($latestTx->raw_response) && !empty($latestTx->raw_response['checkoutUrl']))
+                        ? (string) $latestTx->raw_response['checkoutUrl']
+                        : '';
+                    $hasValidStripeRef = $method !== PaymentMethod::STRIPE->value
+                        || (!empty($existingActivePayment->provider_transaction_id) && str_starts_with((string) $existingActivePayment->provider_transaction_id, 'cs_'));
+
+                    if ($existingActivePayment->method->value === $method && $existingCheckoutUrl !== '' && $hasValidStripeRef) {
+                        $responseData = $this->formatCreatePaymentResponse($existingActivePayment, $existingCheckoutUrl);
+
+                        $this->idempotencyRepository->set("payment:saga:{$existingActivePayment->id}", ['sagaId' => $sagaId], $idempotencyTtl);
+                        $this->idempotencyRepository->set($idempotencyKey, [
+                            'status' => 'COMPLETED',
+                            'fingerprint' => $currentFingerprint,
+                            'paymentId' => $existingActivePayment->id,
+                            'sagaId' => $sagaId,
+                            'bookingId' => $bookingId,
+                            'data' => $responseData,
+                        ], $idempotencyTtl);
+
+                        return $responseData;
+                    }
+
+                    $payment = $this->paymentRepository->update($existingActivePayment, [
+                        'idempotency_key' => $idempotencyKey,
+                        'amount' => $fixedAmount,
+                        'method' => $method,
+                        'status' => PaymentStatus::PROCESSING,
+                        'provider_transaction_id' => null,
+                        'expires_at' => $expiresAt,
+                    ]);
+                } else {
+                    /** @var Payment $payment */
+                    $payment = $this->paymentRepository->create([
+                        'booking_id' => $bookingId,
+                        'idempotency_key' => $idempotencyKey,
+                        'amount' => $fixedAmount,
+                        'method' => $method,
+                        'status' => PaymentStatus::PROCESSING,
+                        'expires_at' => $expiresAt,
+                    ]);
+                }
 
                 // Generate gateway checkout URL (not stored in payments table)
                 $gateway = $this->gatewayFactory->make($method);
                 $checkoutUrl = $gateway->generatePaymentUrl($payment);
+                if ($method === PaymentMethod::STRIPE->value) {
+                    $sessionId = basename((string) parse_url($checkoutUrl, PHP_URL_PATH));
+                    if (!str_starts_with($sessionId, 'cs_')) {
+                        throw new BusinessRuleViolationException('Stripe Checkout Session reference is missing');
+                    }
+                    $payment = $this->paymentRepository->update($payment, [
+                        'provider_transaction_id' => $sessionId,
+                    ]);
+                }
 
                 // Log transaction audit linking saga_id and booking_id
                 $this->paymentRepository->logTransaction([
