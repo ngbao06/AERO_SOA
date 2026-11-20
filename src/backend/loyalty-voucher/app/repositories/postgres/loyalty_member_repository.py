@@ -39,6 +39,17 @@ class LoyaltyMemberRepository:
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
+    async def get_user_ids_by_tiers(self, tiers: list[LoyaltyTierEnum]) -> list[UUID]:
+        if not tiers:
+            return []
+        stmt = (
+            select(LoyaltyMember.user_id)
+            .where(LoyaltyMember.deleted_at.is_(None))
+            .where(LoyaltyMember.tier.in_(tiers))
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
     async def get_by_user_id_for_update(self, user_id: UUID) -> Optional[LoyaltyMember]:
         stmt = (
             select(LoyaltyMember)

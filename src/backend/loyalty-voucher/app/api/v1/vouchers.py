@@ -48,11 +48,12 @@ async def validate_voucher(
 @router.post("/apply", response_model=APIResponse[ApplyVoucherResponse])
 async def apply_voucher(
     dto: ApplyVoucherRequest,
-    user: AuthUser = Depends(require_auth),
+    internal_guard: bool = Depends(require_internal),
     controller: VoucherController = Depends(get_voucher_controller),
     request_id: str = Depends(get_request_id)
 ):
-    return await controller.apply_voucher(dto, user.user_id, request_id)
+    # Voucher state transitions are restricted strictly to internal Saga / service calls.
+    return await controller.apply_voucher(dto, dto.user_id, request_id)
 
 @router.get("", response_model=APIResponse[PaginatedData[VoucherResponse]])
 async def get_available_vouchers(

@@ -111,12 +111,16 @@ class VoucherController:
 
     async def create_voucher(self, dto: VoucherCreate, request_id: str):
         voucher = await self.service.create_voucher(dto)
+        voucher_status = getattr(voucher, "status", None)
+        status_val = voucher_status.value if hasattr(voucher_status, "value") else (voucher_status or "AVAILABLE")
         data = VoucherCreateResponse(
             id=voucher.id,
             code=voucher.code,
             discount_type=voucher.discount_type.value,
             discount_value=voucher.discount_value,
-            points_cost=voucher.points_cost,
+            points_cost=getattr(voucher, "points_cost", 0) or 0,
+            status=status_val,
+            owner_user_id=getattr(voucher, "owner_user_id", None),
             expires_at=voucher.expires_at
         )
         return APIResponse.ok(

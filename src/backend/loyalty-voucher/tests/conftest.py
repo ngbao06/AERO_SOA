@@ -1,6 +1,26 @@
+import os
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 from fastapi.testclient import TestClient
+
+# Provide deterministic defaults for offline unit/ASGI test execution before Settings() loads.
+for _k, _v in {
+    "POSTGRES_HOST": "localhost",
+    "POSTGRES_PORT": "5432",
+    "POSTGRES_DB": "loyalty_test",
+    "POSTGRES_USER": "test",
+    "POSTGRES_PASSWORD": "test-password",
+    "MONGO_HOST": "localhost",
+    "MONGO_PORT": "27017",
+    "MONGO_DB": "loyalty_test",
+    "MONGO_USER": "test",
+    "MONGO_PASSWORD": "test-password",
+    "RABBITMQ_HOST": "localhost",
+    "RABBITMQ_PORT": "5672",
+    "RABBITMQ_USER": "guest",
+    "RABBITMQ_PASSWORD": "guest",
+}.items():
+    os.environ.setdefault(_k, _v)
 
 from app.main import app
 from app.core.database import get_db_session, get_mongo_db

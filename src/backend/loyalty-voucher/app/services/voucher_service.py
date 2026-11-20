@@ -38,8 +38,12 @@ class VoucherService:
         voucher_id: UUID,
         current_user_id: Optional[UUID] = None,
         is_admin: bool = False,
-    ) -> Voucher:
-        voucher = await self.repository.get_by_id(voucher_id)
+    ):
+        voucher = None
+        if hasattr(self.repository, "get_member_voucher_by_id"):
+            voucher = await self.repository.get_member_voucher_by_id(voucher_id)
+        if not voucher:
+            voucher = await self.repository.get_by_id(voucher_id)
         if not voucher:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -53,21 +57,40 @@ class VoucherService:
             )
         return voucher
 
-    async def create_voucher(self, dto: VoucherCreate) -> Voucher:
+    async def create_voucher(self, dto: VoucherCreate):
         existing = await self.repository.get_by_code(dto.code)
-        if existing:
+        if existing and not getattr(dto, "owner_user_id", None):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Voucher code '{dto.code}' already exists.",
             )
-        voucher = Voucher(
-            code=dto.code,
-            discount_type=dto.discount_type,
-            discount_value=dto.discount_value,
-            points_cost=dto.points_cost,
-            expires_at=dto.expires_at,
-        )
-        return await self.repository.create(voucher)
+        if existing is None:
+            voucher = Voucher(
+                code=dto.code,
+                discount_type=dto.discount_type,
+                discount_value=dto.discount_value,
+                points_cost=dto.points_cost,
+                expires_at=dto.expires_at,
+            )
+            voucher = await self.repository.create(voucher)
+        else:
+            voucher = existing
+
+        owner_user_id = getattr(dto, "owner_user_id", None)
+        if owner_user_id is not None:
+            member_voucher = VoucherMember(
+                voucher_id=voucher.id,
+                code=voucher.code,
+                discount_type=voucher.discount_type,
+                discount_value=voucher.discount_value,
+                status=VoucherStatusEnum.AVAILABLE,
+                expires_at=voucher.expires_at,
+                owner_user_id=owner_user_id,
+            )
+            created_member = await self.repository.create_member_voucher(member_voucher)
+            setattr(created_member, "points_cost", voucher.points_cost)
+            return created_member
+        return voucher
 
     async def bulk_create_vouchers(self, dto: VoucherBulkCreate) -> dict:
         import asyncio
@@ -325,6 +348,17 @@ class VoucherService:
     async def validate_voucher(self, dto, current_user_id: Optional[UUID]):
         from app.schemas.voucher import VoucherValidationData
 
+        order_amount = getattr(dto, "order_amount", None)
+        if order_amount is not None:
+            amount_dec = Decimal(str(order_amount))
+            if not amount_dec.is_finite() or amount_dec <= 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="orderAmount must be a positive monetary amount.",
+                )
+        else:
+            amount_dec = None
+
         member_voucher = await self.repository.get_member_voucher_by_code(
             dto.code, current_user_id
         )
@@ -355,10 +389,19 @@ class VoucherService:
                 detail="Voucher does not belong to the current user.",
             )
 
+        discount_amount = None
+        final_estimated_amount = None
+        if amount_dec is not None:
+            discount_amount, final_estimated_amount = self.calculate_discount(
+                member_voucher, amount_dec
+            )
+
         return VoucherValidationData(
             voucher_id=member_voucher.id,
             code=member_voucher.code,
             discount_type=member_voucher.discount_type.value,
             discount_value=member_voucher.discount_value,
+            discount_amount=discount_amount,
+            final_estimated_amount=final_estimated_amount,
             expires_at=member_voucher.expires_at,
         )

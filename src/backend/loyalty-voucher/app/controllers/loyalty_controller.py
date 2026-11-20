@@ -60,6 +60,17 @@ class LoyaltyController:
             request_id=request_id
         )
 
+    async def get_members_by_tiers(self, tiers: list, request_id: str):
+        user_ids = await self.service.get_user_ids_by_tiers(tiers)
+        return APIResponse.ok(
+            data={
+                "tiers": [t.value if hasattr(t, "value") else str(t) for t in tiers],
+                "userIds": [str(uid) for uid in user_ids],
+            },
+            message="Tier members retrieved successfully",
+            request_id=request_id,
+        )
+
     async def adjust_user_loyalty(self, user_id: UUID, dto: LoyaltyAdjustmentRequest, request_id: str):
         updated = await self.service.adjust_points(user_id, dto)
         data = LoyaltyAdjustmentResponse(

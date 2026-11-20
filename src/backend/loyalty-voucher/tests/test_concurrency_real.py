@@ -24,6 +24,8 @@ from app.messaging.connection import RabbitMQManager, rabbitmq_manager
 test_engine = create_async_engine(settings.postgres_uri, poolclass=NullPool)
 TestSessionLocal = async_sessionmaker(bind=test_engine, class_=AsyncSession, expire_on_commit=False)
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.asyncio
 async def test_award_audit_verifier_recovers_missing_audit_without_changing_balance(saga_mongo):

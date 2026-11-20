@@ -16,6 +16,7 @@ class AwardPointsCommandPayload(BaseModel):
     ticketId: UUID
     userId: UUID
     points: int = Field(ge=0, strict=True)
+    flightMiles: Optional[int] = Field(default=None, ge=0, strict=True)
     referenceEventId: UUID
 
     model_config = ConfigDict(extra="forbid")
@@ -24,6 +25,11 @@ class AwardPointsCommandPayload(BaseModel):
 class FlightCompletedPayload(BaseModel):
     flightId: UUID
     completedAt: AwareDatetime
+    model_config = ConfigDict(extra="forbid")
+
+
+class UserRegisteredPayload(BaseModel):
+    userId: UUID
     model_config = ConfigDict(extra="forbid")
 
 class LoyaltyMemberResponse(BaseModel):

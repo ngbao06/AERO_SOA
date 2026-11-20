@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     RABBITMQ_SAGA_EVENTS_EXCHANGE: str = "aero.saga.events"
     INTERNAL_SERVICE_SECRET: Optional[SecretStr] = None
     IDENTITY_VERIFY_URL: str = "http://identity-notification-service:8085/api/v1/auth/verify"
+    BOOKING_SERVICE_URL: str = "http://booking-seat-service:8082"
+    FLIGHT_CATALOG_URL: str = "http://flight-catalog-service:8081"
     CORS_ORIGINS: str = "http://localhost,http://localhost:3000,http://localhost:3001"
 
     model_config = SettingsConfigDict(
@@ -51,6 +53,10 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins(self) -> list[str]:
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+        return [
+            origin.strip()
+            for origin in self.CORS_ORIGINS.split(",")
+            if origin.strip() and origin.strip() != "*"
+        ]
 
 settings = Settings()

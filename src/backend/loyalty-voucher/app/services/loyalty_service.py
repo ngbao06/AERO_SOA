@@ -83,6 +83,9 @@ class LoyaltyService:
             )
         return member
 
+    async def get_user_ids_by_tiers(self, tiers: List[LoyaltyTierEnum]) -> List[UUID]:
+        return await self.member_repo.get_user_ids_by_tiers(tiers)
+
     async def get_history(self, user_id: UUID, page: int = 1, limit: int = 20) -> Tuple[List[dict], int]:
         return await self.history_repo.get_history_by_user(user_id, page, limit)
 
