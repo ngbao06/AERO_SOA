@@ -35,17 +35,18 @@ Gateway phải xóa hoặc ghi đè các header `X-User-Id`, `X-User-Roles`, `X-
 | Loại route | Header bắt buộc | Quyền |
 | --- | --- | --- |
 | Public | Không có `Authorization` | Đăng ký, đăng nhập, tìm kiếm chuyến bay, xem catalog public |
-| Passenger | `Authorization: Bearer <access_token>` | Dữ liệu và thao tác của chính user |
-| Admin | Bearer token với role `ADMIN` | Quản trị catalog, user, voucher, tier rule, reports, xác minh & nâng hạng vé |
-| Internal | mTLS/service credential + `X-Internal-Service` | Chỉ service được cấp quyền, không qua public Gateway |
+| Passenger | HttpOnly access cookie, hoặc `Authorization: Bearer <access_token>` cho non-browser client | Dữ liệu và thao tác của chính user |
+| Admin | Cookie/Bearer token với role `ADMIN` | Quản trị catalog, user, voucher, tier rule, reports, xác minh & nâng hạng vé |
+| Internal | mTLS/service credential + `X-Internal-Service` + `X-Internal-Secret` | Chỉ service được cấp quyền, không qua public Gateway |
 
-Access token có thời hạn 15 phút; refresh token có thời hạn 7 ngày. Gateway phải trả `401` khi token thiếu, sai chữ ký, hết hạn hoặc bị blacklist; trả `403` khi token hợp lệ nhưng không đủ role.
+Browser nhận access/refresh token qua cookie `HttpOnly`, `SameSite`; cookie phải có `Secure` ngoài localhost. Mutation dùng cookie phải gửi `X-CSRF-Token` bằng giá trị cookie `aero_csrf_token`. JWT chỉ dùng RS256, có `iss`, `aud`, `exp`; chỉ Identity giữ private key. Access token có thời hạn 15 phút, refresh token 7 ngày. JWT không được đặt trong URL, localStorage, log hoặc cookie JavaScript có thể đọc.
 
 ### 1.4 Headers và correlation
 
 | Header | Bắt buộc | Quy tắc |
 | --- | --- | --- |
 | `Authorization` | Route protected | `Bearer <JWT>` |
+| `X-CSRF-Token` | Mutation dùng cookie auth | Khớp cookie `aero_csrf_token` |
 | `Content-Type` | Request có body | `application/json` |
 | `Accept` | Khuyến nghị | `application/json` |
 | `X-Request-Id` | Gateway tự tạo nếu thiếu | UUID, dùng để trace một HTTP request |
@@ -53,6 +54,7 @@ Access token có thời hạn 15 phút; refresh token có thời hạn 7 ngày. 
 | `Idempotency-Key` | API payment | 16–100 ký tự, duy nhất trong phạm vi thao tác |
 | `If-Match` | Update có optimistic locking nếu service yêu cầu | ETag của resource hiện tại |
 | `X-Internal-Service` | Internal API | Gateway không nhận header này từ public client |
+| `X-Internal-Secret` | Internal API | So sánh constant-time; Gateway luôn xóa giá trị client gửi |
 
 Response thành công và lỗi phải trả `X-Request-Id`; service không được expose stack trace, SQL error, token hoặc thông tin cổng thanh toán.
 
@@ -286,10 +288,7 @@ Response `200`:
   "success": true,
   "message": "Login successful",
   "data": {
-    "accessToken": "JWT",
-    "tokenType": "Bearer",
     "expiresIn": 900,
-    "refreshToken": "opaque-or-JWT-refresh-token",
     "refreshExpiresIn": 604800,
     "user": {
       "id": "UUID",
@@ -316,14 +315,14 @@ Request:
 }
 ```
 
-Response `200`: dùng đúng token response ở mục 3.3. Google user mới được tạo `ACTIVE`; lỗi Google credential trả `401 AUTHENTICATION_REQUIRED`.
+Response `200` thiết lập cookie session như mục 3.3. Browser callback chỉ redirect về `CLIENT_URL` đã cấu hình với `?auth=success`; không đưa token hoặc URL do client cung cấp vào redirect.
 
 ### 3.5 Refresh, logout và profile
 
 | Method | Path | Auth | Response |
 | --- | --- | --- | --- |
-| `POST` | `/api/v1/auth/refresh` | Public | `200`, token pair mới |
-| `POST` | `/api/v1/auth/logout` | Bearer | `204`, blacklist access token và revoke refresh token |
+| `POST` | `/api/v1/auth/refresh` | Refresh cookie + CSRF | `200`, rotate cookie session |
+| `POST` | `/api/v1/auth/logout` | Access cookie + CSRF hoặc Bearer | `204`, blacklist access token, revoke refresh token và xóa cookie |
 | `GET` | `/api/v1/users/me` | Bearer | `200`, profile của JWT subject |
 | `PATCH` | `/api/v1/users/me` | Bearer | `200`, profile đã cập nhật |
 | `POST` | `/api/v1/users/me/change-password` | Bearer | `204` |
@@ -1183,6 +1182,8 @@ Các contract này chỉ dùng qua private network hoặc RabbitMQ; không publi
 
 Internal response vẫn dùng response envelope hoặc protobuf equivalent, có `X-Correlation-Id`, timeout và retry policy rõ ràng.
 
+Trong Docker network tin cậy, gRPC bắt buộc metadata `x-internal-service` và `x-internal-secret`. Khi đi qua biên mạng không tin cậy, deployment phải bật TLS; ưu tiên mTLS với certificate riêng cho từng service và không truyền shared secret qua plaintext.
+
 ### 10.2 Domain events
 
 | Event | Publisher | Consumers | Required identifiers |
@@ -1219,14 +1220,12 @@ Phần này làm rõ các endpoint trước đó được liệt kê trong bản
 
 ### 12.1 Auth và profile
 
-**POST `/api/v1/auth/refresh`** — Public
+**POST `/api/v1/auth/refresh`** — Refresh cookie + `X-CSRF-Token`
 
 Request:
 
 ```json
-{
-  "refreshToken": "opaque-or-JWT-refresh-token"
-}
+{}
 ```
 
 Response `200` dùng payload token đầy đủ:
@@ -1236,10 +1235,7 @@ Response `200` dùng payload token đầy đủ:
   "success": true,
   "message": "Token refreshed successfully",
   "data": {
-    "accessToken": "JWT",
-    "tokenType": "Bearer",
     "expiresIn": 900,
-    "refreshToken": "opaque-or-JWT-refresh-token",
     "refreshExpiresIn": 604800
   },
   "error": null,
@@ -1250,7 +1246,7 @@ Response `200` dùng payload token đầy đủ:
 
 `401 TOKEN_EXPIRED` hoặc `TOKEN_REVOKED` nếu refresh token không còn hợp lệ.
 
-**POST `/api/v1/auth/logout`** — Bearer
+**POST `/api/v1/auth/logout`** — Access cookie + CSRF hoặc Bearer
 
 Request không có body. Response `204` không có body; Gateway blacklist access token theo `jti`, Identity revoke refresh token. Token thiếu/sai trả `401`.
 

@@ -93,7 +93,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: loginUser
-      summary: Authenticate with email/password and obtain JWT tokens
+      summary: Authenticate and establish an HttpOnly cookie session
       requestBody:
         required: true
         content:
@@ -102,7 +102,11 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          description: Authentication successful
+          description: Authentication successful; access, refresh, and CSRF cookies are set
+          headers:
+            Set-Cookie:
+              description: HttpOnly access/refresh cookies plus a readable CSRF cookie
+              schema: { type: string }
           content:
             application/json:
               schema:
@@ -181,7 +185,7 @@ paths:
             type: string
       responses:
         '302':
-          description: Redirect back to client application with token parameters
+          description: Set authentication cookies and redirect to the fixed client URL with auth=success
         '400':
           description: Invalid callback query parameters
     post:
@@ -212,16 +216,22 @@ paths:
     post:
       tags: [Authentication]
       operationId: refreshAccessToken
-      summary: Obtain a new token pair using a valid refresh token (APIs.md Section 3.5 & 12.1)
+      summary: Rotate the HttpOnly refresh cookie and renew the cookie session
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/RefreshTokenRequest'
       responses:
         '200':
-          description: Tokens refreshed successfully
+          description: Session cookies refreshed successfully
+          headers:
+            Set-Cookie:
+              description: Rotated HttpOnly access/refresh cookies and CSRF cookie
+              schema: { type: string }
           content:
             application/json:
               schema:
@@ -237,9 +247,11 @@ paths:
     post:
       tags: [Authentication]
       operationId: refreshToken
-      summary: Obtain a new access token using a valid refresh token (Compatibility alias)
+      summary: Compatibility alias for cookie-session refresh
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -917,6 +929,18 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: aero_access_token
+
+  parameters:
+    CsrfHeader:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string }
+      description: Must equal the aero_csrf_token cookie for cookie-authenticated mutations
 
   schemas:
     RegisterRequest:
@@ -1021,12 +1045,12 @@ components:
 
     RefreshTokenRequest:
       type: object
-      required:
-        - refreshToken
       additionalProperties: false
       properties:
         refreshToken:
           type: string
+          deprecated: true
+          description: Non-browser compatibility only; browsers use the HttpOnly refresh cookie
 
     LogoutRequest:
       type: object
@@ -1278,23 +1302,13 @@ components:
     AuthData:
       type: object
       required:
-        - accessToken
-        - refreshToken
         - expiresIn
+        - user
       properties:
-        accessToken:
-          type: string
-          description: Signed JWT access token
-        tokenType:
-          type: string
-          example: Bearer
         expiresIn:
           type: integer
           description: Access token time-to-live in seconds (900s / 15m)
           example: 900
-        refreshToken:
-          type: string
-          description: Cryptographic refresh token
         refreshExpiresIn:
           type: integer
           example: 604800
@@ -1304,20 +1318,11 @@ components:
     RefreshTokenData:
       type: object
       required:
-        - accessToken
-        - refreshToken
         - expiresIn
       properties:
-        accessToken:
-          type: string
-        tokenType:
-          type: string
-          example: Bearer
         expiresIn:
           type: integer
           example: 900
-        refreshToken:
-          type: string
         refreshExpiresIn:
           type: integer
           example: 604800
