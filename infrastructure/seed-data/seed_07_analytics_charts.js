@@ -264,9 +264,11 @@ rDb.report_snapshots.insertMany([
     }
 ]);
 
-// 5. FLIGHT STATUS UPDATES
-rDb.flight_status_updates.deleteMany({});
-rDb.flight_status_updates.insertMany([
+// 5. FLIGHT STATUS UPDATES (Flight Service - flight_mongo)
+const flightDbName = process.env.MONGO_FLIGHT_DB || 'flight_mongo';
+const fDb = db.getSiblingDB(flightDbName);
+fDb.flight_status_updates.deleteMany({});
+fDb.flight_status_updates.insertMany([
     { flight_id: 'f1b2c3d4-0000-0000-0000-000000000125', old_status: 'SCHEDULED', new_status: 'DEPARTED',  timestamp: recentTimestamp },
     { flight_id: 'd0000000-0000-0000-0000-000000000002', old_status: 'SCHEDULED', new_status: 'DELAYED',   reason: 'Điều tiết lưu lượng không lưu tại Tân Sơn Nhất', timestamp: recentTimestamp },
     { flight_id: 'd0000000-0000-0000-0000-000000000004', old_status: 'SCHEDULED', new_status: 'CANCELLED', reason: 'Ảnh hưởng thời tiết xấu khu vực Nam Trung Bộ', timestamp: recentTimestamp },

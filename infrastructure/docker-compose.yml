@@ -53,7 +53,7 @@ services:
       MONGO_BOOKING_DB: ${MONGO_BOOKING_DB:-booking_mongo}
       MONGO_FLIGHT_USER: ${MONGO_FLIGHT_USER:-flight_service_user}
       MONGO_FLIGHT_PASSWORD: ${MONGO_FLIGHT_PASSWORD:-flight_mongo_secret_123}
-      MONGO_FLIGHT_DB: ${MONGO_FLIGHT_DB:-reporting_mongo}
+      MONGO_FLIGHT_DB: ${MONGO_FLIGHT_DB:-flight_mongo}
       MONGO_LOYALTY_USER: ${MONGO_LOYALTY_USER:-loyalty_service_user}
       MONGO_LOYALTY_PASSWORD: ${MONGO_LOYALTY_PASSWORD:-loyalty_mongo_secret_123}
       MONGO_LOYALTY_DB: ${MONGO_LOYALTY_DB:-loyalty_mongo}
