@@ -5,6 +5,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use App\Http\Middleware\EnsureRequestIdHeader;
 use App\Console\Commands\ConsumePaymentCommandsCommand;
+use App\Console\Commands\ArchivePaymentLogsCommand;
 use App\Console\Commands\ExpirePaymentsCommand;
 use App\Console\Commands\PublishOutboxCommand;
 use App\Console\Commands\ReconcilePaymentsCommand;
@@ -17,6 +18,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
     )
     ->withCommands([
         __DIR__.'/../app/Console/Commands',
+        ArchivePaymentLogsCommand::class,
         ConsumePaymentCommandsCommand::class,
         ExpirePaymentsCommand::class,
         PublishOutboxCommand::class,

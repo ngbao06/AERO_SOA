@@ -59,20 +59,12 @@ class AppServiceProvider extends ServiceProvider
 
         if ($this->app->runningInConsole()) {
             $this->commands([
+                \App\Console\Commands\ArchivePaymentLogsCommand::class,
                 \App\Console\Commands\ConsumePaymentCommandsCommand::class,
                 \App\Console\Commands\ExpirePaymentsCommand::class,
                 \App\Console\Commands\PublishOutboxCommand::class,
                 \App\Console\Commands\ReconcilePaymentsCommand::class,
             ]);
-        }
-
-        try {
-            $logger = \Illuminate\Support\Facades\Log::getLogger();
-            if ($logger instanceof \Monolog\Logger) {
-                (new \App\Logging\SanitizeLogProcessor())->attachToMonolog($logger);
-            }
-        } catch (\Throwable) {
-            // Ignore if logger is mocked or not Monolog
         }
     }
 }

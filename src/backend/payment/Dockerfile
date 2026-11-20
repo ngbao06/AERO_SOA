@@ -23,6 +23,7 @@ RUN apk add --no-cache \
         curl \
         libpq \
         oniguruma \
+        procps \
     && apk add --no-cache --virtual .build-deps \
         $PHPIZE_DEPS \
         linux-headers \
@@ -34,6 +35,7 @@ RUN apk add --no-cache \
         pdo_pgsql \
         opcache \
         pcntl \
+        sockets \
     && pecl install redis \
     && docker-php-ext-enable redis opcache \
     && apk del .build-deps \
@@ -72,6 +74,8 @@ CMD ["php-fpm"]
 # Stage 3: Background RabbitMQ Saga Worker (Entrypoint-Supervised Daemon)
 # ==============================================================================
 FROM payment-fpm AS payment-worker
+
+USER www-data
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
     CMD pgrep -f "payments:consume-commands" >/dev/null || exit 1

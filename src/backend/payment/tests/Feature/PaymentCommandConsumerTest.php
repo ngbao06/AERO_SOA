@@ -188,17 +188,15 @@ class PaymentCommandConsumerTest extends TestCase
         $this->assertArrayHasKey('payments:publish-outbox', $commands);
     }
 
-    public function test_rabbitmq_service_supports_both_infrastructure_and_project_plan_saga_exchanges(): void
+    public function test_rabbitmq_service_uses_only_canonical_saga_exchanges(): void
     {
         $service = new \App\Services\RabbitMQ\RabbitMQService();
 
         $publishExchanges = $service->resolvePublishExchanges('aero.events');
-        $this->assertContains('aero.events', $publishExchanges);
-        $this->assertContains('aero.saga.events', $publishExchanges);
+        $this->assertSame(['aero.saga.events'], $publishExchanges);
 
         $commandExchanges = $service->resolveCommandExchanges();
-        $this->assertContains('aero.commands', $commandExchanges);
-        $this->assertContains('aero.saga.commands', $commandExchanges);
+        $this->assertSame(['aero.saga.commands'], $commandExchanges);
     }
 
     public function test_transactional_outbox_does_not_publish_phantom_event_on_db_rollback(): void

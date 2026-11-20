@@ -64,6 +64,8 @@ class SandboxIntegrationTest extends TestCase
      */
     public function test_real_momo_sandbox_create_transaction(): void
     {
+        $this->requireSandboxOptIn();
+
         $partnerCode = (string) config('payment.momo.partner_code');
         $accessKey = (string) config('payment.momo.access_key');
         $secretKey = (string) config('payment.momo.secret_key');
@@ -117,6 +119,8 @@ class SandboxIntegrationTest extends TestCase
      */
     public function test_real_vnpay_sandbox_url_generation_and_checksum(): void
     {
+        $this->requireSandboxOptIn();
+
         $gateway = app(VNPayGateway::class);
 
         $payment = Payment::create([
@@ -502,5 +506,12 @@ class SandboxIntegrationTest extends TestCase
         $exception = new ForbiddenException('Access denied');
         $this->assertEquals(403, $exception->getStatusCode());
         $this->assertEquals('FORBIDDEN', $exception->getErrorCode());
+    }
+
+    private function requireSandboxOptIn(): void
+    {
+        if (env('RUN_PAYMENT_SANDBOX_TESTS') !== '1') {
+            $this->markTestSkipped('Set RUN_PAYMENT_SANDBOX_TESTS=1 to call external payment sandboxes.');
+        }
     }
 }

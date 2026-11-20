@@ -141,12 +141,12 @@ payment/
 | `app/Services/Security/SensitiveDataMasker.php` | Bộ lọc bảo mật thông tin tài chính & PII: tự động che giấu chữ ký số (`vnp_SecureHash`, `signature`), khóa bí mật (`accessKey`, `secretKey`, `token`, `cvv`, `otp`), số thẻ/tài khoản ngân hàng (PAN 4 số đầu/cuối), và thông tin cá nhân khách hàng (`email`, `phone`, `identityDocument`, `fullName`) trong `payment_transactions.raw_response` và log hệ thống. |
 | `app/Logging/SanitizeLogProcessor.php` | Monolog Processor / Laravel Tap tích hợp vào toàn bộ kênh log (`config/logging.php`) đảm bảo log hệ thống thanh toán đạt chuẩn bảo mật thông tin tài chính. |
 | `Dockerfile`, `docker/opcache.ini`, `docker/supervisord.conf`, `docker/entrypoint.sh` | Cấu hình container PHP-FPM + OPcache (`opcache` + `pcntl` + JIT), biên dịch sẵn `php artisan config:cache` & `php artisan route:cache`, và Supervisor/self-healing daemon tự khởi động lại worker RabbitMQ khi gặp sự cố. |
-| `config/payment.php` | Cấu hình cổng thanh toán sandbox, JWT và RabbitMQ (đồng bộ cả 2 cặp exchange `aero.events` / `aero.saga.events` và `aero.commands` / `aero.saga.commands`, queue `payment.commands.queue`, DLX `aero.dlx`). |
+| `config/payment.php` | Cấu hình cổng thanh toán sandbox, JWT và RabbitMQ dùng canonical exchange `aero.saga.events` / `aero.saga.commands`, queue `payment.commands.queue`, DLX `aero.dlx`. |
 
 ## Luồng Saga trong Sprint 5 & Sprint 6
 
 ### 1. Chiều thuận (Forward Command)
-1. Booking Service (Orchestrator) phát `InitiatePaymentCommand` lên exchange `aero.commands` (routing key `payment.command.*`).
+1. Booking Service (Orchestrator) phát `InitiatePaymentCommand` lên exchange `aero.saga.commands` (routing key `payment.command.*`).
 2. Queue `payment.commands.queue` tiếp nhận command.
 3. Command `php artisan payments:consume-commands` (hoặc daemon worker) tiêu thụ message:
    - Xác thực Envelope: `commandId`, `sagaId`, `correlationId`, `eventType == 'InitiatePaymentCommand'`.
@@ -162,7 +162,7 @@ payment/
 3. Kiểm tra tính toàn vẹn: trùng lặp (deduplication), hết hạn (expired), sai khớp số tiền.
 4. Cập nhật trạng thái `payments` thành `COMPLETED` (hoặc `FAILED`).
 5. Ghi nhận bản ghi `payment_transactions` thành công kèm `sagaId` và `bookingId`.
-6. `OutboxService` lưu domain event vào bảng `outbox_events` và phát trực tiếp event `PaymentCompleted` lên RabbitMQ exchange `aero.events` (routing key `payment.completed`) chứa chính xác `sagaId`, `bookingId`, `paymentId`, `amount`, `transactionReference`.
+6. `OutboxService` lưu domain event vào bảng `outbox_events`; scheduler phát `PaymentCompleted` lên RabbitMQ exchange `aero.saga.events` (routing key `payment.completed`) chứa chính xác `sagaId`, `bookingId`, `paymentId`, `amount`, `transactionReference`.
 7. Booking Service tiêu thụ `PaymentCompleted` để tiếp tục bước xuất vé `IssueTicketsCommand`.
 
 ### 3. Chiều bồi hoàn (Compensation / Rollback - Sprint 6)
@@ -180,8 +180,8 @@ payment/
    - Cài đặt extension `opcache` (kèm JIT `1255` trong `docker/opcache.ini`), `pcntl`, và ẩn thông tin phiên bản PHP (`expose_php=Off`, `display_errors=Off`).
    - Toàn bộ route trong `routes/api.php` và `routes/web.php` chuyển sang Controller action để tương thích 100% với `php artisan route:cache` và `php artisan config:cache`.
 2. **Worker RabbitMQ chạy ngầm tự phục hồi (Supervisor & Self-Healing Daemon):**
-   - Cấu hình `docker/supervisord.conf` quản lý tiến trình `payment-commands-worker` (`autorestart=true`, `startretries=15`, `stopsignal=TERM`) và `payment-maintenance-loop` (`payments:expire`, `payments:publish-outbox`).
-   - `ConsumePaymentCommandsCommand` và `docker/entrypoint.sh` tự động bắt lỗi kết nối tạm thời và tự khởi động lại worker khi gặp sự cố.
+   - Image `payment-worker` chạy non-root và `docker/entrypoint.sh` tự khởi động lại consumer khi gặp lỗi tạm thời.
+   - Container `payment-scheduler` chạy `schedule:work` để thực thi `payments:expire`, `payments:publish-outbox` mỗi phút, `payments:reconcile` mỗi năm phút và nén log đã xoay bằng `payments:archive-logs` mỗi ngày.
 3. **Bảo mật thông tin tài chính trong Log giao dịch (`SensitiveDataMasker` & `SanitizeLogProcessor`):**
    - Tự động che giấu (`[REDACTED]` hoặc mask PAN/PII) đối với chữ ký bảo mật (`signature`, `vnp_SecureHash`, `X-Provider-Signature`), khóa API (`accessKey`, `secretKey`, `token`, `cvv`, `otp`), số thẻ/tài khoản ngân hàng (`9704***********2198`), và thông tin khách hàng (`email`, `phone`, `identityDocument`, `fullName`) trong cả bảng `payment_transactions.raw_response` lẫn Monolog application logs.
 

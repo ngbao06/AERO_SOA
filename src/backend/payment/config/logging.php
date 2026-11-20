@@ -21,6 +21,8 @@ return [
 
     'default' => env('LOG_CHANNEL', 'stack'),
 
+    'archive_days' => env('LOG_ARCHIVE_DAYS', 90),
+
     /*
     |--------------------------------------------------------------------------
     | Deprecations Log Channel
@@ -55,7 +57,7 @@ return [
 
         'stack' => [
             'driver' => 'stack',
-            'channels' => explode(',', (string) env('LOG_STACK', 'single')),
+            'channels' => explode(',', (string) env('LOG_STACK', 'daily')),
             'ignore_exceptions' => false,
         ],
 
@@ -95,7 +97,8 @@ return [
                 'port' => env('PAPERTRAIL_PORT'),
                 'connectionString' => 'tls://'.env('PAPERTRAIL_URL').':'.env('PAPERTRAIL_PORT'),
             ],
-            'processors' => [PsrLogMessageProcessor::class, SanitizeLogProcessor::class],
+            'processors' => [PsrLogMessageProcessor::class],
+            'tap' => [SanitizeLogProcessor::class],
         ],
 
         'stderr' => [
@@ -106,7 +109,8 @@ return [
                 'stream' => 'php://stderr',
             ],
             'formatter' => env('LOG_STDERR_FORMATTER'),
-            'processors' => [PsrLogMessageProcessor::class, SanitizeLogProcessor::class],
+            'processors' => [PsrLogMessageProcessor::class],
+            'tap' => [SanitizeLogProcessor::class],
         ],
 
         'syslog' => [

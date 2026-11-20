@@ -96,6 +96,11 @@ services:
     image: aero/payment-service:fpm-local
     restart: unless-stopped
     stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     profiles: ["payment", "backend", "full"]
     environment:
       APP_NAME: AERO Payment Service
@@ -143,8 +148,9 @@ services:
       RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:-aero_admin}
       RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}
       RABBITMQ_VHOST: /
-      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-aero.events}
-      RABBITMQ_COMMANDS_EXCHANGE: aero.commands
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-aero.saga.events}
+      RABBITMQ_EVENTS_EXCHANGE: ${RABBITMQ_EVENTS_EXCHANGE:-aero.saga.events}
+      RABBITMQ_COMMANDS_EXCHANGE: ${RABBITMQ_COMMANDS_EXCHANGE:-aero.saga.commands}
       RABBITMQ_COMMANDS_QUEUE: payment.commands.queue
       RABBITMQ_DLX_EXCHANGE: ${RABBITMQ_DLX_EXCHANGE:-aero.dlx}
     expose:
@@ -166,6 +172,11 @@ services:
     image: aero/payment-service:http-local
     restart: unless-stopped
     stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     profiles: ["payment", "backend", "full"]
     expose:
       - "8083"
@@ -178,11 +189,16 @@ services:
   payment-worker:
     build:
       context: ./src/backend/payment
-      target: payment-fpm
-    image: aero/payment-service:fpm-local
+      target: payment-worker
+    image: aero/payment-service:worker-local
     command: ["php", "artisan", "payments:consume-commands"]
     restart: unless-stopped
     stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     profiles: ["payment", "backend", "full"]
     environment:
       APP_NAME: AERO Payment Service
@@ -230,8 +246,9 @@ services:
       RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:-aero_admin}
       RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-rabbit_dev_secret_123}
       RABBITMQ_VHOST: /
-      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-aero.events}
-      RABBITMQ_COMMANDS_EXCHANGE: aero.commands
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE:-aero.saga.events}
+      RABBITMQ_EVENTS_EXCHANGE: ${RABBITMQ_EVENTS_EXCHANGE:-aero.saga.events}
+      RABBITMQ_COMMANDS_EXCHANGE: ${RABBITMQ_COMMANDS_EXCHANGE:-aero.saga.commands}
       RABBITMQ_COMMANDS_QUEUE: payment.commands.queue
       RABBITMQ_DLX_EXCHANGE: ${RABBITMQ_DLX_EXCHANGE:-aero.dlx}
     networks:
@@ -243,6 +260,17 @@ services:
         condition: service_healthy
       message-broker:
         condition: service_healthy
+
+  payment-scheduler:
+    extends:
+      service: payment-worker
+    command: ["php", "artisan", "schedule:work"]
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'artisan schedule:work' >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
 
   loyalty-voucher-service:
     build:

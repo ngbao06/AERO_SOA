@@ -14,6 +14,7 @@ use App\Services\RabbitMQ\RabbitMQServiceInterface;
 use App\Services\Security\SensitiveDataMasker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Monolog\Level;
@@ -24,18 +25,19 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_dockerfile_and_opcache_and_supervisor_configs_meet_sprint7_deliverables(): void
+    public function test_dockerfile_opcache_and_worker_restart_configs_meet_sprint7_deliverables(): void
     {
         $basePath = base_path();
         $dockerfile = (string) file_get_contents($basePath . '/Dockerfile');
         $opcacheIni = (string) file_get_contents($basePath . '/docker/opcache.ini');
-        $supervisordConf = (string) file_get_contents($basePath . '/docker/supervisord.conf');
         $entrypointSh = (string) file_get_contents($basePath . '/docker/entrypoint.sh');
 
         // 1. Dockerfile installs opcache & pcntl and caches Laravel config/routes
         $this->assertStringContainsString('opcache', $dockerfile);
         $this->assertStringContainsString('pcntl', $dockerfile);
-        $this->assertStringContainsString('supervisor', $dockerfile);
+        $this->assertStringContainsString('FROM payment-fpm AS payment-worker', $dockerfile);
+        $this->assertStringContainsString('USER www-data', $dockerfile);
+        $this->assertStringContainsString('payments:consume-commands', $dockerfile);
         $this->assertStringContainsString('php artisan config:cache', $dockerfile);
         $this->assertStringContainsString('php artisan route:cache', $dockerfile);
 
@@ -45,10 +47,8 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
         $this->assertStringContainsString('expose_php=Off', $opcacheIni);
         $this->assertStringContainsString('display_errors=Off', $opcacheIni);
 
-        // 3. Supervisor and entrypoint configure automatic worker restart on failure
-        $this->assertStringContainsString('[program:payment-commands-worker]', $supervisordConf);
-        $this->assertStringContainsString('payments:consume-commands', $supervisordConf);
-        $this->assertStringContainsString('autorestart=true', $supervisordConf);
+        // 3. Entrypoint configures automatic worker restart on failure
+        $this->assertStringContainsString('payments:consume-commands', $entrypointSh);
         $this->assertStringContainsString('php artisan config:cache', $entrypointSh);
         $this->assertStringContainsString('php artisan route:cache', $entrypointSh);
         $this->assertStringContainsString('Restarting in 2 seconds', $entrypointSh);
@@ -158,6 +158,44 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
         $this->assertEquals('4111********4444', $sanitized->context['cardNumber']);
         $this->assertEquals('pa***r@airline.vn', $sanitized->context['email']);
         $this->assertEquals('098****321', $sanitized->context['phone']);
+    }
+
+    public function test_log_channels_register_sanitizer_through_laravel_tap_only(): void
+    {
+        foreach (['single', 'daily', 'slack', 'papertrail', 'stderr', 'syslog', 'errorlog'] as $channel) {
+            $this->assertContains(
+                SanitizeLogProcessor::class,
+                config("logging.channels.{$channel}.tap", []),
+                "{$channel} must attach the sanitizer through Laravel's tap API"
+            );
+
+            $this->assertNotContains(
+                SanitizeLogProcessor::class,
+                config("logging.channels.{$channel}.processors", []),
+                "{$channel} must not ask Laravel to instantiate the tap as a Monolog ProcessorInterface"
+            );
+        }
+    }
+
+    public function test_rotated_logs_are_compressed_before_source_is_removed(): void
+    {
+        $directory = storage_path('framework/testing-log-archive-' . Str::uuid());
+        $source = $directory . '/laravel-2020-01-01.log';
+        File::ensureDirectoryExists($directory);
+        File::put($source, "payment archive evidence\n");
+        touch($source, now()->subDays(2)->getTimestamp());
+
+        try {
+            $this->assertSame(0, Artisan::call('payments:archive-logs', [
+                '--path' => $directory,
+                '--retention-days' => 90,
+            ]));
+            $this->assertFileDoesNotExist($source);
+            $this->assertFileExists($source . '.gz');
+            $this->assertSame("payment archive evidence\n", gzdecode((string) File::get($source . '.gz')));
+        } finally {
+            File::deleteDirectory($directory);
+        }
     }
 
     public function test_webhook_transaction_audit_log_redacts_sensitive_gateway_and_customer_fields_in_database(): void
