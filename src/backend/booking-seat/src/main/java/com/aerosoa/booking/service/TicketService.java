@@ -162,6 +162,7 @@ public class TicketService {
         if (flightCatalogGrpcClient != null) {
             VerifyFlightStatusResponse flight = flightCatalogGrpcClient.verifyFlightStatus(currentSeat.getFlightId().toString());
             if (flight.getStatus() == FlightStatus.DEPARTED
+                    || flight.getStatus() == FlightStatus.COMPLETED
                     || flight.getStatus() == FlightStatus.CANCELLED
                     || flight.getStatus() == FlightStatus.FLIGHT_STATUS_UNSPECIFIED
                     || flight.getStatus() == FlightStatus.UNRECOGNIZED) {

@@ -248,10 +248,13 @@ class TicketServiceTest {
                 .header("X-User-Roles", "PASSENGER"))
                 .andExpect(status().isOk());
 
+        String expectedRequestId = UUID.randomUUID().toString();
         when(service.use(ticketId)).thenReturn(Map.of("ticketId", ticketId, "status", TicketStatus.USED));
         mvc.perform(post("/api/v1/tickets/{id}/use", ticketId)
-                .header("X-User-Roles", "ADMIN"))
-                .andExpect(status().isOk());
+                .header("X-User-Roles", "ADMIN")
+                .header("X-Request-Id", expectedRequestId))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.requestId").value(expectedRequestId));
     }
 
     @Test

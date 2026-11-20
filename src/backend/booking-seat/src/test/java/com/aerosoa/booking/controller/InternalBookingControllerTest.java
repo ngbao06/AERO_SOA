@@ -3,7 +3,7 @@ package com.aerosoa.booking.controller;
 import com.aerosoa.booking.config.InternalServiceAuthVerifier;
 import com.aerosoa.booking.model.entity.Booking;
 import com.aerosoa.booking.model.enums.BookingStatus;
-import com.aerosoa.booking.model.repository.BookingRepository;
+import com.aerosoa.booking.service.BookingService;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -11,7 +11,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.Mockito.mock;
@@ -26,9 +25,9 @@ class InternalBookingControllerTest {
 
     @Test
     void rejectsMissingOrWrongInternalCredentials() throws Exception {
-        BookingRepository repo = mock(BookingRepository.class);
+        BookingService bookingService = mock(BookingService.class);
         InternalBookingController controller = new InternalBookingController(
-                new InternalServiceAuthVerifier(SECRET), repo);
+                new InternalServiceAuthVerifier(SECRET), bookingService);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
         UUID flightId = UUID.randomUUID();
 
@@ -53,14 +52,14 @@ class InternalBookingControllerTest {
                         .header("X-User-Roles", "ADMIN"))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(repo);
+        verifyNoInteractions(bookingService);
     }
 
     @Test
     void returnsConfirmedBookingsAffectedPassengersAndBookingWithValidInternalCredentials() throws Exception {
-        BookingRepository repo = mock(BookingRepository.class);
+        BookingService bookingService = mock(BookingService.class);
         InternalBookingController controller = new InternalBookingController(
-                new InternalServiceAuthVerifier(SECRET), repo);
+                new InternalServiceAuthVerifier(SECRET), bookingService);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
 
         UUID flightId = UUID.randomUUID();
@@ -69,10 +68,9 @@ class InternalBookingControllerTest {
         UUID bookingId = UUID.randomUUID();
         UUID sagaId = UUID.randomUUID();
 
-        when(repo.countByFlightIdAndStatusAndDeletedAtIsNull(flightId, BookingStatus.CONFIRMED)).thenReturn(2L);
-        when(repo.findDistinctUserIdsByFlightIdAndStatus(flightId, BookingStatus.CONFIRMED))
-                .thenReturn(List.of(userA, userB));
-        when(repo.findByIdAndDeletedAtIsNull(bookingId)).thenReturn(Optional.of(Booking.builder()
+        when(bookingService.countConfirmedBookings(flightId)).thenReturn(2L);
+        when(bookingService.getAffectedConfirmedPassengerIds(flightId)).thenReturn(List.of(userA, userB));
+        when(bookingService.getInternalBooking(bookingId)).thenReturn(Booking.builder()
                 .id(bookingId)
                 .userId(userA)
                 .flightId(flightId)
@@ -82,7 +80,7 @@ class InternalBookingControllerTest {
                 .totalAmount(new BigDecimal("1500000.00"))
                 .sagaId(sagaId)
                 .expiresAt(OffsetDateTime.now().plusMinutes(5))
-                .build()));
+                .build());
 
         mvc.perform(get("/internal/v1/flights/{id}/confirmed-bookings", flightId)
                         .header("X-Internal-Service", "flight-catalog-service")

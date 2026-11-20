@@ -10,6 +10,7 @@ import com.aerosoa.booking.model.entity.SagaStepHistory;
 import com.aerosoa.booking.model.entity.Seat;
 import com.aerosoa.booking.model.entity.Ticket;
 import com.aerosoa.booking.model.enums.BookingStatus;
+import com.aerosoa.booking.model.enums.CabinClass;
 import com.aerosoa.booking.model.enums.PaymentMethod;
 import com.aerosoa.booking.model.enums.SeatStatus;
 import com.aerosoa.booking.model.enums.TicketStatus;
@@ -485,6 +486,46 @@ public class BookingSagaOrchestrator {
     }
 
     @Transactional
+    public void onFlightCreated(JsonNode envelope) {
+        UUID eventId = requiredUuid(envelope, "eventId");
+        UUID sagaId = requiredUuid(envelope, "sagaId");
+        JsonNode payload = requiredObject(envelope, "payload");
+        UUID flightId = requiredUuid(payload, "flightId");
+        String flightNumber = requiredText(payload, "flightNumber");
+        requiredUuid(payload, "planeId");
+        JsonNode seatsNode = payload.get("seats");
+        if (seatsNode == null || !seatsNode.isArray() || seatsNode.isEmpty()) {
+            throw new IllegalArgumentException("FlightCreated payload seats must be a non-empty array");
+        }
+        List<SeatInitSpec> seats = new ArrayList<>();
+        for (JsonNode seatNode : seatsNode) {
+            if (!seatNode.isObject()) {
+                throw new IllegalArgumentException("FlightCreated seat entry must be an object");
+            }
+            String seatNumber = requiredText(seatNode, "seatNumber");
+            if (seatNumber.length() > 5) {
+                throw new IllegalArgumentException("Seat number exceeds max length: " + seatNumber);
+            }
+            String cabinRaw = requiredText(seatNode, "cabinClass").toUpperCase(java.util.Locale.ROOT);
+            CabinClass cabinClass = CabinClass.valueOf(cabinRaw);
+            seats.add(new SeatInitSpec(seatNumber, cabinClass.name()));
+        }
+
+        if (inboxRepository.insertIfNew(eventId, sagaId, "FlightCreated") == 0) {
+            return;
+        }
+        int inserted = 0;
+        for (SeatInitSpec seat : seats) {
+            inserted += seatRepository.insertIfAbsent(flightId, seat.seatNumber(), seat.cabinClass());
+        }
+        log.info("Initialized seats from FlightCreated eventId={} flightId={} flightNumber={} requested={} inserted={}",
+                eventId, flightId, flightNumber, seats.size(), inserted);
+    }
+
+    private record SeatInitSpec(String seatNumber, String cabinClass) {
+    }
+
+    @Transactional
     public void onFlightDeparted(JsonNode envelope) {
         UUID eventId = requiredUuid(envelope, "eventId");
         UUID sagaId = requiredUuid(envelope, "sagaId");
@@ -677,7 +718,8 @@ public class BookingSagaOrchestrator {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
                     "Only pending bookings can be cancelled");
         }
-        if (flightCatalog.verifyFlightStatus(booking.getFlightId().toString()).getStatus() == FlightStatus.DEPARTED) {
+        FlightStatus currentStatus = flightCatalog.verifyFlightStatus(booking.getFlightId().toString()).getStatus();
+        if (currentStatus == FlightStatus.DEPARTED || currentStatus == FlightStatus.COMPLETED) {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
                     "Cannot cancel booking after flight departure");
         }
@@ -819,7 +861,8 @@ public class BookingSagaOrchestrator {
             afterCommit(sagaId, state -> projectCompensation(state, booking));
             return;
         }
-        if (flightCatalog.verifyFlightStatus(flightId.toString()).getStatus() == FlightStatus.DEPARTED) {
+        FlightStatus flightStatus = flightCatalog.verifyFlightStatus(flightId.toString()).getStatus();
+        if (flightStatus == FlightStatus.DEPARTED || flightStatus == FlightStatus.COMPLETED) {
             inboxRepository.insertIfNew(commandId, sagaId, "SeatReleaseBlocked");
             afterCommit(sagaId, state -> {
                 appendHistoryOnce(state, "RELEASE_SEAT_LOCKS", "FLIGHT_DEPARTED", payload, commandId);

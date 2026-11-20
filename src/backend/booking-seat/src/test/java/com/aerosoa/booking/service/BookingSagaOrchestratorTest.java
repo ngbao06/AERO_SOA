@@ -530,8 +530,8 @@ class BookingSagaOrchestratorTest {
         assertThat(start.propagation()).isEqualTo(Propagation.MANDATORY);
         for (String handler : List.of("onVoucherApplied", "onPaymentInitiated", "onPaymentCompleted",
                 "onPaymentFailed", "onPaymentExpired", "onPaymentRefunded", "onPaymentRefundFailed",
-                "onVoucherApplyFailed", "onVoucherRestored", "onFlightDeparted", "onFlightStatusChanged",
-                "onFlightCompleted", "releaseSeatLocks")) {
+                "onVoucherApplyFailed", "onVoucherRestored", "onFlightCreated", "onFlightDeparted",
+                "onFlightStatusChanged", "onFlightCompleted", "releaseSeatLocks")) {
             Transactional transaction = BookingSagaOrchestrator.class.getMethod(handler, JsonNode.class)
                     .getAnnotation(Transactional.class);
             assertThat(transaction).isNotNull();

@@ -39,7 +39,7 @@ class BookingSagaConsumersTest {
     @ValueSource(strings = {"VoucherApplied", "PaymentInitiated", "PaymentCompleted", "PaymentFailed",
             "PaymentExpired", "PaymentRefunded", "RefundCompleted", "PaymentRefundFailed", "RefundFailed",
             "VoucherApplyFailed", "VoucherRestored", "VoucherRestoreFailed",
-            "FlightStatusChanged", "FlightDeparted", "FlightCompleted"})
+            "FlightCreated", "FlightStatusChanged", "FlightDeparted", "FlightCompleted"})
     void dispatchesEverySupportedEvent(String eventType) throws Exception {
         ObjectNode event = event(eventType);
 
@@ -56,6 +56,7 @@ class BookingSagaConsumersTest {
             case "VoucherApplyFailed" -> verify(orchestrator).onVoucherApplyFailed(event);
             case "VoucherRestored" -> verify(orchestrator).onVoucherRestored(event);
             case "VoucherRestoreFailed" -> verify(orchestrator).onVoucherRestoreFailed(event);
+            case "FlightCreated" -> verify(orchestrator).onFlightCreated(event);
             case "FlightStatusChanged" -> verify(orchestrator).onFlightStatusChanged(event);
             case "FlightDeparted" -> verify(orchestrator).onFlightDeparted(event);
             case "FlightCompleted" -> verify(orchestrator).onFlightCompleted(event);

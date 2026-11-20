@@ -11,8 +11,10 @@ import com.aerosoa.booking.dto.response.BookingPaymentResponse;
 import com.aerosoa.booking.dto.response.PageResponse;
 import com.aerosoa.booking.model.enums.BookingStatus;
 import com.aerosoa.booking.middleware.RequestIdFilter;
+import com.aerosoa.booking.middleware.RequestIdSupport;
 import com.aerosoa.booking.service.BookingPaymentService;
 import com.aerosoa.booking.service.BookingService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -48,9 +50,10 @@ public class BookingController {
     public ResponseEntity<ApiResponse<BookingInitiateResponse>> initiate(
             @Valid @RequestBody BookingInitiateRequest request,
             @RequestHeader("X-User-Id") UUID userId,
-            @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
+            @RequestAttribute(value = RequestIdFilter.ATTRIBUTE, required = false) String requestId,
+            HttpServletRequest httpRequest) {
         BookingInitiateResponse result = bookingService.initiate(request, userId);
-        return ResponseEntity.status(201).body(response("Booking initiated successfully", result, requestId));
+        return ResponseEntity.status(201).body(response("Booking initiated successfully", result, requestId, httpRequest));
     }
 
     /**
@@ -60,8 +63,9 @@ public class BookingController {
     public ResponseEntity<ApiResponse<BookingResponse>> create(
             @Valid @RequestBody BookingCreateRequest request,
             @RequestHeader("X-User-Id") UUID userId,
-            @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
-        return ResponseEntity.status(201).body(response("Booking created successfully", bookingService.create(request, userId), requestId));
+            @RequestAttribute(value = RequestIdFilter.ATTRIBUTE, required = false) String requestId,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.status(201).body(response("Booking created successfully", bookingService.create(request, userId), requestId, httpRequest));
     }
 
     @GetMapping
@@ -72,7 +76,9 @@ public class BookingController {
             @RequestParam(required = false) UUID flightId,
             @RequestParam(required = false) BookingStatus status,
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int pageSize) {
+            @RequestParam(defaultValue = "20") int pageSize,
+            @RequestAttribute(value = RequestIdFilter.ATTRIBUTE, required = false) String requestId,
+            HttpServletRequest httpRequest) {
         if (page < 1 || pageSize < 1 || pageSize > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be >= 1 and pageSize must be between 1 and 100");
         }
@@ -89,15 +95,17 @@ public class BookingController {
                 .totalItems(result.getTotalElements())
                 .totalPages(result.getTotalPages())
                 .build();
-        return ResponseEntity.ok(response("Bookings retrieved successfully", data, null));
+        return ResponseEntity.ok(response("Bookings retrieved successfully", data, requestId, httpRequest));
     }
 
     @GetMapping("/{bookingId}")
     public ResponseEntity<ApiResponse<BookingResponse>> get(
             @PathVariable UUID bookingId,
             @RequestHeader("X-User-Id") UUID userId,
-            @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles) {
-        return ResponseEntity.ok(response("Booking retrieved successfully", bookingService.get(bookingId, userId, isPrivileged(roles)), null));
+            @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles,
+            @RequestAttribute(value = RequestIdFilter.ATTRIBUTE, required = false) String requestId,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(response("Booking retrieved successfully", bookingService.get(bookingId, userId, isPrivileged(roles)), requestId, httpRequest));
     }
 
     /**
@@ -108,7 +116,9 @@ public class BookingController {
     public ResponseEntity<ApiResponse<BookingStatusResponse>> status(
             @PathVariable UUID bookingId,
             @RequestHeader("X-User-Id") UUID userId,
-            @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles) {
+            @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles,
+            @RequestAttribute(value = RequestIdFilter.ATTRIBUTE, required = false) String requestId,
+            HttpServletRequest httpRequest) {
         BookingResponse booking = bookingService.get(bookingId, userId, isPrivileged(roles));
         BookingStatusResponse statusResponse = BookingStatusResponse.builder()
                 .bookingId(booking.getBookingId())
@@ -118,7 +128,7 @@ public class BookingController {
                 .currentStep(bookingService.getSagaCurrentStep(booking.getSagaId()))
                 .expiresAt(booking.getExpiresAt())
                 .build();
-        return ResponseEntity.ok(response("Booking status retrieved successfully", statusResponse, null));
+        return ResponseEntity.ok(response("Booking status retrieved successfully", statusResponse, requestId, httpRequest));
     }
 
     /**
@@ -130,7 +140,9 @@ public class BookingController {
             @PathVariable UUID bookingId,
             @RequestHeader("X-User-Id") UUID userId,
             @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles,
-            @Valid @RequestBody BookingCancelRequest body) {
+            @Valid @RequestBody BookingCancelRequest body,
+            @RequestAttribute(value = RequestIdFilter.ATTRIBUTE, required = false) String requestId,
+            HttpServletRequest httpRequest) {
         BookingResponse booking = bookingService.cancel(bookingId, userId, isPrivileged(roles), body.getReason());
         Map<String, Object> result = Map.of(
                 "bookingId", booking.getBookingId(),
@@ -138,7 +150,7 @@ public class BookingController {
                 "operationStatus", "COMPENSATING",
                 "compensationStarted", true
         );
-        return ResponseEntity.status(202).body(response("Booking cancellation started", result, null));
+        return ResponseEntity.status(202).body(response("Booking cancellation started", result, requestId, httpRequest));
     }
 
     /**
@@ -151,7 +163,8 @@ public class BookingController {
             @RequestHeader("X-User-Id") UUID userId,
             @RequestHeader(value = "X-User-Roles", defaultValue = "") String roles,
             @RequestHeader(value = "Authorization", required = false) String authorization,
-            @RequestAttribute(value = RequestIdFilter.ATTRIBUTE, required = false) String requestId) {
+            @RequestAttribute(value = RequestIdFilter.ATTRIBUTE, required = false) String requestId,
+            HttpServletRequest httpRequest) {
         if (authorization == null || !authorization.startsWith("Bearer ")
                 || authorization.substring(7).isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A Bearer token is required");
@@ -159,10 +172,10 @@ public class BookingController {
         boolean admin = List.of(roles.split(",")).stream()
                 .map(String::trim)
                 .anyMatch("ADMIN"::equalsIgnoreCase);
-        String effectiveRequestId = requestId == null ? UUID.randomUUID().toString() : requestId;
+        String effectiveRequestId = RequestIdSupport.resolve(requestId, httpRequest);
         BookingPaymentResponse payment = bookingPaymentService.getPayment(
                 bookingId, userId, admin, authorization, effectiveRequestId);
-        return ResponseEntity.ok(response("Booking payment retrieved successfully", payment, effectiveRequestId));
+        return ResponseEntity.ok(response("Booking payment retrieved successfully", payment, effectiveRequestId, httpRequest));
     }
 
     private boolean isPrivileged(String roles) {
@@ -171,13 +184,13 @@ public class BookingController {
                 .anyMatch("ADMIN"::equalsIgnoreCase);
     }
 
-    private <T> ApiResponse<T> response(String message, T data, String requestId) {
+    private <T> ApiResponse<T> response(String message, T data, String requestId, HttpServletRequest httpRequest) {
         return ApiResponse.<T>builder()
                 .success(true)
                 .message(message)
                 .data(data)
                 .timestamp(OffsetDateTime.now())
-                .requestId(requestId == null ? UUID.randomUUID().toString() : requestId)
+                .requestId(RequestIdSupport.resolve(requestId, httpRequest))
                 .build();
     }
 }

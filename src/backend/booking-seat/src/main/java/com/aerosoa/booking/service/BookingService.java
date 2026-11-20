@@ -298,6 +298,19 @@ public class BookingService {
                 .orElse("UNKNOWN");
     }
 
+    public long countConfirmedBookings(UUID flightId) {
+        return bookingRepository.countByFlightIdAndStatusAndDeletedAtIsNull(flightId, BookingStatus.CONFIRMED);
+    }
+
+    public List<UUID> getAffectedConfirmedPassengerIds(UUID flightId) {
+        return bookingRepository.findDistinctUserIdsByFlightIdAndStatus(flightId, BookingStatus.CONFIRMED);
+    }
+
+    public Booking getInternalBooking(UUID bookingId) {
+        return bookingRepository.findByIdAndDeletedAtIsNull(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+    }
+
     private Booking findAccessible(UUID id, UUID userId, boolean privileged) {
         Booking booking = bookingRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));

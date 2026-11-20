@@ -42,6 +42,7 @@ public class BookingSagaEventConsumer {
             case "VoucherRestored" -> orchestrator.onVoucherRestored(envelope);
             case "VoucherRestoreFailed" -> orchestrator.onVoucherRestoreFailed(envelope);
             case "FlightStatusChanged" -> orchestrator.onFlightStatusChanged(envelope);
+            case "FlightCreated" -> orchestrator.onFlightCreated(envelope);
             case "FlightDeparted" -> orchestrator.onFlightDeparted(envelope);
             case "FlightCompleted" -> orchestrator.onFlightCompleted(envelope);
             default -> {
