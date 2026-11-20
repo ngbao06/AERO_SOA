@@ -78,6 +78,9 @@ type FlightCreatedPayload struct {
 	FlightID     string         `json:"flightId"`
 	FlightNumber string         `json:"flightNumber"`
 	PlaneID      string         `json:"planeId"`
+	AirlineCode  string         `json:"airlineCode"`
+	DepartureIata string       `json:"departureIata"`
+	ArrivalIata string         `json:"arrivalIata"`
 	Seats        []SeatSnapshot `json:"seats"`
 }
 

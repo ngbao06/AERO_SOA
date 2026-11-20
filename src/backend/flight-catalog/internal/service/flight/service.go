@@ -369,6 +369,9 @@ func (s *Service) Create(
 		FlightID:     flightID,
 		FlightNumber: flightNumber,
 		PlaneID:      planeID,
+		AirlineCode:  airline.Code,
+		DepartureIata: depAirport.IataCode,
+		ArrivalIata: arrAirport.IataCode,
 		Seats:        seatSnapshots,
 	}
 	createdEnv, envErr := events.NewEnvelope("FlightCreated", "", flightID, createdPayload)
