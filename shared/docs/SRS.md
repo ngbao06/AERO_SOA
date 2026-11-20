@@ -340,6 +340,17 @@ Mỗi lần thực thi Saga được gắn một `saga_id` duy nhất, trạng t
 
 ## 5. ĐẶC TẢ CHI TIẾT CƠ SỞ DỮ LIỆU (POLYGLOT PERSISTENCE)
 
+Hệ thống áp dụng nguyên tắc **Database-per-Service** và **Polyglot Persistence**; mỗi microservice sở hữu hoàn toàn schema/database riêng và không truy vấn chéo database của service khác (chi tiết DDL và index xem tại [Database_Design.md](Database_Design.md)).
+
+| Service | PostgreSQL (ACID / Giao dịch) | MongoDB (Tài liệu / Read Model / Audit) | Redis (Lock / Cache / Idempotency) |
+| --- | --- | --- | --- |
+| **Identity & Notification** | `identity_db`: `users`, `refresh_tokens` | `identity_mongo`: `notification_logs`, `campaigns` | Blacklist JWT (`token:blacklist:{jti}`), OTP hash, OAuth PKCE state |
+| **Flight Catalog** | `flight_db`: `airports`, `airlines`, `planes`, `flights`, `flight_outbox_events` | `flight_mongo`: `flight_status_updates` | Flight search cache-aside (`90s` TTL) |
+| **Booking & Seat** | `booking_db`: `bookings`, `seats`, `tickets`, `booking_outbox_messages`, `booking_inbox_messages` | `booking_mongo`: `saga_instance_states` | Atomic multi-seat Redlock/Lua (`lock:seat:{flightId}:{seatNumber}`, `300s` TTL) |
+| **Payment** | `payment_db`: `payments`, `payment_transactions`, `refunds`, `outbox_events` | — | Atomic idempotency (`SET NX EX 86400`), saga mapping (`payment:saga:{id}`) |
+| **Loyalty & Voucher** | `loyalty_db`: `loyalty_accounts`, `tier_rules`, `vouchers`, `vouchers_members`, `loyalty_command_receipts` | `loyalty_mongo`: `loyalty_point_transactions` (immutable ledger) | — |
+| **Analytics & Reporting** | — | `reporting_mongo`: `daily_revenue_stats`, `flight_occupancy`, `processed_analytics_events` | — |
+
 ---
 
 ## 6. YÊU CẦU PHI CHỨC NĂNG (NON-FUNCTIONAL REQUIREMENTS)

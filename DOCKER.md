@@ -185,6 +185,6 @@ Image hạ tầng dùng chung: `redis:7-alpine` (`58.5 MB`), `axllent/mailpit:v1
 ## Giới hạn hiện tại
 
 - File `requirements.txt` của hai service Python vẫn khai báo `pytest` (và `black`/`ruff` ở `loyalty-voucher`) để phục vụ stage `test` và dev local; tuy nhiên stage production runtime trong `Dockerfile` đã lọc bỏ các gói này và dọn `pip`/`setuptools`/`wheel`/`__pycache__`.
-- Cấu hình WebSocket đã được gateway chuẩn bị cho `/socket.io/` và `/ws/notifications`, nhưng Identity hiện chưa gắn Socket.IO server vào HTTP server.
+- Cấu hình WebSocket đã được gateway chuẩn bị cho `/socket.io/` và `/ws/notifications`, đồng thời Identity & Notification Service đã gắn Socket.IO server vào HTTP server để đẩy thông báo thời gian thực theo user/booking room.
 - `/ready` kiểm tra khả năng kết nối TCP tới upstream; nó không thay thế kiểm tra nghiệp vụ E2E.
 - Lần kiểm chứng cuối chạy trên `linux/amd64`; chưa build lại toàn bộ image cho `linux/arm64` trong phiên này.
