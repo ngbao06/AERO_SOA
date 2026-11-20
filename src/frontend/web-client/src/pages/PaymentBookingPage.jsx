@@ -251,6 +251,7 @@ export default function PaymentBookingPage() {
         activePaymentMethod === paymentMethod &&
         (!existingExpiryMs || existingExpiryMs > Date.now());
 
+      let targetCheckoutUrl = checkoutUrl;
       if (!canReusePayment) {
         const paymentRes = await paymentApi.createPayment({
           bookingId: currentBookingId,
@@ -260,11 +261,24 @@ export default function PaymentBookingPage() {
         setPaymentSession(paymentRes);
         setActivePaymentMethod(paymentRes.method || paymentMethod);
         setPaymentAmount(paymentRes.amount ?? freshBooking.totalAmount);
+        targetCheckoutUrl = paymentRes?.checkoutUrl || null;
       } else if (paymentAmount === null) {
         setPaymentAmount(freshBooking.totalAmount);
       }
 
       setIsQrModalOpen(true);
+
+      if (
+        targetCheckoutUrl &&
+        typeof window !== 'undefined' &&
+        typeof window.open === 'function'
+      ) {
+        try {
+          window.open(targetCheckoutUrl, '_blank', 'noopener,noreferrer');
+        } catch {
+          // Popup blocked or unsupported environment; user can still click open button in modal
+        }
+      }
     } catch (err) {
       const msg = err?.message || 'Không thể khởi tạo phiên thanh toán. Vui lòng thử lại.';
       showToast(msg, 'error', 4500);

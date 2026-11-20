@@ -416,7 +416,11 @@ export default function BookingResultPage() {
   const resolvedAmount =
     booking?.totalAmount ?? paymentInfo?.amount ?? bookingResult?.totalAmount ?? 0;
   const resolvedDiscount = Number(booking?.discountAmount ?? bookingResult?.discountAmount ?? 0);
-  const resolvedMethod = PAYMENT_METHOD_LABELS[paymentMethod] || paymentMethod;
+  const effectiveMethodCode =
+    paymentInfo?.method ||
+    (query.provider ? String(query.provider).toUpperCase() : null) ||
+    paymentMethod;
+  const resolvedMethod = PAYMENT_METHOD_LABELS[effectiveMethodCode] || effectiveMethodCode;
 
   return (
     <div className="booking-result-page-wrapper">

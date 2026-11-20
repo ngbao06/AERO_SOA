@@ -208,7 +208,10 @@ export default function PaymentQrModal({
       showToast('Chưa có liên kết thanh toán từ cổng thanh toán.', 'error');
       return;
     }
-    window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
+    const popup = window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
+    if (!popup && typeof window.location?.assign === 'function') {
+      window.location.assign(checkoutUrl);
+    }
   };
 
   return (
@@ -325,9 +328,9 @@ export default function PaymentQrModal({
               <div className="instruction-step">
                 <span className="step-num">1</span>
                 <span>
-                  {isBankTransfer
-                    ? 'Quét mã VietQR bằng ứng dụng ngân hàng của bạn'
-                    : 'Bấm "Mở trang Sandbox" để thực hiện thanh toán trên cổng thanh toán'}
+                  {isMoMo
+                    ? 'Bấm "Mở cổng MoMo" để thực hiện thanh toán trên cổng MoMo Sandbox'
+                    : 'Bấm "Mở Stripe Checkout" để thực hiện thanh toán trên cổng Stripe'}
                 </span>
               </div>
               <div className="instruction-step">
