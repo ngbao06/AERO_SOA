@@ -832,6 +832,50 @@ paths:
                 $ref: '#/components/schemas/EnvelopeError'
 
   /notifications/campaigns:
+    get:
+      tags: [Notifications]
+      operationId: listNotificationCampaigns
+      summary: List notification campaigns with pagination (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [SCHEDULED, QUEUED, PROCESSING, COMPLETED, FAILED]
+      responses:
+        '200':
+          description: Notification campaigns retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeCampaignListResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
     post:
       tags: [Notifications]
       operationId: createNotificationCampaign
@@ -1408,7 +1452,7 @@ components:
           type: array
           items:
             type: string
-            enum: [EMAIL, SMS, PUSH]
+            enum: [EMAIL]
           example: [EMAIL]
         audience:
           type: object
@@ -1770,6 +1814,47 @@ components:
           type: string
         data:
           $ref: '#/components/schemas/CampaignQueuedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeCampaignListResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          required: [items, page, pageSize, totalItems, totalPages]
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                required: [campaignId, template, channels, status, scheduledAt]
+                properties:
+                  campaignId: { type: string, format: uuid }
+                  template: { type: string }
+                  channels:
+                    type: array
+                    items: { type: string, enum: [EMAIL] }
+                  audience: { type: object, additionalProperties: true }
+                  title: { type: string, nullable: true }
+                  status: { type: string, enum: [SCHEDULED, QUEUED, PROCESSING, COMPLETED, FAILED] }
+                  scheduledAt: { type: string, format: date-time }
+            page: { type: integer }
+            pageSize: { type: integer }
+            totalItems: { type: integer }
+            totalPages: { type: integer }
         error:
           nullable: true
         timestamp:

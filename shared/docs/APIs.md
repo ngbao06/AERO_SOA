@@ -970,6 +970,7 @@ Các endpoint sau chỉ được gọi trực tiếp trong service network, bị
 | --- | --- | --- | --- |
 | `GET` | `/internal/v1/flights/{flightId}/confirmed-bookings` | Flight Catalog | Kiểm tra flight có booking `CONFIRMED` trước thay đổi phá hủy |
 | `GET` | `/internal/v1/flights/{flightId}/affected-passengers` | Identity & Notification | Lấy danh sách owner của booking `CONFIRMED` để gửi thông báo |
+| `GET` | `/internal/v1/flights/{flightId}/used-tickets` | Loyalty & Voucher | Lấy danh sách vé `USED` để tích điểm và `flight_miles` sau `FlightCompleted` |
 | `GET` | `/internal/v1/bookings/{bookingId}` | Payment, Identity & Notification | Lấy booking/owner authoritative theo đúng database ownership |
 
 ## 6. Payment API
@@ -1071,7 +1072,8 @@ Balance không được âm; lịch sử MongoDB append-only, không có update/
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/vouchers` | Bearer | Voucher public hoặc owner hiện tại |
 | `GET` | `/api/v1/vouchers/{voucherId}` | Owner/Admin | Chi tiết voucher |
-| `POST` | `/api/v1/vouchers/validate` | Bearer | Validate trước khi tạo booking |
+| `POST` | `/api/v1/vouchers/validate` | Bearer | Validate trước khi tạo booking (nhận optional `orderAmount` để tính `discountAmount` và `finalEstimatedAmount`) |
+| `POST` | `/api/v1/vouchers/apply` | Internal Saga | Áp dụng voucher (`X-Internal-Service` + `X-Internal-Secret`), public caller trả `403` |
 | `POST` | `/api/v1/vouchers/{voucherId}/redeem` | Bearer | Đổi điểm lấy voucher |
 | `POST` | `/api/v1/vouchers/{voucherId}/restore` | Internal Saga | Compensation, không public client |
 | `POST` | `/api/v1/vouchers` | `ADMIN` | Tạo voucher |
@@ -1110,7 +1112,8 @@ Notification chủ yếu chạy asynchronous qua RabbitMQ. Public API chỉ ph�
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/notifications` | Bearer | Lịch sử notification của user |
 | `GET` | `/api/v1/notifications/{notificationId}` | Owner/Admin | Chi tiết log gửi |
-| `POST` | `/api/v1/notifications/campaigns` | `ADMIN` | Tạo campaign cá nhân hóa |
+| `GET` | `/api/v1/notifications/campaigns` | `ADMIN` | Danh sách campaign có phân trang (`items`, `page`, `pageSize`, `totalItems`, `totalPages`) |
+| `POST` | `/api/v1/notifications/campaigns` | `ADMIN` | Tạo campaign cá nhân hóa (`channels` chỉ hỗ trợ `EMAIL`) |
 | `POST` | `/api/v1/notifications/campaigns/{campaignId}/send` | `ADMIN` | Lên lịch/gửi campaign |
 
 Event consumer nội bộ nhận `UserRegistered`, `TicketIssued`, `PaymentStarted` và các event campaign; không expose endpoint public để giả mạo domain event.
