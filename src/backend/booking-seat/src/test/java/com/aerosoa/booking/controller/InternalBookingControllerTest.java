@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.mockito.Mockito.mock;
@@ -97,6 +98,23 @@ class InternalBookingControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.userIds[0]").value(userA.toString()))
                 .andExpect(jsonPath("$.data.userIds[1]").value(userB.toString()));
+
+        UUID ticketId = UUID.randomUUID();
+        when(bookingService.getUsedTicketsForFlight(flightId)).thenReturn(List.of(Map.of(
+                "ticketId", ticketId,
+                "bookingId", bookingId,
+                "userId", userA,
+                "cabinClass", "BUSINESS",
+                "status", "USED"
+        )));
+        mvc.perform(get("/internal/v1/flights/{id}/used-tickets", flightId)
+                        .header("X-Internal-Service", "loyalty-voucher-service")
+                        .header("X-Internal-Secret", SECRET))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.tickets[0].ticketId").value(ticketId.toString()))
+                .andExpect(jsonPath("$.data.tickets[0].userId").value(userA.toString()))
+                .andExpect(jsonPath("$.data.tickets[0].status").value("USED"));
 
         mvc.perform(get("/internal/v1/bookings/{id}", bookingId)
                         .header("X-Internal-Service", "payment-service")

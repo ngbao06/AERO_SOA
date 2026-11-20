@@ -60,6 +60,21 @@ public class InternalBookingController {
         return ResponseEntity.ok(ok(data, "Affected passengers fetched", requestId, request));
     }
 
+    @GetMapping("/flights/{flightId}/used-tickets")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getUsedTickets(
+            @PathVariable UUID flightId,
+            @RequestHeader(value = "X-Internal-Service", required = false) String internalService,
+            @RequestHeader(value = "X-Internal-Secret", required = false) String internalSecret,
+            @RequestAttribute(value = RequestIdFilter.ATTRIBUTE, required = false) String requestId,
+            HttpServletRequest request) {
+        authVerifier.verify(internalService, internalSecret);
+        List<Map<String, Object>> tickets = bookingService.getUsedTicketsForFlight(flightId);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("flightId", flightId);
+        data.put("tickets", tickets);
+        return ResponseEntity.ok(ok(data, "Used tickets fetched", requestId, request));
+    }
+
     @GetMapping("/bookings/{bookingId}")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getInternalBooking(
             @PathVariable UUID bookingId,

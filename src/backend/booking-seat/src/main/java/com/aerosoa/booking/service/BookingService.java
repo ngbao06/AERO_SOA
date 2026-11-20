@@ -33,6 +33,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
@@ -309,6 +311,24 @@ public class BookingService {
     public Booking getInternalBooking(UUID bookingId) {
         return bookingRepository.findByIdAndDeletedAtIsNull(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+    }
+
+    public List<Map<String, Object>> getUsedTicketsForFlight(UUID flightId) {
+        return ticketRepository.findUsedTicketsByFlightId(flightId).stream()
+                .map(row -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("ticketId", row.getTicketId());
+                    item.put("bookingId", row.getBookingId());
+                    item.put("userId", row.getUserId());
+                    item.put("seatId", row.getSeatId());
+                    item.put("pnrCode", row.getPnrCode());
+                    item.put("cabinClass", row.getCabinClass() != null ? row.getCabinClass().name() : null);
+                    item.put("status", row.getStatus() != null ? row.getStatus().name() : TicketStatus.USED.name());
+                    item.put("usedAt", row.getUsedAt());
+                    item.put("bookingTotalAmount", row.getBookingTotalAmount() != null ? row.getBookingTotalAmount().toPlainString() : null);
+                    return item;
+                })
+                .toList();
     }
 
     private Booking findAccessible(UUID id, UUID userId, boolean privileged) {
