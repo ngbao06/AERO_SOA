@@ -880,6 +880,7 @@ components:
         - userId
         - tier
         - pointsBalance
+        - flightMiles
         - updatedAt
       properties:
         userId:
@@ -891,6 +892,10 @@ components:
           type: integer
           minimum: 0
           example: 1200
+        flightMiles:
+          type: integer
+          minimum: 0
+          example: 2400
         updatedAt:
           type: string
           format: date-time

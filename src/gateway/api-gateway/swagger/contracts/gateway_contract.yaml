@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: AERO SOA ? Unified API Gateway Contract (All 6 Microservices)
+  title: AERO SOA - Unified API Gateway Contract (All 6 Microservices)
   version: 1.0.0
   description: >-
     Complete OpenAPI 3.0.3 specification aggregating all 6 AERO_SOA microservices (Identity & Notification, Flight

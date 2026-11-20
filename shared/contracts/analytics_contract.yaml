@@ -103,11 +103,26 @@ paths:
         - name: groupBy
           in: query
           required: false
-          description: Aggregation dimension
+          description: Aggregation dimension. Route and airline use FlightCreated metadata (or Flight API reconciliation for older events); all dimensions use UTC payment/refund business dates.
           schema:
             type: string
             enum: [airline, route, day]
             default: day
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
       responses:
         '200':
           description: Revenue report retrieved successfully
