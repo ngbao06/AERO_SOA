@@ -173,6 +173,21 @@ class BookingCreatedPayload(EventPayload):
     expiresAt: AwareDatetime
 
 
+class FlightSeatSnapshotPayload(EventPayload):
+    seatNumber: str = Field(min_length=1, max_length=5)
+    cabinClass: Literal["ECONOMY", "BUSINESS"]
+
+
+class FlightCreatedPayload(EventPayload):
+    flightId: UUID
+    flightNumber: str = Field(min_length=2, max_length=10)
+    planeId: UUID
+    airlineCode: Optional[str] = Field(default=None, pattern=r"^[A-Z0-9]{2,3}$")
+    departureIata: Optional[str] = Field(default=None, pattern=r"^[A-Z]{3}$")
+    arrivalIata: Optional[str] = Field(default=None, pattern=r"^[A-Z]{3}$")
+    seats: list[FlightSeatSnapshotPayload] = Field(min_length=1)
+
+
 class BookingCancelledPayload(EventPayload):
     bookingId: UUID
     flightId: Optional[UUID] = None

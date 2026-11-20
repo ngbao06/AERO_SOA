@@ -9,7 +9,7 @@ from app.schemas.envelope import EventEnvelope
 from app.schemas.report import (
     BookingCancelledPayload, BookingCreatedPayload, BookingExpiredPayload,
     FlightCompletedPayload, FlightDepartedPayload,
-    FlightStatusChangedPayload, PaymentCompletedPayload, PaymentRefundedPayload,
+    FlightStatusChangedPayload, FlightCreatedPayload, PaymentCompletedPayload, PaymentRefundedPayload,
     TicketIssuedPayload, RebuildSnapshotRequest,
 )
 from app.services.report_service import ReportService, ProjectionPending
@@ -18,6 +18,7 @@ from app.repositories.mongo.report_repository import ReportRepository
 logger = logging.getLogger(__name__)
 
 EVENTS = {
+    "FlightCreated": (("flight.created",), FlightCreatedPayload),
     "BookingCreated": (("booking.created",), BookingCreatedPayload),
     "BookingCancelled": (("booking.cancelled",), BookingCancelledPayload),
     "BookingExpired": (("booking.expired",), BookingExpiredPayload),
