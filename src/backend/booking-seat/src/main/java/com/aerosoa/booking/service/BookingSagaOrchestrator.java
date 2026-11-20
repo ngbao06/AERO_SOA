@@ -88,7 +88,7 @@ public class BookingSagaOrchestrator {
         this.flightCatalog = flightCatalog;
         this.configuredPaymentMethod = Objects.requireNonNull(configuredPaymentMethod,
                 "booking.saga.payment-method (BOOKING_SAGA_PAYMENT_METHOD) is required; "
-                        + "expected BANK_TRANSFER, VNPAY or MOMO");
+                        + "expected MOMO or STRIPE");
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -565,7 +565,8 @@ public class BookingSagaOrchestrator {
         if (inboxRepository.insertIfNew(eventId, sagaId, "FlightCompleted") == 0) {
             return;
         }
-        log.info("Recorded FlightCompleted eventId={} flightId={}", eventId, flightId);
+        int markedUsed = ticketRepository.markIssuedTicketsUsedByFlightId(flightId, OffsetDateTime.now());
+        log.info("Recorded FlightCompleted eventId={} flightId={} markedUsedTickets={}", eventId, flightId, markedUsed);
     }
 
     private void handleFlightClosed(UUID eventId, UUID eventSagaId, UUID flightId, JsonNode payload,

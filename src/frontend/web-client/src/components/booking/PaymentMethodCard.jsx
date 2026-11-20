@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, CheckCircle2, Circle, Plane, User, Phone, Mail, Landmark, FlaskConical } from 'lucide-react';
+import { ShieldCheck, CheckCircle2, Circle, Plane, User, Phone, Mail } from 'lucide-react';
 import { useBookingStore } from '../../stores/useBookingStore';
 import { useSearchStore } from '../../stores/useSearchStore';
 import {
@@ -46,43 +46,16 @@ export default function PaymentMethodCard() {
         </div>
 
         <div className="payment-options-list">
-          {/* VNPAY */}
-          <div
-            className={`payment-option-card ${paymentMethod === 'VNPAY' ? 'is-selected' : ''}`}
-            onClick={() => setPaymentMethod('VNPAY')}
-            role="radio"
-            aria-checked={paymentMethod === 'VNPAY'}
-            tabIndex={0}
-          >
-            <div className="option-radio-indicator">
-              {paymentMethod === 'VNPAY' ? (
-                <CheckCircle2 size={22} className="radio-icon checked" />
-              ) : (
-                <Circle size={22} className="radio-icon unchecked" />
-              )}
-            </div>
-
-            <div className="option-brand-logo vnpay-logo">
-              <span className="logo-text-vn">VN</span>
-              <span className="logo-text-pay">PAY</span>
-              <span className="logo-text-qr">QR</span>
-            </div>
-
-            <div className="option-info-col">
-              <div className="option-title-row">
-                <span className="option-title">Cổng thanh toán VNPAY-QR</span>
-                <span className="option-badge-tag blue">Hỗ trợ 40+ Ngân hàng</span>
-              </div>
-              <p className="option-description">
-                Thanh toán qua cổng Sandbox VNPAY bằng ứng dụng ngân hàng hoặc thẻ nội địa.
-              </p>
-            </div>
-          </div>
-
           {/* MOMO */}
           <div
             className={`payment-option-card ${paymentMethod === 'MOMO' ? 'is-selected' : ''}`}
             onClick={() => setPaymentMethod('MOMO')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setPaymentMethod('MOMO');
+              }
+            }}
             role="radio"
             aria-checked={paymentMethod === 'MOMO'}
             tabIndex={0}
@@ -110,64 +83,39 @@ export default function PaymentMethodCard() {
             </div>
           </div>
 
-          {/* BANK TRANSFER (VietQR) */}
+          {/* STRIPE */}
           <div
-            className={`payment-option-card ${paymentMethod === 'BANK_TRANSFER' ? 'is-selected' : ''}`}
-            onClick={() => setPaymentMethod('BANK_TRANSFER')}
+            className={`payment-option-card ${paymentMethod === 'STRIPE' ? 'is-selected' : ''}`}
+            onClick={() => setPaymentMethod('STRIPE')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setPaymentMethod('STRIPE');
+              }
+            }}
             role="radio"
-            aria-checked={paymentMethod === 'BANK_TRANSFER'}
+            aria-checked={paymentMethod === 'STRIPE'}
             tabIndex={0}
           >
             <div className="option-radio-indicator">
-              {paymentMethod === 'BANK_TRANSFER' ? (
-                <CheckCircle2 size={22} className="radio-icon checked" />
+              {paymentMethod === 'STRIPE' ? (
+                <CheckCircle2 size={22} className="radio-icon checked stripe-checked" />
               ) : (
                 <Circle size={22} className="radio-icon unchecked" />
               )}
             </div>
 
-            <div className="option-brand-logo bank-logo">
-              <Landmark size={20} />
+            <div className="option-brand-logo stripe-logo">
+              <span className="logo-stripe-inner">stripe</span>
             </div>
 
             <div className="option-info-col">
               <div className="option-title-row">
-                <span className="option-title">Chuyển khoản ngân hàng (VietQR)</span>
-                <span className="option-badge-tag blue">QR 24/7</span>
+                <span className="option-title">Thẻ quốc tế (Stripe Checkout)</span>
+                <span className="option-badge-tag blue">Visa / Mastercard</span>
               </div>
               <p className="option-description">
-                Tạo mã VietQR động với đúng số tiền và nội dung chuyển khoản của đơn đặt chỗ.
-              </p>
-            </div>
-          </div>
-
-          {/* MOCK SANDBOX */}
-          <div
-            className={`payment-option-card ${paymentMethod === 'MOCK' ? 'is-selected' : ''}`}
-            onClick={() => setPaymentMethod('MOCK')}
-            role="radio"
-            aria-checked={paymentMethod === 'MOCK'}
-            tabIndex={0}
-          >
-            <div className="option-radio-indicator">
-              {paymentMethod === 'MOCK' ? (
-                <CheckCircle2 size={22} className="radio-icon checked" />
-              ) : (
-                <Circle size={22} className="radio-icon unchecked" />
-              )}
-            </div>
-
-            <div className="option-brand-logo sandbox-logo">
-              <FlaskConical size={20} />
-            </div>
-
-            <div className="option-info-col">
-              <div className="option-title-row">
-                <span className="option-title">Cổng thanh toán Sandbox</span>
-                <span className="option-badge-tag blue">Kiểm thử hệ thống</span>
-              </div>
-              <p className="option-description">
-                Mở liên kết thanh toán Sandbox nội bộ để kiểm thử luồng xác nhận IPN và phát hành vé.
+                Thanh toán an toàn bằng thẻ quốc tế qua cổng Stripe Checkout với xác thực webhook HMAC.
               </p>
             </div>
           </div>

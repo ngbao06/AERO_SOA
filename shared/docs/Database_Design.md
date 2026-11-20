@@ -39,7 +39,7 @@ CREATE TYPE cabin_class AS ENUM ('ECONOMY', 'BUSINESS');
 CREATE TYPE seat_status AS ENUM ('AVAILABLE', 'LOCKED', 'SOLD', 'BLOCKED');
 CREATE TYPE booking_status AS ENUM ('PENDING_PAYMENT', 'CONFIRMED', 'PAYMENT_FAILED', 'EXPIRED', 'CANCELLED');
 CREATE TYPE ticket_status AS ENUM ('LOCKED', 'ISSUED', 'VOIDED', 'USED');
-CREATE TYPE payment_method AS ENUM ('BANK_TRANSFER', 'VNPAY', 'MOMO');
+CREATE TYPE payment_method AS ENUM ('MOMO', 'STRIPE');
 CREATE TYPE payment_status AS ENUM ('PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED', 'REFUNDED');
 CREATE TYPE transaction_type AS ENUM ('PAYMENT', 'REFUND');
 CREATE TYPE transaction_status AS ENUM ('PENDING', 'SUCCESS', 'FAILED');
@@ -188,7 +188,7 @@ PostgreSQL lưu trữ dữ liệu nghiệp vụ lõi, đòi hỏi tính toàn v�
 | amount | NUMERIC(12,2) | NOT NULL, CHECK (amount >= 0) |
 | method | `payment_method` | NOT NULL |
 | status | `payment_status` | NOT NULL, DEFAULT 'PROCESSING' |
-| provider_transaction_id | VARCHAR(255) | Mã giao dịch từ cổng thanh toán (VNPay/MoMo) |
+| provider_transaction_id | VARCHAR(255) | Mã giao dịch từ cổng thanh toán (MoMo/Stripe) |
 | expires_at | TIMESTAMPTZ | NOT NULL |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
 | updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
@@ -466,7 +466,7 @@ CREATE INDEX idx_tickets_booking_status ON tickets (booking_id, status) WHERE de
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE TYPE payment_method AS ENUM ('BANK_TRANSFER', 'VNPAY', 'MOMO');
+CREATE TYPE payment_method AS ENUM ('MOMO', 'STRIPE');
 CREATE TYPE payment_status AS ENUM ('PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED', 'REFUNDED');
 CREATE TYPE transaction_type AS ENUM ('PAYMENT', 'REFUND');
 CREATE TYPE transaction_status AS ENUM ('PENDING', 'SUCCESS', 'FAILED');

@@ -5,33 +5,19 @@ import DataTable from '../components/common/DataTable';
 import Badge from '../components/common/Badge';
 import Modal from '../components/common/Modal';
 import { useToastStore } from '../stores/useToastStore';
-import { formatDateTime } from '../utils/formatters';
+import { formatDateTime, fromLocalDateTimeInputValue } from '../utils/formatters';
 import './CommonPage.css';
 
-const CAMPAIGNS_STORAGE_KEY = 'aero_admin_campaigns';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const loadStoredCampaigns = () => {
-  try {
-    const raw = localStorage.getItem(CAMPAIGNS_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
-
-const saveStoredCampaigns = (items) => {
-  try {
-    localStorage.setItem(CAMPAIGNS_STORAGE_KEY, JSON.stringify(items.slice(0, 50)));
-  } catch {
-    // Ignore storage quota errors
-  }
-};
+const TIER_OPTIONS = ['SILVER', 'GOLD', 'DIAMOND'];
 
 export default function CampaignsPage() {
   const [activeTab, setActiveTab] = useState('campaigns');
-  const [campaigns, setCampaigns] = useState(() => loadStoredCampaigns());
+  const [campaigns, setCampaigns] = useState([]);
+  const [isLoadingCampaigns, setIsLoadingCampaigns] = useState(true);
+  const [campaignPage, setCampaignPage] = useState(1);
+  const [campaignTotalPages, setCampaignTotalPages] = useState(1);
+  const [campaignTotalItems, setCampaignTotalItems] = useState(0);
   const [logs, setLogs] = useState([]);
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
   const [manualCampaignId, setManualCampaignId] = useState('');
@@ -45,12 +31,31 @@ export default function CampaignsPage() {
     body: '',
     channels: ['EMAIL'],
     roles: ['PASSENGER'],
+    tiers: [],
     userIdsText: '',
     scheduledAt: '',
     sendImmediately: false,
   });
 
   const { showToast } = useToastStore();
+
+  const loadCampaigns = useCallback(async () => {
+    setIsLoadingCampaigns(true);
+    try {
+      const res = await notificationApi.getCampaigns({ page: campaignPage, limit: 10 });
+      const items = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
+      setCampaigns(items);
+      setCampaignTotalPages(res?.totalPages || 1);
+      setCampaignTotalItems(res?.totalItems ?? items.length);
+    } catch (err) {
+      setCampaigns([]);
+      setCampaignTotalPages(1);
+      setCampaignTotalItems(0);
+      showToast(err.message || 'Không thể tải danh sách chiến dịch từ API Gateway.', 'error');
+    } finally {
+      setIsLoadingCampaigns(false);
+    }
+  }, [campaignPage, showToast]);
 
   const loadNotificationLogs = useCallback(async () => {
     setIsLoadingLogs(true);
@@ -67,24 +72,26 @@ export default function CampaignsPage() {
   }, [showToast]);
 
   useEffect(() => {
-    if (activeTab === 'logs') {
+    if (activeTab === 'campaigns') {
+      loadCampaigns();
+    } else if (activeTab === 'logs') {
       loadNotificationLogs();
     }
-  }, [activeTab, loadNotificationLogs]);
-
-  const updateCampaigns = (updater) => {
-    setCampaigns((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      saveStoredCampaigns(next);
-      return next;
-    });
-  };
+  }, [activeTab, loadCampaigns, loadNotificationLogs]);
 
   const handleToggleRole = (role) => {
     setFormData((prev) => {
       const exists = prev.roles.includes(role);
       const nextRoles = exists ? prev.roles.filter((r) => r !== role) : [...prev.roles, role];
       return { ...prev, roles: nextRoles };
+    });
+  };
+
+  const handleToggleTier = (tier) => {
+    setFormData((prev) => {
+      const exists = prev.tiers.includes(tier);
+      const nextTiers = exists ? prev.tiers.filter((t) => t !== tier) : [...prev.tiers, tier];
+      return { ...prev, tiers: nextTiers };
     });
   };
 
@@ -95,6 +102,7 @@ export default function CampaignsPage() {
       body: '',
       channels: ['EMAIL'],
       roles: ['PASSENGER'],
+      tiers: [],
       userIdsText: '',
       scheduledAt: '',
       sendImmediately: false,
@@ -125,6 +133,9 @@ export default function CampaignsPage() {
     if (formData.roles.length > 0) {
       audience.roles = formData.roles;
     }
+    if (formData.tiers.length > 0) {
+      audience.tiers = formData.tiers;
+    }
     if (rawUserIds.length > 0) {
       audience.userIds = rawUserIds;
     }
@@ -140,42 +151,29 @@ export default function CampaignsPage() {
     };
 
     if (formData.scheduledAt) {
-      const parsedDate = new Date(formData.scheduledAt);
-      if (Number.isNaN(parsedDate.getTime())) {
+      const scheduledIso = fromLocalDateTimeInputValue(formData.scheduledAt);
+      if (!scheduledIso) {
         showToast('Thời điểm hẹn gửi (Scheduled At) không hợp lệ.', 'warning');
         return;
       }
-      payload.scheduledAt = parsedDate.toISOString();
+      payload.scheduledAt = scheduledIso;
     }
 
     setIsSubmitting(true);
     try {
       const created = await notificationApi.createCampaign(payload);
       const campaignId = created?.campaignId;
-      let status = created?.status || 'SCHEDULED';
+      const status = created?.status || 'SCHEDULED';
 
       if (formData.sendImmediately && campaignId) {
-        const sent = await notificationApi.sendCampaign(campaignId);
-        status = sent?.status || 'QUEUED';
+        await notificationApi.sendCampaign(campaignId);
         showToast(`Đã tạo và đưa chiến dịch ${campaignId} vào hàng đợi gửi email!`, 'success');
       } else {
         showToast(`Đã tạo chiến dịch ${campaignId} ở trạng thái ${status}!`, 'success');
       }
 
-      const record = {
-        campaignId,
-        template: payload.template,
-        title: payload.title,
-        body: payload.data.body,
-        channels: payload.channels,
-        audience: payload.audience || { roles: ['Tất cả người dùng ACTIVE'] },
-        scheduledAt: created?.scheduledAt || payload.scheduledAt || null,
-        status,
-        createdAt: new Date().toISOString(),
-      };
-
-      updateCampaigns((prev) => [record, ...prev.filter((item) => item.campaignId !== campaignId)]);
       setIsCreateModalOpen(false);
+      await loadCampaigns();
     } catch (err) {
       showToast(err.message || 'Không thể tạo chiến dịch thông báo.', 'error');
     } finally {
@@ -194,31 +192,9 @@ export default function CampaignsPage() {
     try {
       const res = await notificationApi.sendCampaign(trimmedId);
       const nextStatus = res?.status || 'QUEUED';
-      updateCampaigns((prev) => {
-        const exists = prev.some((item) => item.campaignId === trimmedId);
-        if (exists) {
-          return prev.map((item) =>
-            item.campaignId === trimmedId
-              ? { ...item, status: nextStatus, sentTriggeredAt: new Date().toISOString() }
-              : item
-          );
-        }
-        return [
-          {
-            campaignId: trimmedId,
-            template: 'EXTERNAL_CAMPAIGN',
-            title: 'Kích hoạt gửi theo Campaign ID',
-            channels: ['EMAIL'],
-            audience: {},
-            status: nextStatus,
-            createdAt: new Date().toISOString(),
-            sentTriggeredAt: new Date().toISOString(),
-          },
-          ...prev,
-        ];
-      });
       setManualCampaignId('');
       showToast(`Chiến dịch ${trimmedId} đã được đưa vào hàng đợi gửi (${nextStatus})!`, 'success');
+      await loadCampaigns();
     } catch (err) {
       showToast(err.message || 'Không thể kích hoạt gửi chiến dịch.', 'error');
     } finally {
@@ -252,8 +228,9 @@ export default function CampaignsPage() {
       header: 'Đối tượng nhận',
       render: (item) => {
         const roles = item.audience?.roles?.length ? `Role: ${item.audience.roles.join(', ')}` : '';
+        const tiers = item.audience?.tiers?.length ? `Hạng: ${item.audience.tiers.join(', ')}` : '';
         const users = item.audience?.userIds?.length ? `${item.audience.userIds.length} User ID` : '';
-        return <span style={{ fontSize: '12.5px' }}>{[roles, users].filter(Boolean).join(' · ') || 'Toàn bộ tài khoản ACTIVE'}</span>;
+        return <span style={{ fontSize: '12.5px' }}>{[roles, tiers, users].filter(Boolean).join(' · ') || 'Toàn bộ tài khoản ACTIVE'}</span>;
       },
     },
     {
@@ -334,12 +311,18 @@ export default function CampaignsPage() {
           </p>
         </div>
         <div className="page-actions">
-          {activeTab === 'logs' && (
-            <button type="button" className="btn btn-secondary" onClick={loadNotificationLogs} disabled={isLoadingLogs}>
-              <RefreshCw size={16} className={isLoadingLogs ? 'animate-spin' : ''} />
-              <span>Làm mới log</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={activeTab === 'logs' ? loadNotificationLogs : loadCampaigns}
+            disabled={activeTab === 'logs' ? isLoadingLogs : isLoadingCampaigns}
+          >
+            <RefreshCw
+              size={16}
+              className={(activeTab === 'logs' ? isLoadingLogs : isLoadingCampaigns) ? 'animate-spin' : ''}
+            />
+            <span>{activeTab === 'logs' ? 'Làm mới log' : 'Làm mới'}</span>
+          </button>
           <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>
             <Plus size={16} />
             <span>Tạo chiến dịch mới</span>
@@ -355,7 +338,7 @@ export default function CampaignsPage() {
           onClick={() => setActiveTab('campaigns')}
         >
           <Megaphone size={16} />
-          <span>Quản lý chiến dịch ({campaigns.length})</span>
+          <span>Quản lý chiến dịch ({campaignTotalItems})</span>
         </button>
         <button
           type="button"
@@ -392,8 +375,13 @@ export default function CampaignsPage() {
           <DataTable
             columns={campaignColumns}
             data={campaigns}
-            isLoading={false}
-            emptyMessage="Chưa có chiến dịch nào được tạo từ phiên quản trị này. Bấm 'Tạo chiến dịch mới' để bắt đầu."
+            isLoading={isLoadingCampaigns}
+            page={campaignPage}
+            pageSize={10}
+            totalItems={campaignTotalItems}
+            totalPages={campaignTotalPages}
+            onPageChange={setCampaignPage}
+            emptyMessage="Chưa có chiến dịch nào được lưu trên hệ thống. Bấm 'Tạo chiến dịch mới' để bắt đầu."
           />
         </div>
       )}
@@ -484,6 +472,25 @@ export default function CampaignsPage() {
           </div>
 
           <div className="form-group">
+            <label className="form-label">Hạng thành viên Loyalty (Audience Tiers - tùy chọn)</label>
+            <div style={{ display: 'flex', gap: '16px', paddingTop: '4px', flexWrap: 'wrap' }}>
+              {TIER_OPTIONS.map((tier) => (
+                <label
+                  key={tier}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13.5px', cursor: 'pointer' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={formData.tiers.includes(tier)}
+                    onChange={() => handleToggleTier(tier)}
+                  />
+                  <span>{tier}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="form-group">
             <label className="form-label">Danh sách User ID cụ thể (tùy chọn, phân cách bởi dấu phẩy)</label>
             <input
               type="text"
@@ -514,7 +521,7 @@ export default function CampaignsPage() {
           </div>
 
           <span className="form-hint">
-            * Hiện hệ thống hỗ trợ gửi chiến dịch qua kênh EMAIL tới đối tượng lọc theo role hoặc userIds.
+            * Hệ thống hỗ trợ gửi chiến dịch qua kênh EMAIL tới đối tượng lọc theo role, hạng thành viên (tiers) hoặc userIds.
           </span>
         </form>
       </Modal>

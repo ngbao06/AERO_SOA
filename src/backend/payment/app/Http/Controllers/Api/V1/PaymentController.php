@@ -129,7 +129,7 @@ class PaymentController extends Controller
     }
 
     /**
-     * Webhook / IPN callback for third-party gateways (VNPay, MoMo, Bank Transfer, Mock)
+     * Webhook / IPN callback for third-party gateways (MoMo, Stripe, Mock)
      */
     public function callback(Request $request, string $provider): JsonResponse
     {
@@ -138,6 +138,12 @@ class PaymentController extends Controller
 
         if ($request->hasHeader('X-Provider-Signature')) {
             $payload['X-Provider-Signature'] = $request->header('X-Provider-Signature');
+        }
+        if ($normalizedProvider === 'stripe') {
+            $payload['_rawBody'] = $request->getContent();
+            if ($request->hasHeader('Stripe-Signature')) {
+                $payload['_stripeSignature'] = $request->header('Stripe-Signature');
+            }
         }
 
         $result = $this->paymentService->processWebhook($provider, $payload);
@@ -155,33 +161,39 @@ class PaymentController extends Controller
     }
 
     /**
-     * VNPay IPN Webhook endpoint (GET/POST /api/v1/payments/vnpay-ipn)
+     * Stripe Webhook endpoint (POST /api/v1/payments/stripe-webhook)
      */
-    public function vnpayIpn(Request $request): JsonResponse
+    public function stripeWebhook(Request $request): JsonResponse
     {
-        $payload = $request->all();
+        $rawBody = $request->getContent();
+        $decoded = json_decode($rawBody, true);
+        $payload = is_array($decoded) ? $decoded : $request->all();
+        $payload['_rawBody'] = $rawBody;
+        if ($request->hasHeader('Stripe-Signature')) {
+            $payload['_stripeSignature'] = $request->header('Stripe-Signature');
+        }
 
         try {
-            $result = $this->paymentService->processWebhook('vnpay', $payload);
-
-            if (!empty($result['duplicate'])) {
-                return response()->json(['RspCode' => '02', 'Message' => 'Order already confirmed']);
-            }
-
-            return response()->json(['RspCode' => '00', 'Message' => 'Confirm Success']);
+            $result = $this->paymentService->processWebhook('stripe', $payload);
+            return response()->json([
+                'received' => true,
+                'duplicate' => $result['duplicate'] ?? false,
+                'paymentId' => (string) $result['payment']->id,
+                'status' => $result['payment']->status->value,
+            ], 200);
         } catch (\App\Exceptions\InvalidSignatureException $e) {
-            return response()->json(['RspCode' => '97', 'Message' => 'Invalid Checksum']);
+            return response()->json(['received' => false, 'message' => 'Invalid Stripe webhook signature'], 400);
         } catch (\App\Exceptions\ResourceNotFoundException $e) {
-            return response()->json(['RspCode' => '01', 'Message' => 'Order not found']);
+            return response()->json(['received' => false, 'message' => 'Payment not found'], 404);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error(
-                'VNPay IPN processing failed: ' . \App\Services\Security\SensitiveDataMasker::maskString($e->getMessage()),
+                'Stripe webhook processing failed: ' . \App\Services\Security\SensitiveDataMasker::maskString($e->getMessage()),
                 [
                     'payload' => \App\Services\Security\SensitiveDataMasker::maskArray($payload),
                     'exception' => $e,
                 ]
             );
-            return response()->json(['RspCode' => '99', 'Message' => 'Unknown error']);
+            return response()->json(['received' => false, 'message' => 'Webhook processing error'], 400);
         }
     }
 
@@ -359,7 +371,7 @@ class PaymentController extends Controller
         $validated = $request->validate([
             'from' => 'nullable|date',
             'to' => 'nullable|date|after_or_equal:from',
-            'method' => 'nullable|string|in:VNPAY,MOMO,BANK_TRANSFER,MOCK,vnpay,momo,bank_transfer,mock',
+            'method' => 'nullable|string|in:MOMO,STRIPE,momo,stripe',
         ]);
 
         $summary = $reconciliationService->getPaymentSummary($validated);

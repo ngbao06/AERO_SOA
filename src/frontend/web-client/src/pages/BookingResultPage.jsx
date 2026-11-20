@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import QRCode from 'qrcode';
 import {
   CheckCircle,
   XCircle,
@@ -81,10 +82,42 @@ export default function BookingResultPage() {
   const [flightInfo, setFlightInfo] = useState(selectedFlight || null);
   const [ticketDetailsMap, setTicketDetailsMap] = useState({});
   const [copiedPnr, setCopiedPnr] = useState(false);
+  const [qrImageUrl, setQrImageUrl] = useState('');
+
+  const tickets = booking?.tickets || bookingResult?.tickets || [];
+  const firstIssuedTicket = tickets.find((t) => {
+    const detailed = t?.id ? ticketDetailsMap[t.id] : null;
+    return detailed?.qrCode || t?.qrCode;
+  });
+  const sampleQrPayload = firstIssuedTicket
+    ? ticketDetailsMap[firstIssuedTicket.id]?.qrCode || firstIssuedTicket.qrCode
+    : null;
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!sampleQrPayload) {
+      setQrImageUrl('');
+      return () => {
+        active = false;
+      };
+    }
+
+    QRCode.toDataURL(sampleQrPayload, { width: 160, margin: 1 })
+      .then((url) => {
+        if (active) setQrImageUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrImageUrl('');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [sampleQrPayload]);
 
   const loadBookingResult = useCallback(async () => {
     if (!targetBookingId) {
@@ -376,7 +409,6 @@ export default function BookingResultPage() {
     );
   }
 
-  const tickets = booking?.tickets || bookingResult?.tickets || [];
   const pnrList = Array.from(new Set(tickets.map((t) => t?.pnrCode).filter(Boolean)));
   const primaryPnr = pnrList.join(' • ') || '';
   const recipientEmail = contactInfo?.email || user?.email || '';
@@ -385,14 +417,6 @@ export default function BookingResultPage() {
     booking?.totalAmount ?? paymentInfo?.amount ?? bookingResult?.totalAmount ?? 0;
   const resolvedDiscount = Number(booking?.discountAmount ?? bookingResult?.discountAmount ?? 0);
   const resolvedMethod = PAYMENT_METHOD_LABELS[paymentMethod] || paymentMethod;
-
-  const firstIssuedTicket = tickets.find((t) => {
-    const detailed = t?.id ? ticketDetailsMap[t.id] : null;
-    return detailed?.qrCode || t?.qrCode;
-  });
-  const sampleQrPayload = firstIssuedTicket
-    ? ticketDetailsMap[firstIssuedTicket.id]?.qrCode || firstIssuedTicket.qrCode
-    : null;
 
   return (
     <div className="booking-result-page-wrapper">
@@ -515,7 +539,15 @@ export default function BookingResultPage() {
 
               <div className="e-ticket-qr-footer">
                 <div className="qr-preview-box">
-                  <QrCode size={64} className="qr-symbol" />
+                  {qrImageUrl ? (
+                    <img
+                      src={qrImageUrl}
+                      alt={`Mã QR vé điện tử ${primaryPnr || 'AERO_SOA'}`}
+                      className="qr-preview-image"
+                    />
+                  ) : (
+                    <QrCode size={64} className="qr-symbol" />
+                  )}
                   <span>{sampleQrPayload ? 'Mã QR đã ký điện tử' : 'Quét mã tại quầy Check-in'}</span>
                 </div>
                 <div className="e-ticket-footer-text">

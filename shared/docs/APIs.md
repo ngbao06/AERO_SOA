@@ -939,28 +939,15 @@ Response `201`:
 | `POST` | `/api/v1/bookings/{bookingId}/cancel` | Owner/Admin | Chỉ trước `DEPARTED`; kích hoạt compensation |
 | `GET` | `/api/v1/bookings/{bookingId}/status` | Owner/Admin | Trạng thái Saga/booking đã chuẩn hóa |
 
-### 5.4 Ticket và boarding operations
+### 5.4 Ticket operations (Read & PNR Lookup)
 
 | Method | Path | Auth | Mục đích |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/tickets` | Bearer | Ticket của passenger hiện tại |
 | `GET` | `/api/v1/tickets/{ticketId}` | Owner/`ADMIN` | Chi tiết e-ticket |
-| `GET` | `/api/v1/tickets/pnr/{pnrCode}` | Owner/`ADMIN` | Tra cứu để làm thủ tục |
-| `POST` | `/api/v1/tickets/verify` | `ADMIN` | Verify PNR/QR, flight và boarding cutoff |
-| `POST` | `/api/v1/tickets/{ticketId}/upgrade` | `ADMIN` | Upgrade Economy -> Business |
-| `POST` | `/api/v1/tickets/{ticketId}/use` | `ADMIN` | Đánh dấu ticket `USED` sau boarding |
+| `GET` | `/api/v1/tickets/pnr/{pnrCode}` | Owner/`ADMIN` | Tra cứu e-ticket theo mã PNR |
 
-Upgrade request:
-
-```json
-{
-  "targetCabinClass": "BUSINESS",
-  "paymentReference": "VNPAY-UPGRADE-123456",
-  "reason": "PAID_UPGRADE"
-}
-```
-
-`reason` chỉ là ghi chú audit từ client và không thể miễn kiểm tra payment. Khi phụ phí do server tính lớn hơn 0, `paymentReference` là bắt buộc và Payment Service phải xác nhận giao dịch `COMPLETED`, đúng booking, owner, tiền tệ và đúng chính xác số tiền phụ phí; reference đã dùng không được tái sử dụng. Không cho upgrade sau `DEPARTED`; ghế Business phải được lock atomically.
+Khi chuyến bay chuyển sang `COMPLETED` (sự kiện `FlightCompleted`), hệ thống tự động đánh dấu các vé `ISSUED` thuộc chuyến bay đó thành `USED` để phục vụ tích điểm Loyalty.
 
 ### 5.5 Internal Booking API
 
@@ -985,11 +972,11 @@ Request:
 ```json
 {
   "bookingId": "UUID",
-  "method": "VNPAY"
+  "method": "STRIPE"
 }
 ```
 
-Không nhận `amount`. Payment Service lấy fixed price từ booking snapshot/service contract, kiểm tra booking là `PENDING_PAYMENT`, tạo transaction `PROCESSING` với TTL 300 giây.
+Phương thức hợp lệ: `MOMO`, `STRIPE`. Không nhận `amount`. Payment Service lấy fixed price từ booking snapshot/service contract, kiểm tra booking là `PENDING_PAYMENT`, tạo transaction `PROCESSING` với TTL 300 giây.
 
 Response `201`:
 
@@ -998,9 +985,9 @@ Response `201`:
   "paymentId": "UUID",
   "bookingId": "UUID",
   "amount": "1200000.00",
-  "method": "VNPAY",
+  "method": "STRIPE",
   "status": "PROCESSING",
-  "checkoutUrl": "https://provider.example/checkout",
+  "checkoutUrl": "https://checkout.stripe.com/c/pay/cs_test_example",
   "expiresAt": "ISO-8601"
 }
 ```
@@ -1015,7 +1002,9 @@ Repeated request với cùng key và cùng fingerprint trả lại kết quả g
 | `GET` | `/api/v1/bookings/{bookingId}/payment` | Owner/Admin | Payment hiện tại của booking |
 | `POST` | `/api/v1/payments/{paymentId}/cancel` | Owner/Admin/Saga internal | Hủy payment `PROCESSING` |
 | `POST` | `/api/v1/payments/{paymentId}/refund` | `ADMIN` hoặc Saga internal | Refund payment `COMPLETED` |
-| `POST` | `/api/v1/payments/providers/{provider}/callback` | Provider signature | Webhook/IPN, không dùng user JWT |
+| `POST` | `/api/v1/payments/providers/{provider}/callback` | Provider signature | Webhook/IPN (`momo`, `stripe`), không dùng user JWT |
+| `POST` | `/api/v1/payments/momo-ipn` | MoMo HMAC signature | Webhook MoMo IPN, không dùng user JWT |
+| `POST` | `/api/v1/payments/stripe-webhook` | Stripe-Signature HMAC | Webhook Stripe Checkout, không dùng user JWT |
 
 Callback phải verify chữ ký provider, deduplicate theo provider transaction ID và phát `PaymentCompleted` hoặc `PaymentFailed`. Client không được gọi callback giả lập.
 
@@ -1534,93 +1523,6 @@ Request không có body. Response `200`:
 
 Không trả password, identity document plaintext hoặc payment data.
 
-**POST `/api/v1/tickets/verify`** — Admin
-
-Request:
-
-```json
-{
-  "pnrCode": "ABC123XYZ",
-  "qrCode": "signed-qr-payload",
-  "flightId": "UUID"
-}
-```
-
-Response `200`:
-
-```json
-{
-  "success": true,
-  "message": "Ticket verification completed",
-  "data": {
-    "valid": true,
-    "ticketId": "UUID",
-    "pnrCode": "ABC123XYZ",
-    "ticketStatus": "ISSUED",
-    "passengerName": "Nguyen Van A",
-    "cabinClass": "ECONOMY",
-    "loyaltyTier": "GOLD"
-  },
-  "error": null,
-  "timestamp": "ISO-8601",
-  "requestId": "UUID"
-}
-```
-
-Vé không `ISSUED`, sai flight hoặc quá boarding cutoff trả `422 BUSINESS_RULE_VIOLATION`.
-
-**POST `/api/v1/tickets/{ticketId}/upgrade`** — Admin
-
-Request:
-
-```json
-{
-  "targetCabinClass": "BUSINESS",
-  "reason": "PAID_UPGRADE",
-  "paymentReference": "VNPAY-UPGRADE-123456"
-}
-```
-
-Response `200`:
-
-```json
-{
-  "success": true,
-  "message": "Ticket upgraded successfully",
-  "data": {
-    "ticketId": "UUID",
-    "oldSeatNumber": "12A",
-    "seatNumber": "2A",
-    "cabinClass": "BUSINESS",
-    "status": "ISSUED"
-  },
-  "error": null,
-  "timestamp": "ISO-8601",
-  "requestId": "UUID"
-}
-```
-
-Ghế Business phải được lock atomically; không còn ghế trả `409 SEAT_ALREADY_LOCKED` hoặc `422 BUSINESS_RULE_VIOLATION`. Không upgrade sau `DEPARTED`.
-
-**POST `/api/v1/tickets/{ticketId}/use`** — Admin
-
-Request không có body. Response `200`:
-
-```json
-{
-  "success": true,
-  "message": "Ticket marked as used",
-  "data": {
-    "ticketId": "UUID",
-    "status": "USED",
-    "usedAt": "ISO-8601"
-  },
-  "error": null,
-  "timestamp": "ISO-8601",
-  "requestId": "UUID"
-}
-```
-
 ### 12.3 Payment
 
 **GET `/api/v1/payments/{paymentId}`** — Owner/Admin
@@ -1635,7 +1537,7 @@ Request không có body. Response `200`:
     "paymentId": "UUID",
     "bookingId": "UUID",
     "amount": "1200000.00",
-    "method": "VNPAY",
+    "method": "STRIPE",
     "status": "PROCESSING",
     "providerTransactionId": "provider-reference",
     "expiresAt": "ISO-8601"

@@ -9,8 +9,8 @@ const AIRLINE_PARTNERS = [
 ];
 
 const PAYMENT_PARTNERS = [
-  { name: 'VNPAY', src: '/assets/logo/vnpay.svg' },
   { name: 'MoMo', src: '/assets/logo/momo.svg' },
+  { name: 'Stripe', src: '/assets/logo/visa.png' },
   { name: 'Visa', src: '/assets/logo/visa.png' },
   { name: 'NAPAS', src: '/assets/logo/napas.png' },
   { name: 'Vietcombank', src: '/assets/logo/vcb.webp' },

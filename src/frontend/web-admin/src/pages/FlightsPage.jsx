@@ -14,7 +14,13 @@ import Badge from '../components/common/Badge';
 import Modal from '../components/common/Modal';
 import ConfirmModal from '../components/common/ConfirmModal';
 import { useToastStore } from '../stores/useToastStore';
-import { formatCurrency, formatDateTime, getFlightStatusMeta } from '../utils/formatters';
+import {
+  formatCurrency,
+  formatDateTime,
+  getFlightStatusMeta,
+  toLocalDateTimeInputValue,
+  fromLocalDateTimeInputValue,
+} from '../utils/formatters';
 import './CommonPage.css';
 
 export default function FlightsPage() {
@@ -113,9 +119,9 @@ export default function FlightsPage() {
   }, [loadData]);
 
   const handleOpenCreate = () => {
-    const now = new Date();
-    const dep = new Date(now.getTime() + 24 * 3600 * 1000).toISOString().slice(0, 16);
-    const arr = new Date(now.getTime() + 26 * 3600 * 1000).toISOString().slice(0, 16);
+    const now = Date.now();
+    const dep = toLocalDateTimeInputValue(new Date(now + 24 * 3600 * 1000));
+    const arr = toLocalDateTimeInputValue(new Date(now + 26 * 3600 * 1000));
 
     setFormData({
       flightNumber: '',
@@ -135,8 +141,8 @@ export default function FlightsPage() {
     setSelectedFlight(flight);
     setFormData({
       ...formData,
-      departureTime: flight.departureTime ? flight.departureTime.slice(0, 16) : '',
-      arrivalTime: flight.arrivalTime ? flight.arrivalTime.slice(0, 16) : '',
+      departureTime: toLocalDateTimeInputValue(flight.departureTime),
+      arrivalTime: toLocalDateTimeInputValue(flight.arrivalTime),
       basePriceEconomy: flight.basePriceEconomy,
       basePriceBusiness: flight.basePriceBusiness,
     });
@@ -165,8 +171,8 @@ export default function FlightsPage() {
     try {
       await catalogApi.createFlight({
         ...formData,
-        departureTime: new Date(formData.departureTime).toISOString(),
-        arrivalTime: new Date(formData.arrivalTime).toISOString(),
+        departureTime: fromLocalDateTimeInputValue(formData.departureTime),
+        arrivalTime: fromLocalDateTimeInputValue(formData.arrivalTime),
       });
       showToast('Đã khởi tạo chuyến bay mới! Hệ thống Saga đã phát event sinh sơ đồ ghế.', 'success');
       setIsCreateModalOpen(false);
@@ -183,8 +189,8 @@ export default function FlightsPage() {
     setIsSubmitting(true);
     try {
       await catalogApi.updateFlight(selectedFlight.id, {
-        departureTime: new Date(formData.departureTime).toISOString(),
-        arrivalTime: new Date(formData.arrivalTime).toISOString(),
+        departureTime: fromLocalDateTimeInputValue(formData.departureTime),
+        arrivalTime: fromLocalDateTimeInputValue(formData.arrivalTime),
         basePriceEconomy: formData.basePriceEconomy,
         basePriceBusiness: formData.basePriceBusiness,
       });

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { LogOut, ShieldCheck } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useToastStore } from '../../stores/useToastStore';
@@ -9,6 +9,30 @@ export default function Topbar() {
   const { pathname } = useCurrentRoute();
   const { logout, user } = useAuthStore();
   const { showToast } = useToastStore();
+  const [gatewayStatus, setGatewayStatus] = useState('CHECKING');
+
+  useEffect(() => {
+    let active = true;
+
+    const checkGatewayHealth = async () => {
+      try {
+        const res = await fetch('/health', { credentials: 'include' });
+        if (!active) return;
+        setGatewayStatus(res.ok ? 'ACTIVE' : 'DEGRADED');
+      } catch {
+        if (!active) return;
+        setGatewayStatus('OFFLINE');
+      }
+    };
+
+    checkGatewayHealth();
+    const timer = setInterval(checkGatewayHealth, 30000);
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
 
   const getPageTitle = () => {
     if (pathname === '/dashboard') return 'Bảng điều khiển Tổng quan';
@@ -37,9 +61,20 @@ export default function Topbar() {
       </div>
 
       <div className="topbar-right">
-        <div className="system-status-indicator" title="API Gateway kết nối bình thường">
+        <div
+          className={`system-status-indicator ${gatewayStatus.toLowerCase()}`}
+          title={
+            gatewayStatus === 'ACTIVE'
+              ? 'API Gateway kết nối bình thường'
+              : gatewayStatus === 'DEGRADED'
+              ? 'API Gateway phản hồi không ổn định'
+              : gatewayStatus === 'OFFLINE'
+              ? 'Không thể kết nối tới API Gateway'
+              : 'Đang kiểm tra kết nối API Gateway...'
+          }
+        >
           <span className="status-dot-pulse" />
-          <span>Gateway: ACTIVE</span>
+          <span>Gateway: {gatewayStatus}</span>
         </div>
 
         <div className="topbar-divider" />

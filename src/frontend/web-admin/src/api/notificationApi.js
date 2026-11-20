@@ -1,6 +1,9 @@
 import axiosClient from './axiosClient';
 
 export const notificationApi = {
+  // GET /api/v1/notifications/campaigns (ADMIN)
+  getCampaigns: (params) => axiosClient.get('/notifications/campaigns', { params }),
+
   // POST /api/v1/notifications/campaigns (ADMIN)
   createCampaign: (data) => axiosClient.post('/notifications/campaigns', data),
 

@@ -100,8 +100,6 @@ export function parseExpiryMs(expiresAt) {
 }
 
 export const PAYMENT_METHOD_LABELS = {
-  VNPAY: 'VNPAY-QR',
   MOMO: 'Ví MoMo',
-  BANK_TRANSFER: 'Chuyển khoản VietQR',
-  MOCK: 'Cổng thanh toán Sandbox',
+  STRIPE: 'Stripe Checkout (Thẻ quốc tế)',
 };

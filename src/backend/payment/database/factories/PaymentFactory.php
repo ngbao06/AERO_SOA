@@ -36,9 +36,8 @@ class PaymentFactory extends Factory
             'idempotency_key' => Str::random(40),
             'amount' => $this->faker->randomFloat(2, 500000, 5000000),
             'method' => $this->faker->randomElement([
-                PaymentMethod::BANK_TRANSFER,
-                PaymentMethod::VNPAY,
                 PaymentMethod::MOMO,
+                PaymentMethod::STRIPE,
             ]),
             'status' => $status,
             'provider_transaction_id' => $status === PaymentStatus::COMPLETED ? 'TXN' . strtoupper(Str::random(10)) : null,

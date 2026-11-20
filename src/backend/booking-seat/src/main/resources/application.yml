@@ -21,7 +21,7 @@ booking:
   identity:
     encryption-key: ${BOOKING_IDENTITY_ENCRYPTION_KEY:local-booking-identity-encryption-key-change-in-production}
   saga:
-    # Required: BANK_TRANSFER, VNPAY or MOMO. Snapshotted when each Saga starts.
+    # Required: MOMO or STRIPE. Snapshotted when each Saga starts.
     payment-method: ${BOOKING_SAGA_PAYMENT_METHOD}
     outbox-poll-ms: ${BOOKING_SAGA_OUTBOX_POLL_MS:1000}
     expiry:

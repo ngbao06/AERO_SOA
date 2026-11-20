@@ -43,8 +43,8 @@ class PaymentService
         $rawMethod = $data['method'] instanceof PaymentMethod ? $data['method']->value : (string) ($data['method'] ?? '');
         $method = strtoupper($rawMethod);
 
-        if (!in_array($method, ['BANK_TRANSFER', 'VNPAY', 'MOMO'], true)) {
-            throw new BusinessRuleViolationException("Invalid payment method: {$method}. Supported methods: BANK_TRANSFER, VNPAY, MOMO.");
+        if (!in_array($method, ['MOMO', 'STRIPE'], true)) {
+            throw new BusinessRuleViolationException("Invalid payment method: {$method}. Supported methods: MOMO, STRIPE.");
         }
 
         $currentFingerprint = hash('sha256', "{$bookingId}|{$method}");
@@ -526,8 +526,8 @@ class PaymentService
     {
         $normalizedProvider = strtolower($provider);
         $allowedProviders = app()->environment('local', 'testing')
-            ? ['vnpay', 'momo', 'bank_transfer', 'mock']
-            : ['vnpay', 'momo', 'bank_transfer'];
+            ? ['momo', 'stripe', 'mock']
+            : ['momo', 'stripe'];
 
         if (!in_array($normalizedProvider, $allowedProviders, true)) {
             throw new BusinessRuleViolationException("Unsupported payment provider: {$provider}");
@@ -605,7 +605,7 @@ class PaymentService
                             'amount' => $parsed['amount'] ?? $payment->amount,
                             'status' => TransactionStatus::FAILED->value,
                             'provider_transaction_id' => $providerTxnId,
-                            'raw_response' => array_merge($payload, [
+                            'raw_response' => array_merge(array_diff_key($payload, ['_rawBody' => true, '_stripeSignature' => true]), [
                                 'sagaId' => $sagaId,
                                 'bookingId' => (string) $payment->booking_id,
                                 'lateWebhook' => true,
@@ -710,7 +710,7 @@ class PaymentService
                 'amount' => $parsed['amount'] ?? $payment->amount,
                 'status' => $parsed['isSuccess'] ? TransactionStatus::SUCCESS->value : TransactionStatus::FAILED->value,
                 'provider_transaction_id' => $providerTxnId,
-                'raw_response' => array_merge($payload, [
+                'raw_response' => array_merge(array_diff_key($payload, ['_rawBody' => true, '_stripeSignature' => true]), [
                     'sagaId' => $sagaId,
                     'bookingId' => (string) $payment->booking_id,
                 ]),

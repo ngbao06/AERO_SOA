@@ -299,7 +299,7 @@
               "properties": {
                 "bookingId": { "$ref": "#/$defs/UUID" },
                 "amountSnapshot": { "$ref": "#/$defs/Money" },
-                "method": { "type": "string", "enum": ["BANK_TRANSFER", "VNPAY", "MOMO"] },
+                "method": { "type": "string", "enum": ["MOMO", "STRIPE"] },
                 "idempotencyKey": { "type": "string", "minLength": 16, "maxLength": 100 },
                 "expiresAt": { "type": "string", "format": "date-time" }
               },
@@ -323,7 +323,7 @@
                 "paymentId": { "$ref": "#/$defs/UUID" },
                 "bookingId": { "$ref": "#/$defs/UUID" },
                 "amount": { "$ref": "#/$defs/Money" },
-                "method": { "type": "string", "enum": ["BANK_TRANSFER", "VNPAY", "MOMO"] },
+                "method": { "type": "string", "enum": ["MOMO", "STRIPE"] },
                 "status": { "const": "PROCESSING" },
                 "checkoutUrl": { "type": "string" },
                 "expiresAt": { "type": "string", "format": "date-time" }

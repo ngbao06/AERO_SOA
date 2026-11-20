@@ -43,8 +43,8 @@
   color: #FFFFFF;
 }
 
-.qr-modal-header.vnpay-header {
-  background: linear-gradient(135deg, #005BAA 0%, #003B70 100%);
+.qr-modal-header.stripe-header {
+  background: linear-gradient(135deg, #635BFF 0%, #3F37C9 100%);
 }
 
 .qr-modal-header.momo-header {

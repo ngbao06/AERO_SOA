@@ -97,7 +97,7 @@ const POLICY_SECTIONS = {
       title: '2. Phân quyền và chia sẻ dữ liệu theo ranh giới dịch vụ',
       items: [
         'Hành khách chỉ có quyền truy xuất đơn đặt chỗ, vé điện tử, giao dịch và thông báo thuộc sở hữu của chính mình qua xác thực JWT.',
-        'Thông tin thanh toán được xử lý trực tiếp bởi cổng thanh toán liên kết (VNPay, MoMo, Chuyển khoản ngân hàng); AERO không lưu trữ dữ liệu thẻ nhạy cảm.',
+        'Thông tin thanh toán được xử lý trực tiếp bởi cổng thanh toán liên kết (MoMo, Stripe); AERO không lưu trữ dữ liệu thẻ nhạy cảm.',
       ],
     },
     {

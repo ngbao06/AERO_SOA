@@ -97,7 +97,7 @@ export const useBookingStore = create((set) => ({
   checkoutUrl: null,
   subtotalAmount: null,
   discountAmount: null,
-  paymentMethod: 'VNPAY', // 'VNPAY' | 'MOMO' | 'BANK_TRANSFER' | 'MOCK'
+  paymentMethod: 'MOMO', // 'MOMO' | 'STRIPE'
   bookingResult: null,
   resultStatus: null, // 'SUCCESS' | 'FAILED' | 'EXPIRED' | null
   resultError: null,
@@ -291,7 +291,7 @@ export const useBookingStore = create((set) => ({
     checkoutUrl: null,
     subtotalAmount: null,
     discountAmount: null,
-    paymentMethod: 'VNPAY',
+    paymentMethod: 'MOMO',
     bookingResult: null,
     resultStatus: null,
     resultError: null,

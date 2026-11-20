@@ -127,7 +127,7 @@ Các component được phân loại rành mạch theo chức năng nghiệp v�
 
 1. **`layout/`**:
    - `Navbar.jsx`: Header cố định gồm Logo AERO, menu điều hướng (Vé máy bay, Khuyến mãi, AERO Loyalty), nút "Tra cứu PNR", chuyển đổi ngôn ngữ/tiền tệ và nút Đăng nhập / Profile.
-   - `Footer.jsx`: Chân trang chuẩn ngành hàng không gồm danh sách đối tác bay, cổng thanh toán bảo mật (VNPAY, MoMo, Visa/Mastercard), liên kết điều khoản và chứng nhận bảo mật PCI-DSS.
+   - `Footer.jsx`: Chân trang chuẩn ngành hàng không gồm danh sách đối tác bay, cổng thanh toán bảo mật (MoMo, Stripe / Visa / Mastercard), liên kết điều khoản và chứng nhận bảo mật PCI-DSS.
 2. **`auth/`**:
    - `AuthModal.jsx`: Modal đăng nhập/đăng ký với hiệu ứng glassmorphism, hỗ trợ đăng nhập qua Google và xác thực tài khoản.
 3. **`search/`**:

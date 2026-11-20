@@ -1,6 +1,6 @@
 # AERO_SOA - Thiết kế Saga Transaction Flow
 **Phiên bản:** 1.1  
-**Nguồn nghiệp vụ:** `shared/docs/SRS.md`, đặc biệt FR-BOOK, FR-PAY, FR-LOY, FR-GATE, FR-NOTI và NFR-AVAIL.  
+**Nguồn nghiệp vụ:** `shared/docs/SRS.md`, đặc biệt FR-BOOK, FR-PAY, FR-LOY, FR-NOTI và NFR-AVAIL.  
 **Mô hình:** Saga Orchestration, Booking & Seat Service là Saga Orchestrator.  
 **Mục tiêu:** Không dùng distributed transaction/2-phase commit; mỗi service chỉ commit transaction trên database của mình và giao tiếp qua command/event có idempotency.
 
@@ -91,7 +91,7 @@ sequenceDiagram
   participant Flight as Flight Catalog Service
   participant Loyalty as Loyalty Service
   participant Payment as Payment Service
-  participant ThirdParty as VNPAY/MoMo Gateway
+  participant ThirdParty as MoMo / Stripe Gateway
   participant Broker as RabbitMQ Broker
   participant Noti as Identity & Notification
   participant Analytics as Analytics & Reporting
@@ -118,9 +118,9 @@ sequenceDiagram
   
   Passenger->>ThirdParty: Chuyển hướng trình duyệt đến cổng thanh toán
   Passenger->>ThirdParty: Thực hiện thanh toán thẻ/ví
-  ThirdParty-->>Payment: POST /payments/webhook/ipn (vnp_ResponseCode, vnp_SecureHash,...)
-  Payment->>Payment: Verify checksum, commit status = COMPLETED
-  Payment-->>ThirdParty: 200 {"RspCode": "00", "Message": "Confirm Success"}
+  ThirdParty-->>Payment: POST /api/v1/payments/stripe-webhook hoặc /momo-ipn (HMAC Signature)
+  Payment->>Payment: Verify signature, commit status = COMPLETED
+  Payment-->>ThirdParty: 200 OK (Webhook ACK)
   
   Payment->>Broker: Publish PaymentCompleted Event
   Broker->>Booking: Consume PaymentCompleted
@@ -179,10 +179,10 @@ Không nhận `amount` từ client. Voucher chỉ được áp dụng sau khi c�
 **Local transaction & Broker:**
 1. Booking Service gọi `POST /payments/create` hoặc gửi `InitiatePaymentCommand` với amount snapshot và `idempotencyKey`.
 2. Payment Service kiểm tra Idempotency trên Redis (TTL 24h) và lưu bản ghi `payments` trạng thái `PROCESSING`.
-3. Payment Service sinh URL thanh toán (VNPAY/MoMo sandbox) và trả về đồng bộ `paymentUrl` cùng `paymentId`.
-4. Client nhận `paymentUrl` từ phản hồi HTTP 201 của Booking Service và chuyển hướng trình duyệt đến cổng thanh toán.
-5. Khi thanh toán hoàn tất, Cổng thanh toán gửi callback IPN (`POST /payments/webhook/ipn`) về Payment Service.
-6. Payment Service kiểm tra tính toàn vẹn chữ ký bảo mật (`vnp_SecureHash`), cập nhật trạng thái `COMPLETED` trong `payment_db` và phản hồi mã 200 `{"RspCode": "00", "Message": "Confirm Success"}` cho cổng thanh toán.
+3. Payment Service sinh URL thanh toán (MoMo sandbox / Stripe Checkout) và trả về đồng bộ `checkoutUrl` cùng `paymentId`.
+4. Client nhận `checkoutUrl` từ phản hồi HTTP 201 và chuyển hướng/mở cổng thanh toán cho hành khách.
+5. Khi thanh toán hoàn tất, cổng thanh toán gửi webhook (`POST /api/v1/payments/momo-ipn` hoặc `POST /api/v1/payments/stripe-webhook`) về Payment Service.
+6. Payment Service kiểm tra chữ ký HMAC (`signature` MoMo hoặc `Stripe-Signature`), cập nhật trạng thái `COMPLETED` trong `payment_db` và phản hồi HTTP 200 theo định dạng của từng cổng.
 7. Payment Service phát sinh sự kiện miền `PaymentCompleted` lên RabbitMQ Broker.
 
 **Success event:** `PaymentCompleted` chứa `paymentId`, `bookingId`, `amount`, `transactionReference`.  

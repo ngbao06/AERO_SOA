@@ -39,6 +39,14 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
             "WHERE booking_id = :bookingId AND deleted_at IS NULL AND status = 'LOCKED'", nativeQuery = true)
     int voidLockedTickets(@Param("bookingId") UUID bookingId);
 
+    @Modifying(flushAutomatically = true)
+    @Query(value = "UPDATE tickets t SET status = 'USED', used_at = COALESCE(t.used_at, :usedAt), updated_at = :usedAt " +
+            "FROM bookings b " +
+            "WHERE t.booking_id = b.id AND b.flight_id = :flightId " +
+            "AND t.deleted_at IS NULL AND b.deleted_at IS NULL " +
+            "AND t.status = 'ISSUED' AND b.status = 'CONFIRMED'", nativeQuery = true)
+    int markIssuedTicketsUsedByFlightId(@Param("flightId") UUID flightId, @Param("usedAt") OffsetDateTime usedAt);
+
     @Query("select t from Ticket t, Booking b where t.bookingId = b.id and b.userId = :userId " +
             "and b.deletedAt is null and t.deletedAt is null order by t.createdAt desc")
     List<Ticket> findForUser(@Param("userId") UUID userId);

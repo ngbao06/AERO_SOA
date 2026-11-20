@@ -292,8 +292,8 @@ class InitiatePaymentCommandHandler
         }
 
         $method = strtoupper((string) ($payload['method'] ?? ''));
-        if (!in_array($method, ['BANK_TRANSFER', 'VNPAY', 'MOMO'], true)) {
-            throw new BusinessRuleViolationException("Invalid payment method: {$method}. Supported methods: BANK_TRANSFER, VNPAY, MOMO.");
+        if (!in_array($method, ['MOMO', 'STRIPE'], true)) {
+            throw new BusinessRuleViolationException("Invalid payment method: {$method}. Supported methods: MOMO, STRIPE.");
         }
 
         $idempotencyKey = (string) ($payload['idempotencyKey'] ?? '');

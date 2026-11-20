@@ -18,15 +18,14 @@ Route::prefix('v1')->group(function () {
 
     // 2. Provider Webhook / IPN Callback (Public - Registered BEFORE parameterized {paymentId} routes to prevent route shadowing)
     $allowedProviders = app()->environment('local', 'testing')
-        ? ['vnpay', 'momo', 'bank_transfer', 'mock']
-        : ['vnpay', 'momo', 'bank_transfer'];
+        ? ['momo', 'stripe', 'mock']
+        : ['momo', 'stripe'];
 
     Route::match(['GET', 'POST'], '/payments/providers/{provider}/callback', [PaymentController::class, 'callback'])
         ->whereIn('provider', $allowedProviders);
 
-    Route::match(['GET', 'POST'], '/payments/vnpay-ipn', [PaymentController::class, 'vnpayIpn']);
     Route::match(['GET', 'POST'], '/payments/momo-ipn', [PaymentController::class, 'momoIpn']);
-    Route::post('/payments/webhook/ipn', [PaymentController::class, 'vnpayIpn']);
+    Route::post('/payments/stripe-webhook', [PaymentController::class, 'stripeWebhook']);
 
     // 3. Mock Payment Gateway (Sandbox simulation for testing without internet - strictly restricted to local/testing)
     if (app()->environment('local', 'testing')) {

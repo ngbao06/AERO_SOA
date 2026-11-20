@@ -22,7 +22,7 @@ use Illuminate\Support\Str;
  * Payment Reconciliation & Financial Cashflow Reporting Service (Sprint 8).
  *
  * Reconciles records between the Payment Database (payments, payment_transactions, refunds)
- * and third-party payment gateways (VNPay, MoMo, Bank Transfer, Mock), resolving missed IPNs,
+ * and third-party payment gateways (MoMo, Stripe, Mock), resolving missed IPNs,
  * auto-refunding late payments on cancelled/expired bookings (RSK-05), and generating
  * administrative cashflow summaries.
  */

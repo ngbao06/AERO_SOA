@@ -4,8 +4,6 @@ import com.aerosoa.booking.dto.response.ApiResponse;
 import com.aerosoa.booking.dto.response.PageResponse;
 import com.aerosoa.booking.dto.response.TicketResponse;
 import com.aerosoa.booking.dto.response.PnrTicketResponse;
-import com.aerosoa.booking.dto.request.TicketUpgradeRequest;
-import com.aerosoa.booking.dto.request.TicketVerifyRequest;
 import com.aerosoa.booking.middleware.RequestIdFilter;
 import com.aerosoa.booking.middleware.RequestIdSupport;
 import com.aerosoa.booking.model.enums.TicketStatus;
@@ -15,7 +13,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
-import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -79,50 +76,10 @@ public class TicketController {
         return ResponseEntity.ok(success("Ticket retrieved successfully", result, requestId, httpRequest));
     }
 
-    @PostMapping("/verify")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> verify(
-            @Valid @RequestBody TicketVerifyRequest request,
-            @RequestHeader(value = "X-User-Roles", required = false) String roles,
-            @RequestAttribute(value = RequestIdFilter.ATTRIBUTE, required = false) String requestId,
-            HttpServletRequest httpRequest) {
-        requireAdmin(roles);
-        Map<String, Object> result = ticketService.verify(request.getPnrCode(), request.getQrCode(), request.getFlightId());
-        return ResponseEntity.ok(success("Ticket verification completed", result, requestId, httpRequest));
-    }
-
-    @PostMapping("/{ticketId}/use")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> use(
-            @PathVariable UUID ticketId,
-            @RequestHeader(value = "X-User-Roles", required = false) String roles,
-            @RequestAttribute(value = RequestIdFilter.ATTRIBUTE, required = false) String requestId,
-            HttpServletRequest httpRequest) {
-        requireAdmin(roles);
-        return ResponseEntity.ok(success("Ticket marked as used", ticketService.use(ticketId), requestId, httpRequest));
-    }
-
-    @PostMapping("/{ticketId}/upgrade")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> upgrade(
-            @PathVariable UUID ticketId,
-            @Valid @RequestBody TicketUpgradeRequest request,
-            @RequestHeader(value = "X-User-Roles", required = false) String roles,
-            @RequestAttribute(value = RequestIdFilter.ATTRIBUTE, required = false) String requestId,
-            HttpServletRequest httpRequest) {
-        requireAdmin(roles);
-        return ResponseEntity.ok(success("Ticket upgraded successfully",
-                ticketService.upgrade(ticketId, request.getTargetCabinClass(), request.getReason(), request.getPaymentReference()),
-                requestId, httpRequest));
-    }
-
     private boolean hasPrivilegedRole(String roles) {
         return roles != null && List.of(roles.split("[,\\s]+")).stream()
                 .map(String::trim)
                 .anyMatch("ADMIN"::equalsIgnoreCase);
-    }
-
-    private void requireAdmin(String roles) {
-        if (!hasPrivilegedRole(roles)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "ROLE_REQUIRED");
-        }
     }
 
     private <T> ApiResponse<T> success(String message, T data, String requestId, HttpServletRequest request) {

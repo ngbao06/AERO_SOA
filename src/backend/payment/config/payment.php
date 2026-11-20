@@ -3,17 +3,10 @@
 $publicUrl = rtrim((string) env('PAYMENT_PUBLIC_URL', env('APP_PUBLIC_URL', env('GATEWAY_URL', 'http://localhost'))), '/');
 
 return [
+    'public_url' => $publicUrl,
     'ttl_seconds' => (int) env('PAYMENT_TTL_SECONDS', 300), // 5 minutes TTL for payment
     'idempotency_ttl_seconds' => (int) env('IDEMPOTENCY_TTL_SECONDS', 86400), // 24 hours
     'webhook_tolerance_seconds' => (int) env('PAYMENT_WEBHOOK_TOLERANCE_SECONDS', 300), // 5 minutes replay protection window
-
-    'vnpay' => [
-        'tmn_code' => env('VNPAY_TMN_CODE', ''),
-        'hash_secret' => env('VNPAY_HASH_SECRET', ''),
-        'url' => env('VNPAY_URL', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'),
-        'refund_url' => env('VNPAY_REFUND_URL', 'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction'),
-        'return_url' => env('VNPAY_RETURN_URL', "{$publicUrl}/api/v1/payments/providers/vnpay/callback"),
-    ],
 
     'momo' => [
         'partner_code' => env('MOMO_PARTNER_CODE', ''),
@@ -22,16 +15,19 @@ return [
         'endpoint' => env('MOMO_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/create'),
         'refund_endpoint' => env('MOMO_REFUND_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/refund'),
         'query_endpoint' => env('MOMO_QUERY_ENDPOINT', 'https://test-payment.momo.vn/v2/gateway/api/query'),
-        'redirect_url' => env('MOMO_REDIRECT_URL', "{$publicUrl}/api/v1/payments/providers/momo/callback"),
+        'redirect_url' => env('MOMO_REDIRECT_URL', "{$publicUrl}/booking/result"),
         'ipn_url' => env('MOMO_IPN_URL', ''),
         'allow_local_ipn' => filter_var(env('MOMO_ALLOW_LOCAL_IPN', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
-    'bank_transfer' => [
-        'bank_code' => env('BANK_TRANSFER_CODE', 'MB'),
-        'account_number' => env('BANK_TRANSFER_ACCOUNT_NO', ''),
-        'account_name' => env('BANK_TRANSFER_ACCOUNT_NAME', 'AERO SOA AIRLINE'),
-        'webhook_secret' => env('BANK_TRANSFER_WEBHOOK_SECRET', ''),
+    'stripe' => [
+        'secret_key' => env('STRIPE_SECRET_KEY', ''),
+        'publishable_key' => env('STRIPE_PUBLISHABLE_KEY', ''),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET', ''),
+        'currency' => strtolower((string) env('STRIPE_CURRENCY', 'vnd')),
+        'api_base' => env('STRIPE_API_BASE', 'https://api.stripe.com'),
+        'success_url' => env('STRIPE_SUCCESS_URL', "{$publicUrl}/booking/result?status=success&provider=stripe&session_id={CHECKOUT_SESSION_ID}"),
+        'cancel_url' => env('STRIPE_CANCEL_URL', "{$publicUrl}/booking/result?status=failed&provider=stripe"),
     ],
 
     'mock' => [

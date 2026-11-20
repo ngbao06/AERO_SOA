@@ -42,12 +42,12 @@ tags:
     description: Flight seat map queries and atomic 5-minute Redis seat locks
   - name: Bookings & Saga
     description: 'Booking creation, Saga orchestration status, listing, and cancellation/compensation'
-  - name: Tickets & Gate Operations
-    description: 'Passenger e-tickets, PNR lookup, QR verification, boarding use, and gate cabin upgrades'
+  - name: Tickets
+    description: 'Passenger e-tickets and PNR lookup'
   - name: Payments
     description: 'Payment session creation (with Idempotency-Key), status queries, cancellation, and refund'
   - name: Provider Webhooks & IPN
-    description: 'Third-party payment gateway IPN/webhook callbacks (VNPay, MoMo, Bank Transfer, Mock)'
+    description: 'Third-party payment gateway IPN/webhook callbacks (MoMo, Stripe, Mock)'
   - name: Loyalty Member
     description: 'Member tier status, points balance, append-only ledger history, and admin adjustments'
   - name: Vouchers
@@ -2860,7 +2860,7 @@ paths:
   /tickets:
     get:
       tags:
-        - Tickets & Gate Operations
+        - Tickets
       operationId: listMyTickets
       summary: List e-tickets belonging to the authenticated passenger
       security:
@@ -2910,7 +2910,7 @@ paths:
   '/tickets/{ticketId}':
     get:
       tags:
-        - Tickets & Gate Operations
+        - Tickets
       operationId: getTicketById
       summary: 'Get e-ticket details (Owner or ADMIN)'
       security:
@@ -2944,7 +2944,7 @@ paths:
   '/tickets/pnr/{pnrCode}':
     get:
       tags:
-        - Tickets & Gate Operations
+        - Tickets
       operationId: getTicketByPnr
       summary: Lookup e-ticket by PNR code for check-in (Owner or ADMIN)
       security:
@@ -2977,162 +2977,6 @@ paths:
                 $ref: '#/components/schemas/EnvelopeError'
         '404':
           description: Ticket not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-  /tickets/verify:
-    post:
-      tags:
-        - Tickets & Gate Operations
-      operationId: verifyTicketAtGate
-      summary: 'Verify PNR code, signed QR payload, flight match, and boarding cutoff (ADMIN)'
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TicketVerifyRequest'
-      responses:
-        '200':
-          description: Ticket verification completed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeTicketVerified'
-        '400':
-          description: Validation error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '403':
-          description: Requires ADMIN role
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '422':
-          description: 'Ticket not ISSUED, wrong flight, invalid QR signature, or past boarding cutoff'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-  '/tickets/{ticketId}/upgrade':
-    post:
-      tags:
-        - Tickets & Gate Operations
-      operationId: upgradeTicketAtGate
-      summary: Upgrade ticket from Economy to Business (ADMIN)
-      description: Atomically locks an available BUSINESS seat and upgrades the ticket before flight departure.
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: ticketId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TicketUpgradeRequest'
-      responses:
-        '200':
-          description: Ticket upgraded successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeTicketUpgraded'
-        '400':
-          description: Validation error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '403':
-          description: Requires ADMIN role
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '404':
-          description: Ticket not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '409':
-          description: No business seat available or seat lock conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '422':
-          description: Flight already departed or ticket not eligible for upgrade
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-  '/tickets/{ticketId}/use':
-    post:
-      tags:
-        - Tickets & Gate Operations
-      operationId: markTicketUsed
-      summary: Mark e-ticket as USED after passenger boards (ADMIN)
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: ticketId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Ticket marked as used
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeTicketUsed'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '403':
-          description: Requires ADMIN role
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '404':
-          description: Ticket not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '409':
-          description: Ticket already used or voided
           content:
             application/json:
               schema:
@@ -3462,7 +3306,7 @@ paths:
       operationId: handleProviderCallback
       summary: Handle provider webhook / IPN callback
       description: >
-        Receives webhook notification from third-party gateway (VNPay, MoMo, Bank Transfer, Mock). Verifies
+        Receives webhook notification from third-party gateway (MoMo, Stripe, Mock). Verifies
         cryptographic signature, deduplicates callback, and transitions payment status.
       parameters:
         - name: provider
@@ -3471,9 +3315,8 @@ paths:
           schema:
             type: string
             enum:
-              - vnpay
               - momo
-              - bank_transfer
+              - stripe
               - mock
       requestBody:
         required: true
@@ -3505,33 +3348,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
-  /payments/vnpay-ipn:
-    get:
-      tags:
-        - Provider Webhooks & IPN
-      operationId: handleVNPayIpnGet
-      summary: VNPay IPN Webhook (GET)
-      description: 'Returns raw VNPay acknowledgment { RspCode, Message }'
-      responses:
-        '200':
-          description: VNPay IPN Acknowledgment
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/VNPayIpnAck'
+  /payments/stripe-webhook:
     post:
       tags:
         - Provider Webhooks & IPN
-      operationId: handleVNPayIpnPost
-      summary: VNPay IPN Webhook (POST)
-      description: 'Returns raw VNPay acknowledgment { RspCode, Message }'
+      operationId: handleStripeWebhook
+      summary: Stripe Checkout Webhook (POST)
+      description: 'Verifies Stripe-Signature HMAC header and returns { received, duplicate, paymentId, status }'
       responses:
         '200':
-          description: VNPay IPN Acknowledgment
+          description: Stripe Webhook Acknowledgment
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VNPayIpnAck'
+                $ref: '#/components/schemas/StripeWebhookAck'
+        '400':
+          description: Invalid Stripe signature or malformed webhook payload
   /payments/momo-ipn:
     get:
       tags:
@@ -3571,7 +3403,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VNPayIpnAck'
+                $ref: '#/components/schemas/StripeWebhookAck'
   /loyalty/me:
     get:
       tags:
@@ -7297,62 +7129,6 @@ components:
         loyaltyTier:
           type: string
           example: GOLD
-    TicketUpgradeRequest:
-      type: object
-      required:
-        - targetCabinClass
-        - reason
-      properties:
-        targetCabinClass:
-          $ref: '#/components/schemas/CabinClass'
-        reason:
-          type: string
-          description: Audit note only; it never bypasses payment verification
-          example: PAID_UPGRADE
-        paymentReference:
-          type: string
-          minLength: 1
-          description: Required when the server-calculated upgrade fee is positive
-          example: VNPAY-UPGRADE-123456
-    TicketUpgradedData:
-      type: object
-      required:
-        - ticketId
-        - oldSeatNumber
-        - seatNumber
-        - cabinClass
-        - status
-      properties:
-        ticketId:
-          type: string
-          format: uuid
-        oldSeatNumber:
-          type: string
-          example: 12A
-        seatNumber:
-          type: string
-          example: 2A
-        cabinClass:
-          $ref: '#/components/schemas/CabinClass'
-        status:
-          $ref: '#/components/schemas/TicketStatus'
-    TicketUsedData:
-      type: object
-      required:
-        - ticketId
-        - status
-        - usedAt
-      properties:
-        ticketId:
-          type: string
-          format: uuid
-        status:
-          type: string
-          enum:
-            - USED
-        usedAt:
-          type: string
-          format: date-time
     EnvelopeSeatMap:
       type: object
       required:
@@ -7651,91 +7427,11 @@ components:
         requestId:
           type: string
           format: uuid
-    EnvelopeTicketVerified:
-      type: object
-      required:
-        - success
-        - message
-        - data
-        - error
-        - timestamp
-        - requestId
-      properties:
-        success:
-          type: boolean
-          enum:
-            - true
-        message:
-          type: string
-        data:
-          $ref: '#/components/schemas/TicketVerifiedData'
-        error:
-          nullable: true
-        timestamp:
-          type: string
-          format: date-time
-        requestId:
-          type: string
-          format: uuid
-    EnvelopeTicketUpgraded:
-      type: object
-      required:
-        - success
-        - message
-        - data
-        - error
-        - timestamp
-        - requestId
-      properties:
-        success:
-          type: boolean
-          enum:
-            - true
-        message:
-          type: string
-        data:
-          $ref: '#/components/schemas/TicketUpgradedData'
-        error:
-          nullable: true
-        timestamp:
-          type: string
-          format: date-time
-        requestId:
-          type: string
-          format: uuid
-    EnvelopeTicketUsed:
-      type: object
-      required:
-        - success
-        - message
-        - data
-        - error
-        - timestamp
-        - requestId
-      properties:
-        success:
-          type: boolean
-          enum:
-            - true
-        message:
-          type: string
-        data:
-          $ref: '#/components/schemas/TicketUsedData'
-        error:
-          nullable: true
-        timestamp:
-          type: string
-          format: date-time
-        requestId:
-          type: string
-          format: uuid
     PaymentMethod:
       type: string
       enum:
-        - VNPAY
         - MOMO
-        - BANK_TRANSFER
-        - MOCK
+        - STRIPE
     PaymentStatus:
       type: string
       enum:
@@ -7814,7 +7510,7 @@ components:
         providerTransactionId:
           type: string
           nullable: true
-          example: VNPAY-TX-100001
+          example: pi_3Q9x123456
         expiresAt:
           type: string
           format: date-time
@@ -7899,18 +7595,22 @@ components:
         duplicate:
           type: boolean
           example: false
-    VNPayIpnAck:
+    StripeWebhookAck:
       type: object
       required:
-        - RspCode
-        - Message
+        - received
       properties:
-        RspCode:
+        received:
+          type: boolean
+          example: true
+        duplicate:
+          type: boolean
+          example: false
+        paymentId:
           type: string
-          example: '00'
-        Message:
-          type: string
-          example: Confirm Success
+          format: uuid
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
     MoMoIpnAck:
       type: object
       required:

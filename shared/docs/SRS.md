@@ -30,7 +30,7 @@ Tài liệu này đặc tả đầy đủ các yêu cầu chức năng và phi c
 AERO_SOA là một nền tảng thương mại điện tử chuyên biệt cho ngành hàng không, được xây dựng dưới dạng ứng dụng web đáp ứng đa thiết bị (Responsive Web — Desktop, Tablet, Mobile Web), cho phép:
 
 - Hành khách tìm kiếm chuyến bay, đặt vé, thanh toán trực tuyến, quản lý vé điện tử và tích lũy/sử dụng điểm thưởng trong chương trình khách hàng thân thiết.
-- Quản trị viên hệ thống quản lý toàn bộ danh mục hạ tầng hàng không (sân bay, hãng bay, máy bay, chuyến bay), cấu hình chương trình khách hàng thân thiết, phát hành voucher, xác minh/nâng hạng vé và theo dõi các báo cáo vận hành/kinh doanh theo thời gian thực.
+- Quản trị viên hệ thống quản lý toàn bộ danh mục hạ tầng hàng không (sân bay, hãng bay, máy bay, chuyến bay), cấu hình chương trình khách hàng thân thiết, phát hành voucher và theo dõi các báo cáo vận hành/kinh doanh theo thời gian thực.
 
 Hệ thống được thiết kế theo kiến trúc **Microservices kết hợp Domain-Driven Design (DDD)**, đảm bảo khả năng mở rộng độc lập theo từng miền nghiệp vụ (bounded context), toàn vẹn dữ liệu trong các giao dịch phân tán thông qua **Saga Pattern**, và tối ưu hiệu năng đọc/ghi thông qua **CQRS** cùng chiến lược **Polyglot Persistence** (PostgreSQL, MongoDB, Redis).
 
@@ -64,7 +64,7 @@ Là người dùng cuối, sử dụng hệ thống để tìm kiếm và đặt
 
 #### 1.5.2 Quản trị viên hệ thống (Admin)
 
-Có thẩm quyền cao nhất trong hệ thống, chịu trách nhiệm quản lý toàn bộ danh mục hạ tầng hàng không (sân bay, hãng bay, máy bay, chuyến bay), cấu hình quy tắc thăng hạng thành viên, tạo và phát hành voucher, quản lý tài khoản người dùng, xác minh/nâng hạng vé và truy cập các báo cáo/dashboard phân tích kinh doanh. Admin thao tác thông qua giao diện quản trị riêng biệt với các quyền hạn được kiểm soát chặt chẽ theo RBAC.
+Có thẩm quyền cao nhất trong hệ thống, chịu trách nhiệm quản lý toàn bộ danh mục hạ tầng hàng không (sân bay, hãng bay, máy bay, chuyến bay), cấu hình quy tắc thăng hạng thành viên, tạo và phát hành voucher, quản lý tài khoản người dùng và truy cập các báo cáo/dashboard phân tích kinh doanh. Admin thao tác thông qua giao diện quản trị riêng biệt với các quyền hạn được kiểm soát chặt chẽ theo RBAC.
 
 ---
 
@@ -88,7 +88,7 @@ Kiến trúc tổng thể gồm các tầng:
 | --- | --- | --- |
 | **Identity & Notification Service** | Xác thực, quản lý tài khoản, phân quyền RBAC, gửi email/OTP/thông báo | User, Role, NotificationTemplate |
 | **Flight & Catalog Service** | Quản lý sân bay, hãng bay, máy bay, chuyến bay và trạng thái vận hành | Airport, Airline, Plane, Flight |
-| **Booking & Seat Service** | Quản lý ghế, khóa ghế tạm thời, tạo booking, xuất vé, xử lý nâng hạng tại cổng | Booking, Seat, Ticket |
+| **Booking & Seat Service** | Quản lý ghế, khóa ghế tạm thời, tạo booking, xuất vé | Booking, Seat, Ticket |
 | **Payment Service** | Xử lý thanh toán, xác thực OTP giao dịch, hoàn tiền | Payment, Transaction |
 | **Loyalty & Voucher Service** | Quản lý điểm thưởng, hạng thành viên, voucher | LoyaltyMember, Voucher |
 | **Analytics & Reporting Service** | Tổng hợp dữ liệu vận hành/kinh doanh phục vụ dashboard Admin | ReportSnapshot |
@@ -271,27 +271,13 @@ Mỗi yêu cầu chức năng được đánh mã theo định dạng `FR-<Modul
 
 **FR-LOY-06 — Tích điểm sau chuyến bay**
 
-- *Business Rules:* Hệ thống chỉ tự động cộng điểm Loyalty sau khi nhận sự kiện `FlightCompleted`, tức chuyến bay đã thực sự hoàn thành theo nghiệp vụ vận hành. Trạng thái `DEPARTED` chỉ khóa các mutation sau giờ khởi hành và không tự kích hoạt cộng điểm. Mỗi hành khách đã sử dụng vé chỉ được cộng điểm một lần theo cơ chế idempotency.
+- *Business Rules:* Hệ thống chỉ tự động cộng điểm Loyalty sau khi nhận sự kiện `FlightCompleted`, tức chuyến bay đã thực sự hoàn thành theo nghiệp vụ vận hành. Khi nhận `FlightCompleted`, Booking & Seat Service tự động chuyển các vé `ISSUED` thuộc chuyến bay đó sang `USED` và Loyalty & Voucher Service cộng điểm một lần cho từng hành khách theo cơ chế idempotency. Trạng thái `DEPARTED` chỉ khóa các mutation sau giờ khởi hành và không tự kích hoạt cộng điểm.
 
 **FR-LOY-07 — Ràng buộc điểm không âm và hoàn điểm**
 
 - *Business Rules:* Điểm dặm bay **không được phép âm** trong bất kỳ trường hợp nào — mọi thao tác trừ điểm phải kiểm tra số dư trước khi thực hiện trong cùng một giao dịch cục bộ. Nếu giao dịch đặt vé thất bại sau khi điểm đã bị trừ (ví dụ dùng điểm đổi voucher rồi thanh toán thất bại), hệ thống thực hiện **Loyalty Refund** như một hành động bồi hoàn (compensating transaction) trong Saga.
 
-### 3.6 Module Xác minh & Nâng hạng Vé (Admin)
-
-**FR-GATE-01 — Quét vé xác minh**
-
-- *Input:* Mã PNR hoặc QR code quét từ vé điện tử/vật lý.
-- *Business Rules:* Hệ thống xác minh vé còn hiệu lực (`ISSUED`), thuộc đúng chuyến bay đang làm thủ tục, và chưa quá giờ đóng cổng (boarding cutoff).
-- *Output:* Hiển thị thông tin hành khách, hạng ghế hiện tại, hạng thành viên Loyalty.
-
-**FR-GATE-02 — Nâng hạng vé tại quầy**
-
-- *Input:* Yêu cầu nâng hạng từ Phổ thông lên Thương gia.
-- *Business Rules:* Điều kiện nâng hạng: (a) hành khách thuộc hạng thành viên `GOLD` hoặc `DIAMOND` được nâng hạng miễn phí hoặc ưu đãi theo cấu hình, **hoặc** (b) hành khách trả phụ phí nâng hạng tại quầy; hệ thống kiểm tra còn ghế Thương gia trống trên chuyến bay trước khi cho phép; sau khi nâng hạng, ghế Phổ thông cũ được trả lại `AVAILABLE` (nếu chuyến bay chưa `DEPARTED`) và vé được cập nhật hạng mới.
-- *Exception Flow:* Không còn ghế Thương gia trống → từ chối yêu cầu; hành khách không đủ điều kiện và từ chối trả phụ phí → giữ nguyên hạng vé.
-
-### 3.7 Module Notification
+### 3.6 Module Notification
 
 **FR-NOTI-01 — Email kích hoạt tài khoản** — Gửi ngay sau khi đăng ký Local thành công, chứa liên kết xác thực có hiệu lực giới hạn thời gian.
 
@@ -303,7 +289,7 @@ Mỗi yêu cầu chức năng được đánh mã theo định dạng `FR-<Modul
 
 - *Business Rules chung của module:* Mọi thông báo được xử lý bất đồng bộ qua Message Broker (Notification Service là consumer của các domain event liên quan), đảm bảo việc gửi mail chậm hoặc lỗi tạm thời không làm ảnh hưởng đến luồng nghiệp vụ chính.
 
-### 3.8 Module Reports
+### 3.7 Module Reports
 
 **FR-REP-01 — Dashboard tổng quan cho Admin**
 

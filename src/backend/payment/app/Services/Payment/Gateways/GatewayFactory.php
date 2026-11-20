@@ -11,9 +11,8 @@ class GatewayFactory
         $normalized = strtoupper(trim($provider));
 
         return match ($normalized) {
-            'VNPAY' => app(VNPayGateway::class),
             'MOMO' => app(MoMoGateway::class),
-            'BANK_TRANSFER' => app(BankTransferGateway::class),
+            'STRIPE' => app(StripeGateway::class),
             'MOCK' => $this->makeMockGateway(),
             default => throw new InvalidArgumentException("Unsupported payment gateway provider: {$provider}"),
         };

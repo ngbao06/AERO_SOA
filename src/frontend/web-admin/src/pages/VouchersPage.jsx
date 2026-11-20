@@ -6,7 +6,12 @@ import Badge from '../components/common/Badge';
 import Modal from '../components/common/Modal';
 import ConfirmModal from '../components/common/ConfirmModal';
 import { useToastStore } from '../stores/useToastStore';
-import { formatCurrency, formatDateTime } from '../utils/formatters';
+import {
+  formatCurrency,
+  formatDateTime,
+  toLocalDateTimeInputValue,
+  fromLocalDateTimeInputValue,
+} from '../utils/formatters';
 import './CommonPage.css';
 
 export default function VouchersPage() {
@@ -65,7 +70,7 @@ export default function VouchersPage() {
   }, [loadVouchers]);
 
   const handleOpenSingle = () => {
-    const nextMonth = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 16);
+    const nextMonth = toLocalDateTimeInputValue(new Date(Date.now() + 30 * 86400000));
     setSingleForm({
       code: '',
       discountType: 'PERCENT',
@@ -77,7 +82,7 @@ export default function VouchersPage() {
   };
 
   const handleOpenBulk = () => {
-    const nextMonth = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 16);
+    const nextMonth = toLocalDateTimeInputValue(new Date(Date.now() + 30 * 86400000));
     setBulkForm({
       quantity: 50,
       prefix: 'SEASON',
@@ -103,7 +108,7 @@ export default function VouchersPage() {
         discountType: singleForm.discountType,
         discountValue: singleForm.discountValue,
         pointsCost: Number(singleForm.pointsCost || 0),
-        expiresAt: new Date(singleForm.expiresAt).toISOString(),
+        expiresAt: fromLocalDateTimeInputValue(singleForm.expiresAt),
       });
       showToast('Đã phát hành voucher thành công!', 'success');
       setIsSingleModalOpen(false);
@@ -125,7 +130,7 @@ export default function VouchersPage() {
         discountType: bulkForm.discountType,
         discountValue: bulkForm.discountValue,
         pointsCost: Number(bulkForm.pointsCost || 0),
-        expiresAt: new Date(bulkForm.expiresAt).toISOString(),
+        expiresAt: fromLocalDateTimeInputValue(bulkForm.expiresAt),
       });
       showToast(`Đã xếp hàng đợi phát hành hàng loạt ${bulkForm.quantity} voucher!`, 'success');
       setIsBulkModalOpen(false);

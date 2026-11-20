@@ -120,7 +120,8 @@ GOOGLE_REDIRECT_URI=https://<your-ngrok-domain>/api/v1/auth/google/callback
 EMAIL_VERIFICATION_URL=https://<your-ngrok-domain>/verify-email
 COOKIE_SECURE=true
 MOMO_IPN_URL=https://<your-ngrok-domain>/api/v1/payments/momo-ipn
-VNPAY_RETURN_URL=https://<your-ngrok-domain>/api/v1/payments/providers/vnpay/callback
+STRIPE_SUCCESS_URL=https://<your-ngrok-domain>/booking/result?status=success&provider=stripe&session_id={CHECKOUT_SESSION_ID}
+STRIPE_CANCEL_URL=https://<your-ngrok-domain>/booking/result?status=failed&provider=stripe
 ```
 
 ```powershell

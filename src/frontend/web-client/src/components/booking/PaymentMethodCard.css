@@ -77,6 +77,10 @@
   color: #D82D8B;
 }
 
+.radio-icon.checked.stripe-checked {
+  color: #635BFF;
+}
+
 /* Logos */
 .option-brand-logo {
   width: 56px;
@@ -87,31 +91,6 @@
   justify-content: center;
   flex-shrink: 0;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-}
-
-.option-brand-logo.vnpay-logo {
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  font-weight: 900;
-  font-size: 0.8rem;
-  letter-spacing: -0.5px;
-}
-
-.logo-text-vn {
-  color: #005BAA;
-}
-
-.logo-text-pay {
-  color: #ED1C24;
-}
-
-.logo-text-qr {
-  background: #005BAA;
-  color: #FFFFFF;
-  font-size: 0.6rem;
-  padding: 1px 3px;
-  border-radius: 3px;
-  margin-left: 2px;
 }
 
 .option-brand-logo.momo-logo {
@@ -125,16 +104,17 @@
   letter-spacing: -0.5px;
 }
 
-.option-brand-logo.bank-logo {
-  background: #EFF6FF;
-  color: #0369A1;
-  border: 1px solid #BAE6FD;
+.option-brand-logo.stripe-logo {
+  background: #635BFF;
+  color: #FFFFFF;
+  gap: 3px;
+  padding: 0 4px;
 }
 
-.option-brand-logo.sandbox-logo {
-  background: #F1F5F9;
-  color: var(--navy);
-  border: 1px solid var(--border);
+.logo-stripe-inner {
+  font-weight: 800;
+  font-size: 0.72rem;
+  letter-spacing: -0.3px;
 }
 
 .recap-booking-id-pill {

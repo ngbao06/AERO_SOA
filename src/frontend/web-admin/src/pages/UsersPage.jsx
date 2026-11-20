@@ -164,7 +164,7 @@ export default function UsersPage() {
             type="button"
             className="action-btn action-primary"
             onClick={() => handleOpenRole(item)}
-            title="Cập nhật vai trò người dùng (PASSENGER)"
+            title="Cập nhật vai trò người dùng (RBAC)"
             disabled={item.role === 'ADMIN'}
           >
             <Shield size={15} />
@@ -262,9 +262,10 @@ export default function UsersPage() {
             <label className="form-label">Vai trò RBAC</label>
             <select value={roleValue} onChange={(e) => setRoleValue(e.target.value)}>
               <option value="PASSENGER">PASSENGER — Hành khách mua vé</option>
+              <option value="ADMIN">ADMIN — Quản trị viên hệ thống</option>
             </select>
             <span className="form-hint">
-              * Hệ thống chỉ vận hành 2 vai trò PASSENGER và ADMIN. Tài khoản ADMIN được cấp trực tiếp trong cơ sở dữ liệu; thao tác này đặt lại quyền người dùng về PASSENGER.
+              * Hệ thống vận hành 2 vai trò RBAC chuẩn là PASSENGER và ADMIN. Thao tác này cập nhật quyền truy cập của người dùng ngay lập tức.
             </span>
           </div>
         </form>

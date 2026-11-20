@@ -113,7 +113,9 @@ export default function PaymentBookingPage() {
     const handleNotification = async (event) => {
       const detail = event?.detail;
       if (!detail) return;
-      if (detail.bookingId === bookingId || detail.type === 'TicketIssued') {
+      const matchesBooking = detail.bookingId && detail.bookingId === bookingId;
+      const matchesPayment = detail.paymentId && paymentId && detail.paymentId === paymentId;
+      if (matchesBooking || matchesPayment) {
         try {
           const statusRes = await bookingApi.getBookingStatus(bookingId);
           if (statusRes?.bookingStatus === 'CONFIRMED') {
@@ -134,7 +136,7 @@ export default function PaymentBookingPage() {
 
     window.addEventListener('aero:notification', handleNotification);
     return () => window.removeEventListener('aero:notification', handleNotification);
-  }, [bookingId, navigateToResult]);
+  }, [bookingId, paymentId, navigateToResult]);
 
   const handleTimerExpire = useCallback(async () => {
     const state = useBookingStore.getState();

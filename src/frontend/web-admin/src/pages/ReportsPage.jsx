@@ -25,7 +25,7 @@ const getDefaultRange = () => {
 
 export default function ReportsPage() {
   const defaultRange = getDefaultRange();
-  const [groupBy, setGroupBy] = useState('day');
+  const groupBy = 'day';
   const [snapshotType, setSnapshotType] = useState('DAILY');
   const [fromDate, setFromDate] = useState(defaultRange.from);
   const [toDate, setToDate] = useState(defaultRange.to);
@@ -33,12 +33,16 @@ export default function ReportsPage() {
   const [revenueItems, setRevenueItems] = useState([]);
   const [loadFactorData, setLoadFactorData] = useState({ soldSeats: 0, totalSeats: 0, loadFactor: 0 });
   const [snapshots, setSnapshots] = useState([]);
+  const [revPage, setRevPage] = useState(1);
+  const [snapPage, setSnapPage] = useState(1);
+  const pageSize = 10;
 
   const [revenueError, setRevenueError] = useState('');
   const [loadFactorError, setLoadFactorError] = useState('');
   const [snapshotsError, setSnapshotsError] = useState('');
 
   const [isLoading, setIsLoading] = useState(true);
+  const [isRebuilding, setIsRebuilding] = useState(false);
   const [activeTab, setActiveTab] = useState('revenue');
 
   const { showToast } = useToastStore();
@@ -82,6 +86,7 @@ export default function ReportsPage() {
 
       if (revRes.status === 'fulfilled') {
         setRevenueItems(Array.isArray(revRes.value?.items) ? revRes.value.items : []);
+        setRevPage(1);
       } else {
         setRevenueItems([]);
         setRevenueError(revRes.reason?.message || 'Không thể tải báo cáo doanh thu cho bộ lọc này.');
@@ -102,6 +107,7 @@ export default function ReportsPage() {
 
       if (snapRes.status === 'fulfilled') {
         setSnapshots(Array.isArray(snapRes.value?.items) ? snapRes.value.items : []);
+        setSnapPage(1);
       } else {
         setSnapshots([]);
         setSnapshotsError(snapRes.reason?.message || 'Không thể tải danh sách MongoDB Snapshots.');
@@ -111,13 +117,37 @@ export default function ReportsPage() {
     }
   }, [fromDate, toDate, groupBy, snapshotType, showToast]);
 
+  const handleRebuildSnapshots = async () => {
+    const startDate = new Date(`${fromDate}T00:00:00.000Z`);
+    const endDate = new Date(`${toDate}T23:59:59.999Z`);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || startDate > endDate) {
+      showToast('Khoảng thời gian đồng bộ Snapshot không hợp lệ.', 'warning');
+      return;
+    }
+
+    setIsRebuilding(true);
+    try {
+      await reportApi.rebuildSnapshots({
+        snapshotType,
+        from: startDate.toISOString(),
+        to: endDate.toISOString(),
+      });
+      showToast(`Đã đồng bộ Read Model Snapshots (${snapshotType}) thành công!`, 'success');
+      await loadReports();
+    } catch (err) {
+      showToast(err.message || 'Không thể đồng bộ Read Model Snapshots.', 'error');
+    } finally {
+      setIsRebuilding(false);
+    }
+  };
+
   useEffect(() => {
     loadReports();
   }, [loadReports]);
 
   const revenueColumns = [
     {
-      header: groupBy === 'airline' ? 'Hãng hàng không' : groupBy === 'route' ? 'Tuyến bay' : 'Ngày',
+      header: 'Ngày',
       render: (item) => <strong style={{ color: 'var(--navy)' }}>{item.key}</strong>,
     },
     {
@@ -180,9 +210,13 @@ export default function ReportsPage() {
           <p className="page-description">Truy vấn Read Model phân tích doanh thu, tỷ lệ ghế và lịch sử snapshot tổng hợp</p>
         </div>
         <div className="page-actions">
-          <button type="button" className="btn btn-secondary" onClick={loadReports} disabled={isLoading}>
+          <button type="button" className="btn btn-secondary" onClick={loadReports} disabled={isLoading || isRebuilding}>
             <RefreshCw size={16} className={isLoading ? 'animate-spin' : ''} />
             <span>Làm mới</span>
+          </button>
+          <button type="button" className="btn btn-primary" onClick={handleRebuildSnapshots} disabled={isRebuilding || isLoading}>
+            <TrendingUp size={16} />
+            <span>{isRebuilding ? 'Đang đồng bộ...' : 'Đồng bộ Snapshots'}</span>
           </button>
         </div>
       </div>
@@ -253,30 +287,37 @@ export default function ReportsPage() {
 
       {activeTab === 'revenue' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div className="filter-card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, fontSize: '13px' }}>
+          <div className="filter-card" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <Filter size={16} color="var(--primary)" />
-              <span>Nhóm doanh thu theo:</span>
+              <span style={{ fontWeight: 600, fontSize: '13px' }}>Nhóm doanh thu:</span>
+              <Badge variant="info">Theo Ngày (Daily CQRS Read Model)</Badge>
             </div>
-            <select
-              value={groupBy}
-              onChange={(e) => setGroupBy(e.target.value)}
-              style={{ width: '240px' }}
-            >
-              <option value="day">Theo Ngày (Day)</option>
-              <option value="route">Theo Tuyến bay (Route)</option>
-              <option value="airline">Theo Hãng bay (Airline)</option>
-            </select>
+            <span style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
+              Analytics Service Read Model hiện tổng hợp doanh thu chuẩn theo ngày (`groupBy=day`).
+            </span>
           </div>
 
           {renderPanelError(revenueError)}
 
-          <DataTable
-            columns={revenueColumns}
-            data={revenueItems}
-            isLoading={isLoading}
-            emptyMessage={revenueError ? 'Không có dữ liệu do báo cáo doanh thu báo lỗi ở trên.' : 'Chưa có dữ liệu doanh thu trong khoảng thời gian đã chọn.'}
-          />
+          {(() => {
+            const totalItems = revenueItems.length;
+            const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+            const pagedRevenue = revenueItems.slice((revPage - 1) * pageSize, revPage * pageSize);
+            return (
+              <DataTable
+                columns={revenueColumns}
+                data={pagedRevenue}
+                isLoading={isLoading}
+                page={revPage}
+                pageSize={pageSize}
+                totalItems={totalItems}
+                totalPages={totalPages}
+                onPageChange={setRevPage}
+                emptyMessage={revenueError ? 'Không có dữ liệu do báo cáo doanh thu báo lỗi ở trên.' : 'Chưa có dữ liệu doanh thu trong khoảng thời gian đã chọn.'}
+              />
+            );
+          })()}
         </div>
       )}
 
@@ -331,12 +372,24 @@ export default function ReportsPage() {
 
           {renderPanelError(snapshotsError)}
 
-          <DataTable
-            columns={snapshotColumns}
-            data={snapshots}
-            isLoading={isLoading}
-            emptyMessage="Chưa có snapshot nào được tạo trong khoảng thời gian đã chọn."
-          />
+          {(() => {
+            const totalItems = snapshots.length;
+            const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+            const pagedSnapshots = snapshots.slice((snapPage - 1) * pageSize, snapPage * pageSize);
+            return (
+              <DataTable
+                columns={snapshotColumns}
+                data={pagedSnapshots}
+                isLoading={isLoading}
+                page={snapPage}
+                pageSize={pageSize}
+                totalItems={totalItems}
+                totalPages={totalPages}
+                onPageChange={setSnapPage}
+                emptyMessage="Chưa có snapshot nào được tạo trong khoảng thời gian đã chọn."
+              />
+            );
+          })()}
         </div>
       )}
     </div>
