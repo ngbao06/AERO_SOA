@@ -123,6 +123,19 @@ public class BookingSagaOrchestrator {
         // Register before subsequent Mongo/Outbox writes can fail.
         deleteSagaIfBookingTransactionRollsBack(booking.getSagaId());
 
+        UUID bookingCreatedId = stableMessageId(booking.getSagaId(), "BookingCreated");
+        Map<String, Object> bookingCreatedPayload = new LinkedHashMap<>();
+        bookingCreatedPayload.put("bookingId", booking.getId());
+        bookingCreatedPayload.put("userId", booking.getUserId());
+        bookingCreatedPayload.put("flightId", booking.getFlightId());
+        bookingCreatedPayload.put("sagaId", booking.getSagaId());
+        bookingCreatedPayload.put("status", booking.getStatus().name());
+        bookingCreatedPayload.put("amountSnapshot", money(booking.getTotalAmount()));
+        bookingCreatedPayload.put("expiresAt", booking.getExpiresAt().toString());
+        enqueue(booking.getSagaId(), bookingCreatedId, "BookingCreated", "aero.saga.events",
+                "booking.created", eventEnvelope("BookingCreated", bookingCreatedId,
+                        booking.getSagaId(), booking.getId(), bookingCreatedPayload));
+
         if (voucherCode != null && !voucherCode.isBlank()) {
             ApplyVoucherCommand command = createApplyVoucherCommand(booking, voucherCode, booking.getSagaId());
             enqueue(booking.getSagaId(), command.commandId(), "ApplyVoucherCommand", "aero.saga.commands",
