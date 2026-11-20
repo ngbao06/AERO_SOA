@@ -10,11 +10,11 @@ export const createCampaignSchema = z.object({
     .min(1, 'Template cannot be empty')
     .trim(),
   channels: z
-    .array(z.enum(['EMAIL', 'SMS', 'PUSH']))
+    .array(z.enum(['EMAIL']))
     .min(1, 'At least one channel is required')
     .optional(),
   channel: z
-    .enum(['EMAIL', 'SMS', 'PUSH'])
+    .enum(['EMAIL'])
     .optional(),
   audience: z
     .object({
@@ -58,6 +58,22 @@ export const notificationQuerySchema = z.object({
     .transform((val) => (val ? Math.min(100, Math.max(1, parseInt(val, 10))) : 20)),
   channel: z.enum(['EMAIL', 'SMS', 'PUSH']).optional(),
   status: z.enum(['SENT', 'FAILED', 'RETRYING']).optional()
+});
+
+export const campaignListQuerySchema = z.object({
+  page: z
+    .string()
+    .optional()
+    .transform((val) => (val ? Math.max(1, parseInt(val, 10)) : 1)),
+  pageSize: z
+    .string()
+    .optional()
+    .transform((val) => (val ? Math.min(100, Math.max(1, parseInt(val, 10))) : undefined)),
+  limit: z
+    .string()
+    .optional()
+    .transform((val) => (val ? Math.min(100, Math.max(1, parseInt(val, 10))) : 20)),
+  status: z.enum(['SCHEDULED', 'QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED']).optional()
 });
 
 /**

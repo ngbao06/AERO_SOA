@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { loyaltyInternalClient } from '../../clients/loyalty.client.js';
 import { notificationCampaignRepository } from '../../repositories/notificationCampaign.repository.js';
 import { notificationLogRepository } from '../../repositories/notificationLog.repository.js';
 import { userRepository } from '../../repositories/user.repository.js';
@@ -8,11 +9,18 @@ import { NonRetryableNotificationError } from '../../events/notification.errors.
 const deliveryId = (campaignId, userId) => crypto.createHash('sha256').update(`${campaignId}:${userId}`).digest('hex');
 
 export class CampaignService {
-  constructor({ campaigns = notificationCampaignRepository, notifications = notificationLogRepository, users = userRepository, email = emailService } = {}) {
+  constructor({
+    campaigns = notificationCampaignRepository,
+    notifications = notificationLogRepository,
+    users = userRepository,
+    email = emailService,
+    loyaltyClient = loyaltyInternalClient
+  } = {}) {
     this.campaigns = campaigns;
     this.notifications = notifications;
     this.users = users;
     this.email = email;
+    this.loyaltyClient = loyaltyClient;
   }
 
   async handle(event, { isRetry = false } = {}) {
@@ -22,10 +30,19 @@ export class CampaignService {
     if (!campaign) throw new NonRetryableNotificationError('Campaign does not exist');
     if (campaign.status === 'COMPLETED') return { duplicate: true };
     if (!['QUEUED', 'PROCESSING'].includes(campaign.status)) throw new NonRetryableNotificationError(`Campaign cannot be delivered from ${campaign.status}`);
-    if (campaign.audience?.tiers?.length) throw new NonRetryableNotificationError('Loyalty-tier audience requires an approved cross-service contract');
     if (campaign.channels.some((channel) => channel !== 'EMAIL')) throw new NonRetryableNotificationError('Only EMAIL campaign delivery is supported');
 
-    const recipients = await this.users.findCampaignRecipients(campaign.audience || {});
+    const audience = campaign.audience || {};
+    let resolvedUserIds = [...(audience.userIds || [])];
+    if (Array.isArray(audience.tiers) && audience.tiers.length > 0) {
+      const tierUserIds = await this.loyaltyClient.getUserIdsByTiers(audience.tiers);
+      resolvedUserIds = [...new Set([...resolvedUserIds, ...tierUserIds])];
+    }
+
+    const recipients = await this.users.findCampaignRecipients({
+      userIds: resolvedUserIds,
+      roles: audience.roles || []
+    });
     if (campaign.status === 'QUEUED') await this.campaigns.markProcessing(campaignId, recipients.length);
     let sentCount = 0;
     for (const user of recipients) {

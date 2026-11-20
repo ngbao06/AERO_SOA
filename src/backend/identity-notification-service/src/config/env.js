@@ -106,7 +106,7 @@ export const env = {
             FLIGHT_STATUS_CHANGED: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_STATUS_CHANGED || 'flight.status.changed',
             FLIGHT_DEPARTED: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_DEPARTED || 'flight.departed',
             FLIGHT_COMPLETED: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_COMPLETED || 'flight.completed',
-            FLIGHT_EVENTS_WILDCARD: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_WILDCARD || 'flight.*',
+            FLIGHT_EVENTS_WILDCARD: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_WILDCARD || 'flight.#',
             RETRY_5S: 'notification.retry.5s',
             RETRY_30S: 'notification.retry.30s',
             RETRY_120S: 'notification.retry.120s',
@@ -145,6 +145,7 @@ export const env = {
     // Internal service-to-service communication (Database-per-Service)
     INTERNAL: {
         BOOKING_SERVICE_URL: (process.env.BOOKING_SERVICE_URL || 'http://booking-seat-service:8082').replace(/\/+$/, ''),
+        LOYALTY_SERVICE_URL: (process.env.LOYALTY_SERVICE_URL || 'http://loyalty-voucher-service:8084').replace(/\/+$/, ''),
         SERVICE_SECRET: process.env.INTERNAL_SERVICE_SECRET || ''
     }
 };

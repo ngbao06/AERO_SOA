@@ -367,8 +367,8 @@ export class UserService {
       if (!allowedNextStates.includes(status)) {
         throw new AppError(
           `Invalid status transition from ${user.status} to ${status}`,
-          400,
-          'VALIDATION_ERROR'
+          409,
+          'INVALID_STATUS_TRANSITION'
         );
       }
     }

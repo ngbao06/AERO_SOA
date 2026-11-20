@@ -1,6 +1,31 @@
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+
+const REGULAR_FONT_CANDIDATES = [
+  process.env.ETICKET_FONT_REGULAR,
+  '/usr/share/fonts/ttf-dejavu/DejaVuSans.ttf',
+  '/usr/share/fonts/dejavu/DejaVuSans.ttf',
+  '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+  'C:\\Windows\\Fonts\\arial.ttf',
+  'C:\\Windows\\Fonts\\tahoma.ttf'
+].filter(Boolean);
+
+const BOLD_FONT_CANDIDATES = [
+  process.env.ETICKET_FONT_BOLD,
+  '/usr/share/fonts/ttf-dejavu/DejaVuSans-Bold.ttf',
+  '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf',
+  '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+  'C:\\Windows\\Fonts\\arialbd.ttf',
+  'C:\\Windows\\Fonts\\tahomabd.ttf'
+].filter(Boolean);
+
+export const resolveUnicodeFontPair = () => {
+  const regular = REGULAR_FONT_CANDIDATES.find((candidate) => existsSync(candidate)) || null;
+  const bold = BOLD_FONT_CANDIDATES.find((candidate) => existsSync(candidate)) || regular;
+  return { regular, bold };
+};
 
 const templateUrl = new URL('../../templates/e-ticket.html', import.meta.url);
 let templatePromise;
@@ -40,30 +65,40 @@ const renderPdf = async (event, qrImages, passengerName = null) => new Promise((
   document.on('error', reject);
   document.on('end', () => resolve(Buffer.concat(chunks)));
 
+  const { regular, bold } = resolveUnicodeFontPair();
+  let regularFont = 'Helvetica';
+  let boldFont = 'Helvetica-Bold';
+  if (regular) {
+    document.registerFont('AeroUnicode', regular);
+    document.registerFont('AeroUnicodeBold', bold || regular);
+    regularFont = 'AeroUnicode';
+    boldFont = 'AeroUnicodeBold';
+  }
+
   event.payload.tickets.forEach((ticket, index) => {
     document.addPage();
-    document.fontSize(24).fillColor('#155eef').text('AERO AIRLINES');
-    document.fontSize(16).fillColor('#0f172a').text('ELECTRONIC TICKET & ITINERARY');
+    document.font(boldFont).fontSize(24).fillColor('#155eef').text('AERO AIRLINES');
+    document.font(boldFont).fontSize(16).fillColor('#0f172a').text('VÉ ĐIỆN TỬ & XÁC NHẬN HÀNH TRÌNH (E-TICKET)');
     document.moveDown(0.75);
     document.fontSize(11).fillColor('#172033');
     if (passengerName) {
-      document.font('Helvetica-Bold').text('Passenger: ', { continued: true });
-      document.font('Helvetica').text(String(passengerName));
+      document.font(boldFont).text('Hành khách (Passenger): ', { continued: true });
+      document.font(regularFont).text(String(passengerName));
     }
-    document.font('Helvetica-Bold').text('Booking ID: ', { continued: true });
-    document.font('Helvetica').text(event.payload.bookingId);
-    document.font('Helvetica-Bold').text('Payment ID: ', { continued: true });
-    document.font('Helvetica').text(event.payload.paymentId);
-    document.font('Helvetica-Bold').text('Issued at: ', { continued: true });
-    document.font('Helvetica').text(formatIssuedAt(event.occurredAt));
+    document.font(boldFont).text('Mã đặt chỗ (Booking ID): ', { continued: true });
+    document.font(regularFont).text(event.payload.bookingId);
+    document.font(boldFont).text('Mã thanh toán (Payment ID): ', { continued: true });
+    document.font(regularFont).text(event.payload.paymentId);
+    document.font(boldFont).text('Ngày phát hành (Issued at): ', { continued: true });
+    document.font(regularFont).text(formatIssuedAt(event.occurredAt));
     for (const [label, value] of ticketLines(event, ticket)) {
-      document.font('Helvetica-Bold').text(`${label}: `, { continued: true });
-      document.font('Helvetica').text(String(value));
+      document.font(boldFont).text(`${label}: `, { continued: true });
+      document.font(regularFont).text(String(value));
     }
     document.moveDown();
     document.image(qrImages[index], { fit: [180, 180], align: 'center' });
     document.moveDown(0.5);
-    document.fontSize(9).fillColor('#586174').text('Present this QR code when requested at check-in / boarding gate.', { align: 'center' });
+    document.font(regularFont).fontSize(9).fillColor('#586174').text('Vui lòng xuất trình mã QR này khi làm thủ tục tại quầy hoặc cửa khởi hành.', { align: 'center' });
   });
   document.end();
 });

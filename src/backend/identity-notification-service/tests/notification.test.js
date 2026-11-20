@@ -149,11 +149,14 @@ async function runNotificationTestSuite() {
     assert(
       resGetP1.status === 200 &&
         resGetP1.body.success === true &&
-        Array.isArray(resGetP1.body.data.notifications) &&
-        resGetP1.body.data.notifications.length === 2 &&
-        resGetP1.body.data.pagination.total === 2 &&
-        resGetP1.body.data.notifications.every((n) => n.id === log1Id || n.id === log2Id),
-      'GET /notifications returns only caller notifications with pagination',
+        Array.isArray(resGetP1.body.data.items) &&
+        resGetP1.body.data.items.length === 2 &&
+        resGetP1.body.data.totalItems === 2 &&
+        resGetP1.body.data.page === 1 &&
+        resGetP1.body.data.pageSize === 20 &&
+        resGetP1.body.data.totalPages === 1 &&
+        resGetP1.body.data.items.every((n) => n.id === log1Id || n.id === log2Id),
+      'GET /notifications returns only caller notifications with normalized pagination',
       resGetP1
     );
 
@@ -163,9 +166,9 @@ async function runNotificationTestSuite() {
       .set('Authorization', `Bearer ${p1Token}`);
     assert(
       resGetP1EmailOnly.status === 200 &&
-        resGetP1EmailOnly.body.data.notifications.length === 1 &&
-        resGetP1EmailOnly.body.data.notifications[0].channel === 'EMAIL' &&
-        resGetP1EmailOnly.body.data.notifications[0].id === log1Id,
+        resGetP1EmailOnly.body.data.items.length === 1 &&
+        resGetP1EmailOnly.body.data.items[0].channel === 'EMAIL' &&
+        resGetP1EmailOnly.body.data.items[0].id === log1Id,
       'GET /notifications?channel=EMAIL correctly filters by channel',
       resGetP1EmailOnly
     );
@@ -176,8 +179,8 @@ async function runNotificationTestSuite() {
       .set('Authorization', `Bearer ${p2Token}`);
     assert(
       resGetP2.status === 200 &&
-        resGetP2.body.data.notifications.length === 1 &&
-        resGetP2.body.data.notifications[0].id === log3Id,
+        resGetP2.body.data.items.length === 1 &&
+        resGetP2.body.data.items[0].id === log3Id,
       'GET /notifications separates user data isolated per account',
       resGetP2
     );
@@ -267,13 +270,29 @@ async function runNotificationTestSuite() {
       resCreateCampaignInvalid
     );
 
-    // 3.3 Admin tạo chiến dịch thành công -> 201 CREATED kèm campaignId và status SCHEDULED
-    const resCreateCampaignSuccess = await request(app)
+    // 3.3 Admin gửi kênh SMS/PUSH chưa hỗ trợ -> 400 VALIDATION_ERROR
+    const resCreateCampaignUnsupported = await request(app)
       .post('/api/v1/notifications/campaigns')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         template: 'YEAR_END_HOLIDAY_2026',
         channels: ['EMAIL', 'SMS'],
+        audience: { tiers: ['GOLD'] }
+      });
+    assert(
+      resCreateCampaignUnsupported.status === 400 &&
+        resCreateCampaignUnsupported.body.error?.code === 'VALIDATION_ERROR',
+      'POST /campaigns rejects unsupported SMS/PUSH channels with 400 VALIDATION_ERROR',
+      resCreateCampaignUnsupported
+    );
+
+    // 3.4 Admin tạo chiến dịch EMAIL thành công -> 201 CREATED kèm campaignId và status SCHEDULED
+    const resCreateCampaignSuccess = await request(app)
+      .post('/api/v1/notifications/campaigns')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        template: 'YEAR_END_HOLIDAY_2026',
+        channels: ['EMAIL'],
         audience: {
           tiers: ['GOLD', 'DIAMOND']
         },
@@ -284,10 +303,23 @@ async function runNotificationTestSuite() {
         resCreateCampaignSuccess.body.data.campaignId &&
         resCreateCampaignSuccess.body.data.status === 'SCHEDULED' &&
         resCreateCampaignSuccess.body.data.scheduledAt === '2026-12-20T08:00:00Z',
-      'POST /campaigns creates campaign with 201 CREATED and status SCHEDULED',
+      'POST /campaigns creates EMAIL campaign with 201 CREATED and status SCHEDULED',
       resCreateCampaignSuccess
     );
     const createdCampaignId = resCreateCampaignSuccess.body.data.campaignId;
+
+    // 3.5 Admin lấy danh sách campaigns có phân trang -> 200 OK
+    const resListCampaigns = await request(app)
+      .get('/api/v1/notifications/campaigns?page=1&pageSize=10')
+      .set('Authorization', `Bearer ${adminToken}`);
+    assert(
+      resListCampaigns.status === 200 &&
+        Array.isArray(resListCampaigns.body.data.items) &&
+        resListCampaigns.body.data.items.some((c) => c.campaignId === createdCampaignId) &&
+        resListCampaigns.body.data.totalItems >= 1,
+      'GET /notifications/campaigns returns paginated campaigns for Admin',
+      resListCampaigns
+    );
 
     // =========================================================================
     // SECTION 4: POST /api/v1/notifications/campaigns/:campaignId/send (Gửi chiến dịch)

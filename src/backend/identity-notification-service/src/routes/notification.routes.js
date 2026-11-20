@@ -7,6 +7,7 @@ import {
   createCampaignSchema,
   sendCampaignSchema,
   notificationQuerySchema,
+  campaignListQuerySchema,
   notificationIdParamSchema,
   campaignIdParamSchema
 } from '../dto/request/notification.request.js';
@@ -19,6 +20,19 @@ const router = Router();
  * @access  Protected (Bearer token)
  */
 router.get('/', authenticate, validate(notificationQuerySchema, 'query'), notificationController.getNotifications);
+
+/**
+ * @route   GET /api/v1/notifications/campaigns
+ * @desc    Admin: Lấy danh sách chiến dịch có phân trang
+ * @access  Admin only
+ */
+router.get(
+  '/campaigns',
+  authenticate,
+  requireAdmin,
+  validate(campaignListQuerySchema, 'query'),
+  notificationController.listCampaigns
+);
 
 /**
  * @route   GET /api/v1/notifications/:notificationId

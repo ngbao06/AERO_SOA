@@ -8,7 +8,7 @@ RUN --mount=type=cache,target=/root/.npm \
 
 FROM node:22-alpine AS runtime
 
-RUN apk add --no-cache openssl su-exec
+RUN apk add --no-cache openssl su-exec font-dejavu
 
 ENV NODE_ENV=production \
     IDENTITY_PORT=8085

@@ -201,7 +201,7 @@ async function runTests() {
   // 6. Notification Routes (/api/v1/notifications)
   // GET /notifications
   const resGetNotifs = await request(app).get('/api/v1/notifications?page=1&limit=5').set('Authorization', `Bearer ${passengerToken}`);
-  assert(resGetNotifs.status === 200 && Array.isArray(resGetNotifs.body.data.notifications), 'GET /api/v1/notifications returns 200 with list', resGetNotifs);
+  assert(resGetNotifs.status === 200 && Array.isArray(resGetNotifs.body.data.items), 'GET /api/v1/notifications returns 200 with list', resGetNotifs);
 
   // GET /notifications/:notificationId (Passenger - without providerResponse)
   const notifId = crypto.randomUUID();
@@ -226,7 +226,7 @@ async function runTests() {
     .set('Authorization', `Bearer ${adminToken}`)
     .send({
       template: 'YEAR_END_2026',
-      channels: ['EMAIL', 'SMS'],
+      channels: ['EMAIL'],
       audience: { tiers: ['DIAMOND'] }
     });
   assert(resCreateCampaign.status === 201 && resCreateCampaign.body.data.status === 'SCHEDULED', 'POST /api/v1/notifications/campaigns (Admin) returns 201', resCreateCampaign);

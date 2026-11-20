@@ -73,6 +73,21 @@ export class NotificationService {
     };
   }
 
+  async listCampaigns({ page = 1, limit = 20, pageSize, status } = {}) {
+    const effectiveLimit = Number(pageSize || limit);
+    const result = await this.campaignRepository.findAll({
+      page: Number(page),
+      limit: effectiveLimit,
+      status
+    });
+    return {
+      campaigns: result.rows,
+      total: result.count,
+      page: Number(page),
+      limit: effectiveLimit
+    };
+  }
+
   /**
    * Admin: Tạo chiến dịch thông báo cá nhân hóa
    * @param {Object} campaignPayload

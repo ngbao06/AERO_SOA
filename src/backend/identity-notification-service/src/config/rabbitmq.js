@@ -46,7 +46,6 @@ export const assertNotificationTopology = async (targetChannel) => {
   ]) {
     await targetChannel.bindQueue(queueName, EVENTS, routingKey);
   }
-  await targetChannel.unbindQueue(queueName, EVENTS, 'flight.status.changed');
 
   for (const stage of NOTIFICATION_RETRY_STAGES) {
     const retryQueue = env.RABBITMQ.QUEUES[stage.queueKey];
