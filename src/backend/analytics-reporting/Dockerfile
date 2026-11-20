@@ -51,6 +51,7 @@ FROM runtime AS test
 USER root
 COPY --from=test-builder /opt/venv /opt/venv
 USER 10001:10001
+COPY --chown=10001:10001 pytest.ini ./pytest.ini
 COPY --chown=10001:10001 tests ./tests
 CMD ["python", "-m", "pytest", "-p", "no:cacheprovider", "tests"]
 

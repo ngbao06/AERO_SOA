@@ -173,10 +173,22 @@ class BookingCreatedPayload(EventPayload):
     expiresAt: AwareDatetime
 
 
+class BookingCancelledPayload(EventPayload):
+    bookingId: UUID
+    flightId: Optional[UUID] = None
+    reason: Optional[str] = None
+
+
+class BookingExpiredPayload(EventPayload):
+    bookingId: UUID
+    flightId: Optional[UUID] = None
+    reason: Optional[str] = None
+
+
 class FlightStatusChangedPayload(EventPayload):
     flightId: UUID
     oldStatus: str
-    newStatus: Literal["SCHEDULED", "DELAYED", "BOARDING", "DEPARTED", "CANCELLED"]
+    newStatus: Literal["SCHEDULED", "DELAYED", "BOARDING", "DEPARTED", "COMPLETED", "CANCELLED"]
     estimatedDepartureTime: Optional[AwareDatetime] = None
     reason: Optional[str] = None
 

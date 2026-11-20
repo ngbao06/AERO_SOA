@@ -166,6 +166,8 @@ class ReportRepository:
         event_type = "PaymentRefunded" if envelope.eventType == "RefundCompleted" else envelope.eventType
         logical_fields = {
             "BookingCreated": "bookingId",
+            "BookingCancelled": "bookingId",
+            "BookingExpired": "bookingId",
             "PaymentCompleted": "paymentId",
             "PaymentRefunded": "paymentId",
             "TicketIssued": "bookingId",
@@ -223,7 +225,9 @@ class ReportRepository:
 
     async def wake_booking_events(self, booking_id):
         await self.db["processed_events"].update_many({
-            "event_type": "TicketIssued", "booking_id": booking_id, "state": "pending",
+            "event_type": {"$in": ["TicketIssued", "BookingCancelled", "BookingExpired", "PaymentRefunded"]},
+            "booking_id": booking_id,
+            "state": "pending",
         }, {"$unset": {"next_attempt_at": ""}})
         await self.db["processed_events"].update_many({
             "event_type": {"$in": ["PaymentCompleted", "PaymentRefunded"]}, "booking_id": booking_id, "route_state": {"$ne": "done"},
@@ -312,6 +316,13 @@ class ReportRepository:
         rows = await self.db["processed_events"].aggregate([
             {"$match": {"event_type": "BookingCreated", "flight_id": flight_id}},
             {"$lookup": {"from": "processed_events", "let": {"booking": "$booking_id"}, "pipeline": [
+                {"$match": {
+                    "event_type": {"$in": ["PaymentRefunded", "BookingCancelled", "BookingExpired"]},
+                    "$expr": {"$eq": ["$booking_id", "$$booking"]},
+                }},
+            ], "as": "reversals"}},
+            {"$match": {"reversals": {"$size": 0}}},
+            {"$lookup": {"from": "processed_events", "let": {"booking": "$booking_id"}, "pipeline": [
                 {"$match": {"event_type": "TicketIssued", "$expr": {"$eq": ["$booking_id", "$$booking"]}}},
             ], "as": "issued"}},
             {"$unwind": "$issued"}, {"$unwind": "$issued.payload.tickets"},
@@ -323,8 +334,9 @@ class ReportRepository:
         status = baseline["status"]
         if latest:
             status = "COMPLETED" if latest["event_type"] == "FlightCompleted" else latest["payload"]["newStatus"]
+        sold_seats = max(0, baseline["baseline_sold_seats"] + (rows[0]["sold"] if rows else 0))
         await col.update_one({"flight_id": flight_id, "projection_version": {"$lt": version}}, {"$set": {
-            "sold_seats": baseline["baseline_sold_seats"] + (rows[0]["sold"] if rows else 0),
+            "sold_seats": sold_seats,
             "status": status, "projection_version": version, "updated_at": datetime.now(timezone.utc),
         }})
 

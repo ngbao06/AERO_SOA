@@ -7,7 +7,8 @@ from pymongo.errors import PyMongoError
 from app.messaging.connection import rabbitmq
 from app.schemas.envelope import EventEnvelope
 from app.schemas.report import (
-    BookingCreatedPayload, FlightCompletedPayload, FlightDepartedPayload,
+    BookingCancelledPayload, BookingCreatedPayload, BookingExpiredPayload,
+    FlightCompletedPayload, FlightDepartedPayload,
     FlightStatusChangedPayload, PaymentCompletedPayload, PaymentRefundedPayload,
     TicketIssuedPayload, RebuildSnapshotRequest,
 )
@@ -18,6 +19,8 @@ logger = logging.getLogger(__name__)
 
 EVENTS = {
     "BookingCreated": (("booking.created",), BookingCreatedPayload),
+    "BookingCancelled": (("booking.cancelled",), BookingCancelledPayload),
+    "BookingExpired": (("booking.expired",), BookingExpiredPayload),
     "PaymentCompleted": (("payment.completed",), PaymentCompletedPayload),
     "PaymentRefunded": (("payment.refunded",), PaymentRefundedPayload),
     "RefundCompleted": (("payment.refunded", "refund.completed"), PaymentRefundedPayload),

@@ -15,6 +15,8 @@ import httpx
 import pytest
 import pytest_asyncio
 
+pytestmark = pytest.mark.integration
+
 from app.core import database
 from app.core.config import settings
 from app.main import app

@@ -11,7 +11,7 @@ import uuid
 from pymongo.errors import PyMongoError
 
 from app.core.config import settings
-from app.core.database import connect_to_mongo, close_mongo_connection
+from app.core.database import connect_to_mongo, close_mongo_connection, get_database
 from app.messaging.connection import rabbitmq
 from app.messaging.consumer import start_consumer
 from app.api.v1 import reports
@@ -130,5 +130,43 @@ async def health_check(request: Request):
     return success_response(
         data={"status": "UP", "service": settings.PROJECT_NAME},
         message="Analytics & Reporting Service is healthy",
+        request_id=request_id,
+    )
+
+
+@app.get("/ready")
+async def readiness_check(request: Request):
+    request_id = getattr(request.state, "request_id", None) or request.headers.get("x-request-id") or str(uuid.uuid4())
+    checks = {"mongo": "DOWN", "rabbitmq": "DOWN"}
+    try:
+        db = get_database()
+        if db is not None:
+            await db.command("ping")
+            checks["mongo"] = "UP"
+    except Exception:
+        checks["mongo"] = "DOWN"
+
+    if (
+        getattr(rabbitmq, "connection", None) is not None
+        and not getattr(rabbitmq.connection, "is_closed", False)
+        and getattr(rabbitmq, "channel", None) is not None
+    ):
+        checks["rabbitmq"] = "UP"
+
+    if not all(val == "UP" for val in checks.values()):
+        return JSONResponse(
+            status_code=503,
+            content={
+                "success": False,
+                "message": "Analytics & Reporting Service is not ready",
+                "data": {"status": "DOWN", "checks": checks},
+                "error": {"code": "SERVICE_UNAVAILABLE", "details": []},
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "requestId": request_id,
+            },
+        )
+    return success_response(
+        data={"status": "READY", "service": settings.PROJECT_NAME, "checks": checks},
+        message="Analytics & Reporting Service is ready",
         request_id=request_id,
     )
