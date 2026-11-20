@@ -15,6 +15,7 @@ use App\Services\Security\SensitiveDataMasker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Monolog\Level;
@@ -200,36 +201,55 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
 
     public function test_webhook_transaction_audit_log_redacts_sensitive_gateway_and_customer_fields_in_database(): void
     {
+        $secret = 'whsec_test_audit_mask_' . Str::random(12);
+        config([
+            'payment.stripe.webhook_secret' => $secret,
+            'payment.stripe.currency' => 'vnd',
+        ]);
+
         $bookingId = (string) Str::uuid();
         $payment = Payment::create([
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_audit_mask_' . Str::random(16),
             'amount' => '1500000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(10),
         ]);
 
-        $secret = (string) config('payment.bank_transfer.webhook_secret', 'bank_transfer_secret_key_2026');
-        $txnRef = 'BT_TX_MASK_' . Str::random(8);
-        $signature = hash_hmac('sha256', "{$txnRef}|1500000.00", $secret);
-
-        $payload = [
-            'paymentId' => (string) $payment->id,
-            'status' => 'SUCCESS',
-            'amount' => '1500000.00',
-            'transactionReference' => $txnRef,
-            'signature' => $signature,
+        $txnRef = 'pi_mask_' . Str::random(8);
+        $event = [
+            'id' => 'evt_mask_' . Str::random(8),
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_test_mask',
+                    'payment_intent' => $txnRef,
+                    'payment_status' => 'paid',
+                    'currency' => 'vnd',
+                    'amount_total' => 1500000,
+                    'metadata' => ['payment_id' => (string) $payment->id],
+                ],
+            ],
+            'signature' => 'secret_hmac_sig',
             'cardNumber' => '9704198526191432198',
             'accountNumber' => '19034567890011',
             'email' => 'khachhang@vietjet.com',
             'phone' => '0912345678',
             'identityDocument' => '001095009988',
         ];
+        $rawBody = json_encode($event, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $ts = time();
+        $sig = hash_hmac('sha256', "{$ts}.{$rawBody}", $secret);
+
+        $payload = array_merge($event, [
+            '_rawBody' => $rawBody,
+            '_stripeSignature' => "t={$ts},v1={$sig}",
+        ]);
 
         /** @var PaymentService $paymentService */
         $paymentService = app(PaymentService::class);
-        $result = $paymentService->processWebhook('bank_transfer', $payload);
+        $result = $paymentService->processWebhook('stripe', $payload);
 
         $this->assertTrue($result['isSuccess']);
 
@@ -240,7 +260,7 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
 
         $this->assertNotNull($tx);
         $this->assertEquals('[REDACTED]', $tx->raw_response['signature']);
-        $this->assertNotEquals($signature, $tx->raw_response['signature']);
+        $this->assertNotEquals($sig, $tx->raw_response['signature']);
         $this->assertEquals('9704***********2198', $tx->raw_response['cardNumber']);
         $this->assertEquals('1903******0011', $tx->raw_response['accountNumber']);
         $this->assertEquals('kh***g@vietjet.com', $tx->raw_response['email']);
@@ -268,7 +288,7 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
             'payload' => [
                 'bookingId' => $bookingId,
                 'amountSnapshot' => '1450000.00',
-                'method' => 'VNPAY',
+                'method' => 'STRIPE',
                 'idempotencyKey' => 'idem_worker_recover_' . Str::random(16),
                 'expiresAt' => now()->addMinutes(15)->toIso8601ZuluString(),
             ],
@@ -304,31 +324,54 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
 
     public function test_edge_case_duplicate_webhook_storm_and_aero_clients_jwt_audience(): void
     {
+        $secret = 'whsec_test_storm_' . Str::random(12);
+        config([
+            'payment.stripe.webhook_secret' => $secret,
+            'payment.stripe.currency' => 'vnd',
+        ]);
+
         $bookingId = (string) Str::uuid();
         $payment = Payment::create([
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_storm_' . Str::random(16),
             'amount' => '1800000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(10),
         ]);
 
-        $secret = (string) config('payment.bank_transfer.webhook_secret', 'bank_transfer_secret_key_2026');
-        $txnRef = 'BT_TX_STORM_' . Str::random(8);
-        $signature = hash_hmac('sha256', "{$txnRef}|1800000.00", $secret);
-
-        $payload = [
-            'paymentId' => (string) $payment->id,
-            'status' => 'SUCCESS',
-            'amount' => '1800000.00',
-            'transactionReference' => $txnRef,
-            'signature' => $signature,
-        ];
+        $txnRef = 'pi_storm_' . Str::random(8);
+        $rawBody = json_encode([
+            'id' => 'evt_storm_' . Str::random(8),
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_test_storm',
+                    'payment_intent' => $txnRef,
+                    'payment_status' => 'paid',
+                    'currency' => 'vnd',
+                    'amount_total' => 1800000,
+                    'metadata' => ['payment_id' => (string) $payment->id],
+                ],
+            ],
+        ], JSON_UNESCAPED_SLASHES);
+        $ts = time();
+        $sig = hash_hmac('sha256', "{$ts}.{$rawBody}", $secret);
 
         // Fire 5 consecutive identical webhooks (simulating gateway retry storm)
         for ($i = 0; $i < 5; $i++) {
-            $res = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload);
+            $res = $this->call(
+                'POST',
+                '/api/v1/payments/stripe-webhook',
+                [],
+                [],
+                [],
+                [
+                    'CONTENT_TYPE' => 'application/json',
+                    'HTTP_STRIPE_SIGNATURE' => "t={$ts},v1={$sig}",
+                ],
+                $rawBody
+            );
             $res->assertStatus(200);
         }
 
@@ -355,6 +398,14 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
         ])), '+/', '-_'), '=');
         $sig = rtrim(strtr(base64_encode(hash_hmac('sha256', "{$header}.{$claims}", $jwtSecret, true)), '+/', '-_'), '=');
         $token = "{$header}.{$claims}.{$sig}";
+
+        Http::fake(['*/api/v1/auth/verify' => Http::response([
+            'success' => true,
+            'data' => [
+                'userId' => '11111111-1111-1111-1111-111111111111',
+                'roles' => ['ADMIN'],
+            ],
+        ], 200)]);
 
         $statusResponse = $this->withHeaders([
             'Authorization' => "Bearer {$token}",

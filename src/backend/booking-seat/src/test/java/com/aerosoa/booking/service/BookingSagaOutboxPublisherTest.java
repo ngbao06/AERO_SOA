@@ -180,7 +180,7 @@ class BookingSagaOutboxPublisherTest {
                 {"commandId":"%s","sagaId":"%s","eventType":"InitiatePaymentCommand",
                  "eventVersion":1,"occurredAt":"2026-10-21T00:00:00Z","producer":"booking-seat-service",
                  "correlationId":"%s","causationId":"%s",
-                 "payload":{"bookingId":"%s","amountSnapshot":"100.00","method":"BANK_TRANSFER",
+                 "payload":{"bookingId":"%s","amountSnapshot":"100.00","method":"MOMO",
                  "idempotencyKey":"booking-saga-%s","expiresAt":"2026-10-21T00:15:00Z"}}
                 """.formatted(messageId, sagaId, sagaId, sagaId, UUID.randomUUID(), sagaId);
     }

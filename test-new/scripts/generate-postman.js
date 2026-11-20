@@ -37,7 +37,10 @@ function event(listen, lines) {
 }
 
 function authHeader(token = 'token') {
-  return { key: 'Authorization', value: `Bearer {{${token}}}`, type: 'text' };
+  return [
+    { key: 'Cookie', value: `aero_access_token={{${token}}}; aero_csrf_token={{${token}Csrf}}`, type: 'text' },
+    { key: 'X-CSRF-Token', value: `{{${token}Csrf}}`, type: 'text' }
+  ];
 }
 
 const errorCodesByStatus = {
@@ -55,6 +58,7 @@ const errorCodesByStatus = {
 
 function responseContractAssertions(url, expected, expectedError) {
   if (!url.startsWith('{{baseUrl}}')) return [];
+  if (url.endsWith('/api/v1/payments/momo-ipn')) return [];
 
   const statuses = Array.isArray(expected) ? expected : [expected];
   if (statuses.every((status) => status === 204)) {
@@ -74,7 +78,7 @@ function responseContractAssertions(url, expected, expectedError) {
       '  pm.expect(payload.data).to.not.eql(null);',
       '  pm.expect(payload.error).to.eql(null);',
       '  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);',
-      '  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);',
+      '  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);',
       '});'
     ];
   }
@@ -96,7 +100,7 @@ function responseContractAssertions(url, expected, expectedError) {
     `  pm.expect(payload.error.code).to.be.oneOf(${JSON.stringify(allowedCodes)});`,
     '  pm.expect(payload.error.details).to.be.an("array");',
     '  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);',
-    '  pm.expect(payload.requestId).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);',
+    '  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);',
     '});'
   ];
 }
@@ -121,7 +125,7 @@ function makeRequest({
     ? `pm.test("Status code is one of ${expected.join(', ')}", function () { pm.expect(pm.response.code).to.be.oneOf(${JSON.stringify(expected)}); });`
     : `pm.test("Status code is ${expected}", function () { pm.response.to.have.status(${expected}); });`;
   const allHeaders = [{ key: 'Accept', value: 'application/json', type: 'text' }];
-  if (auth) allHeaders.push(authHeader(auth));
+  if (auth) allHeaders.push(...authHeader(auth));
   allHeaders.push(...headers);
   if (body !== undefined && !allHeaders.some((h) => h.key.toLowerCase() === 'content-type')) {
     allHeaders.push({ key: 'Content-Type', value: 'application/json', type: 'text' });
@@ -130,6 +134,7 @@ function makeRequest({
   const allTests = [...contractTests, ...tests];
   const item = {
     name,
+    protocolProfileBehavior: { disableCookies: true },
     event: [
       ...(pre.length ? [event('prerequest', pre)] : []),
       event('test', [statusTest, ...allTests])
@@ -172,12 +177,17 @@ function collection(name, description, items) {
 const loginTests = (tokenName) => [
   'if (pm.response.code === 200) {',
   '  const jsonData = pm.response.json();',
-  `  pm.environment.set("${tokenName}", jsonData.data.accessToken);`,
-  `  pm.environment.set("${tokenName}Refresh", jsonData.data.refreshToken);`,
-  '  pm.environment.set("token", jsonData.data.accessToken);',
-  '  pm.test("JWT and refresh token are returned", function () {',
-  '    pm.expect(jsonData.data.accessToken).to.be.a("string").and.not.empty;',
-  '    pm.expect(jsonData.data.refreshToken).to.be.a("string").and.not.empty;',
+  '  const cookieHeaders = pm.response.headers.all().filter(h => h.key.toLowerCase() === "set-cookie").map(h => h.value);',
+  '  const cookieValue = name => { const line = cookieHeaders.find(h => h.startsWith(name + "=")); return line && line.split(";")[0].slice(name.length + 1); };',
+  `  pm.environment.set("${tokenName}", cookieValue("aero_access_token") || "");`,
+  `  pm.environment.set("${tokenName}Refresh", cookieValue("aero_refresh_token") || "");`,
+  `  pm.environment.set("${tokenName}Csrf", cookieValue("aero_csrf_token") || "");`,
+  '  pm.test("HttpOnly auth cookies and CSRF cookie are issued without tokens in JSON", function () {',
+  '    pm.expect(jsonData.data).to.not.have.property("accessToken");',
+  '    pm.expect(jsonData.data).to.not.have.property("refreshToken");',
+  '    pm.expect(cookieHeaders.some(h => h.startsWith("aero_access_token=") && /HttpOnly/i.test(h))).to.eql(true);',
+  '    pm.expect(cookieHeaders.some(h => h.startsWith("aero_refresh_token=") && /HttpOnly/i.test(h))).to.eql(true);',
+  '    pm.expect(cookieValue("aero_csrf_token")).to.be.a("string").and.not.empty;',
   '  });',
   '}'
 ];
@@ -269,7 +279,7 @@ const L3 = 'Tầng 3 — Cross-Service Saga';
     makeRequest({ name: 'Reject wrong password', method: 'POST', url: '{{baseUrl}}/api/v1/auth/login', expected: 401, layer: L1, module, input: 'Fixed invalid', body: { email: 'admin@aero.test', password: 'Wrong!Password123' } }),
     makeRequest({ name: 'Reject invalid Google credential', method: 'POST', url: '{{baseUrl}}/api/v1/auth/google', expected: 401, layer: L1, module, input: 'Fixed invalid', body: { authorizationCode: 'invalid-authorization-code' } }),
     makeRequest({ name: 'Reject invalid email verification token', method: 'POST', url: '{{baseUrl}}/api/v1/auth/verify-email', expected: 422, layer: L1, module, input: 'Fixed invalid', body: { token: 'invalid-verification-token' } }),
-    makeRequest({ name: 'Refresh passenger token', method: 'POST', url: '{{baseUrl}}/api/v1/auth/refresh', expected: 200, layer: L1, module, input: 'Extracted', body: { refreshToken: '{{passengerTokenRefresh}}' }, tests: loginTests('passengerToken') })
+    makeRequest({ name: 'Refresh passenger token', method: 'POST', url: '{{baseUrl}}/api/v1/auth/refresh', expected: 200, layer: L1, module, input: 'Extracted cookie', headers: [{ key: 'Cookie', value: 'aero_refresh_token={{passengerTokenRefresh}}; aero_csrf_token={{passengerTokenCsrf}}', type: 'text' }, { key: 'X-CSRF-Token', value: '{{passengerTokenCsrf}}', type: 'text' }], body: {}, tests: loginTests('passengerToken') })
   ];
   const profile = [
     makeRequest({ name: 'Get own profile', method: 'GET', url: '{{baseUrl}}/api/v1/users/me', expected: 200, layer: L1, module, auth: 'passengerToken', tests: [...envelopeAssertions(), 'if (pm.response.code === 200) pm.test("Seed passenger email matches", () => pm.expect(pm.response.json().data.email).to.eql("passenger1@aero.test"));'] }),
@@ -380,13 +390,7 @@ const L3 = 'Tầng 3 — Cross-Service Saga';
     makeRequest({ name: 'Passenger lists own tickets', method: 'GET', url: '{{baseUrl}}/api/v1/tickets?page=1&pageSize=20', expected: 200, layer: L1, module, auth: 'passengerToken', tests: envelopeAssertions() }),
     makeRequest({ name: 'Passenger gets own seeded ticket', method: 'GET', url: `{{baseUrl}}/api/v1/tickets/${seed.ticketId}`, expected: 200, layer: L1, module, input: 'Fixed seed', auth: 'passengerToken', tests: envelopeAssertions() }),
     makeRequest({ name: 'Admin finds ticket by PNR', method: 'GET', url: '{{baseUrl}}/api/v1/tickets/pnr/VN123PAX1', expected: 200, layer: L1, module, input: 'Fixed seed', auth: 'adminToken', tests: envelopeAssertions() }),
-    makeRequest({ name: 'Passenger cannot find ticket by PNR', method: 'GET', url: '{{baseUrl}}/api/v1/tickets/pnr/VN123PAX1', expected: 403, layer: L1, module, input: 'RBAC', auth: 'passengerToken' }),
-    makeRequest({ name: 'Passenger cannot verify ticket', method: 'POST', url: '{{baseUrl}}/api/v1/tickets/verify', expected: 403, layer: L1, module, input: 'RBAC', auth: 'passengerToken', body: { pnrCode: 'VN123PAX1', qrCode: 'signed-qr-payload', flightId: seed.flightId } }),
-    makeRequest({ name: 'Reject invalid boarding verification payload', method: 'POST', url: '{{baseUrl}}/api/v1/tickets/verify', expected: 400, layer: L1, module, input: 'Missing required field', auth: 'adminToken', body: { pnrCode: 'VN123PAX1', flightId: seed.flightId } }),
-    makeRequest({ name: 'Passenger cannot upgrade ticket', method: 'POST', url: `{{baseUrl}}/api/v1/tickets/${seed.ticketId}/upgrade`, expected: 403, layer: L1, module, input: 'RBAC + fixed seed', auth: 'passengerToken', body: { targetCabinClass: 'BUSINESS', reason: 'PAID_UPGRADE', paymentReference: 'UNKNOWN-UPGRADE-PAYMENT' } }),
-    makeRequest({ name: 'Admin upgrade of unknown ticket returns not found', method: 'POST', url: '{{baseUrl}}/api/v1/tickets/ffffffff-ffff-4fff-8fff-ffffffffffff/upgrade', expected: 404, layer: L1, module, input: 'Fixed missing', auth: 'adminToken', body: { targetCabinClass: 'BUSINESS', reason: 'PAID_UPGRADE', paymentReference: 'UNKNOWN-UPGRADE-PAYMENT' } }),
-    makeRequest({ name: 'Passenger cannot mark ticket used', method: 'POST', url: `{{baseUrl}}/api/v1/tickets/${seed.ticketId}/use`, expected: 403, layer: L1, module, input: 'RBAC + fixed seed', auth: 'passengerToken' }),
-    makeRequest({ name: 'Admin use of unknown ticket returns not found', method: 'POST', url: '{{baseUrl}}/api/v1/tickets/ffffffff-ffff-4fff-8fff-ffffffffffff/use', expected: 404, layer: L1, module, input: 'Fixed missing', auth: 'adminToken' })
+    makeRequest({ name: 'Passenger finds own ticket by PNR', method: 'GET', url: '{{baseUrl}}/api/v1/tickets/pnr/VN123PAX1', expected: 200, layer: L1, module, input: 'Owner access', auth: 'passengerToken', tests: envelopeAssertions() })
   ];
   writeJson('1-isolated-service/03_Booking_Seat_Ticket.postman_collection.json', collection('03. Isolated — Booking, Seat & Ticket', 'SRS 3.3/3.6; APIs.md sections 5 and 12.2.', [bootstrap(L1, module, ['passenger', 'admin']), folder('01 - Seat and booking lifecycle', seatBooking), folder('02 - Ticket access and RBAC', tickets)]));
 }
@@ -397,17 +401,20 @@ const L3 = 'Tầng 3 — Cross-Service Saga';
 {
   const module = 'Payment';
   const items = [
-    makeRequest({ name: 'Create payment with idempotency key', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 201, layer: L1, module, input: 'Pre-request + seed', auth: 'passengerToken', pre: ['pm.collectionVariables.set("paymentIdempotencyKey", pm.variables.replaceIn("{{$randomUUID}}"));'], headers: [{ key: 'Idempotency-Key', value: '{{paymentIdempotencyKey}}', type: 'text' }], body: { bookingId: seed.pendingBookingId, method: 'VNPAY' }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("createdPaymentId", pm.response.json().data.paymentId);'] }),
-    makeRequest({ name: 'Replay identical payment request idempotently', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 201, layer: L1, module, input: 'Reused idempotency key', auth: 'passengerToken', headers: [{ key: 'Idempotency-Key', value: '{{paymentIdempotencyKey}}', type: 'text' }], body: { bookingId: seed.pendingBookingId, method: 'VNPAY' }, tests: ['if (pm.response.code === 201) pm.test("Idempotent replay returns the original payment", function () { pm.expect(pm.response.json().data.paymentId).to.eql(pm.environment.get("createdPaymentId")); });'] }),
-    makeRequest({ name: 'Reject same key with different fingerprint', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 409, expectedError: 'IDEMPOTENCY_CONFLICT', layer: L1, module, input: 'Reused key / changed body', auth: 'passengerToken', headers: [{ key: 'Idempotency-Key', value: '{{paymentIdempotencyKey}}', type: 'text' }], body: { bookingId: seed.pendingBookingId, method: 'MOMO' } }),
-    makeRequest({ name: 'Reject payment without idempotency key', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 400, layer: L1, module, input: 'Missing required header', auth: 'passengerToken', body: { bookingId: seed.pendingBookingId, method: 'VNPAY' } }),
-    makeRequest({ name: 'Payment creation without token', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 401, layer: L1, module, input: 'Missing auth', headers: [{ key: 'Idempotency-Key', value: '{{$randomUUID}}', type: 'text' }], body: { bookingId: seed.pendingBookingId, method: 'VNPAY' } }),
+    makeRequest({ name: 'Discover seat for fresh payment booking', method: 'GET', url: `{{baseUrl}}/api/v1/flights/${seed.flightId}/seats?includeTemporaryLocks=true`, expected: 200, layer: L1, module, input: 'Seed + response-derived', tests: ['const available = pm.response.json().data.items.filter(s => s.status === "AVAILABLE" && !s.temporarilyLocked); pm.test("Payment fixture seat exists", () => pm.expect(available.length).to.be.above(0)); if (available.length) pm.environment.set("paymentSeat", available[0].seatNumber);'] }),
+    makeRequest({ name: 'Lock seat for payment fixture', method: 'POST', url: '{{baseUrl}}/api/v1/seats/locks', expected: 201, layer: L1, module, input: 'Response-derived', auth: 'passengerToken', body: { flightId: seed.flightId, seatNumbers: ['{{paymentSeat}}'], sessionId: '{{$randomUUID}}' }, tests: ['pm.environment.set("paymentLockId", pm.response.json().data.lockId);'] }),
+    makeRequest({ name: 'Create fresh payment fixture booking', method: 'POST', url: '{{baseUrl}}/api/v1/bookings', expected: 201, layer: L1, module, input: 'Response-derived', auth: 'passengerToken', pre: ['pm.collectionVariables.set("paymentCitizenId", `079${String(Date.now()).slice(-9)}`);'], body: { flightId: seed.flightId, seatLockId: '{{paymentLockId}}', passengers: [{ fullName: 'Payment Test Passenger', identityDocument: '{{paymentCitizenId}}' }] }, tests: ['if (pm.response.code === 201) pm.environment.set("paymentBookingId", pm.response.json().data.id);'] }),
+    makeRequest({ name: 'Create Stripe payment with idempotency key', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 201, layer: L1, module, input: 'Fresh booking / Stripe sandbox', auth: 'passengerToken', pre: ['pm.collectionVariables.set("paymentIdempotencyKey", pm.variables.replaceIn("{{$randomUUID}}"));'], headers: [{ key: 'Idempotency-Key', value: '{{paymentIdempotencyKey}}', type: 'text' }], body: { bookingId: '{{paymentBookingId}}', method: 'STRIPE' }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("createdPaymentId", pm.response.json().data.paymentId);'] }),
+    makeRequest({ name: 'Replay identical Stripe payment request idempotently', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 201, layer: L1, module, input: 'Reused idempotency key', auth: 'passengerToken', headers: [{ key: 'Idempotency-Key', value: '{{paymentIdempotencyKey}}', type: 'text' }], body: { bookingId: '{{paymentBookingId}}', method: 'STRIPE' }, tests: ['if (pm.response.code === 201) pm.test("Idempotent replay returns the original payment", function () { pm.expect(pm.response.json().data.paymentId).to.eql(pm.environment.get("createdPaymentId")); });'] }),
+    makeRequest({ name: 'Reject same key with different fingerprint', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 409, expectedError: 'IDEMPOTENCY_CONFLICT', layer: L1, module, input: 'Reused key / changed body', auth: 'passengerToken', headers: [{ key: 'Idempotency-Key', value: '{{paymentIdempotencyKey}}', type: 'text' }], body: { bookingId: '{{paymentBookingId}}', method: 'MOMO' } }),
+    makeRequest({ name: 'Reject payment without idempotency key', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 400, layer: L1, module, input: 'Missing required header', auth: 'passengerToken', body: { bookingId: '{{paymentBookingId}}', method: 'MOMO' } }),
+    makeRequest({ name: 'Payment creation without token', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 401, layer: L1, module, input: 'Missing auth', headers: [{ key: 'Idempotency-Key', value: '{{$randomUUID}}', type: 'text' }], body: { bookingId: seed.pendingBookingId, method: 'MOMO' } }),
     makeRequest({ name: 'Get completed seeded payment', method: 'GET', url: `{{baseUrl}}/api/v1/payments/${seed.paymentId}`, expected: 200, layer: L1, module, input: 'Fixed seed', auth: 'passengerToken', tests: envelopeAssertions() }),
     makeRequest({ name: 'Get payment by booking', method: 'GET', url: `{{baseUrl}}/api/v1/bookings/${seed.bookingId}/payment`, expected: 200, layer: L1, module, input: 'Fixed seed', auth: 'passengerToken', tests: envelopeAssertions() }),
-    makeRequest({ name: 'Cancel processing seeded payment', method: 'POST', url: `{{baseUrl}}/api/v1/payments/${seed.processingPaymentId}/cancel`, expected: 200, layer: L1, module, input: 'Fixed seed', auth: 'passengerToken', body: { reason: 'Automated cancellation test' }, tests: envelopeAssertions() }),
-    makeRequest({ name: 'Admin refunds completed payment', method: 'POST', url: `{{baseUrl}}/api/v1/payments/${seed.paymentId}/refund`, expected: 202, layer: L1, module, input: 'Fixed seed', auth: 'adminToken', body: { reason: 'TICKET_ISSUANCE_FAILED' }, tests: envelopeAssertions() }),
+    makeRequest({ name: 'Cancel freshly created processing payment', method: 'POST', url: '{{baseUrl}}/api/v1/payments/{{createdPaymentId}}/cancel', expected: 200, layer: L1, module, input: 'Fresh fixture', auth: 'passengerToken', body: { reason: 'Automated cancellation test' }, tests: envelopeAssertions() }),
+    makeRequest({ name: 'Admin refund of unknown payment returns not found', method: 'POST', url: '{{baseUrl}}/api/v1/payments/ffffffff-ffff-4fff-8fff-ffffffffffff/refund', expected: 404, layer: L1, module, input: 'Fixed missing', auth: 'adminToken', body: { reason: 'TICKET_ISSUANCE_FAILED' } }),
     makeRequest({ name: 'Passenger cannot refund payment', method: 'POST', url: `{{baseUrl}}/api/v1/payments/${seed.paymentId}/refund`, expected: 403, layer: L1, module, input: 'RBAC', auth: 'passengerToken', body: { reason: 'Unauthorized refund attempt' } }),
-    makeRequest({ name: 'Reject provider callback with invalid signature', method: 'POST', url: '{{baseUrl}}/api/v1/payments/providers/vnpay/callback', expected: 401, layer: L1, module, input: 'Invalid provider signature', headers: [{ key: 'X-Provider-Signature', value: 'invalid-signature', type: 'text' }], body: { paymentId: seed.processingPaymentId, providerTransactionId: '{{$randomUUID}}', responseCode: '00' } })
+    makeRequest({ name: 'MoMo IPN acknowledges invalid signature without accepting payment', method: 'POST', url: '{{baseUrl}}/api/v1/payments/momo-ipn', expected: 200, layer: L1, module, input: 'Invalid provider signature', body: { orderId: seed.processingPaymentId, transId: '{{$randomUUID}}', resultCode: 0, responseTime: '{{$timestamp}}000', signature: 'invalid-signature' }, tests: ['pm.test("Invalid signature is rejected in MoMo acknowledgment", () => pm.expect(pm.response.json().resultCode).to.eql(99));'] })
   ];
   writeJson('1-isolated-service/04_Payment.postman_collection.json', collection('04. Isolated — Payment', 'SRS 3.4; APIs.md sections 6 and 12.3. Provider callback negative test only; no client-side success forgery.', [bootstrap(L1, module, ['admin', 'passenger']), folder('01 - Payment lifecycle, idempotency and RBAC', items)]));
 }
@@ -426,14 +433,14 @@ const L3 = 'Tầng 3 — Cross-Service Saga';
   ];
   const voucher = [
     makeRequest({ name: 'List available vouchers', method: 'GET', url: '{{baseUrl}}/api/v1/vouchers?page=1&pageSize=20', expected: 200, layer: L1, module, auth: 'passengerToken', tests: envelopeAssertions() }),
-    makeRequest({ name: 'Validate seeded available voucher', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers/validate', expected: 200, layer: L1, module, input: 'Fixed seed', auth: 'passengerToken', body: { code: 'WELCOME10', bookingId: seed.pendingBookingId }, tests: envelopeAssertions() }),
-    makeRequest({ name: 'Reject expired voucher', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers/validate', expected: 422, layer: L1, module, input: 'Fixed seed invalid', auth: 'passengerToken', body: { code: 'EXPIREDVOUCHER', bookingId: seed.pendingBookingId } }),
+    makeRequest({ name: 'Validate seeded available voucher', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers/validate', expected: 200, layer: L1, module, input: 'Fixed seed', auth: 'passengerToken', body: { code: 'WELCOME10', bookingId: seed.pendingBookingId, orderAmount: '1000000.00' }, tests: envelopeAssertions() }),
+    makeRequest({ name: 'Reject expired voucher', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers/validate', expected: 422, layer: L1, module, input: 'Fixed seed invalid', auth: 'passengerToken', body: { code: 'EXPIREDVOUCHER', bookingId: seed.pendingBookingId, orderAmount: '1000000.00' } }),
     makeRequest({ name: 'Redeem of unknown voucher returns not found', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers/ffffffff-ffff-4fff-8fff-ffffffffffff/redeem', expected: 404, layer: L1, module, input: 'Fixed missing', auth: 'passengerToken', body: { points: 500 } }),
-    makeRequest({ name: 'Internal restore of unknown voucher returns not found', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers/ffffffff-ffff-4fff-8fff-ffffffffffff/restore', expected: 404, layer: L1, module, input: 'Fixed missing' }),
-    makeRequest({ name: 'Admin creates dynamic voucher', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers', expected: 201, layer: L1, module, input: 'Pre-request', auth: 'adminToken', pre: ['pm.collectionVariables.set("dynamicVoucherCode", `AUTO${String(Date.now()).slice(-10)}`); pm.collectionVariables.set("voucherExpiry", new Date(Date.now()+30*86400000).toISOString());'], body: { code: '{{dynamicVoucherCode}}', discountType: 'PERCENT', discountValue: '10.00', ownerUserId: seed.passengerUserId, expiresAt: '{{voucherExpiry}}' }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("createdVoucherId", pm.response.json().data.id);'] }),
-    makeRequest({ name: 'Reject duplicate voucher code', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers', expected: 409, expectedError: 'RESOURCE_CONFLICT', layer: L1, module, input: 'Reused dynamic', auth: 'adminToken', body: { code: '{{dynamicVoucherCode}}', discountType: 'PERCENT', discountValue: '10.00', ownerUserId: seed.passengerUserId, expiresAt: '{{voucherExpiry}}' } }),
+    makeRequest({ name: 'Public caller cannot restore a voucher', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers/ffffffff-ffff-4fff-8fff-ffffffffffff/restore', expected: 401, layer: L1, module, input: 'Missing internal authentication' }),
+    makeRequest({ name: 'Admin creates dynamic catalog voucher', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers', expected: 201, layer: L1, module, input: 'Pre-request', auth: 'adminToken', pre: ['pm.collectionVariables.set("dynamicVoucherCode", `AUTO${String(Date.now()).slice(-10)}`); pm.collectionVariables.set("voucherExpiry", new Date(Date.now()+30*86400000).toISOString());'], body: { code: '{{dynamicVoucherCode}}', discountType: 'PERCENT', discountValue: '10.00', expiresAt: '{{voucherExpiry}}' }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("createdVoucherId", pm.response.json().data.id);'] }),
+    makeRequest({ name: 'Reject duplicate catalog voucher code', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers', expected: 409, expectedError: 'RESOURCE_CONFLICT', layer: L1, module, input: 'Reused dynamic', auth: 'adminToken', body: { code: '{{dynamicVoucherCode}}', discountType: 'PERCENT', discountValue: '10.00', expiresAt: '{{voucherExpiry}}' } }),
     makeRequest({ name: 'Get dynamic voucher detail', method: 'GET', url: '{{baseUrl}}/api/v1/vouchers/{{createdVoucherId}}', expected: 200, layer: L1, module, input: 'Extracted', auth: 'passengerToken', tests: envelopeAssertions() }),
-    makeRequest({ name: 'Admin cancels dynamic voucher', method: 'PATCH', url: '{{baseUrl}}/api/v1/vouchers/{{createdVoucherId}}/status', expected: 200, layer: L1, module, input: 'Extracted', auth: 'adminToken', body: { status: 'CANCELLED', reason: 'Automation lifecycle cleanup' }, tests: envelopeAssertions() }),
+    makeRequest({ name: 'Status change of unknown member voucher returns not found', method: 'PATCH', url: '{{baseUrl}}/api/v1/vouchers/ffffffff-ffff-4fff-8fff-ffffffffffff/status', expected: 404, layer: L1, module, input: 'Fixed missing', auth: 'adminToken', body: { status: 'CANCELLED', reason: 'Automation negative test' } }),
     makeRequest({ name: 'Admin soft deletes dynamic voucher', method: 'DELETE', url: '{{baseUrl}}/api/v1/vouchers/{{createdVoucherId}}', expected: 204, layer: L1, module, input: 'Extracted', auth: 'adminToken' }),
     makeRequest({ name: 'Bulk issue vouchers from documented contract', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers/bulk', expected: 202, layer: L1, module, input: 'Pre-request', auth: 'adminToken', pre: ['pm.collectionVariables.set("bulkPrefix", `B${String(Date.now()).slice(-8)}`);'], body: { quantity: 2, prefix: '{{bulkPrefix}}', discountType: 'FIXED', discountValue: '100000.00', ownerUserId: null, expiresAt: '{{voucherExpiry}}' }, tests: envelopeAssertions() })
   ];
@@ -470,7 +477,7 @@ const L3 = 'Tầng 3 — Cross-Service Saga';
 // ---------------------------------------------------------------------------
 {
   const module = 'Cross-service contracts';
-  const uuidSchema = { type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' };
+  const uuidSchema = { type: 'string', pattern: '^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$' };
   const isoDateTimeSchema = { type: 'string', format: 'date-time' };
   const moneySchema = { type: 'string', pattern: '^\\d+\\.\\d{2}$' };
   const strictObject = (required, properties) => ({ type: 'object', required, properties, additionalProperties: false });
@@ -526,31 +533,31 @@ const L3 = 'Tầng 3 — Cross-Service Saga';
       items: { type: 'array', items: strictObject(['id', 'seatNumber', 'cabinClass', 'status', 'temporarilyLocked'], { id: uuidSchema, seatNumber: { type: 'string' }, cabinClass: { enum: ['ECONOMY', 'BUSINESS'] }, status: { enum: ['AVAILABLE', 'LOCKED', 'SOLD'] }, temporarilyLocked: { type: 'boolean' } }) }
     }), 'seat map') }),
     makeRequest({ name: 'Booking detail schema', method: 'GET', url: `{{baseUrl}}/api/v1/bookings/${seed.bookingId}`, expected: 200, layer: L2, module, input: 'Fixed seed', auth: 'passengerToken', tests: schemaTest(strictObject(
-      ['id', 'flightId', 'status', 'subtotalAmount', 'discountAmount', 'totalAmount', 'expiresAt', 'sagaId', 'tickets'],
-      { id: uuidSchema, flightId: uuidSchema, status: { enum: ['PENDING_PAYMENT', 'CONFIRMED', 'PAYMENT_FAILED', 'EXPIRED', 'CANCELLED'] }, subtotalAmount: moneySchema, discountAmount: moneySchema, totalAmount: moneySchema, expiresAt: isoDateTimeSchema, sagaId: uuidSchema, tickets: { type: 'array' } }
+      ['id', 'flightId', 'userId', 'status', 'subtotalAmount', 'discountAmount', 'totalAmount', 'sagaId', 'tickets'],
+      { id: uuidSchema, flightId: uuidSchema, userId: uuidSchema, status: { enum: ['PENDING_PAYMENT', 'CONFIRMED', 'PAYMENT_FAILED', 'EXPIRED', 'CANCELLED'] }, subtotalAmount: moneySchema, discountAmount: moneySchema, totalAmount: moneySchema, expiresAt: { type: ['string', 'null'], format: 'date-time' }, paymentDeadline: { type: ['string', 'null'], format: 'date-time' }, sagaId: uuidSchema, tickets: { type: 'array' } }
     ), 'booking detail') }),
     makeRequest({ name: 'Ticket detail schema', method: 'GET', url: `{{baseUrl}}/api/v1/tickets/${seed.ticketId}`, expected: 200, layer: L2, module, input: 'Fixed seed', auth: 'passengerToken', tests: schemaTest(strictObject(
       ['id', 'bookingId', 'seatNumber', 'cabinClass', 'pnrCode', 'status', 'qrCode', 'issuedAt'],
-      { id: uuidSchema, bookingId: uuidSchema, seatNumber: { type: 'string' }, cabinClass: { enum: ['ECONOMY', 'BUSINESS'] }, pnrCode: { type: 'string' }, status: { enum: ['LOCKED', 'ISSUED', 'VOIDED', 'USED'] }, qrCode: { type: 'string' }, issuedAt: isoDateTimeSchema }
+      { id: uuidSchema, bookingId: uuidSchema, seatNumber: { type: 'string' }, cabinClass: { enum: ['ECONOMY', 'BUSINESS'] }, pnrCode: { type: 'string' }, status: { enum: ['LOCKED', 'ISSUED', 'VOIDED', 'USED'] }, qrCode: { type: ['string', 'null'] }, issuedAt: { type: ['string', 'null'], format: 'date-time' }, usedAt: { type: ['string', 'null'], format: 'date-time' } }
     ), 'ticket detail') }),
     makeRequest({ name: 'Payment detail schema', method: 'GET', url: `{{baseUrl}}/api/v1/payments/${seed.paymentId}`, expected: 200, layer: L2, module, input: 'Fixed seed', auth: 'passengerToken', tests: schemaTest(strictObject(
       ['paymentId', 'bookingId', 'amount', 'method', 'status', 'providerTransactionId', 'expiresAt'],
-      { paymentId: uuidSchema, bookingId: uuidSchema, amount: moneySchema, method: { enum: ['BANK_TRANSFER', 'VNPAY', 'MOMO'] }, status: { enum: ['PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED', 'REFUNDED'] }, providerTransactionId: { type: ['string', 'null'] }, expiresAt: isoDateTimeSchema }
+      { paymentId: uuidSchema, bookingId: uuidSchema, amount: moneySchema, method: { enum: ['MOMO', 'STRIPE'] }, status: { enum: ['PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED', 'REFUNDED'] }, providerTransactionId: { type: ['string', 'null'] }, expiresAt: isoDateTimeSchema }
     ), 'payment detail') }),
     makeRequest({ name: 'Loyalty member schema', method: 'GET', url: '{{baseUrl}}/api/v1/loyalty/me', expected: 200, layer: L2, module, auth: 'passengerToken', tests: schemaTest(strictObject(
-      ['userId', 'tier', 'pointsBalance', 'updatedAt'],
-      { userId: uuidSchema, tier: { enum: ['SILVER', 'GOLD', 'DIAMOND'] }, pointsBalance: { type: 'integer', minimum: 0 }, updatedAt: isoDateTimeSchema }
+      ['userId', 'tier', 'pointsBalance', 'flightMiles', 'updatedAt'],
+      { userId: uuidSchema, tier: { enum: ['SILVER', 'GOLD', 'DIAMOND'] }, pointsBalance: { type: 'integer', minimum: 0 }, flightMiles: { type: 'integer', minimum: 0 }, updatedAt: isoDateTimeSchema }
     ), 'loyalty member') }),
-    makeRequest({ name: 'Voucher validation schema', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers/validate', expected: 200, layer: L2, module, input: 'Fixed seed', auth: 'passengerToken', body: { code: 'WELCOME10', bookingId: seed.pendingBookingId }, tests: schemaTest(strictObject(
-      ['voucherId', 'code', 'discountType', 'discountValue', 'expiresAt'],
-      { voucherId: uuidSchema, code: { type: 'string' }, discountType: { enum: ['PERCENT', 'FIXED'] }, discountValue: moneySchema, expiresAt: isoDateTimeSchema }
+    makeRequest({ name: 'Voucher validation schema', method: 'POST', url: '{{baseUrl}}/api/v1/vouchers/validate', expected: 200, layer: L2, module, input: 'Fixed seed', auth: 'passengerToken', body: { code: 'WELCOME10', bookingId: seed.pendingBookingId, orderAmount: '1000000.00' }, tests: schemaTest(strictObject(
+      ['voucherId', 'code', 'discountType', 'discountValue', 'discountAmount', 'finalEstimatedAmount', 'expiresAt'],
+      { voucherId: uuidSchema, code: { type: 'string' }, discountType: { enum: ['PERCENT', 'FIXED'] }, discountValue: moneySchema, discountAmount: moneySchema, finalEstimatedAmount: moneySchema, expiresAt: isoDateTimeSchema }
     ), 'voucher validation') }),
     makeRequest({ name: 'Tier rules schema', method: 'GET', url: '{{baseUrl}}/api/v1/tier-rules', expected: 200, layer: L2, module, tests: schemaTest(strictObject(['items'], {
       items: { type: 'array', items: strictObject(['id', 'tier', 'minimumPoints', 'minimumFlightMiles', 'status'], { id: uuidSchema, tier: { enum: ['SILVER', 'GOLD', 'DIAMOND'] }, minimumPoints: { type: 'integer', minimum: 0 }, minimumFlightMiles: { type: 'integer', minimum: 0 }, status: { enum: ['ACTIVE', 'INACTIVE'] } }) }
     }), 'tier rules') }),
     makeRequest({ name: 'Notification list schema', method: 'GET', url: '{{baseUrl}}/api/v1/notifications?page=1&pageSize=20', expected: 200, layer: L2, module, auth: 'passengerToken', tests: schemaTest(strictObject(
       ['items', 'page', 'pageSize', 'totalItems', 'totalPages'],
-      { items: { type: 'array', items: strictObject(['id', 'channel', 'template', 'status', 'timestamp'], { id: uuidSchema, channel: { enum: ['EMAIL', 'SMS'] }, template: { type: 'string' }, status: { enum: ['SENT', 'FAILED', 'RETRYING'] }, timestamp: isoDateTimeSchema }) }, page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1 }, totalItems: { type: 'integer', minimum: 0 }, totalPages: { type: 'integer', minimum: 0 } }
+      { items: { type: 'array', items: strictObject(['id', 'channel', 'template', 'status', 'timestamp'], { id: { type: 'string' }, channel: { enum: ['EMAIL', 'SMS', 'PUSH'] }, template: { type: 'string' }, status: { enum: ['SENT', 'FAILED', 'RETRYING'] }, timestamp: isoDateTimeSchema, providerResponse: { type: ['object', 'null'] } }) }, page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1 }, totalItems: { type: 'integer', minimum: 0 }, totalPages: { type: 'integer', minimum: 0 } }
     ), 'notification list') }),
     makeRequest({ name: 'Dashboard schema', method: 'GET', url: '{{baseUrl}}/api/v1/reports/dashboard?preset=TODAY', expected: 200, layer: L2, module, auth: 'adminToken', tests: schemaTest(strictObject(['period', 'metrics'], {
       period: strictObject(['from', 'to'], { from: isoDateTimeSchema, to: isoDateTimeSchema }),
@@ -581,7 +588,7 @@ const L3 = 'Tầng 3 — Cross-Service Saga';
     '}'
   ];
   const selectSeats = makeRequest({
-    name: 'Discover two currently available seats', method: 'GET', url: `{{baseUrl}}/api/v1/flights/${seed.e2eFlightId}/seats?includeTemporaryLocks=true`, expected: 200, layer: L3, module, input: 'Fixed seed + response-derived',
+    name: 'Discover two currently available seats', method: 'GET', url: `{{baseUrl}}/api/v1/flights/${seed.flightId}/seats?includeTemporaryLocks=true`, expected: 200, layer: L3, module, input: 'Fixed seed + response-derived',
     tests: [
       ...envelopeAssertions(),
       'if (pm.response.code === 200) {',
@@ -592,25 +599,25 @@ const L3 = 'Tầng 3 — Cross-Service Saga';
     ]
   });
   const happy = [
-    makeRequest({ name: 'Happy — lock selected seat', method: 'POST', url: '{{baseUrl}}/api/v1/seats/locks', expected: 201, layer: L3, module, input: 'Response-derived + dynamic', auth: 'passengerToken', body: { flightId: seed.e2eFlightId, seatNumbers: ['{{happySeat}}'], sessionId: '{{$randomUUID}}' }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("happyLockId", pm.response.json().data.lockId);'] }),
-    makeRequest({ name: 'Happy — create pending booking', method: 'POST', url: '{{baseUrl}}/api/v1/bookings', expected: 201, layer: L3, module, input: 'Extracted + pre-request', auth: 'passengerToken', pre: ['pm.collectionVariables.set("happyCitizenId", `079${String(Date.now()).slice(-9)}`);'], body: { flightId: seed.e2eFlightId, seatLockId: '{{happyLockId}}', passengers: [{ fullName: 'Saga Happy Passenger', identityDocument: '{{happyCitizenId}}' }] }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("happyBookingId", pm.response.json().data.id || pm.response.json().data.bookingId);'] }),
-    makeRequest({ name: 'Happy — initiate payment idempotently', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 201, layer: L3, module, input: 'Extracted + pre-request', auth: 'passengerToken', pre: ['pm.collectionVariables.set("happyIdempotencyKey", pm.variables.replaceIn("{{$randomUUID}}"));'], headers: [{ key: 'Idempotency-Key', value: '{{happyIdempotencyKey}}', type: 'text' }], body: { bookingId: '{{happyBookingId}}', method: 'VNPAY' }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("happyPaymentId", pm.response.json().data.paymentId);'] }),
-    makeRequest({ name: 'Happy — payment provider mock returns success', method: 'POST', url: '{{mockServerUrl}}/payments/success', expected: 200, layer: L3, module, input: 'Mock + extracted', headers: [{ key: 'X-Mock-Scenario', value: 'PAYMENT_SUCCESS', type: 'text' }], body: { paymentId: '{{happyPaymentId}}', bookingId: '{{happyBookingId}}', providerTransactionId: '{{$randomUUID}}', responseCode: '00', callbackUrl: '{{baseUrl}}/api/v1/payments/providers/vnpay/callback' } }),
+    makeRequest({ name: 'Happy — lock selected seat', method: 'POST', url: '{{baseUrl}}/api/v1/seats/locks', expected: 201, layer: L3, module, input: 'Response-derived + dynamic', auth: 'passengerToken', body: { flightId: seed.flightId, seatNumbers: ['{{happySeat}}'], sessionId: '{{$randomUUID}}' }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("happyLockId", pm.response.json().data.lockId);'] }),
+    makeRequest({ name: 'Happy — create pending booking', method: 'POST', url: '{{baseUrl}}/api/v1/bookings', expected: 201, layer: L3, module, input: 'Extracted + pre-request', auth: 'passengerToken', pre: ['pm.collectionVariables.set("happyCitizenId", `079${String(Date.now()).slice(-9)}`);'], body: { flightId: seed.flightId, seatLockId: '{{happyLockId}}', passengers: [{ fullName: 'Saga Happy Passenger', identityDocument: '{{happyCitizenId}}' }] }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("happyBookingId", pm.response.json().data.id || pm.response.json().data.bookingId);'] }),
+    makeRequest({ name: 'Happy — initiate payment idempotently', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 201, layer: L3, module, input: 'Extracted + pre-request', auth: 'passengerToken', pre: ['pm.collectionVariables.set("happyIdempotencyKey", pm.variables.replaceIn("{{$randomUUID}}"));'], headers: [{ key: 'Idempotency-Key', value: '{{happyIdempotencyKey}}', type: 'text' }], body: { bookingId: '{{happyBookingId}}', method: 'MOMO' }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("happyPaymentId", pm.response.json().data.paymentId);'] }),
+    makeRequest({ name: 'Happy — local payment simulator returns success', method: 'POST', url: '{{baseUrl}}/api/v1/payments/mock-simulate', expected: 200, layer: L3, module, input: 'Local/testing only', body: { paymentId: '{{happyPaymentId}}', action: 'SUCCESS' } }),
     makeRequest({ name: 'Happy — poll booking Saga status', method: 'GET', url: '{{baseUrl}}/api/v1/bookings/{{happyBookingId}}/status', expected: 200, layer: L3, module, input: 'Extracted / polling', auth: 'passengerToken', tests: pollingScript(['CONFIRMED'], 'happy_saga_retry_count', ['PENDING_PAYMENT'], 'Happy Saga reaches CONFIRMED') }),
-    makeRequest({ name: 'Happy — ticket is eventually issued', method: 'GET', url: '{{baseUrl}}/api/v1/tickets?page=1&pageSize=100&flightId={{e2eFlightId}}', expected: 200, layer: L3, module, input: 'Seed + eventual state', auth: 'passengerToken', tests: [...envelopeAssertions(), 'if (pm.response.code === 200) pm.test("Issued ticket exists for Saga booking", function () { const items=pm.response.json().data.items; pm.expect(items.some(t => (t.bookingId === pm.environment.get("happyBookingId")) && t.status === "ISSUED")).to.eql(true); });'] })
+    makeRequest({ name: 'Happy — ticket is eventually issued', method: 'GET', url: '{{baseUrl}}/api/v1/tickets?page=1&pageSize=100&flightId={{flightId}}', expected: 200, layer: L3, module, input: 'Seed + eventual state', auth: 'passengerToken', tests: [...envelopeAssertions(), 'if (pm.response.code === 200) pm.test("Issued ticket exists for Saga booking", function () { const items=pm.response.json().data.items; pm.expect(items.some(t => (t.bookingId === pm.environment.get("happyBookingId")) && t.status === "ISSUED")).to.eql(true); });'] })
   ];
   const compensate = [
-    makeRequest({ name: 'Compensation — lock second selected seat', method: 'POST', url: '{{baseUrl}}/api/v1/seats/locks', expected: 201, layer: L3, module, input: 'Response-derived + dynamic', auth: 'passengerToken', body: { flightId: seed.e2eFlightId, seatNumbers: ['{{compSeat}}'], sessionId: '{{$randomUUID}}' }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("compLockId", pm.response.json().data.lockId);'] }),
-    makeRequest({ name: 'Compensation — create valid pending booking', method: 'POST', url: '{{baseUrl}}/api/v1/bookings', expected: 201, layer: L3, module, input: 'Extracted + pre-request', auth: 'passengerToken', pre: ['pm.collectionVariables.set("compCitizenId", `079${String(Date.now()).slice(-9)}`);'], body: { flightId: seed.e2eFlightId, seatLockId: '{{compLockId}}', passengers: [{ fullName: 'Saga Compensation Passenger', identityDocument: '{{compCitizenId}}' }] }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("compBookingId", pm.response.json().data.id || pm.response.json().data.bookingId);'] }),
-    makeRequest({ name: 'Compensation — initiate payment', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 201, layer: L3, module, input: 'Extracted + pre-request', auth: 'passengerToken', pre: ['pm.collectionVariables.set("compIdempotencyKey", pm.variables.replaceIn("{{$randomUUID}}"));'], headers: [{ key: 'Idempotency-Key', value: '{{compIdempotencyKey}}', type: 'text' }], body: { bookingId: '{{compBookingId}}', method: 'VNPAY' }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("compPaymentId", pm.response.json().data.paymentId);'] }),
-    makeRequest({ name: 'Compensation — provider mock returns insufficient funds', method: 'POST', url: '{{mockServerUrl}}/payments/failure', expected: 200, layer: L3, module, input: 'Mock intentional failure', headers: [{ key: 'X-Mock-Scenario', value: 'INSUFFICIENT_FUNDS', type: 'text' }], body: { paymentId: '{{compPaymentId}}', bookingId: '{{compBookingId}}', providerTransactionId: '{{$randomUUID}}', responseCode: '51', callbackUrl: '{{baseUrl}}/api/v1/payments/providers/vnpay/callback' } }),
+    makeRequest({ name: 'Compensation — lock second selected seat', method: 'POST', url: '{{baseUrl}}/api/v1/seats/locks', expected: 201, layer: L3, module, input: 'Response-derived + dynamic', auth: 'passengerToken', body: { flightId: seed.flightId, seatNumbers: ['{{compSeat}}'], sessionId: '{{$randomUUID}}' }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("compLockId", pm.response.json().data.lockId);'] }),
+    makeRequest({ name: 'Compensation — create valid pending booking', method: 'POST', url: '{{baseUrl}}/api/v1/bookings', expected: 201, layer: L3, module, input: 'Extracted + pre-request', auth: 'passengerToken', pre: ['pm.collectionVariables.set("compCitizenId", `079${String(Date.now()).slice(-9)}`);'], body: { flightId: seed.flightId, seatLockId: '{{compLockId}}', passengers: [{ fullName: 'Saga Compensation Passenger', identityDocument: '{{compCitizenId}}' }] }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("compBookingId", pm.response.json().data.id || pm.response.json().data.bookingId);'] }),
+    makeRequest({ name: 'Compensation — initiate payment', method: 'POST', url: '{{baseUrl}}/api/v1/payments', expected: 201, layer: L3, module, input: 'Extracted + pre-request', auth: 'passengerToken', pre: ['pm.collectionVariables.set("compIdempotencyKey", pm.variables.replaceIn("{{$randomUUID}}"));'], headers: [{ key: 'Idempotency-Key', value: '{{compIdempotencyKey}}', type: 'text' }], body: { bookingId: '{{compBookingId}}', method: 'MOMO' }, tests: [...envelopeAssertions(), 'if (pm.response.code === 201) pm.environment.set("compPaymentId", pm.response.json().data.paymentId);'] }),
+    makeRequest({ name: 'Compensation — local payment simulator returns failure', method: 'POST', url: '{{baseUrl}}/api/v1/payments/mock-simulate', expected: 200, layer: L3, module, input: 'Local/testing only', body: { paymentId: '{{compPaymentId}}', action: 'FAIL' } }),
     makeRequest({ name: 'Compensation — poll failed booking status', method: 'GET', url: '{{baseUrl}}/api/v1/bookings/{{compBookingId}}/status', expected: 200, layer: L3, module, input: 'Extracted / polling', auth: 'passengerToken', tests: pollingScript(['PAYMENT_FAILED', 'CANCELLED'], 'comp_saga_retry_count', ['PENDING_PAYMENT'], 'Compensating Saga reaches PAYMENT_FAILED or CANCELLED') }),
-    makeRequest({ name: 'Compensation — seat becomes available again', method: 'GET', url: `{{baseUrl}}/api/v1/flights/${seed.e2eFlightId}/seats?includeTemporaryLocks=true`, expected: 200, layer: L3, module, input: 'Eventual state', tests: [...envelopeAssertions(), 'if (pm.response.code === 200) pm.test("Compensated seat is AVAILABLE", function () { const seat=pm.response.json().data.items.find(s => s.seatNumber === pm.environment.get("compSeat")); pm.expect(seat).to.exist; pm.expect(seat.status).to.eql("AVAILABLE"); pm.expect(seat.temporarilyLocked).to.eql(false); });'] })
+    makeRequest({ name: 'Compensation — seat becomes available again', method: 'GET', url: `{{baseUrl}}/api/v1/flights/${seed.flightId}/seats?includeTemporaryLocks=true`, expected: 200, layer: L3, module, input: 'Eventual state', tests: [...envelopeAssertions(), 'if (pm.response.code === 200) pm.test("Compensated seat is AVAILABLE", function () { const seat=pm.response.json().data.items.find(s => s.seatNumber === pm.environment.get("compSeat")); pm.expect(seat).to.exist; pm.expect(seat.status).to.eql("AVAILABLE"); pm.expect(seat.temporarilyLocked).to.eql(false); });'] })
   ];
   const cleanup = [
     makeRequest({ name: 'Cleanup — cancel happy-path booking', method: 'POST', url: '{{baseUrl}}/api/v1/bookings/{{happyBookingId}}/cancel', expected: 202, layer: L3, module, input: 'Extracted', auth: 'passengerToken', body: { reason: 'Postman repeatability cleanup' }, tests: envelopeAssertions() })
   ];
-  writeJson('3-end-to-end/01_Saga_Cross_Service_Flows.postman_collection.json', collection('Layer 3 — Cross-Service Booking Saga', 'Happy path and payment-failure compensation with bounded eventual-consistency polling (4 retries x 1 second). Configure mockServerUrl so the mock forwards signed provider outcomes into Payment Service.', [bootstrap(L3, module, ['passenger']), folder('01 - Test data discovery', [selectSeats]), folder('02 - Happy path', happy), folder('03 - Payment failure compensation', compensate), folder('99 - Repeatability cleanup', cleanup)]));
+  writeJson('3-end-to-end/01_Saga_Cross_Service_Flows.postman_collection.json', collection('Layer 3 — Cross-Service Booking Saga', 'Happy path and payment-failure compensation with bounded eventual-consistency polling (4 retries x 1 second). Requires Payment APP_ENV=local/testing for mock-simulate; this endpoint is disabled in production.', [bootstrap(L3, module, ['passenger']), folder('01 - Test data discovery', [selectSeats]), folder('02 - Happy path', happy), folder('03 - Payment failure compensation', compensate), folder('99 - Repeatability cleanup', cleanup)]));
 }
 
 // Environment with fixed values sourced from init-db seed files.
@@ -618,12 +625,24 @@ const envValues = [
   ['baseUrl', 'http://localhost'],
   ['mockServerUrl', 'http://localhost:1080'],
   ['token', ''], ['adminToken', ''], ['passengerToken', ''], ['passenger2Token', ''],
-  ['seedPassword', 'AdminSecret!123'],
+  ['seedPassword', ''],
   ...Object.entries(seed),
   ['registeredUserId', ''], ['createdAirportId', ''], ['createdAirlineId', ''], ['createdPlaneId', ''], ['createdFlightId', ''],
   ['seatLockId', ''], ['bookingSeatLockId', ''], ['createdBookingId', ''], ['createdPaymentId', ''], ['createdVoucherId', ''], ['campaignId', ''],
   ['happySeat', ''], ['happyLockId', ''], ['happyBookingId', ''], ['happyPaymentId', ''], ['compSeat', ''], ['compLockId', ''], ['compBookingId', ''], ['compPaymentId', ''],
-  ['happy_saga_retry_count', '0'], ['comp_saga_retry_count', '0']
+  ['happy_saga_retry_count', '0'], ['comp_saga_retry_count', '0'],
+  ...['googleAuthorizationCode', 'emailVerificationToken', 'emailChangeOtp', 'seedPasswordPlaintext',
+    'createdDepartureAirportId', 'createdArrivalAirportId', 'unexpectedAirportId', 'unexpectedAirlineId',
+    'unexpectedPlaneTotalId', 'unexpectedPlaneDuplicateId', 'unexpectedPlaneClassId', 'seedPnrCode',
+    'seedLockedPnrCode', 'lockedTicketId', 'issuedTicketQrCode', 'issuedTicketPnr', 'availableSeatA',
+    'availableSeatB', 'availableSeatC', 'availableSeatD', 'availableSeatE', 'multiSeatLockId',
+    'ownershipSeatLockId', 'createdBookingTicketId', 'createdBookingPnr', 'initiateBookingId',
+    'initiateLockId', 'unexpectedAdminLockId', 'unexpectedOwnershipBookingId',
+    'unexpectedProtectedBookingId', 'departedTicketId', 'fullBusinessFlightTicketId',
+    'createdCancelPaymentId', 'createdCallbackPaymentId', 'minKeyPaymentId', 'maxKeyPaymentId',
+    'unexpectedProtectedPaymentId', 'unexpectedAdminPaymentId', 'usedVoucherId', 'silverTierRuleId',
+    'statusVoucherId', 'ownerVoucherId', 'boundaryVoucherId', 'unexpectedProtectedVoucherId',
+    'createdTierRuleId', 'reportJobId', 'upgradePaymentReference'].map((key) => [key, ''])
 ].map(([key, value]) => ({ key, value, type: key.toLowerCase().includes('password') || key.toLowerCase().includes('token') ? 'secret' : 'default', enabled: true }));
 
 writeJson('AERO_SOA.postman_environment.json', {

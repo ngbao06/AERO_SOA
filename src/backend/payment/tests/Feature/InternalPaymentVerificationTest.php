@@ -47,9 +47,9 @@ class InternalPaymentVerificationTest extends TestCase
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem-' . Str::uuid(),
             'amount' => '1500000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
-            'provider_transaction_id' => 'VNP-UPGRADE-999',
+            'provider_transaction_id' => 'STRIPE-PI-999',
             'expires_at' => now()->addMinutes(5),
         ]);
 
@@ -69,7 +69,7 @@ class InternalPaymentVerificationTest extends TestCase
 
         // Lookup by provider_transaction_id
         $this->withHeaders($headers)
-            ->getJson('/api/v1/internal/payments/verify-reference/VNP-UPGRADE-999')
+            ->getJson('/api/v1/internal/payments/verify-reference/STRIPE-PI-999')
             ->assertStatus(200)
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.paymentId', (string) $payment->id)
@@ -83,7 +83,7 @@ class InternalPaymentVerificationTest extends TestCase
         $this->withHeaders($headers)
             ->getJson("/api/v1/internal/payments/verify-reference/{$payment->id}")
             ->assertStatus(200)
-            ->assertJsonPath('data.providerTransactionId', 'VNP-UPGRADE-999');
+            ->assertJsonPath('data.providerTransactionId', 'STRIPE-PI-999');
 
         // Unknown reference -> 404
         $this->withHeaders($headers)

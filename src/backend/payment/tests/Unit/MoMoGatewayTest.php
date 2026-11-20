@@ -135,9 +135,9 @@ class MoMoGatewayTest extends TestCase
     public function test_gateways_enforce_tls_verification_and_momo_fails_closed_on_tls_error(): void
     {
         $momoSource = (string) file_get_contents(app_path('Services/Payment/Gateways/MoMoGateway.php'));
-        $vnpaySource = (string) file_get_contents(app_path('Services/Payment/Gateways/VNPayGateway.php'));
+        $stripeSource = (string) file_get_contents(app_path('Services/Payment/Gateways/StripeGateway.php'));
         $this->assertStringNotContainsString('withoutVerifying', $momoSource);
-        $this->assertStringNotContainsString('withoutVerifying', $vnpaySource);
+        $this->assertStringNotContainsString('withoutVerifying', $stripeSource);
 
         $payment = new Payment([
             'booking_id' => (string) Str::uuid(),

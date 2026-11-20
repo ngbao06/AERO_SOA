@@ -38,12 +38,12 @@ class PaymentCompletedEventTest extends TestCase
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_' . Str::random(24),
             'amount' => '1250000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
             'expires_at' => now()->addMinutes(15),
         ]);
 
-        $txRef = 'VNPAY_TX_' . Str::random(10);
+        $txRef = 'STRIPE_PI_' . Str::random(10);
 
         $outboxEvent = $this->outboxService->recordPaymentCompleted($payment, $txRef, $sagaId, $correlationId);
 
@@ -129,7 +129,7 @@ class PaymentCompletedEventTest extends TestCase
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_' . Str::random(24),
             'amount' => '500000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::CANCELLED,
             'expires_at' => now()->subMinutes(1),
         ]);
@@ -164,7 +164,7 @@ class PaymentCompletedEventTest extends TestCase
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_' . Str::random(24),
             'amount' => '1850000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::REFUNDED,
             'expires_at' => now()->addMinutes(15),
         ]);
@@ -173,7 +173,7 @@ class PaymentCompletedEventTest extends TestCase
             'amount' => '1850000.00',
             'reason' => 'TICKET_ISSUANCE_FAILED',
             'status' => \App\Enums\RefundStatus::COMPLETED,
-            'provider_refund_id' => 'VNP_REF_998877',
+            'provider_refund_id' => 're_998877',
         ]);
 
         $outboxEvent = $this->outboxService->recordPaymentRefunded(
@@ -208,7 +208,7 @@ class PaymentCompletedEventTest extends TestCase
             $this->assertEquals((string) $refund->id, $payload['refundId']);
             $this->assertEquals('1850000.00', $payload['amount']);
             $this->assertEquals('TICKET_ISSUANCE_FAILED', $payload['reason']);
-            $this->assertEquals('VNP_REF_998877', $payload['providerRefundId']);
+            $this->assertEquals('re_998877', $payload['providerRefundId']);
             $this->assertEquals('REFUNDED', $payload['status']);
 
             return true;
@@ -225,14 +225,14 @@ class PaymentCompletedEventTest extends TestCase
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_' . Str::random(24),
             'amount' => '1500000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(5),
         ]);
 
         $outboxEvent = $this->outboxService->recordPaymentInitiated(
             $payment,
-            'https://sandbox.vnpayment.vn/pay',
+            'https://checkout.stripe.com/c/pay/cs_test_1',
             $sagaId
         );
 

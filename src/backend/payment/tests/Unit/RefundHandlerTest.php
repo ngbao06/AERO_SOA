@@ -13,7 +13,7 @@ use App\Models\OutboxEvent;
 use App\Models\Payment;
 use App\Models\PaymentTransaction;
 use App\Models\Refund;
-use App\Services\Payment\Gateways\VNPayGateway;
+use App\Services\Payment\Gateways\StripeGateway;
 use App\Services\Payment\RefundHandler;
 use App\Services\RabbitMQ\FakeRabbitMQService;
 use App\Services\RabbitMQ\RabbitMQServiceInterface;
@@ -37,13 +37,18 @@ class RefundHandlerTest extends TestCase
         $this->refundHandler = app(RefundHandler::class);
     }
 
-    public function test_handle_refund_payment_command_with_vnpay_gateway_records_refund_and_emits_payment_refunded(): void
+    public function test_handle_refund_payment_command_with_stripe_gateway_records_refund_and_emits_payment_refunded(): void
     {
+        config([
+            'payment.stripe.secret_key' => 'sk_test_refund_handler',
+            'payment.stripe.currency' => 'vnd',
+            'payment.stripe.api_base' => 'https://api.stripe.com',
+        ]);
+
         Http::fake([
-            '*/merchant_webapi/api/transaction' => Http::response([
-                'vnp_ResponseId' => 'VNP_REF_SANDBOX_001',
-                'vnp_ResponseCode' => '00',
-                'vnp_Message' => 'Refund success',
+            'https://api.stripe.com/v1/refunds' => Http::response([
+                'id' => 're_test_sandbox_001',
+                'status' => 'succeeded',
             ], 200),
         ]);
 
@@ -54,11 +59,11 @@ class RefundHandlerTest extends TestCase
 
         $payment = Payment::create([
             'booking_id' => $bookingId,
-            'idempotency_key' => 'idem_vnp_refund_' . Str::random(16),
+            'idempotency_key' => 'idem_stripe_refund_' . Str::random(16),
             'amount' => '1500000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
-            'provider_transaction_id' => 'VNP_TX_14009988',
+            'provider_transaction_id' => 'pi_14009988',
             'expires_at' => now()->addMinutes(10),
         ]);
 
@@ -84,7 +89,7 @@ class RefundHandlerTest extends TestCase
         $this->assertEquals(PaymentStatus::REFUNDED->value, $result['status']);
         $this->assertEquals('1500000.00', $result['amount']);
         $this->assertEquals('TICKET_ISSUANCE_FAILED', $result['reason']);
-        $this->assertEquals('VNP_REF_SANDBOX_001', $result['providerRefundId']);
+        $this->assertEquals('re_test_sandbox_001', $result['providerRefundId']);
         $this->assertNotEmpty($result['refundId']);
         $this->assertEquals($result['refundId'], $result['refund_id']);
 
@@ -103,7 +108,7 @@ class RefundHandlerTest extends TestCase
             'amount' => 1500000.00,
             'reason' => 'TICKET_ISSUANCE_FAILED',
             'status' => RefundStatus::COMPLETED->value,
-            'provider_refund_id' => 'VNP_REF_SANDBOX_001',
+            'provider_refund_id' => 're_test_sandbox_001',
         ]);
 
         /** @var Refund $refund */
@@ -120,7 +125,7 @@ class RefundHandlerTest extends TestCase
         $this->assertEquals(TransactionStatus::SUCCESS, $tx->status);
         $this->assertEquals($sagaId, $tx->saga_id);
         $this->assertEquals($bookingId, $tx->booking_id);
-        $this->assertEquals('VNP_REF_SANDBOX_001', $tx->provider_transaction_id);
+        $this->assertEquals('re_test_sandbox_001', $tx->provider_transaction_id);
 
         // Verify PaymentRefunded event published via OutboxService to RabbitMQ
         $this->rabbitFake->assertPublished('payment.refunded', function (array $message) use (
@@ -144,7 +149,7 @@ class RefundHandlerTest extends TestCase
             $this->assertEquals((string) $refund->id, $payload['refundId']);
             $this->assertEquals('1500000.00', $payload['amount']);
             $this->assertEquals('TICKET_ISSUANCE_FAILED', $payload['reason']);
-            $this->assertEquals('VNP_REF_SANDBOX_001', $payload['providerRefundId']);
+            $this->assertEquals('re_test_sandbox_001', $payload['providerRefundId']);
             $this->assertEquals('REFUNDED', $payload['status']);
 
             return true;
@@ -207,42 +212,20 @@ class RefundHandlerTest extends TestCase
         $this->rabbitFake->assertPublished('payment.refunded');
     }
 
-    public function test_handle_refund_payment_command_with_bank_transfer_and_mock_gateways(): void
+    public function test_handle_refund_payment_command_with_mock_gateway(): void
     {
         $bookingId = (string) Str::uuid();
-        $sagaId = (string) Str::uuid();
 
         $payment = Payment::create([
             'booking_id' => $bookingId,
-            'idempotency_key' => 'idem_bt_' . Str::random(16),
+            'idempotency_key' => 'idem_mock_ref_' . Str::random(16),
             'amount' => '950000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
-            'provider_transaction_id' => 'BT_TX_' . Str::random(8),
+            'provider_transaction_id' => 'pi_' . Str::random(8),
             'expires_at' => now()->addMinutes(10),
         ]);
 
-        $result = $this->refundHandler->handleRefundCommand([
-            'commandId' => (string) Str::uuid(),
-            'eventType' => 'RefundPaymentCommand',
-            'eventVersion' => 1,
-            'occurredAt' => now()->toIso8601ZuluString(),
-            'producer' => 'booking-service',
-            'sagaId' => $sagaId,
-            'correlationId' => (string) Str::uuid(),
-            'payload' => [
-                'paymentId' => (string) $payment->id,
-                'bookingId' => $bookingId,
-                'reason' => 'COMPENSATION_BANK_TRANSFER',
-            ],
-        ]);
-
-        $this->assertTrue($result['success']);
-        $this->assertEquals('REFUNDED', $result['status']);
-        $this->assertStringStartsWith('BT_REF_', $result['providerRefundId']);
-        $this->rabbitFake->assertPublished('payment.refunded');
-
-        // Also verify MockGateway refund execution
         $mockGateway = new \App\Services\Payment\Gateways\MockGateway();
         $mockRefund = $mockGateway->refund($payment, 950000.00, 'COMPENSATION_MOCK');
         $this->assertTrue($mockRefund['isSuccess']);
@@ -259,7 +242,7 @@ class RefundHandlerTest extends TestCase
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_dup_refund_' . Str::random(16),
             'amount' => '1800000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
             'provider_transaction_id' => 'VNP_TX_DUP_01',
             'expires_at' => now()->addMinutes(10),
@@ -306,7 +289,7 @@ class RefundHandlerTest extends TestCase
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_cancel_cmd_' . Str::random(16),
             'amount' => '1100000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(10),
         ]);
@@ -356,7 +339,7 @@ class RefundHandlerTest extends TestCase
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_cancel_comp_' . Str::random(16),
             'amount' => '1350000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
             'provider_transaction_id' => 'VNP_TX_COMP_77',
             'expires_at' => now()->addMinutes(10),
@@ -398,7 +381,7 @@ class RefundHandlerTest extends TestCase
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_sec_refund_' . Str::random(16),
             'amount' => '1600000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
             'provider_transaction_id' => 'VNP_TX_SEC_01',
             'expires_at' => now()->addMinutes(10),
@@ -446,22 +429,22 @@ class RefundHandlerTest extends TestCase
 
     public function test_gateway_refund_failure_records_failed_refund_and_keeps_payment_completed(): void
     {
-        $mockGateway = \Mockery::mock(VNPayGateway::class);
+        $mockGateway = \Mockery::mock(StripeGateway::class);
         $mockGateway->shouldReceive('refund')->once()->andReturn([
             'isSuccess' => false,
-            'providerRefundId' => 'VNP_REF_FAIL_99',
+            'providerRefundId' => 're_fail_99',
             'message' => 'Sandbox gateway rejected refund request',
         ]);
-        $this->app->instance(VNPayGateway::class, $mockGateway);
+        $this->app->instance(StripeGateway::class, $mockGateway);
 
         $bookingId = (string) Str::uuid();
         $payment = Payment::create([
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_gw_fail_' . Str::random(16),
             'amount' => '1400000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
-            'provider_transaction_id' => 'VNP_TX_GW_FAIL',
+            'provider_transaction_id' => 'pi_gw_fail',
             'expires_at' => now()->addMinutes(10),
         ]);
 
@@ -489,7 +472,7 @@ class RefundHandlerTest extends TestCase
         $this->assertDatabaseHas('refunds', [
             'payment_id' => $payment->id,
             'status' => RefundStatus::FAILED->value,
-            'provider_refund_id' => 'VNP_REF_FAIL_99',
+            'provider_refund_id' => 're_fail_99',
         ]);
         $this->rabbitFake->assertNothingPublished();
     }

@@ -42,6 +42,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -67,7 +69,7 @@ class Phase3FlightLifecycleTest {
 
         BookingSagaOrchestrator orchestrator = new BookingSagaOrchestrator(
                 bookings, seats, tickets, sagas, outbox, inbox, locks,
-                new TicketQrCodeService("test-qr-secret"), mapper, PaymentMethod.BANK_TRANSFER, flightCatalog);
+                new TicketQrCodeService("test-qr-secret"), mapper, PaymentMethod.MOMO, flightCatalog);
 
         UUID eventId = UUID.randomUUID();
         UUID flightId = UUID.randomUUID();
@@ -122,7 +124,7 @@ class Phase3FlightLifecycleTest {
 
         BookingSagaOrchestrator orchestrator = new BookingSagaOrchestrator(
                 bookings, seats, tickets, sagas, outbox, inbox, locks,
-                new TicketQrCodeService("test-qr-secret"), mapper, PaymentMethod.BANK_TRANSFER, flightCatalog);
+                new TicketQrCodeService("test-qr-secret"), mapper, PaymentMethod.MOMO, flightCatalog);
 
         UUID bookingId = UUID.randomUUID();
         UUID flightId = UUID.randomUUID();
@@ -197,5 +199,44 @@ class Phase3FlightLifecycleTest {
                         .header("X-Request-Id", expectedReqId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.requestId").value(expectedReqId));
+    }
+
+    @Test
+    void flightCompletedTransitionsIssuedTicketsToUsedOnce() {
+        BookingRepository bookings = mock(BookingRepository.class);
+        TicketRepository tickets = mock(TicketRepository.class);
+        SeatRepository seats = mock(SeatRepository.class);
+        SagaInstanceStateRepository sagas = mock(SagaInstanceStateRepository.class);
+        BookingOutboxRepository outbox = mock(BookingOutboxRepository.class);
+        BookingInboxRepository inbox = mock(BookingInboxRepository.class);
+        SeatLockManager locks = mock(SeatLockManager.class);
+        FlightCatalogGrpcClient flightCatalog = mock(FlightCatalogGrpcClient.class);
+
+        BookingSagaOrchestrator orchestrator = new BookingSagaOrchestrator(
+                bookings, seats, tickets, sagas, outbox, inbox, locks,
+                new TicketQrCodeService("test-qr-secret"), mapper, PaymentMethod.STRIPE, flightCatalog);
+
+        UUID eventId = UUID.randomUUID();
+        UUID flightId = UUID.randomUUID();
+        UUID nilSaga = new UUID(0L, 0L);
+
+        ObjectNode envelope = mapper.createObjectNode();
+        envelope.put("eventId", eventId.toString());
+        envelope.put("eventType", "FlightCompleted");
+        envelope.put("eventVersion", 1);
+        envelope.put("occurredAt", OffsetDateTime.now().toString());
+        envelope.put("producer", "flight-catalog-service");
+        envelope.put("sagaId", nilSaga.toString());
+        envelope.put("correlationId", flightId.toString());
+        envelope.put("causationId", flightId.toString());
+        envelope.putObject("payload").put("flightId", flightId.toString());
+
+        when(inbox.insertIfNew(eventId, nilSaga, "FlightCompleted")).thenReturn(1, 0);
+        when(tickets.markIssuedTicketsUsedByFlightId(eq(flightId), any())).thenReturn(2);
+
+        orchestrator.onFlightCompleted(envelope);
+        orchestrator.onFlightCompleted(envelope);
+
+        verify(tickets, times(1)).markIssuedTicketsUsedByFlightId(eq(flightId), any());
     }
 }

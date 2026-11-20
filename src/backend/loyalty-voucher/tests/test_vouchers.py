@@ -892,8 +892,28 @@ async def test_expired_voucher_with_positive_timezone_offset_is_rejected():
         await VoucherService(repository).validate_voucher(SimpleNamespace(code="OLD"), None)
 
 
+@pytest.mark.asyncio
+async def test_validate_voucher_previews_discount_for_order_amount():
+    owner_id = uuid.uuid4()
+    voucher = SimpleNamespace(
+        id=uuid.uuid4(), code="WELCOME10", status=VoucherStatusEnum.AVAILABLE,
+        owner_user_id=owner_id, expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+        discount_type=DiscountTypeEnum.PERCENT, discount_value=Decimal("10.00"),
+    )
+    repository = AsyncMock(spec=VoucherRepository)
+    repository.get_member_voucher_by_code.return_value = voucher
+
+    preview = await VoucherService(repository).validate_voucher(
+        SimpleNamespace(code="WELCOME10", order_amount=Decimal("1000000.00")), owner_id
+    )
+
+    assert preview.discount_amount == Decimal("100000.00")
+    assert preview.final_estimated_amount == Decimal("900000.00")
+    repository.get_member_voucher_by_code.assert_awaited_once_with("WELCOME10", owner_id)
+
+
 @pytest.mark.parametrize("method,path,body", [
-    ("POST", "/api/v1/vouchers/validate", {"code": "WELCOME10", "bookingId": str(uuid.uuid4())}),
+    ("POST", "/api/v1/vouchers/validate", {"code": "WELCOME10", "bookingId": str(uuid.uuid4()), "orderAmount": "1000000.00"}),
     ("GET", "/api/v1/vouchers", None),
     ("GET", f"/api/v1/vouchers/{uuid.uuid4()}", None),
 ])

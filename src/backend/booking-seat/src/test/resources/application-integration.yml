@@ -18,7 +18,7 @@ spring:
     password: booking_test
 booking:
   saga:
-    payment-method: BANK_TRANSFER
+    payment-method: MOMO
     outbox-poll-ms: 200
     expiry:
       fixed-delay-ms: 1000

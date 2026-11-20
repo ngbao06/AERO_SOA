@@ -46,7 +46,7 @@ class InitiatePaymentCommandHandlerTest extends TestCase
             'payload' => [
                 'bookingId' => $bookingId,
                 'amountSnapshot' => '1500000.00',
-                'method' => 'VNPAY',
+                'method' => 'STRIPE',
                 'idempotencyKey' => $idempotencyKey,
                 'expiresAt' => $expiresAt,
             ],
@@ -67,7 +67,7 @@ class InitiatePaymentCommandHandlerTest extends TestCase
             'booking_id' => $bookingId,
             'status' => PaymentStatus::PROCESSING->value,
             'amount' => '1500000.00',
-            'method' => 'VNPAY',
+            'method' => 'STRIPE',
         ]);
 
         // Verify payment_transactions links saga_id and booking_id
@@ -142,7 +142,7 @@ class InitiatePaymentCommandHandlerTest extends TestCase
             'payload' => [
                 'bookingId' => $bookingId,
                 'amountSnapshot' => '1200000.00',
-                'method' => 'VNPAY',
+                'method' => 'STRIPE',
                 'idempotencyKey' => $idempotencyKey,
                 'expiresAt' => $expiresAt,
             ],
@@ -170,7 +170,7 @@ class InitiatePaymentCommandHandlerTest extends TestCase
             'payload' => [
                 'bookingId' => (string) Str::uuid(),
                 'amountSnapshot' => '100000.00',
-                'method' => 'VNPAY',
+                'method' => 'STRIPE',
                 'idempotencyKey' => 'idem_' . Str::random(20),
                 'expiresAt' => now()->addMinutes(10)->toIso8601ZuluString(),
             ],
@@ -216,7 +216,7 @@ class InitiatePaymentCommandHandlerTest extends TestCase
             'payload' => [
                 'bookingId' => (string) Str::uuid(),
                 'amountSnapshot' => '100000.00',
-                'method' => 'VNPAY',
+                'method' => 'STRIPE',
                 'idempotencyKey' => 'idem_' . Str::random(20),
                 'expiresAt' => now()->subMinutes(5)->toIso8601ZuluString(), // Already expired
             ],

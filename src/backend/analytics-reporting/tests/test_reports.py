@@ -154,13 +154,72 @@ async def test_offsets_are_converted_to_utc_business_dates(client, mongo):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("group_by,reason", [("airline", "airline"), ("route", "business date")])
-async def test_missing_dimensions_are_explicit_not_fake_empty_success(client, mongo, group_by, reason):
+@pytest.mark.parametrize("group_by", ["airline", "route"])
+async def test_dimension_without_payments_returns_valid_empty_page(client, mongo, group_by):
     await seed_business_data(mongo)
     response = await client.get("/api/v1/reports/revenue", params={**RANGE, "groupBy": group_by})
-    assert response.status_code == 503, response.text
-    assert response.json()["success"] is False
-    assert reason in response.json()["message"]
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["items"] == []
+    assert response.json()["data"]["pagination"]["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_revenue_dimensions_from_flight_event_are_dated_and_refund_once(mongo):
+    flight_id, booking_id, payment_id = str(uuid4()), str(uuid4()), str(uuid4())
+    await mongo.flight_occupancy.insert_one({
+        "flight_id": flight_id, "departure_time": utc(RANGE["from"]),
+        "total_seats": 2, "sold_seats": 0, "status": "SCHEDULED",
+    })
+    service = ReportService()
+    created = event("FlightCreated", {
+        "flightId": flight_id, "flightNumber": "VN123", "planeId": str(uuid4()),
+        "airlineCode": "VN", "departureIata": "SGN", "arrivalIata": "HAN",
+        "seats": [{"seatNumber": "1A", "cabinClass": "ECONOMY"}],
+    })
+    await service.ingest_event(EventEnvelope.model_validate(created))
+    await service.ingest_event(EventEnvelope.model_validate(event("BookingCreated", {
+        "bookingId": booking_id, "userId": str(uuid4()), "flightId": flight_id,
+        "sagaId": str(uuid4()), "status": "PENDING_PAYMENT",
+        "amountSnapshot": "120.50", "expiresAt": "2026-10-02T00:00:00Z",
+    })))
+    paid = event("PaymentCompleted", {
+        "paymentId": payment_id, "bookingId": booking_id,
+        "amount": "120.50", "transactionReference": "tx-dimension",
+    })
+    await service.ingest_event(EventEnvelope.model_validate(paid))
+    await service.ingest_event(EventEnvelope.model_validate(paid))
+    for group_by, key in (("route", "SGN-HAN"), ("airline", "VN")):
+        items, total = await service.repo.get_revenue_by_date(
+            utc(RANGE["from"]), utc(RANGE["to"]), group_by)
+        assert items == [{"key": key, "revenue": "120.50", "bookingCount": 1}]
+        assert total == 1
+        outside, total = await service.repo.get_revenue_by_date(
+            utc("2026-10-02T00:00:00Z"), utc(RANGE["to"]), group_by)
+        assert outside == [] and total == 0
+    refunded = event("PaymentRefunded", {
+        "paymentId": payment_id, "bookingId": booking_id,
+        "refundId": str(uuid4()), "amount": "120.50", "status": "REFUNDED",
+    })
+    await service.ingest_event(EventEnvelope.model_validate(refunded))
+    await service.ingest_event(EventEnvelope.model_validate(refunded))
+    for group_by in ("route", "airline"):
+        items, _ = await service.repo.get_revenue_by_date(
+            utc(RANGE["from"]), utc(RANGE["to"]), group_by)
+        assert items[0]["revenue"] == "0.00"
+        assert items[0]["bookingCount"] == 0
+
+
+@pytest.mark.asyncio
+async def test_reconciler_revisits_legacy_completed_payment_without_dimensions(mongo):
+    identity = str(uuid4())
+    await mongo.processed_events.insert_one({
+        "_id": identity, "event_id": identity, "event_type": "PaymentCompleted",
+        "route_state": "done", "booking_id": str(uuid4()),
+        "received_at": utc(RANGE["from"]), "date": "2026-10-01",
+        "payload": {"amount": "50.00"},
+    })
+    pending = await ReportRepository().pending_route_events()
+    assert [row["_id"] for row in pending] == [identity]
 
 
 @pytest.mark.asyncio
@@ -499,7 +558,7 @@ async def test_route_projection_waits_for_booking_and_preserves_history_on_repla
     service = ReportService()
     flight_id, booking_id = str(uuid4()), str(uuid4())
     await mongo.flight_occupancy.insert_one({
-        "flight_id": flight_id, "route_key": "SGN-HAN", "departure_time": utc(RANGE["from"]),
+        "flight_id": flight_id, "route_key": "SGN-HAN", "airline_code": "VN", "departure_time": utc(RANGE["from"]),
         "total_seats": 100, "sold_seats": 0, "status": "SCHEDULED"})
     await mongo.route_popularity.insert_one({"route_key": "SGN-HAN", "total_revenue": 10, "bookings_count": 2})
     payment = EventEnvelope.model_validate(event("PaymentCompleted", {
@@ -534,7 +593,7 @@ async def test_background_route_reconciliation_separates_routes_from_real_events
     for route, amount in (("SGN-HAN", "0.10"), ("HAN-DAD", "0.20")):
         flight_id, booking_id = str(uuid4()), str(uuid4())
         await mongo.flight_occupancy.insert_one({
-            "flight_id": flight_id, "route_key": route, "departure_time": utc(RANGE["from"]),
+            "flight_id": flight_id, "route_key": route, "airline_code": "VN", "departure_time": utc(RANGE["from"]),
             "total_seats": 100, "sold_seats": 0, "status": "SCHEDULED"})
         payment = event("PaymentCompleted", {"paymentId": str(uuid4()), "bookingId": booking_id,
                                              "amount": amount, "transactionReference": "worker-test"})
@@ -568,7 +627,7 @@ async def test_read_model_audit_detects_drift_and_repair_preserves_baselines(mon
     service = ReportService()
     flight_id, booking_id = str(uuid4()), str(uuid4())
     await mongo.flight_occupancy.insert_one({
-        "flight_id": flight_id, "route_key": "HAN-SGN", "departure_time": utc(RANGE["from"]),
+        "flight_id": flight_id, "route_key": "HAN-SGN", "airline_code": "VN", "departure_time": utc(RANGE["from"]),
         "total_seats": 100, "sold_seats": 4, "status": "SCHEDULED"})
     await mongo.daily_revenue.insert_one({"date": "2026-10-01", "total_revenue": 10, "successful_bookings": 2})
     booking = EventEnvelope.model_validate(event("BookingCreated", {
@@ -633,6 +692,7 @@ async def test_refund_event_deducts_revenue_and_route_popularity_idempotently(cl
     await mongo.flight_occupancy.insert_one({
         "flight_id": flight_id,
         "route_key": "SGN-HAN",
+        "airline_code": "VN",
         "departure_time": utc(RANGE["from"]),
         "total_seats": 100,
         "sold_seats": 1,

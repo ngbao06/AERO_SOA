@@ -99,57 +99,69 @@ class Sprint8ReconciliationAndSummaryTest extends TestCase
         return "{$header}.{$payload}.{$sig}";
     }
 
-    public function test_duplicate_webhook_5_times_is_strictly_idempotent_across_vnpay_momo_and_bank_transfer(): void
+    public function test_duplicate_webhook_5_times_is_strictly_idempotent_across_stripe_and_momo(): void
     {
-        // 1. VNPay IPN sent 5 times
-        $vnpPayment = Payment::create([
+        // 1. Stripe Webhook sent 5 times
+        $stripeSecret = 'whsec_sprint8_5x_' . Str::random(10);
+        config([
+            'payment.stripe.webhook_secret' => $stripeSecret,
+            'payment.stripe.currency' => 'vnd',
+        ]);
+
+        $stripePayment = Payment::create([
             'booking_id' => (string) Str::uuid(),
-            'idempotency_key' => 'idem_vnp_5x_' . Str::random(16),
+            'idempotency_key' => 'idem_stripe_5x_' . Str::random(16),
             'amount' => '1500000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(10),
         ]);
 
-        $vnpHashSecret = (string) config('payment.vnpay.hash_secret');
-        $vnpFields = [
-            'vnp_Amount' => '150000000',
-            'vnp_BankCode' => 'NCB',
-            'vnp_OrderInfo' => 'Sprint 8 5x idempotent test',
-            'vnp_PayDate' => now()->format('YmdHis'),
-            'vnp_ResponseCode' => '00',
-            'vnp_TmnCode' => (string) config('payment.vnpay.tmn_code', 'TESTTMN'),
-            'vnp_TransactionNo' => 'VNP_5X_TX_001',
-            'vnp_TransactionStatus' => '00',
-            'vnp_TxnRef' => (string) $vnpPayment->id,
-        ];
-        ksort($vnpFields);
-        $hashData = '';
-        $i = 0;
-        foreach ($vnpFields as $k => $v) {
-            $hashData .= ($i === 1 ? '&' : '') . urlencode($k) . '=' . urlencode($v);
-            $i = 1;
-        }
-        $vnpFields['vnp_SecureHash'] = hash_hmac('sha512', $hashData, $vnpHashSecret);
+        $rawStripeBody = json_encode([
+            'id' => 'evt_sprint8_5x',
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_5x_001',
+                    'payment_intent' => 'pi_5x_001',
+                    'payment_status' => 'paid',
+                    'currency' => 'vnd',
+                    'amount_total' => 1500000,
+                    'metadata' => ['payment_id' => (string) $stripePayment->id],
+                ],
+            ],
+        ], JSON_UNESCAPED_SLASHES);
+        $ts = time();
+        $sig = hash_hmac('sha256', "{$ts}.{$rawStripeBody}", $stripeSecret);
 
         for ($attempt = 1; $attempt <= 5; $attempt++) {
-            $res = $this->postJson('/api/v1/payments/vnpay-ipn', $vnpFields);
-            $res->assertStatus(200);
-            if ($attempt === 1) {
-                $res->assertJson(['RspCode' => '00', 'Message' => 'Confirm Success']);
-            } else {
-                $res->assertJson(['RspCode' => '02', 'Message' => 'Order already confirmed']);
-            }
+            $res = $this->call(
+                'POST',
+                '/api/v1/payments/stripe-webhook',
+                [],
+                [],
+                [],
+                [
+                    'CONTENT_TYPE' => 'application/json',
+                    'HTTP_STRIPE_SIGNATURE' => "t={$ts},v1={$sig}",
+                ],
+                $rawStripeBody
+            );
+            $res->assertStatus(200)
+                ->assertJson([
+                    'received' => true,
+                    'duplicate' => $attempt > 1,
+                ]);
         }
 
-        $this->assertEquals(PaymentStatus::COMPLETED, $vnpPayment->fresh()->status);
+        $this->assertEquals(PaymentStatus::COMPLETED, $stripePayment->fresh()->status);
         $this->assertEquals(
             1,
-            PaymentTransaction::where('payment_id', $vnpPayment->id)->where('status', TransactionStatus::SUCCESS->value)->count()
+            PaymentTransaction::where('payment_id', $stripePayment->id)->where('status', TransactionStatus::SUCCESS->value)->count()
         );
         $this->assertEquals(
             1,
-            OutboxEvent::where('aggregate_id', $vnpPayment->id)->where('event_type', 'PaymentCompleted')->count()
+            OutboxEvent::where('aggregate_id', $stripePayment->id)->where('event_type', 'PaymentCompleted')->count()
         );
 
         // 2. MoMo IPN sent 5 times
@@ -198,40 +210,72 @@ class Sprint8ReconciliationAndSummaryTest extends TestCase
             OutboxEvent::where('aggregate_id', $momoPayment->id)->where('event_type', 'PaymentCompleted')->count()
         );
 
-        // Total PaymentCompleted events published to RabbitMQ across all 10 webhook calls is strictly 2 (1 VNPay + 1 MoMo)
+        // Total PaymentCompleted events published to RabbitMQ across all 10 webhook calls is strictly 2 (1 Stripe + 1 MoMo)
         $this->assertCount(2, $this->rabbitFake->getPublished('payment.completed'));
     }
 
     public function test_late_webhook_on_cancelled_payment_is_logged_once_and_auto_refunded_by_reconciliation(): void
     {
+        $stripeSecret = 'whsec_sprint8_late_' . Str::random(10);
+        config([
+            'payment.stripe.secret_key' => 'sk_test_late_recon',
+            'payment.stripe.webhook_secret' => $stripeSecret,
+            'payment.stripe.currency' => 'vnd',
+            'payment.stripe.api_base' => 'https://api.stripe.com',
+        ]);
+
+        Http::fake([
+            'https://api.stripe.com/v1/refunds' => Http::response([
+                'id' => 're_late_recon_001',
+                'status' => 'succeeded',
+            ], 200),
+        ]);
+
         $bookingId = (string) Str::uuid();
         $payment = Payment::create([
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_late_webhook_' . Str::random(16),
             'amount' => '1650000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::CANCELLED, // Already expired/cancelled locally
             'expires_at' => now()->subMinutes(5),
         ]);
 
-        $secret = (string) config('payment.bank_transfer.webhook_secret', 'bank_transfer_secret_key_2026');
-        $lateTxnRef = 'BT_LATE_TX_' . Str::random(8);
-        $signature = hash_hmac('sha256', "{$lateTxnRef}|1650000.00", $secret);
-
-        $latePayload = [
-            'paymentId' => (string) $payment->id,
-            'status' => 'SUCCESS',
-            'amount' => '1650000.00',
-            'transactionReference' => $lateTxnRef,
-            'signature' => $signature,
-        ];
+        $lateTxnRef = 'pi_late_' . Str::random(8);
+        $rawBody = json_encode([
+            'id' => 'evt_late_01',
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_late_01',
+                    'payment_intent' => $lateTxnRef,
+                    'payment_status' => 'paid',
+                    'currency' => 'vnd',
+                    'amount_total' => 1650000,
+                    'metadata' => ['payment_id' => (string) $payment->id],
+                ],
+            ],
+        ], JSON_UNESCAPED_SLASHES);
+        $ts = time();
+        $sig = hash_hmac('sha256', "{$ts}.{$rawBody}", $stripeSecret);
 
         // Send the late webhook 5 times -> idempotent, payment stays CANCELLED, logs 1 discrepancy audit record
         for ($i = 0; $i < 5; $i++) {
-            $res = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $latePayload);
+            $res = $this->call(
+                'POST',
+                '/api/v1/payments/stripe-webhook',
+                [],
+                [],
+                [],
+                [
+                    'CONTENT_TYPE' => 'application/json',
+                    'HTTP_STRIPE_SIGNATURE' => "t={$ts},v1={$sig}",
+                ],
+                $rawBody
+            );
             $res->assertStatus(200)
-                ->assertJsonPath('data.duplicate', true)
-                ->assertJsonPath('data.status', 'CANCELLED');
+                ->assertJsonPath('duplicate', true)
+                ->assertJsonPath('status', 'CANCELLED');
         }
 
         $this->assertEquals(
@@ -260,27 +304,32 @@ class Sprint8ReconciliationAndSummaryTest extends TestCase
         });
     }
 
-    public function test_reconciliation_queries_vnpay_gateway_and_recovers_missed_ipn_payment(): void
+    public function test_reconciliation_queries_stripe_gateway_and_recovers_missed_ipn_payment(): void
     {
+        config([
+            'payment.stripe.secret_key' => 'sk_test_recon_query',
+            'payment.stripe.currency' => 'vnd',
+            'payment.stripe.api_base' => 'https://api.stripe.com',
+        ]);
+
         $bookingId = (string) Str::uuid();
         $payment = Payment::create([
             'booking_id' => $bookingId,
-            'idempotency_key' => 'idem_recon_vnp_' . Str::random(16),
+            'idempotency_key' => 'idem_recon_stripe_' . Str::random(16),
             'amount' => '1900000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
+            'provider_transaction_id' => 'cs_recon_888',
             'expires_at' => now()->addMinutes(10),
         ]);
 
         Http::fake([
-            '*/merchant_webapi/api/transaction' => Http::response([
-                'vnp_ResponseId' => (string) Str::uuid(),
-                'vnp_Command' => 'querydr',
-                'vnp_ResponseCode' => '00',
-                'vnp_TransactionStatus' => '00',
-                'vnp_TransactionNo' => 'VNP_RECON_TX_888',
-                'vnp_Amount' => '190000000',
-                'vnp_Message' => 'QueryDR Success',
+            'https://api.stripe.com/v1/checkout/sessions/cs_recon_888' => Http::response([
+                'id' => 'cs_recon_888',
+                'payment_intent' => 'pi_recon_888',
+                'payment_status' => 'paid',
+                'currency' => 'vnd',
+                'amount_total' => 1900000,
             ], 200),
         ]);
 
@@ -293,11 +342,11 @@ class Sprint8ReconciliationAndSummaryTest extends TestCase
         $this->assertEquals(1, $report['checkedCount']);
         $this->assertEquals(1, $report['recoveredCompletedCount']);
         $this->assertEquals(PaymentStatus::COMPLETED, $payment->fresh()->status);
-        $this->assertEquals('VNP_RECON_TX_888', $payment->fresh()->provider_transaction_id);
+        $this->assertEquals('pi_recon_888', $payment->fresh()->provider_transaction_id);
 
         $this->rabbitFake->assertPublished('payment.completed', function (array $msg) use ($payment) {
             return $msg['payload']['paymentId'] === (string) $payment->id
-                && $msg['payload']['transactionReference'] === 'VNP_RECON_TX_888';
+                && $msg['payload']['transactionReference'] === 'pi_recon_888';
         });
     }
 
@@ -307,9 +356,9 @@ class Sprint8ReconciliationAndSummaryTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idem_batch_match_' . Str::random(12),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
-            'provider_transaction_id' => 'VNP_BATCH_01',
+            'provider_transaction_id' => 'STRIPE_BATCH_01',
             'expires_at' => now()->addMinutes(10),
         ]);
 
@@ -326,7 +375,7 @@ class Sprint8ReconciliationAndSummaryTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idem_batch_mismatch_' . Str::random(12),
             'amount' => '2000000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(10),
         ]);
@@ -338,7 +387,7 @@ class Sprint8ReconciliationAndSummaryTest extends TestCase
             'providerRecords' => [
                 [
                     'paymentId' => (string) $matchedPayment->id,
-                    'providerTransactionId' => 'VNP_BATCH_01',
+                    'providerTransactionId' => 'STRIPE_BATCH_01',
                     'amount' => 1200000.00,
                     'status' => 'COMPLETED',
                 ],
@@ -350,13 +399,13 @@ class Sprint8ReconciliationAndSummaryTest extends TestCase
                 ],
                 [
                     'paymentId' => (string) $amountMismatchPayment->id,
-                    'providerTransactionId' => 'VNP_BATCH_03',
+                    'providerTransactionId' => 'STRIPE_BATCH_03',
                     'amount' => 950000.00, // Mismatched amount!
                     'status' => 'COMPLETED',
                 ],
                 [
                     'paymentId' => (string) Str::uuid(), // Does not exist in DB
-                    'providerTransactionId' => 'VNP_GHOST_04',
+                    'providerTransactionId' => 'STRIPE_GHOST_04',
                     'amount' => 500000.00,
                     'status' => 'COMPLETED',
                 ],
@@ -391,9 +440,9 @@ class Sprint8ReconciliationAndSummaryTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'sum_c1_' . Str::random(10),
             'amount' => '1500000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
-            'provider_transaction_id' => 'VNP_SUM_1',
+            'provider_transaction_id' => 'STRIPE_SUM_1',
             'expires_at' => now()->addMinutes(10),
         ]);
 
@@ -411,9 +460,9 @@ class Sprint8ReconciliationAndSummaryTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'sum_r1_' . Str::random(10),
             'amount' => '1000000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::REFUNDED,
-            'provider_transaction_id' => 'VNP_SUM_3',
+            'provider_transaction_id' => 'STRIPE_SUM_3',
             'expires_at' => now()->addMinutes(10),
         ]);
 
@@ -422,14 +471,14 @@ class Sprint8ReconciliationAndSummaryTest extends TestCase
             'amount' => '1000000.00',
             'reason' => 'TICKET_ISSUANCE_FAILED',
             'status' => RefundStatus::COMPLETED,
-            'provider_refund_id' => 'VNP_REF_SUM_3',
+            'provider_refund_id' => 'STRIPE_REF_SUM_3',
         ]);
 
         Payment::create([
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'sum_p1_' . Str::random(10),
             'amount' => '800000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(10),
         ]);
@@ -475,9 +524,9 @@ class Sprint8ReconciliationAndSummaryTest extends TestCase
                 ],
             ]);
 
-        $this->assertEquals('2500000.00', $response->json('data.byMethod.VNPAY.grossAmount'));
-        $this->assertEquals('1000000.00', $response->json('data.byMethod.VNPAY.refundedAmount'));
-        $this->assertEquals('1500000.00', $response->json('data.byMethod.VNPAY.netAmount'));
+        $this->assertEquals('2500000.00', $response->json('data.byMethod.STRIPE.grossAmount'));
+        $this->assertEquals('1000000.00', $response->json('data.byMethod.STRIPE.refundedAmount'));
+        $this->assertEquals('1500000.00', $response->json('data.byMethod.STRIPE.netAmount'));
         $this->assertEquals('2500000.00', $response->json('data.byMethod.MOMO.netAmount'));
 
         // 5. Invalid date range (from > to) returns 400 VALIDATION_ERROR

@@ -261,3 +261,15 @@ publish/
 .vscode/
 .diagram-design
 .agents/skills/diagram-design/
+
+# ------------------------------------------------------------------------------
+# Service-specific unit/integration test files
+# ------------------------------------------------------------------------------
+src/backend/*/src/test/
+src/backend/*/tests/
+src/backend/payment/phpunit.xml
+src/frontend/*/src/**/*.test.js
+src/frontend/*/src/**/*.test.jsx
+src/frontend/*/src/**/*.spec.js
+src/frontend/*/src/**/*.spec.jsx
+src/frontend/*/src/test/

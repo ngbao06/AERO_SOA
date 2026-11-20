@@ -35,7 +35,7 @@ class BookingListControllerTest {
     }
 
     @Test
-    void gateAgentCannotFilterAcrossUsersAfterRoleRemoval() throws Exception {
+    void passengerCannotFilterAcrossUsers() throws Exception {
         BookingService service = mock(BookingService.class);
         var mvc = MockMvcBuilders.standaloneSetup(new BookingController(service, mock(BookingPaymentService.class))).build();
         UUID caller = UUID.randomUUID();
