@@ -10,19 +10,30 @@ type dueFlightMover interface {
 	MoveDueFlightsToBoarding(ctx context.Context, now time.Time) error
 }
 
+type dueCompletionMover interface {
+	MoveDueFlightsToCompleted(ctx context.Context, now time.Time) error
+}
+
 type outboxDrainer interface {
 	ProcessPendingOutbox(ctx context.Context) error
 }
 
-// RunOnce performs deterministic boarding transition scans, then drains pending outbox events.
+// RunOnce performs boarding and completion lifecycle scans, then drains pending outbox events.
 func RunOnce(ctx context.Context, mover dueFlightMover, now func() time.Time) error {
 	currentTime := now().UTC()
 	var firstErr error
 	if err := mover.MoveDueFlightsToBoarding(ctx, currentTime); err != nil {
 		firstErr = err
 	}
+	if completionMover, ok := mover.(dueCompletionMover); ok {
+		if err := completionMover.MoveDueFlightsToCompleted(ctx, currentTime); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
 	if drainer, ok := mover.(outboxDrainer); ok {
-		_ = drainer.ProcessPendingOutbox(ctx)
+		if err := drainer.ProcessPendingOutbox(ctx); err != nil && firstErr == nil {
+			firstErr = err
+		}
 	}
 	return firstErr
 }

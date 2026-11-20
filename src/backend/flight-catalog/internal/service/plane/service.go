@@ -1,6 +1,7 @@
 package plane
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/aero-soa/flight-catalog-service/internal/dto/request"
@@ -8,14 +9,30 @@ import (
 	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
 )
 
+// SearchInvalidator clears cached flight search entries when plane metadata changes.
+type SearchInvalidator interface {
+	InvalidateAllSearch(ctx context.Context) error
+}
+
 // Service handles business rules for planes.
 type Service struct {
 	repo        *postgres.PlaneRepo
 	airlineRepo *postgres.AirlineRepo
+	cache       SearchInvalidator
 }
 
 func NewService(repo *postgres.PlaneRepo, airlineRepo *postgres.AirlineRepo) *Service {
 	return &Service{repo: repo, airlineRepo: airlineRepo}
+}
+
+func (s *Service) SetCacheInvalidator(cache SearchInvalidator) {
+	s.cache = cache
+}
+
+func (s *Service) invalidateCache() {
+	if s.cache != nil {
+		_ = s.cache.InvalidateAllSearch(context.Background())
+	}
 }
 
 type ListResult struct {
@@ -118,7 +135,11 @@ func (s *Service) Update(id string, req request.UpdatePlaneRequest) (*model.Plan
 	p.RegistrationCode = req.RegistrationCode
 	p.MaxSeats = req.MaxSeats
 	p.CabinLayout = model.JSONB(req.CabinLayout)
-	return p, s.repo.Save(p)
+	if err := s.repo.Save(p); err != nil {
+		return nil, err
+	}
+	s.invalidateCache()
+	return p, nil
 }
 
 func (s *Service) UpdateStatus(id string, req request.UpdatePlaneStatusRequest) (*model.Plane, error) {
@@ -130,7 +151,11 @@ func (s *Service) UpdateStatus(id string, req request.UpdatePlaneStatusRequest) 
 		return nil, nil
 	}
 	p.Status = req.Status
-	return p, s.repo.Save(p)
+	if err := s.repo.Save(p); err != nil {
+		return nil, err
+	}
+	s.invalidateCache()
+	return p, nil
 }
 
 func (s *Service) Delete(id string) (found bool, conflict bool, err error) {
@@ -148,7 +173,11 @@ func (s *Service) Delete(id string) (found bool, conflict bool, err error) {
 	if hasFlights {
 		return true, true, nil
 	}
-	return true, false, s.repo.SoftDelete(id)
+	if err := s.repo.SoftDelete(id); err != nil {
+		return true, false, err
+	}
+	s.invalidateCache()
+	return true, false, nil
 }
 
 func validateCabinLayout(layout map[string]any, maxSeats int) error {

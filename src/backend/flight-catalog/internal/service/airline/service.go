@@ -1,18 +1,36 @@
 package airline
 
 import (
+	"context"
+
 	"github.com/aero-soa/flight-catalog-service/internal/dto/request"
 	"github.com/aero-soa/flight-catalog-service/internal/model"
 	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
 )
 
+// SearchInvalidator clears cached flight search entries when airline metadata changes.
+type SearchInvalidator interface {
+	InvalidateAllSearch(ctx context.Context) error
+}
+
 // Service handles business rules for airlines.
 type Service struct {
-	repo *postgres.AirlineRepo
+	repo  *postgres.AirlineRepo
+	cache SearchInvalidator
 }
 
 func NewService(repo *postgres.AirlineRepo) *Service {
 	return &Service{repo: repo}
+}
+
+func (s *Service) SetCacheInvalidator(cache SearchInvalidator) {
+	s.cache = cache
+}
+
+func (s *Service) invalidateCache() {
+	if s.cache != nil {
+		_ = s.cache.InvalidateAllSearch(context.Background())
+	}
 }
 
 type ListResult struct {
@@ -76,7 +94,11 @@ func (s *Service) Update(id string, req request.UpdateAirlineRequest) (*model.Ai
 	}
 	a.Name = req.Name
 	a.Country = req.Country
-	return a, s.repo.Save(a)
+	if err := s.repo.Save(a); err != nil {
+		return nil, err
+	}
+	s.invalidateCache()
+	return a, nil
 }
 
 func (s *Service) UpdateStatus(id string, req request.UpdateAirlineStatusRequest) (*model.Airline, error) {
@@ -88,7 +110,11 @@ func (s *Service) UpdateStatus(id string, req request.UpdateAirlineStatusRequest
 		return nil, nil
 	}
 	a.Status = req.Status
-	return a, s.repo.Save(a)
+	if err := s.repo.Save(a); err != nil {
+		return nil, err
+	}
+	s.invalidateCache()
+	return a, nil
 }
 
 func (s *Service) Delete(id string) (found bool, conflict bool, err error) {
@@ -106,5 +132,9 @@ func (s *Service) Delete(id string) (found bool, conflict bool, err error) {
 	if hasActiveRef {
 		return true, true, nil
 	}
-	return true, false, s.repo.SoftDelete(id)
+	if err := s.repo.SoftDelete(id); err != nil {
+		return true, false, err
+	}
+	s.invalidateCache()
+	return true, false, nil
 }

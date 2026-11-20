@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"sync"
 	"time"
@@ -18,10 +19,19 @@ import (
 var ErrBrokerUnavailable = errors.New("rabbitmq broker is unavailable or not connected")
 
 const (
+	RoutingKeyFlightCreated       = "flight.created"
 	RoutingKeyFlightStatusChanged = "flight.status.changed"
 	RoutingKeyFlightDeparted      = "flight.departed"
 	RoutingKeyFlightCompleted     = "flight.completed"
 )
+
+func redactAMQPURL(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "[redacted-amqp-url]"
+	}
+	return parsed.Redacted()
+}
 
 // Publisher defines the contract for broadcasting flight domain events
 type Publisher interface {
@@ -156,7 +166,7 @@ func (p *RabbitMQPublisher) connect() error {
 
 	p.conn = conn
 	p.ch = ch
-	log.Printf("[RabbitMQ-Publisher] Connected successfully to %s on exchange %s (confirm mode enabled)", p.amqpURL, p.exchange)
+	log.Printf("[RabbitMQ-Publisher] Connected successfully to %s on exchange %s (confirm mode enabled)", redactAMQPURL(p.amqpURL), p.exchange)
 	return nil
 }
 
@@ -246,9 +256,12 @@ drainLoop:
 	default:
 	}
 
-	p.historyMu.Lock()
-	p.publishedEvents = append(p.publishedEvents, env)
-	p.historyMu.Unlock()
+	// Only keep in-memory event history for unit tests running NewMemoryPublisher().
+	if p.memoryOnly {
+		p.historyMu.Lock()
+		p.publishedEvents = append(p.publishedEvents, env)
+		p.historyMu.Unlock()
+	}
 
 	return nil
 }
@@ -302,6 +315,15 @@ func (p *RabbitMQPublisher) PublishFlightCompleted(ctx context.Context, flightID
 	}
 
 	return p.PublishEvent(ctx, RoutingKeyFlightCompleted, env)
+}
+
+// PublishFlightCreated emits domain event when a flight is created with its plane seat snapshot.
+func (p *RabbitMQPublisher) PublishFlightCreated(ctx context.Context, payload events.FlightCreatedPayload) error {
+	env, err := events.NewEnvelope("FlightCreated", "", payload.FlightID, payload)
+	if err != nil {
+		return err
+	}
+	return p.PublishEvent(ctx, RoutingKeyFlightCreated, env)
 }
 
 // GetPublishedEvents retrieves logged events for assertions

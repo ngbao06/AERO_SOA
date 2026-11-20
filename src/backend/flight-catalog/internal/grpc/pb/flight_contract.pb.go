@@ -79,6 +79,7 @@ const (
 	FlightStatus_BOARDING                  FlightStatus = 3
 	FlightStatus_DEPARTED                  FlightStatus = 4
 	FlightStatus_CANCELLED                 FlightStatus = 5
+	FlightStatus_COMPLETED                 FlightStatus = 6
 )
 
 // Enum value maps for FlightStatus.
@@ -90,6 +91,7 @@ var (
 		3: "BOARDING",
 		4: "DEPARTED",
 		5: "CANCELLED",
+		6: "COMPLETED",
 	}
 	FlightStatus_value = map[string]int32{
 		"FLIGHT_STATUS_UNSPECIFIED": 0,
@@ -98,6 +100,7 @@ var (
 		"BOARDING":                  3,
 		"DEPARTED":                  4,
 		"CANCELLED":                 5,
+		"COMPLETED":                 6,
 	}
 )
 
@@ -506,14 +509,15 @@ const file_flight_contract_proto_rawDesc = "" +
 	"CabinClass\x12\x1b\n" +
 	"\x17CABIN_CLASS_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13CABIN_CLASS_ECONOMY\x10\x01\x12\x18\n" +
-	"\x14CABIN_CLASS_BUSINESS\x10\x02*t\n" +
+	"\x14CABIN_CLASS_BUSINESS\x10\x02*\x83\x01\n" +
 	"\fFlightStatus\x12\x1d\n" +
 	"\x19FLIGHT_STATUS_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tSCHEDULED\x10\x01\x12\v\n" +
 	"\aDELAYED\x10\x02\x12\f\n" +
 	"\bBOARDING\x10\x03\x12\f\n" +
 	"\bDEPARTED\x10\x04\x12\r\n" +
-	"\tCANCELLED\x10\x052\xf0\x01\n" +
+	"\tCANCELLED\x10\x05\x12\r\n" +
+	"\tCOMPLETED\x10\x062\xf0\x01\n" +
 	"\x14FlightCatalogService\x12q\n" +
 	"\x12VerifyFlightStatus\x12,.aerosoa.flight.v1.VerifyFlightStatusRequest\x1a-.aerosoa.flight.v1.VerifyFlightStatusResponse\x12e\n" +
 	"\x0eGetFlightSeats\x12(.aerosoa.flight.v1.GetFlightSeatsRequest\x1a).aerosoa.flight.v1.GetFlightSeatsResponseBK\n" +

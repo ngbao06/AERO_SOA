@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -14,7 +15,15 @@ import (
 	"github.com/aero-soa/flight-catalog-service/internal/model"
 	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
 	"github.com/aero-soa/flight-catalog-service/internal/repository/redis"
+	"github.com/google/uuid"
 )
+
+// OutboxStore defines transactional outbox lease/CAS operations required by the flight service.
+type OutboxStore interface {
+	ClaimPendingWithLease(ctx context.Context, limit int, workerID string, leaseTTL time.Duration) ([]model.OutboxEvent, error)
+	MarkPublishedWithToken(id, claimToken string) (bool, error)
+	MarkFailedWithToken(id, claimToken, errMsg string, retryDelay time.Duration) (bool, error)
+}
 
 // Service handles business rules for flights.
 type Service struct {
@@ -24,7 +33,7 @@ type Service struct {
 	planeRepo    *postgres.PlaneRepo
 	flightCache  *redis.FlightCache
 	publisher    publisher.Publisher
-	outboxRepo   *postgres.OutboxRepo
+	outboxRepo   OutboxStore
 	seatProvider bookingClient.SeatProvider
 }
 
@@ -33,8 +42,8 @@ func (s *Service) SetSeatProvider(provider bookingClient.SeatProvider) {
 	s.seatProvider = provider
 }
 
-// SetOutboxRepo assigns the Outbox repository for durable event storage.
-func (s *Service) SetOutboxRepo(repo *postgres.OutboxRepo) {
+// SetOutboxRepo assigns the Outbox store for durable event storage.
+func (s *Service) SetOutboxRepo(repo OutboxStore) {
 	s.outboxRepo = repo
 }
 
@@ -125,6 +134,7 @@ func (s *Service) GetWithPlaneByID(id string) (*model.Flight, error) {
 var ErrConflict = &serviceError{code: "RESOURCE_CONFLICT"}
 var ErrBusiness = &serviceError{code: "BUSINESS_RULE_VIOLATION"}
 var ErrStatusTransition = &serviceError{code: "INVALID_STATUS_TRANSITION"}
+var ErrValidation = &serviceError{code: "VALIDATION_ERROR"}
 var ErrSeatProviderUnavailable = errors.New("booking seat provider unavailable")
 
 type serviceError struct{ code string }
@@ -140,7 +150,7 @@ func (s *Service) Delete(id string) (found bool, conflict bool, err error) {
 	if f == nil {
 		return false, false, nil
 	}
-	if f.Status == "DEPARTED" {
+	if f.Status == "DEPARTED" || f.Status == "COMPLETED" {
 		return true, true, nil
 	}
 	hasConfirmed, checkErr := s.hasConfirmedBookings(id)
@@ -179,8 +189,28 @@ func (s *Service) hasConfirmedBookings(flightID string) (bool, error) {
 	return false, nil
 }
 
-// Search retrieves public flights matching date and route with Redis caching (TTL 60-120s).
-func (s *Service) Search(ctx context.Context, departureAirport, arrivalAirport, departureDate, sort string, page, pageSize int) ([]model.Flight, int64, error) {
+// Search retrieves public flights matching route, date, passengers, and cabin availability with Redis caching (TTL 90s).
+func (s *Service) Search(
+	ctx context.Context,
+	departureAirport, arrivalAirport, departureDate, sort string,
+	passengers int,
+	cabinClass string,
+	page, pageSize int,
+) ([]model.Flight, int64, error) {
+	trimmedDate := strings.TrimSpace(departureDate)
+	if _, err := time.Parse("2006-01-02", trimmedDate); err != nil {
+		return nil, 0, fmt.Errorf("%w: departureDate must be YYYY-MM-DD", ErrValidation)
+	}
+	normalizedCabin := strings.ToUpper(strings.TrimSpace(cabinClass))
+	if normalizedCabin != "" && normalizedCabin != "ECONOMY" && normalizedCabin != "BUSINESS" {
+		return nil, 0, fmt.Errorf("%w: cabinClass must be ECONOMY or BUSINESS", ErrValidation)
+	}
+	if passengers < 0 {
+		return nil, 0, fmt.Errorf("%w: passengers must be >= 1", ErrValidation)
+	}
+	if passengers == 0 {
+		passengers = 1
+	}
 	if page < 1 {
 		page = 1
 	}
@@ -188,33 +218,72 @@ func (s *Service) Search(ctx context.Context, departureAirport, arrivalAirport, 
 		pageSize = 20
 	}
 
-	key := s.flightCache.SearchKey(departureAirport, arrivalAirport, departureDate)
+	key := s.flightCache.SearchKey(departureAirport, arrivalAirport, trimmedDate)
 	if sort != "" {
 		key = fmt.Sprintf("%s:s_%s", key, sort)
 	}
-	if page > 1 || pageSize != 20 {
-		key = fmt.Sprintf("%s:p%d:s%d", key, page, pageSize)
-	}
 
 	result, err := redis.GetOrSet(s.flightCache, ctx, key, 90*time.Second, func() (SearchCacheResult, error) {
-		items, total, fetchErr := s.flightRepo.Search(departureAirport, arrivalAirport, departureDate, sort, page, pageSize)
+		items, fetchErr := s.flightRepo.SearchAll(departureAirport, arrivalAirport, trimmedDate, sort)
 		if fetchErr != nil {
 			return SearchCacheResult{}, fetchErr
 		}
-		return SearchCacheResult{Items: items, Total: total}, nil
+		return SearchCacheResult{Items: items, Total: int64(len(items))}, nil
 	})
 	if err != nil {
 		return nil, 0, err
 	}
 
-	return result.Items, result.Total, nil
+	candidates := result.Items
+	if s.seatProvider != nil {
+		filtered := make([]model.Flight, 0, len(candidates))
+		for _, candidate := range candidates {
+			seats, seatErr := s.seatProvider.GetSeats(ctx, candidate.ID)
+			if seatErr != nil {
+				continue
+			}
+			avail, availErr := aggregateAvailability(&candidate, seats)
+			if availErr != nil {
+				continue
+			}
+			if hasEnoughAvailability(avail, normalizedCabin, passengers) {
+				filtered = append(filtered, candidate)
+			}
+		}
+		candidates = filtered
+	}
+
+	total := int64(len(candidates))
+	start := (page - 1) * pageSize
+	if start >= len(candidates) {
+		return []model.Flight{}, total, nil
+	}
+	end := start + pageSize
+	if end > len(candidates) {
+		end = len(candidates)
+	}
+	return candidates[start:end], total, nil
 }
 
-// Create validates business rules and creates a new scheduled flight.
+func hasEnoughAvailability(avail *AvailabilityResult, cabinClass string, passengers int) bool {
+	if avail == nil {
+		return false
+	}
+	switch cabinClass {
+	case "ECONOMY":
+		return avail.Economy.Available >= passengers
+	case "BUSINESS":
+		return avail.Business.Available >= passengers
+	default:
+		return avail.AvailableSeats >= passengers
+	}
+}
+
+// Create validates business rules, persists the flight and its FlightCreated outbox event atomically.
 func (s *Service) Create(
 	flightNumber, airlineID, planeID, depAirportID, arrAirportID string,
 	depTime, arrTime time.Time,
-	ecoPrice, busPrice float64,
+	ecoPrice, busPrice model.Money,
 ) (*model.Flight, error) {
 	if depAirportID == arrAirportID {
 		return nil, fmt.Errorf("%w: departure and arrival airports cannot be the same", ErrBusiness)
@@ -222,7 +291,7 @@ func (s *Service) Create(
 	if !arrTime.After(depTime) {
 		return nil, fmt.Errorf("%w: arrival time must be after departure time", ErrBusiness)
 	}
-	if ecoPrice < 0 || busPrice < 0 {
+	if ecoPrice.IsNegative() || busPrice.IsNegative() {
 		return nil, fmt.Errorf("%w: base prices cannot be negative", ErrBusiness)
 	}
 
@@ -269,7 +338,21 @@ func (s *Service) Create(
 		return nil, fmt.Errorf("%w: plane does not belong to the specified airline", ErrBusiness)
 	}
 
+	seatSlots := BuildSeatMap(&model.Flight{Plane: plane})
+	if len(seatSlots) == 0 {
+		return nil, fmt.Errorf("%w: plane has no seats configured in cabinLayout", ErrBusiness)
+	}
+	seatSnapshots := make([]events.SeatSnapshot, len(seatSlots))
+	for i, slot := range seatSlots {
+		seatSnapshots[i] = events.SeatSnapshot{
+			SeatNumber: slot.Number,
+			CabinClass: slot.CabinClass,
+		}
+	}
+
+	flightID := uuid.NewString()
 	flight := &model.Flight{
+		ID:                 flightID,
 		FlightNumber:       flightNumber,
 		AirlineID:          airlineID,
 		PlaneID:            planeID,
@@ -282,8 +365,42 @@ func (s *Service) Create(
 		BasePriceBusiness:  busPrice,
 	}
 
-	if err := s.flightRepo.Create(flight); err != nil {
-		return nil, err
+	createdPayload := events.FlightCreatedPayload{
+		FlightID:     flightID,
+		FlightNumber: flightNumber,
+		PlaneID:      planeID,
+		Seats:        seatSnapshots,
+	}
+	createdEnv, envErr := events.NewEnvelope("FlightCreated", "", flightID, createdPayload)
+	if envErr != nil {
+		return nil, fmt.Errorf("create FlightCreated envelope: %w", envErr)
+	}
+
+	if s.outboxRepo != nil {
+		body, jsonErr := json.Marshal(createdEnv)
+		if jsonErr != nil {
+			return nil, fmt.Errorf("marshal FlightCreated envelope: %w", jsonErr)
+		}
+		outboxEvt := &model.OutboxEvent{
+			EventID:    createdEnv.EventID,
+			EventType:  createdEnv.EventType,
+			RoutingKey: publisher.RoutingKeyFlightCreated,
+			Payload:    body,
+			Status:     "PENDING",
+		}
+		if err := s.flightRepo.CreateWithOutbox(flight, outboxEvt); err != nil {
+			return nil, err
+		}
+		if s.publisher != nil {
+			_ = s.ProcessPendingOutbox(context.Background())
+		}
+	} else {
+		if err := s.flightRepo.Create(flight); err != nil {
+			return nil, err
+		}
+		if s.publisher != nil {
+			_ = s.publisher.PublishEvent(context.Background(), publisher.RoutingKeyFlightCreated, createdEnv)
+		}
 	}
 
 	// Invalidate search cache when new flight created
@@ -296,7 +413,7 @@ func (s *Service) Create(
 func (s *Service) Update(
 	id string,
 	depTime, arrTime *time.Time,
-	ecoPrice, busPrice *float64,
+	ecoPrice, busPrice *model.Money,
 ) (*model.Flight, error) {
 	flight, err := s.flightRepo.GetByID(id)
 	if err != nil {
@@ -305,8 +422,8 @@ func (s *Service) Update(
 	if flight == nil {
 		return nil, nil
 	}
-	if flight.Status == "DEPARTED" {
-		return nil, fmt.Errorf("%w: departed flight cannot be updated", ErrStatusTransition)
+	if flight.Status == "DEPARTED" || flight.Status == "COMPLETED" || flight.Status == "CANCELLED" {
+		return nil, fmt.Errorf("%w: flight in status %s cannot be updated", ErrStatusTransition, flight.Status)
 	}
 
 	if depTime != nil && arrTime != nil {
@@ -328,13 +445,13 @@ func (s *Service) Update(
 	}
 
 	if ecoPrice != nil {
-		if *ecoPrice < 0 {
+		if ecoPrice.IsNegative() {
 			return nil, fmt.Errorf("%w: economy price cannot be negative", ErrBusiness)
 		}
 		flight.BasePriceEconomy = *ecoPrice
 	}
 	if busPrice != nil {
-		if *busPrice < 0 {
+		if busPrice.IsNegative() {
 			return nil, fmt.Errorf("%w: business price cannot be negative", ErrBusiness)
 		}
 		flight.BasePriceBusiness = *busPrice
@@ -374,57 +491,21 @@ func (s *Service) UpdateStatus(id, nextStatus, reason string) (*model.Flight, er
 		valid = (nextStatus == "BOARDING" || nextStatus == "CANCELLED")
 	case "BOARDING":
 		valid = (nextStatus == "DEPARTED" || nextStatus == "CANCELLED")
+	case "DEPARTED":
+		valid = (nextStatus == "COMPLETED")
 	}
 
 	if !valid {
 		return nil, fmt.Errorf("%w: invalid transition from %s to %s", ErrStatusTransition, current, nextStatus)
 	}
 
+	completedAt := time.Now().UTC()
 	var outboxEvents []*model.OutboxEvent
 	if s.outboxRepo != nil {
-		payload := events.FlightStatusChangedPayload{
-			FlightID:  id,
-			OldStatus: current,
-			NewStatus: nextStatus,
-			Reason:    reason,
-		}
-		env, envErr := events.NewEnvelope("FlightStatusChanged", "", id, payload)
-		if envErr != nil {
-			return nil, fmt.Errorf("create FlightStatusChanged envelope: %w", envErr)
-		}
-		body, jsonErr := json.Marshal(env)
-		if jsonErr != nil {
-			return nil, fmt.Errorf("marshal FlightStatusChanged envelope: %w", jsonErr)
-		}
-		outboxEvents = append(outboxEvents, &model.OutboxEvent{
-			EventID:    env.EventID,
-			EventType:  env.EventType,
-			RoutingKey: publisher.RoutingKeyFlightStatusChanged,
-			Payload:    body,
-			Status:     "PENDING",
-		})
-
-		if nextStatus == "DEPARTED" {
-			payloadDep := events.FlightDepartedPayload{
-				FlightID:       id,
-				PreviousStatus: current,
-				NewStatus:      "DEPARTED",
-			}
-			envDep, depErr := events.NewEnvelope("FlightDeparted", "", id, payloadDep)
-			if depErr != nil {
-				return nil, fmt.Errorf("create FlightDeparted envelope: %w", depErr)
-			}
-			bodyDep, depJsonErr := json.Marshal(envDep)
-			if depJsonErr != nil {
-				return nil, fmt.Errorf("marshal FlightDeparted envelope: %w", depJsonErr)
-			}
-			outboxEvents = append(outboxEvents, &model.OutboxEvent{
-				EventID:    envDep.EventID,
-				EventType:  envDep.EventType,
-				RoutingKey: publisher.RoutingKeyFlightDeparted,
-				Payload:    bodyDep,
-				Status:     "PENDING",
-			})
+		var buildErr error
+		outboxEvents, buildErr = buildStatusOutboxEvents(id, current, nextStatus, reason, completedAt)
+		if buildErr != nil {
+			return nil, buildErr
 		}
 	}
 
@@ -449,12 +530,81 @@ func (s *Service) UpdateStatus(id, nextStatus, reason string) (*model.Flight, er
 		if nextStatus == "DEPARTED" {
 			_ = s.publisher.PublishFlightDeparted(context.Background(), id, current)
 		}
+		if nextStatus == "COMPLETED" {
+			_ = s.publisher.PublishFlightCompleted(context.Background(), id, completedAt)
+		}
 	}
 
 	// Invalidate search cache
 	_ = s.flightCache.InvalidateAllSearch(context.Background())
 
 	return s.flightRepo.GetByID(id)
+}
+
+func buildStatusOutboxEvents(flightID, oldStatus, nextStatus, reason string, completedAt time.Time) ([]*model.OutboxEvent, error) {
+	statusEnv, envErr := events.NewEnvelope("FlightStatusChanged", "", flightID, events.FlightStatusChangedPayload{
+		FlightID:  flightID,
+		OldStatus: oldStatus,
+		NewStatus: nextStatus,
+		Reason:    reason,
+	})
+	if envErr != nil {
+		return nil, fmt.Errorf("create FlightStatusChanged envelope: %w", envErr)
+	}
+	statusBody, jsonErr := json.Marshal(statusEnv)
+	if jsonErr != nil {
+		return nil, fmt.Errorf("marshal FlightStatusChanged envelope: %w", jsonErr)
+	}
+	outboxEvents := []*model.OutboxEvent{{
+		EventID:    statusEnv.EventID,
+		EventType:  statusEnv.EventType,
+		RoutingKey: publisher.RoutingKeyFlightStatusChanged,
+		Payload:    statusBody,
+		Status:     "PENDING",
+	}}
+
+	switch nextStatus {
+	case "DEPARTED":
+		depEnv, depErr := events.NewEnvelope("FlightDeparted", "", flightID, events.FlightDepartedPayload{
+			FlightID:       flightID,
+			PreviousStatus: oldStatus,
+			NewStatus:      "DEPARTED",
+		})
+		if depErr != nil {
+			return nil, fmt.Errorf("create FlightDeparted envelope: %w", depErr)
+		}
+		depBody, depJsonErr := json.Marshal(depEnv)
+		if depJsonErr != nil {
+			return nil, fmt.Errorf("marshal FlightDeparted envelope: %w", depJsonErr)
+		}
+		outboxEvents = append(outboxEvents, &model.OutboxEvent{
+			EventID:    depEnv.EventID,
+			EventType:  depEnv.EventType,
+			RoutingKey: publisher.RoutingKeyFlightDeparted,
+			Payload:    depBody,
+			Status:     "PENDING",
+		})
+	case "COMPLETED":
+		compEnv, compErr := events.NewEnvelope("FlightCompleted", "", flightID, events.FlightCompletedPayload{
+			FlightID:    flightID,
+			CompletedAt: completedAt.UTC().Format(time.RFC3339),
+		})
+		if compErr != nil {
+			return nil, fmt.Errorf("create FlightCompleted envelope: %w", compErr)
+		}
+		compBody, compJsonErr := json.Marshal(compEnv)
+		if compJsonErr != nil {
+			return nil, fmt.Errorf("marshal FlightCompleted envelope: %w", compJsonErr)
+		}
+		outboxEvents = append(outboxEvents, &model.OutboxEvent{
+			EventID:    compEnv.EventID,
+			EventType:  compEnv.EventType,
+			RoutingKey: publisher.RoutingKeyFlightCompleted,
+			Payload:    compBody,
+			Status:     "PENDING",
+		})
+	}
+	return outboxEvents, nil
 }
 
 // CabinAvailability describes seats availability breakdown for a cabin
@@ -617,36 +767,136 @@ func (s *Service) MoveDueFlightsToBoarding(ctx context.Context, now time.Time) e
 	return drainErr
 }
 
-// ProcessPendingOutbox polls and drains un-published outbox events to RabbitMQ.
-func (s *Service) ProcessPendingOutbox(ctx context.Context) error {
-	if s.outboxRepo == nil || s.publisher == nil {
-		return nil
+// MoveDueFlightsToCompleted transitions DEPARTED flights past arrival_time to COMPLETED and records FlightCompleted once.
+func (s *Service) MoveDueFlightsToCompleted(ctx context.Context, now time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	// [FLT-S5-002] Atomically claim pending records with FOR UPDATE SKIP LOCKED
-	pending, err := s.outboxRepo.ClaimPending(50)
+	ids, err := s.flightRepo.ListDueForCompletion(now, 100)
 	if err != nil {
 		return err
 	}
 
-	for _, item := range pending {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-
-		var env events.Envelope
-		if err := json.Unmarshal(item.Payload, &env); err != nil {
-			_ = s.outboxRepo.MarkFailed(item.ID, fmt.Sprintf("unmarshal error: %v", err))
-			continue
-		}
-
-		if err := s.publisher.PublishEvent(ctx, item.RoutingKey, &env); err != nil {
-			_ = s.outboxRepo.MarkFailed(item.ID, err.Error())
+	var transitions []postgres.ClaimedStatusTransition
+	for _, id := range ids {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 
-		_, _ = s.outboxRepo.MarkPublished(item.ID)
+		var outboxEvents []*model.OutboxEvent
+		if s.outboxRepo != nil {
+			var buildErr error
+			outboxEvents, buildErr = buildStatusOutboxEvents(id, "DEPARTED", "COMPLETED", "Arrival time reached", now)
+			if buildErr != nil {
+				return buildErr
+			}
+		}
+
+		transition, claimed, err := s.flightRepo.ClaimForCompletion(id, now, outboxEvents...)
+		if err != nil {
+			return err
+		}
+		if !claimed {
+			continue
+		}
+		transitions = append(transitions, transition)
 	}
-	return nil
+
+	var drainErr error
+	if s.outboxRepo != nil && s.publisher != nil {
+		drainErr = s.ProcessPendingOutbox(ctx)
+	} else if s.publisher != nil {
+		for _, transition := range transitions {
+			if err := s.publisher.PublishFlightStatusChanged(ctx, transition.Flight.ID, transition.PreviousStatus, "COMPLETED", nil, "Arrival time reached"); err != nil && drainErr == nil {
+				drainErr = fmt.Errorf("publish COMPLETED transition for flight %s: %w", transition.Flight.ID, err)
+			}
+			if err := s.publisher.PublishFlightCompleted(ctx, transition.Flight.ID, now); err != nil && drainErr == nil {
+				drainErr = fmt.Errorf("publish FlightCompleted for flight %s: %w", transition.Flight.ID, err)
+			}
+		}
+	}
+
+	if len(transitions) > 0 {
+		_ = s.flightCache.InvalidateAllSearch(ctx)
+	}
+	return drainErr
+}
+
+func outboxWorkerID() string {
+	host, err := os.Hostname()
+	if err != nil || host == "" {
+		host = "flight-catalog"
+	}
+	return fmt.Sprintf("%s-%d", host, os.Getpid())
+}
+
+// ProcessPendingOutbox polls all due/expired outbox records across batches and processes each independently using lease/CAS.
+func (s *Service) ProcessPendingOutbox(ctx context.Context) error {
+	if s.outboxRepo == nil || s.publisher == nil {
+		return nil
+	}
+
+	const (
+		batchLimit = 50
+		maxBatches = 20
+	)
+	var firstErr error
+	workerID := outboxWorkerID()
+
+	for batch := 0; batch < maxBatches; batch++ {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		pending, err := s.outboxRepo.ClaimPendingWithLease(ctx, batchLimit, workerID, 30*time.Second)
+		if err != nil {
+			return err
+		}
+		if len(pending) == 0 {
+			break
+		}
+
+		for _, item := range pending {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+
+			token := ""
+			if item.ClaimToken != nil {
+				token = *item.ClaimToken
+			}
+
+			var env events.Envelope
+			if unmarshalErr := json.Unmarshal(item.Payload, &env); unmarshalErr != nil {
+				_, _ = s.outboxRepo.MarkFailedWithToken(item.ID, token, fmt.Sprintf("unmarshal error: %v", unmarshalErr), 5*time.Second)
+				if firstErr == nil {
+					firstErr = unmarshalErr
+				}
+				continue
+			}
+
+			if pubErr := s.publisher.PublishEvent(ctx, item.RoutingKey, &env); pubErr != nil {
+				shift := item.RetryCount
+				if shift < 0 {
+					shift = 0
+				} else if shift > 5 {
+					shift = 5
+				}
+				retryDelay := time.Duration(1<<shift) * 5 * time.Second
+				_, _ = s.outboxRepo.MarkFailedWithToken(item.ID, token, pubErr.Error(), retryDelay)
+				if firstErr == nil {
+					firstErr = pubErr
+				}
+				continue
+			}
+
+			_, _ = s.outboxRepo.MarkPublishedWithToken(item.ID, token)
+		}
+
+		if len(pending) < batchLimit {
+			break
+		}
+	}
+	return firstErr
 }
 
 // SeatSlot is one seat in the generated layout of a flight.

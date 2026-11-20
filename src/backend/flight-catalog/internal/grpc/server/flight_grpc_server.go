@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"time"
 
@@ -47,6 +46,8 @@ func (s *FlightServer) VerifyFlightStatus(ctx context.Context, req *pb.VerifyFli
 		pbStatus = pb.FlightStatus_BOARDING
 	case "DEPARTED":
 		pbStatus = pb.FlightStatus_DEPARTED
+	case "COMPLETED":
+		pbStatus = pb.FlightStatus_COMPLETED
 	case "CANCELLED":
 		pbStatus = pb.FlightStatus_CANCELLED
 	default:
@@ -123,6 +124,6 @@ func (s *FlightServer) getFlightWithPlane(id string) (*model.Flight, error) {
 	return flight, nil
 }
 
-func vnd(amount float64) *pb.Money {
-	return &pb.Money{Amount: fmt.Sprintf("%.2f", amount), Currency: "VND"}
+func vnd(amount model.Money) *pb.Money {
+	return &pb.Money{Amount: amount.String(), Currency: "VND"}
 }

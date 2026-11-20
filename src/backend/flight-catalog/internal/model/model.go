@@ -87,8 +87,8 @@ type Flight struct {
 	DepartureTime      time.Time  `gorm:"column:departure_time;not null"                 json:"departureTime"`
 	ArrivalTime        time.Time  `gorm:"column:arrival_time;not null"                   json:"arrivalTime"`
 	Status             string     `gorm:"column:status;not null;default:SCHEDULED"       json:"status"`
-	BasePriceEconomy   float64    `gorm:"column:base_price_economy;type:numeric(12,2);not null" json:"basePriceEconomy"`
-	BasePriceBusiness  float64    `gorm:"column:base_price_business;type:numeric(12,2);not null" json:"basePriceBusiness"`
+	BasePriceEconomy   Money      `gorm:"column:base_price_economy;type:numeric(12,2);not null" json:"basePriceEconomy"`
+	BasePriceBusiness  Money      `gorm:"column:base_price_business;type:numeric(12,2);not null" json:"basePriceBusiness"`
 	CreatedAt          time.Time  `json:"createdAt"`
 	UpdatedAt          time.Time  `json:"updatedAt"`
 	DeletedAt          *time.Time `gorm:"index"                                          json:"deletedAt,omitempty"`

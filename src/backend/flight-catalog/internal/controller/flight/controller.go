@@ -10,6 +10,7 @@ import (
 
 	"github.com/aero-soa/flight-catalog-service/internal/dto/request"
 	"github.com/aero-soa/flight-catalog-service/internal/dto/response"
+	"github.com/aero-soa/flight-catalog-service/internal/model"
 	flightSvc "github.com/aero-soa/flight-catalog-service/internal/service/flight"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -127,8 +128,12 @@ func (ctrl *Controller) Search(c *gin.Context) {
 		return
 	}
 
-	items, total, err := ctrl.svc.Search(c.Request.Context(), q.DepartureAirport, q.ArrivalAirport, q.DepartureDate, q.Sort, q.Page, q.PageSize)
+	items, total, err := ctrl.svc.Search(c.Request.Context(), q.DepartureAirport, q.ArrivalAirport, q.DepartureDate, q.Sort, q.Passengers, q.CabinClass, q.Page, q.PageSize)
 	if err != nil {
+		if errors.Is(err, flightSvc.ErrValidation) {
+			response.Fail(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR", nil)
+			return
+		}
 		response.Fail(c, http.StatusInternalServerError, "Failed to search flights", "INTERNAL_ERROR", nil)
 		return
 	}
@@ -182,8 +187,8 @@ func (ctrl *Controller) Create(c *gin.Context) {
 		req.ArrivalAirportID,
 		depTime,
 		arrTime,
-		req.BasePriceEconomy.Float64(),
-		req.BasePriceBusiness.Float64(),
+		req.BasePriceEconomy,
+		req.BasePriceBusiness,
 	)
 	if err != nil {
 		if errors.Is(err, flightSvc.ErrConflict) {
@@ -235,15 +240,15 @@ func (ctrl *Controller) Update(c *gin.Context) {
 		arrTime = &parsed
 	}
 
-	var ecoPrice *float64
+	var ecoPrice *model.Money
 	if req.BasePriceEconomy != nil {
-		v := req.BasePriceEconomy.Float64()
+		v := *req.BasePriceEconomy
 		ecoPrice = &v
 	}
 
-	var busPrice *float64
+	var busPrice *model.Money
 	if req.BasePriceBusiness != nil {
-		v := req.BasePriceBusiness.Float64()
+		v := *req.BasePriceBusiness
 		busPrice = &v
 	}
 

@@ -1,7 +1,6 @@
 package response
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/aero-soa/flight-catalog-service/internal/model"
@@ -80,8 +79,8 @@ func ToFlightResponse(f *model.Flight) FlightResponse {
 		DepartureTime:      f.DepartureTime.UTC().Format(time.RFC3339),
 		ArrivalTime:        f.ArrivalTime.UTC().Format(time.RFC3339),
 		Status:             f.Status,
-		BasePriceEconomy:   fmt.Sprintf("%.2f", f.BasePriceEconomy),
-		BasePriceBusiness:  fmt.Sprintf("%.2f", f.BasePriceBusiness),
+		BasePriceEconomy:   f.BasePriceEconomy.String(),
+		BasePriceBusiness:  f.BasePriceBusiness.String(),
 		CreatedAt:          f.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:          f.UpdatedAt.UTC().Format(time.RFC3339),
 	}
@@ -129,8 +128,8 @@ func ToFlightSearchItemResponse(f *model.Flight) FlightSearchItemResponse {
 		FlightNo: f.FlightNumber,
 		Status:   f.Status,
 		Prices: FlightPricesSummary{
-			Economy:  fmt.Sprintf("%.2f", f.BasePriceEconomy),
-			Business: fmt.Sprintf("%.2f", f.BasePriceBusiness),
+			Economy:  f.BasePriceEconomy.String(),
+			Business: f.BasePriceBusiness.String(),
 		},
 	}
 
