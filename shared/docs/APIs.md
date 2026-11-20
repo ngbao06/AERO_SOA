@@ -768,7 +768,7 @@ Request:
 }
 ```
 
-Server đặt `status = SCHEDULED`, sinh flight ID và ghi event `FlightCreated v1` (`flightId`, `flightNumber`, `planeId`, `seats[{seatNumber,cabinClass}]`) vào outbox trong cùng transaction để Booking Service khởi tạo sơ đồ ghế idempotent. Kiểm tra: airport đi khác airport đến, arrival sau departure, airport/airline/plane active, giá không âm. Response `201`:
+Server đặt `status = SCHEDULED`, sinh flight ID và ghi event `FlightCreated v1` (`flightId`, `flightNumber`, `planeId`, `airlineCode`, `departureIata`, `arrivalIata`, `seats[{seatNumber,cabinClass}]`) vào outbox trong cùng transaction để Booking Service khởi tạo sơ đồ ghế idempotent và Analytics lưu chiều tuyến/hãng. Kiểm tra: airport đi khác airport đến, arrival sau departure, airport/airline/plane active, giá không âm. Response `201`:
 
 ```json
 {
@@ -2055,7 +2055,7 @@ Query bắt buộc `from`, `to` hoặc `preset` (`TODAY`, `YESTERDAY`, `LAST_WEE
 
 **GET `/api/v1/reports/revenue`** — Admin
 
-Query bắt buộc `from`, `to`, tùy chọn `groupBy` (`airline`, `route`, `day`), `page`, `pageSize`. Giới hạn khoảng ngày và metadata `pagination` theo mục 9. Request không có body. Schema response thành công (chiều hãng/tuyến hiện trả `503` nếu thiếu dữ liệu):
+Query bắt buộc `from`, `to`, tùy chọn `groupBy` (`airline`, `route`, `day`), `page`, `pageSize`. Giới hạn khoảng ngày và metadata `pagination` theo mục 9. Request không có body. `day` dựa trên ngày phát sinh payment/refund UTC; `route` và `airline` dùng chiều chuyến bay được lưu trong Analytics từ `FlightCreated` hoặc đối soát qua API Flight cho event cũ. Cả ba chiều trả `200` cùng pagination; khi không có khoản thanh toán phù hợp, `items` rỗng. Schema response thành công:
 
 ```json
 {

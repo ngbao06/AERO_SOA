@@ -36,19 +36,19 @@ Refs: FR-BOOK-02, FR-BOOK-05
 
 ## 2. Commit type
 
-| Type | Sử dụng khi | Ví dụ |
-| --- | --- | --- |
-| `feat` | Thêm chức năng mới | `feat(flight): add flight availability search` |
-| `fix` | Sửa lỗi hành vi | `fix(payment): prevent duplicate callback processing` |
-| `docs` | Chỉ thay đổi tài liệu | `docs(saga): clarify refund compensation flow` |
-| `refactor` | Cải tổ code nhưng không đổi hành vi | `refactor(identity): extract token service` |
-| `test` | Thêm hoặc sửa test | `test(booking): cover seat version conflict` |
-| `build` | Thay đổi build, dependency hoặc package | `build(web-client): update Vite configuration` |
-| `ci` | Thay đổi CI/CD workflow | `ci(repo): run contract validation in pull requests` |
-| `perf` | Cải thiện hiệu năng | `perf(flight): cache search queries in Redis` |
-| `style` | Chỉ format, whitespace hoặc lint style | `style(api): format OpenAPI schemas` |
-| `chore` | Công việc bảo trì không thuộc nhóm trên | `chore(repo): update gitignore rules` |
-| `revert` | Hoàn tác một commit trước đó | `revert: revert feat(booking): add seat lock` |
+| Type       | Sử dụng khi                             | Ví dụ                                                 |
+| ---------- | --------------------------------------- | ----------------------------------------------------- |
+| `feat`     | Thêm chức năng mới                      | `feat(flight): add flight availability search`        |
+| `fix`      | Sửa lỗi hành vi                         | `fix(payment): prevent duplicate callback processing` |
+| `docs`     | Chỉ thay đổi tài liệu                   | `docs(saga): clarify refund compensation flow`        |
+| `refactor` | Cải tổ code nhưng không đổi hành vi     | `refactor(identity): extract token service`           |
+| `test`     | Thêm hoặc sửa test                      | `test(booking): cover seat version conflict`          |
+| `build`    | Thay đổi build, dependency hoặc package | `build(web-client): update Vite configuration`        |
+| `ci`       | Thay đổi CI/CD workflow                 | `ci(repo): run contract validation in pull requests`  |
+| `perf`     | Cải thiện hiệu năng                     | `perf(flight): cache search queries in Redis`         |
+| `style`    | Chỉ format, whitespace hoặc lint style  | `style(api): format OpenAPI schemas`                  |
+| `chore`    | Công việc bảo trì không thuộc nhóm trên | `chore(repo): update gitignore rules`                 |
+| `revert`   | Hoàn tác một commit trước đó            | `revert: revert feat(booking): add seat lock`         |
 
 Không dùng `feat` cho việc sửa lỗi, không dùng `chore` để che giấu một thay đổi chức năng.
 
@@ -56,21 +56,21 @@ Không dùng `feat` cho việc sửa lỗi, không dùng `chore` để che giấ
 
 Scope phải thể hiện bounded context, ứng dụng hoặc phần dùng chung bị thay đổi.
 
-| Scope | Phạm vi |
-| --- | --- |
-| `gateway` | Nginx/API Gateway và routing |
-| `flight` | `flight-catalog-service` |
-| `booking` | `booking-seat-service`, seat lock và booking Saga |
-| `payment` | `payment-service` |
-| `loyalty` | `loyalty-voucher-service` |
-| `identity` | `identity-notification-service` |
-| `analytics` | `analytics-reporting-service` |
-| `web-client` | Frontend khách hàng |
-| `web-admin` | Frontend quản trị và vận hành sân bay (`ADMIN`) |
-| `contracts` | `shared/contracts` và schema version |
-| `docs` | Tài liệu trong `shared/docs` |
-| `infra` | Docker, Nginx, RabbitMQ, database bootstrap |
-| `repo` | Cấu hình hoặc quy ước toàn monorepo |
+| Scope        | Phạm vi                                           |
+| ------------ | ------------------------------------------------- |
+| `gateway`    | Nginx/API Gateway và routing                      |
+| `flight`     | `flight-catalog-service`                          |
+| `booking`    | `booking-seat-service`, seat lock và booking Saga |
+| `payment`    | `payment-service`                                 |
+| `loyalty`    | `loyalty-voucher-service`                         |
+| `identity`   | `identity-notification-service`                   |
+| `analytics`  | `analytics-reporting-service`                     |
+| `web-client` | Frontend khách hàng                               |
+| `web-admin`  | Frontend quản trị và vận hành sân bay (`ADMIN`)   |
+| `contracts`  | `shared/contracts` và schema version              |
+| `docs`       | Tài liệu trong `shared/docs`                      |
+| `infra`      | Docker, Nginx, RabbitMQ, database bootstrap       |
+| `repo`       | Cấu hình hoặc quy ước toàn monorepo               |
 
 Nếu một commit thay đổi nhiều bounded context và không thể tách hợp lý, dùng scope `cross-service` và mô tả rõ các service liên quan trong body.
 
