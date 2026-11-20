@@ -1,0 +1,67 @@
+groups:
+  - name: aero-soa-alerts
+    rules:
+      - alert: AeroServiceDown
+        expr: up == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service target {{ $labels.job }} ({{ $labels.instance }}) is DOWN"
+          description: "Prometheus cannot scrape {{ $labels.job }} at {{ $labels.instance }} for more than 30s."
+
+      - alert: AeroHigh5xxErrorRatio
+        expr: |
+          (
+            sum by (job) (rate(http_requests_total{status=~"5.."}[5m]))
+            or sum by (job) (rate(http_requests_total{status_code=~"5.."}[5m]))
+            or sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+            or sum by (job) (rate(aero_payment_http_requests_total{status_code=~"5.."}[5m]))
+          )
+          /
+          clamp_min(
+            (
+              sum by (job) (rate(http_requests_total[5m]))
+              or sum by (job) (rate(http_server_requests_seconds_count[5m]))
+              or sum by (job) (rate(aero_payment_http_requests_total[5m]))
+            ),
+            0.001
+          ) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High 5xx HTTP error ratio on {{ $labels.job }}"
+          description: "5xx error ratio on {{ $labels.job }} exceeded 5% over the last 5 minutes."
+
+      - alert: AeroHighP95Latency
+        expr: |
+          (
+            histogram_quantile(0.95, sum by (job, le) (rate(http_request_duration_seconds_bucket[5m])))
+            or histogram_quantile(0.95, sum by (job, le) (rate(http_server_requests_seconds_bucket[5m])))
+            or histogram_quantile(0.95, sum by (job, le) (rate(aero_payment_http_request_duration_seconds_bucket[5m])))
+          ) > 1.0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High P95 request latency on {{ $labels.job }}"
+          description: "P95 latency on {{ $labels.job }} exceeded 1.0s (current: {{ $value | printf \"%.2f\" }}s)."
+
+      - alert: AeroRabbitMQQueueDepthHigh
+        expr: rabbitmq_queue_messages_ready > 100
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RabbitMQ queue {{ $labels.queue }} backlog high"
+          description: "Queue {{ $labels.queue }} has {{ $value }} ready messages waiting to be processed."
+
+      - alert: AeroRabbitMQDeadLetterNonEmpty
+        expr: rabbitmq_queue_messages_ready{queue="dead.letter.queue"} > 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Messages arrived in RabbitMQ dead.letter.queue"
+          description: "Dead letter queue contains {{ $value }} unprocessable messages."

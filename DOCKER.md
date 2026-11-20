@@ -71,8 +71,63 @@ Lệnh này xóa dữ liệu cục bộ trong PostgreSQL, MongoDB, Redis và Rab
 
 - `GET http://localhost/health` kiểm tra tiến trình gateway (`HTTP 200`, `{"status":"UP"}`).
 - `GET http://localhost/ready` trả `200` (`{"status":"READY","checks":{"routing":"UP","upstreams":"UP"}}`) khi `web-client:80` và sáu HTTP upstream (`flight-catalog-service:8081`, `booking-seat-service:8082`, `payment-service:8083`, `loyalty-voucher-service:8084`, `identity-notification-service:8085`, `analytics-reporting-service:8086`) đều mở cổng; trả `503` khi thiếu một upstream.
-- Toàn bộ 16 container sử dụng endpoint/lệnh kiểm tra ứng dụng thực tế (`flight-catalog` dùng `/readyz` trên cổng `8081`, `booking-seat` dùng `/actuator/health` trên `8082`, `payment-service` dùng `/api/v1/health` trên `8083`, `loyalty-voucher` trên `8084/health`, `identity-notification` trên `8085/health`, `analytics-reporting` trên `8086/health`, `web-client`/`web-admin`/`api-gateway` trên `/health`).
+- Toàn bộ service ứng dụng sử dụng endpoint kiểm tra thực tế (`flight-catalog` `/readyz:8081`, `booking-seat` `/actuator/health:8082`, `payment-service` `/api/v1/health:8083`, `loyalty-voucher` `/health` & `/ready:8084`, `identity-notification` `/health` & `/ready:8085`, `analytics-reporting` `/health` & `/ready:8086`).
 - Hai service FastAPI chạy một Uvicorn worker theo mặc định để không tạo nhiều RabbitMQ consumer. Có thể thay đổi bằng `LOYALTY_WORKERS` và `ANALYTICS_WORKERS` sau khi xác minh consumer xử lý cạnh tranh an toàn.
+
+## Giám sát hệ thống (Observability)
+
+- **Metrics Endpoints (internal `aero-network`)**:
+  - `api-gateway:8081/stub_status` → `nginx-exporter:9113/metrics`
+  - `flight-catalog-service:8081/metrics` (HTTP + gRPC Prometheus metrics)
+  - `booking-seat-service:8082/actuator/prometheus` (Micrometer Prometheus)
+  - `payment-service:8083/metrics` (Prometheus PHP client + Redis storage)
+  - `loyalty-voucher-service:8084/metrics`, `analytics-reporting-service:8086/metrics` (`prometheus-fastapi-instrumentator`)
+  - `identity-notification-service:8085/metrics` (`prom-client`)
+  - `node-exporter:9100/metrics`, `cadvisor:8080/metrics`, `message-broker:15692/metrics`
+- **Truy cập Dashboard & Alerts**:
+  - Prometheus UI & Targets: `http://127.0.0.1:9090/targets` (hoặc `/prometheus/` qua Gateway cho `ADMIN`).
+  - Alertmanager UI: `http://127.0.0.1:9093` (cấu hình gửi alert về `mailpit:1025`, xem email tại `http://127.0.0.1:8025`).
+  - Grafana UI: `http://127.0.0.1:3000` (hoặc `/grafana/` cho `ADMIN`), tự động provision 3 dashboard trong thư mục `AERO_SOA`: `AERO_SOA — Microservices Overview`, `AERO_SOA — RabbitMQ & Saga Messaging`, và `AERO_SOA — Infrastructure & Containers`.
+
+## Truy cập Internet công khai qua HTTPS (`ngrok` profile)
+
+1. Lấy authtoken từ tài khoản ngrok và thêm vào `.env` (**không bao giờ commit `.env` hay token vào Git**):
+
+```env
+NGROK_AUTHTOKEN=<your-ngrok-authtoken>
+```
+
+2. Khởi động tunnel qua profile `tunnel`:
+
+```powershell
+docker compose --profile full --profile tunnel up -d ngrok
+```
+
+3. Lấy public HTTPS URL vừa cấp phát:
+
+```powershell
+(Invoke-RestMethod http://127.0.0.1:4040/api/tunnels).tunnels[0].public_url
+```
+
+4. Cập nhật `.env` theo URL HTTPS đó (ví dụ `https://xxxx.ngrok-free.dev`) rồi recreate các container cần cập nhật môi trường (`api-gateway`, `identity-notification-service`, `payment-service`, `payment-fpm`, `loyalty-voucher-service`, `analytics-reporting-service`):
+
+```env
+AERO_PUBLIC_ORIGIN=https://<your-ngrok-domain>
+CLIENT_URL=https://<your-ngrok-domain>
+ADMIN_URL=https://<your-ngrok-domain>/admin
+CORS_ORIGINS=http://localhost,https://<your-ngrok-domain>
+GOOGLE_REDIRECT_URI=https://<your-ngrok-domain>/api/v1/auth/google/callback
+EMAIL_VERIFICATION_URL=https://<your-ngrok-domain>/verify-email
+COOKIE_SECURE=true
+MOMO_IPN_URL=https://<your-ngrok-domain>/api/v1/payments/momo-ipn
+VNPAY_RETURN_URL=https://<your-ngrok-domain>/api/v1/payments/providers/vnpay/callback
+```
+
+```powershell
+docker compose up -d api-gateway identity-notification-service loyalty-voucher-service analytics-reporting-service payment-fpm payment-service payment-worker
+```
+
+Nhớ bổ sung `https://<your-ngrok-domain>/api/v1/auth/google/callback` vào Authorized Redirect URIs trong Google Cloud Console khi demo Google OAuth qua HTTPS.
 
 ## Build đa kiến trúc
 

@@ -2,18 +2,71 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+
+rule_files:
+  - /etc/prometheus/alert-rules.yml
+
 scrape_configs:
   - job_name: 'prometheus'
     metrics_path: '/metrics'
     static_configs:
       - targets: ['localhost:9090']
 
+  - job_name: 'alertmanager'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['alertmanager:9093']
+
   - job_name: 'node-exporter'
     metrics_path: '/metrics'
     static_configs:
       - targets: ['node-exporter:9100']
 
+  - job_name: 'cadvisor'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['cadvisor:8080']
+
   - job_name: 'rabbitmq'
     metrics_path: '/metrics'
     static_configs:
       - targets: ['message-broker:15692']
+
+  - job_name: 'api-gateway'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['nginx-exporter:9113']
+
+  - job_name: 'flight-catalog'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['flight-catalog-service:8081']
+
+  - job_name: 'booking-seat'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['booking-seat-service:8082']
+
+  - job_name: 'payment-service'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['payment-service:8083']
+
+  - job_name: 'loyalty-voucher'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['loyalty-voucher-service:8084']
+
+  - job_name: 'identity-notification'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['identity-notification-service:8085']
+
+  - job_name: 'analytics-reporting'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['analytics-reporting-service:8086']
