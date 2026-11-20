@@ -13,9 +13,11 @@ class Settings(BaseSettings):
     IDENTITY_VERIFY_URL: str = "http://identity-notification-service:8085/api/v1/auth/verify"
     FLIGHT_CATALOG_URL: str = "http://flight-catalog-service:8081"
     QUERY_TIMEOUT_MS: int = Field(default=5000, ge=100, le=30000)
-    
-    JWT_SECRET_KEY: str
-    JWT_ALGORITHM: str = "HS256"
+    CORS_ORIGINS: str = "http://localhost,http://localhost:3000,http://localhost:3001"
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
 
     class Config:
         env_file = ".env"

@@ -564,7 +564,7 @@ def test_restore_auth_protection(internal_secret):
     # 3. Internal request with valid shared key -> allowed through, returns 404 for non-existent voucher
     res_internal = client.post(
         f"/api/v1/vouchers/{fake_id}/restore",
-        headers={"X-Internal-Key": internal_secret}
+        headers={"X-Internal-Service": "booking-seat-service", "X-Internal-Secret": internal_secret}
     )
     assert res_internal.status_code == 404
     data_int = res_internal.json()

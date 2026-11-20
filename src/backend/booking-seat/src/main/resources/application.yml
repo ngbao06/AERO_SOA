@@ -108,6 +108,7 @@ grpc:
     flight-catalog:
       host: ${FLIGHT_GRPC_HOST:localhost}
       port: ${FLIGHT_GRPC_PORT:50051}
+      internal-secret: ${INTERNAL_SERVICE_SECRET:local-internal-service-secret}
 
 # Resilience4j Circuit Breaker — protect gRPC call to flight-catalog
 resilience4j:

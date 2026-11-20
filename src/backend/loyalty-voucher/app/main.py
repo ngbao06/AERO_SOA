@@ -15,6 +15,7 @@ from app.api.v1.vouchers import router as vouchers_router
 from app.api.v1.loyalty import router as loyalty_router
 from app.schemas.envelope import APIResponse
 from app.middlewares.auth_middleware import AuthMiddleware
+from app.core.config import settings
 import asyncio
 
 @asynccontextmanager
@@ -47,10 +48,10 @@ app = FastAPI(
 # CORS Middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-Id", "X-CSRF-Token", "Idempotency-Key"],
 )
 
 app.add_middleware(AuthMiddleware)

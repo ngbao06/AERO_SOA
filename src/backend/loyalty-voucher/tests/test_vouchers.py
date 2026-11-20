@@ -383,14 +383,17 @@ def test_restore_voucher_with_internal_secret_success(client: TestClient):
 
         res = client.post(
             f"/api/v1/vouchers/{fake_id}/restore",
-            headers={"X-Internal-Key": settings.INTERNAL_SERVICE_SECRET.get_secret_value()}
+            headers={
+                "X-Internal-Service": "booking-seat-service",
+                "X-Internal-Secret": settings.INTERNAL_SERVICE_SECRET.get_secret_value(),
+            }
         )
         assert res.status_code == 200
         data = res.json()
         assert data["success"] is True
         assert data["data"] is None
 
-def test_restore_voucher_with_admin_and_internal_marker_success(client: TestClient):
+def test_restore_voucher_with_spoofed_admin_marker_rejected(client: TestClient):
     fake_id = str(uuid.uuid4())
     with patch("app.services.voucher_service.VoucherService.restore_voucher_internal") as mock_restore:
         import unittest.mock as mock
@@ -407,9 +410,9 @@ def test_restore_voucher_with_admin_and_internal_marker_success(client: TestClie
                 "X-User-Roles": "ADMIN"
             }
         )
-        assert res.status_code == 200
+        assert res.status_code == 403
         data = res.json()
-        assert data["success"] is True
+        assert data["success"] is False
 
 
 

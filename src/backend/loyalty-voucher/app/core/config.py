@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     RABBITMQ_SAGA_EVENTS_EXCHANGE: str = "aero.saga.events"
     INTERNAL_SERVICE_SECRET: Optional[SecretStr] = None
     IDENTITY_VERIFY_URL: str = "http://identity-notification-service:8085/api/v1/auth/verify"
+    CORS_ORIGINS: str = "http://localhost,http://localhost:3000,http://localhost:3001"
 
     model_config = SettingsConfigDict(
         env_file=os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), ".env"),
@@ -47,5 +48,9 @@ class Settings(BaseSettings):
     @property
     def rabbitmq_uri(self) -> str:
         return f"amqp://{self.RABBITMQ_USER}:{self.RABBITMQ_PASSWORD}@{self.RABBITMQ_HOST}:{self.RABBITMQ_PORT}/"
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
 
 settings = Settings()
