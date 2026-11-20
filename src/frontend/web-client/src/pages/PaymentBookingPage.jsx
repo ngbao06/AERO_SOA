@@ -163,8 +163,7 @@ export default function PaymentBookingPage() {
   }, [clearAllPassengerSeats, navigateToResult]);
 
   const handleConfirmPayment = async () => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('aero_access_token') : null;
-    if (!isAuthenticated || !user || !token) {
+    if (!isAuthenticated || !user) {
       showToast('Vui lòng đăng nhập để thực hiện thanh toán.', 'info', 3500);
       openAuthModal('login');
       return;

@@ -32,24 +32,16 @@ export default function App() {
   const initAuth = useAuthStore((state) => state.initAuth);
   const showToast = useToastStore((state) => state.showToast);
 
-  // Khởi tạo phiên đăng nhập từ localStorage khi tải ứng dụng,
-  // xử lý callback redirect từ Google OAuth (?accessToken=...&refreshToken=...)
-  // hoặc flash notification từ sessionStorage
+  // Khởi tạo phiên đăng nhập từ HttpOnly cookie session khi tải ứng dụng,
+  // Google OAuth returns only a success marker; tokens remain in HttpOnly cookies.
+  // và hiển thị flash notification từ sessionStorage nếu có
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
     const isVerifyEmailRoute = window.location.pathname === '/verify-email';
-    const tokenFromUrl = !isVerifyEmailRoute
-      ? searchParams.get('accessToken') || searchParams.get('token')
-      : null;
-    const refreshFromUrl = !isVerifyEmailRoute ? searchParams.get('refreshToken') : null;
+    const authSuccess = !isVerifyEmailRoute && searchParams.get('auth') === 'success';
     const authError = searchParams.get('authError');
 
-    if (tokenFromUrl) {
-      localStorage.setItem('aero_access_token', tokenFromUrl);
-      document.cookie = `aero_access_token=${encodeURIComponent(tokenFromUrl)}; path=/; max-age=86400; SameSite=Lax`;
-      if (refreshFromUrl) {
-        localStorage.setItem('aero_refresh_token', refreshFromUrl);
-      }
+    if (authSuccess) {
       window.history.replaceState({}, '', window.location.pathname);
       showToast('Đăng nhập Google thành công! Chào mừng bạn quay lại.', 'success', 3000);
     } else if (authError) {

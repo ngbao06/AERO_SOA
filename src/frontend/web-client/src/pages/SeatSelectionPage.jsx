@@ -170,8 +170,7 @@ export default function SeatSelectionPage() {
     }
 
     // Require authentication before calling bookingApi.initiateBooking
-    const token = typeof window !== 'undefined' ? localStorage.getItem('aero_access_token') : null;
-    if (!isAuthenticated || !user || !token) {
+    if (!isAuthenticated || !user) {
       showToast('Vui lòng đăng nhập để giữ ghế và tiếp tục thanh toán.', 'info', 3500);
       openAuthModal('login');
       return;
