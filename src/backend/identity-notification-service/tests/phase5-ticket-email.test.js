@@ -62,6 +62,13 @@ test('TicketIssued runtime validator follows the shared v1 payload without inven
   assert.equal(ticketPayload.properties.tickets.items.properties.seatNumber, undefined);
 });
 
+test('TicketIssued accepts canonical UUID values persisted by legacy demo fixtures', () => {
+  const event = makeEvent('a1b2c3d4-0000-0000-0000-000000000003');
+  event.payload.tickets[0].seatId = 'e1b2c3d4-0000-0000-0000-00000000012a';
+
+  assert.deepEqual(validateTicketIssuedEvent(event), event);
+});
+
 test('e-ticket email contains contract data, QR images and exactly one PDF attachment', async () => {
   const event = makeEvent();
   let message;

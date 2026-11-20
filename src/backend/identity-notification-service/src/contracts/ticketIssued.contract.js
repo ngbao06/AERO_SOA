@@ -4,27 +4,36 @@ export const TICKET_ISSUED_EVENT_TYPE = 'TicketIssued';
 export const TICKET_ISSUED_EVENT_VERSION = 1;
 export const TICKET_ISSUED_ROUTING_KEY = 'ticket.issued';
 
+// PostgreSQL UUID columns in the established demo dataset include canonical
+// UUID-shaped identifiers whose version/variant bits predate RFC 9562. Keep
+// strict lexical validation without rejecting identifiers already accepted by
+// the owning services and persisted databases.
+const persistedUuidSchema = z.string().regex(
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  'Invalid persisted UUID format'
+);
+
 const ticketSchema = z.object({
-  ticketId: z.string().uuid(),
-  seatId: z.string().uuid(),
+  ticketId: persistedUuidSchema,
+  seatId: persistedUuidSchema,
   pnrCode: z.string().min(1).max(10),
   qrCode: z.string().min(1),
   cabinClass: z.enum(['ECONOMY', 'BUSINESS']).nullish()
 }).strict();
 
 export const ticketIssuedEventSchema = z.object({
-  eventId: z.string().uuid(),
+  eventId: persistedUuidSchema,
   eventType: z.literal(TICKET_ISSUED_EVENT_TYPE),
   eventVersion: z.literal(TICKET_ISSUED_EVENT_VERSION),
   occurredAt: z.string().datetime({ offset: true }),
   producer: z.string().min(1),
-  sagaId: z.string().uuid(),
-  correlationId: z.string().uuid(),
-  causationId: z.string().uuid().nullish(),
+  sagaId: persistedUuidSchema,
+  correlationId: persistedUuidSchema,
+  causationId: persistedUuidSchema.nullish(),
   payload: z.object({
-    bookingId: z.string().uuid(),
-    userId: z.string().uuid(),
-    paymentId: z.string().uuid(),
+    bookingId: persistedUuidSchema,
+    userId: persistedUuidSchema,
+    paymentId: persistedUuidSchema,
     tickets: z.array(ticketSchema).min(1)
   }).strict()
 }).strict();
