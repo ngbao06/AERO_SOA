@@ -1,130 +1,56 @@
 import { create } from 'zustand';
 import authApi from '../api/authApi';
 
-const syncAdminAuthCookies = (token) => {
-  if (typeof document === 'undefined') return;
-  if (token) {
-    document.cookie = `aero_access_token=${encodeURIComponent(token)}; path=/; max-age=86400; SameSite=Lax`;
-    document.cookie = `aero_admin_token=${encodeURIComponent(token)}; path=/; max-age=86400; SameSite=Lax`;
-  } else {
-    document.cookie = 'aero_access_token=; path=/; max-age=0; SameSite=Lax';
-    document.cookie = 'aero_admin_token=; path=/; max-age=0; SameSite=Lax';
-  }
+const isAdminUser = (user) => {
+  const roles = Array.isArray(user?.roles) ? user.roles : [user?.role].filter(Boolean);
+  return roles.includes('ADMIN');
 };
 
-export const useAuthStore = create((set, get) => ({
+export const useAuthStore = create((set) => ({
   user: null,
-  token: localStorage.getItem('aero_admin_token') || null,
-  isAuthenticated: !!localStorage.getItem('aero_admin_token'),
+  isAuthenticated: false,
   isLoading: true,
 
   initAuth: async () => {
-    const token = localStorage.getItem('aero_admin_token');
-    const storedUser = localStorage.getItem('aero_admin_user');
-
-    if (!token) {
-      syncAdminAuthCookies(null);
-      set({ user: null, token: null, isAuthenticated: false, isLoading: false });
-      return;
-    }
-
-    syncAdminAuthCookies(token);
-
-    if (storedUser) {
-      try {
-        const parsed = JSON.parse(storedUser);
-        set({ user: parsed, token, isAuthenticated: true });
-      } catch {
-        // Ignored
-      }
-    }
-
     try {
-      const profileRes = await authApi.getMe();
-      const user = profileRes?.user || profileRes;
-      const role = user?.role || (Array.isArray(user?.roles) && user.roles[0]);
-      const isAdmin = role === 'ADMIN' || (Array.isArray(user?.roles) && user.roles.includes('ADMIN'));
-
-      if (!isAdmin) {
-        localStorage.removeItem('aero_admin_token');
-        localStorage.removeItem('aero_admin_refresh_token');
-        localStorage.removeItem('aero_admin_user');
-        syncAdminAuthCookies(null);
-        set({ user: null, token: null, isAuthenticated: false, isLoading: false });
-        return;
-      }
-      const latestToken = localStorage.getItem('aero_admin_token') || token;
+      const profile = await authApi.getMe();
+      const user = profile?.user || profile;
+      if (!isAdminUser(user)) throw new Error('ADMIN role is required');
       localStorage.setItem('aero_admin_user', JSON.stringify(user));
-      syncAdminAuthCookies(latestToken);
-      set({ user, token: latestToken, isAuthenticated: true, isLoading: false });
-    } catch (err) {
-      if (err?.status === 401 || err?.message?.includes('401') || err?.response?.status === 401) {
-        localStorage.removeItem('aero_admin_token');
-        localStorage.removeItem('aero_admin_refresh_token');
-        localStorage.removeItem('aero_admin_user');
-        syncAdminAuthCookies(null);
-        set({ user: null, token: null, isAuthenticated: false, isLoading: false });
-      } else {
-        set({ isLoading: false });
-      }
+      set({ user, isAuthenticated: true, isLoading: false });
+    } catch {
+      localStorage.removeItem('aero_admin_user');
+      set({ user: null, isAuthenticated: false, isLoading: false });
     }
   },
 
   login: async (email, password) => {
     set({ isLoading: true });
     try {
-      const res = await authApi.login({ email, password });
-      // Chuẩn response { user } theo APIs.md
-      const user = res?.user || res?.data?.user;
-
-      if (!user) {
-        throw new Error('Không nhận được dữ liệu hồ sơ người dùng từ máy chủ.');
-      }
-
-      const role = user.role || (Array.isArray(user.roles) && user.roles[0]);
-      const isAdmin = role === 'ADMIN' || (Array.isArray(user.roles) && user.roles.includes('ADMIN'));
-
-      if (!isAdmin) {
-        throw new Error('Tài khoản của bạn không có vai trò Quản trị viên (ADMIN).');
-      }
-
-      const accessToken = res.accessToken || res.data?.accessToken;
-      const refreshToken = res.refreshToken || res.data?.refreshToken;
-
-      localStorage.setItem('aero_admin_token', accessToken);
-      if (refreshToken) {
-        localStorage.setItem('aero_admin_refresh_token', refreshToken);
+      const response = await authApi.login({ email, password });
+      const user = response?.user || response?.data?.user;
+      if (!user) throw new Error('Không nhận được hồ sơ người dùng từ máy chủ.');
+      if (!isAdminUser(user)) {
+        await authApi.logout();
+        throw new Error('Tài khoản không có vai trò ADMIN.');
       }
       localStorage.setItem('aero_admin_user', JSON.stringify(user));
-      syncAdminAuthCookies(accessToken);
-
-      set({
-        user,
-        token: accessToken,
-        isAuthenticated: true,
-        isLoading: false,
-      });
+      set({ user, isAuthenticated: true, isLoading: false });
       return user;
-    } catch (err) {
-      set({ isLoading: false });
-      throw err;
+    } catch (error) {
+      set({ user: null, isAuthenticated: false, isLoading: false });
+      throw error;
     }
   },
 
   logout: async () => {
     try {
       await authApi.logout();
-    } catch {
-      // Ignored
     } finally {
-      localStorage.removeItem('aero_admin_token');
-      localStorage.removeItem('aero_admin_refresh_token');
       localStorage.removeItem('aero_admin_user');
-      syncAdminAuthCookies(null);
-      set({ user: null, token: null, isAuthenticated: false, isLoading: false });
+      set({ user: null, isAuthenticated: false, isLoading: false });
     }
   },
 }));
 
 export default useAuthStore;
-

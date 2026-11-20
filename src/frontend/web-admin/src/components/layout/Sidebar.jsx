@@ -71,23 +71,16 @@ export default function Sidebar() {
   ];
 
   const getExternalMonitoringUrl = (targetPath) => {
-    const activeToken = localStorage.getItem('aero_admin_token') || '';
     const gatewayOrigin =
       import.meta.env.VITE_GATEWAY_URL ||
       (typeof window !== 'undefined'
         ? `${window.location.protocol}//${window.location.hostname}`
         : 'http://localhost');
-    const baseUrl = `${gatewayOrigin.replace(/\/+$/, '')}${targetPath}`;
-    return activeToken ? `${baseUrl}?token=${encodeURIComponent(activeToken)}` : baseUrl;
+    return `${gatewayOrigin.replace(/\/+$/, '')}${targetPath}`;
   };
 
   const handleNav = (e, item) => {
     if (item.external) {
-      const activeToken = localStorage.getItem('aero_admin_token');
-      if (activeToken && typeof document !== 'undefined') {
-        document.cookie = `aero_access_token=${encodeURIComponent(activeToken)}; path=/; max-age=86400; SameSite=Lax`;
-        document.cookie = `aero_admin_token=${encodeURIComponent(activeToken)}; path=/; max-age=86400; SameSite=Lax`;
-      }
       return;
     }
     e.preventDefault();
