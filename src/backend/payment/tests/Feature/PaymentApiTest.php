@@ -67,6 +67,13 @@ class PaymentApiTest extends TestCase
         ]);
 
         \Illuminate\Support\Facades\Http::fake([
+            '*/api/v1/auth/verify' => function ($request) {
+                $roles = $request->header('Authorization')[0] === $this->adminToken
+                    ? ['ADMIN', 'PASSENGER'] : ['PASSENGER'];
+                return Http::response(['success' => true, 'data' => [
+                    'userId' => '11111111-1111-1111-1111-111111111111', 'roles' => $roles,
+                ]], 200);
+            },
             '*/api/v1/bookings/*' => function ($request) {
                 $path = $request->url();
                 $bookingId = basename(parse_url($path, PHP_URL_PATH));
@@ -1045,6 +1052,10 @@ class PaymentApiTest extends TestCase
      */
     public function test_jwt_valid_hs256_signature_success(): void
     {
+        Http::fake(['*/api/v1/auth/verify' => Http::response([
+            'success' => false, 'message' => 'Invalid access token',
+            'error' => ['code' => 'TOKEN_INVALID'],
+        ], 401)]);
         $header = rtrim(strtr(base64_encode(json_encode(['alg' => 'HS256', 'typ' => 'JWT'])), '+/', '-_'), '=');
         $payload = rtrim(strtr(base64_encode(json_encode([
             'sub' => (string) Str::uuid(),
@@ -1063,8 +1074,7 @@ class PaymentApiTest extends TestCase
             'Authorization' => "Bearer $jwt",
         ]);
 
-        // Token is valid HS256, response is 404 because payment doesn't exist
-        $response->assertStatus(404);
+        $response->assertStatus(401)->assertJsonPath('error.code', 'TOKEN_INVALID');
     }
 
     /**
@@ -1072,6 +1082,10 @@ class PaymentApiTest extends TestCase
      */
     public function test_jwt_hs256_fails_when_secret_not_configured(): void
     {
+        Http::fake(['*/api/v1/auth/verify' => Http::response([
+            'success' => false, 'message' => 'Invalid access token',
+            'error' => ['code' => 'TOKEN_INVALID'],
+        ], 401)]);
         putenv('JWT_SECRET=');
         unset($_ENV['JWT_SECRET']);
 
@@ -1110,6 +1124,10 @@ class PaymentApiTest extends TestCase
      */
     public function test_jwt_rejects_unsupported_algorithm(): void
     {
+        Http::fake(['*/api/v1/auth/verify' => Http::response([
+            'success' => false, 'message' => 'Invalid access token',
+            'error' => ['code' => 'TOKEN_INVALID'],
+        ], 401)]);
         $header = rtrim(strtr(base64_encode(json_encode(['alg' => 'none', 'typ' => 'JWT'])), '+/', '-_'), '=');
         $payload = rtrim(strtr(base64_encode(json_encode([
             'sub' => (string) Str::uuid(),
@@ -1140,6 +1158,10 @@ class PaymentApiTest extends TestCase
      */
     public function test_jwt_expired_returns_401(): void
     {
+        Http::fake(['*/api/v1/auth/verify' => Http::response([
+            'success' => false, 'message' => 'Access token has expired',
+            'error' => ['code' => 'TOKEN_EXPIRED'],
+        ], 401)]);
         $jwt = $this->createRs256Jwt([
             'exp' => time() - 3600, // Expired 1 hour ago
         ]);
@@ -1162,6 +1184,10 @@ class PaymentApiTest extends TestCase
      */
     public function test_jwt_blacklisted_by_jti_returns_401_revoked(): void
     {
+        Http::fake(['*/api/v1/auth/verify' => Http::response([
+            'success' => false, 'message' => 'Access token has been revoked',
+            'error' => ['code' => 'TOKEN_REVOKED'],
+        ], 401)]);
         $jti = (string) Str::uuid();
         $jwt = $this->createRs256Jwt([
             'jti' => $jti,
@@ -1191,6 +1217,10 @@ class PaymentApiTest extends TestCase
      */
     public function test_jwt_blacklisted_by_raw_token_returns_401_revoked(): void
     {
+        Http::fake(['*/api/v1/auth/verify' => Http::response([
+            'success' => false, 'message' => 'Access token has been revoked',
+            'error' => ['code' => 'TOKEN_REVOKED'],
+        ], 401)]);
         $jwt = $this->createRs256Jwt();
 
         Redis::setex("token:blacklist:{$jwt}", 900, '1');

@@ -39,13 +39,6 @@ return [
         'provider_signature' => env('MOCK_PROVIDER_SIGNATURE', 'local-test-provider-signature'),
     ],
 
-    'jwt' => [
-        'secret' => env('JWT_SECRET', ''),
-        'public_key' => env('JWT_PUBLIC_KEY', ''),
-        'issuer' => env('JWT_ISSUER', 'aero-identity-service'),
-        'audience' => env('JWT_AUDIENCE', 'aero-soa'),
-    ],
-
     'rabbitmq' => [
         'host' => env('RABBITMQ_HOST', '127.0.0.1'),
         'port' => (int) env('RABBITMQ_PORT', 5672),

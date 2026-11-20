@@ -51,6 +51,36 @@ class Sprint8ReconciliationAndSummaryTest extends TestCase
             'userId' => '22222222-2222-2222-2222-222222222222',
             'roles' => ['PASSENGER'],
         ]);
+
+        Http::fake([
+            '*/api/v1/auth/verify' => function ($request) {
+                $auth = $request->header('Authorization')[0] ?? '';
+                if ($auth === $this->adminToken) {
+                    return Http::response([
+                        'success' => true,
+                        'data' => [
+                            'userId' => '11111111-1111-1111-1111-111111111111',
+                            'roles' => ['ADMIN'],
+                        ],
+                    ], 200);
+                }
+                if ($auth === $this->passengerToken) {
+                    return Http::response([
+                        'success' => true,
+                        'data' => [
+                            'userId' => '22222222-2222-2222-2222-222222222222',
+                            'roles' => ['PASSENGER'],
+                        ],
+                    ], 200);
+                }
+
+                return Http::response([
+                    'success' => false,
+                    'message' => 'Invalid access token',
+                    'error' => ['code' => 'TOKEN_INVALID'],
+                ], 401);
+            },
+        ]);
     }
 
     protected function makeHs256Jwt(array $claims = []): string

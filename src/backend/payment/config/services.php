@@ -40,4 +40,8 @@ return [
         'internal_secret' => env('INTERNAL_SERVICE_SECRET'),
     ],
 
+    'identity' => [
+        'verify_url' => env('IDENTITY_VERIFY_URL', 'http://identity-notification-service:8085/api/v1/auth/verify'),
+    ],
+
 ];

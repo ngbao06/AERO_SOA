@@ -108,7 +108,6 @@ class MoMoGateway implements PaymentGatewayInterface
 
         try {
             $response = Http::timeout(10)
-                ->withoutVerifying()
                 ->withHeaders(['Content-Type' => 'application/json'])
                 ->post($this->endpoint, $body);
 
@@ -266,7 +265,7 @@ class MoMoGateway implements PaymentGatewayInterface
         }
 
         try {
-            $response = Http::timeout(10)->withoutVerifying()->post($this->refundEndpoint, $body);
+            $response = Http::timeout(10)->post($this->refundEndpoint, $body);
             $data = $response->json();
             $resultCode = isset($data['resultCode']) ? (int) $data['resultCode'] : -1;
 
@@ -326,7 +325,7 @@ class MoMoGateway implements PaymentGatewayInterface
         }
 
         try {
-            $response = Http::timeout(10)->withoutVerifying()->post($queryEndpoint, $body);
+            $response = Http::timeout(10)->post($queryEndpoint, $body);
             $data = (array) ($response->json() ?? []);
             $resultCode = isset($data['resultCode']) ? (int) $data['resultCode'] : -1;
 

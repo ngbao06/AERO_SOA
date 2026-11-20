@@ -222,7 +222,7 @@ class VNPayGateway implements PaymentGatewayInterface
         }
 
         try {
-            $response = Http::timeout(10)->withoutVerifying()->post($this->refundUrl, $body);
+            $response = Http::timeout(10)->post($this->refundUrl, $body);
             $data = $response->json();
             $responseCode = $data['vnp_ResponseCode'] ?? '-1';
 
@@ -290,7 +290,7 @@ class VNPayGateway implements PaymentGatewayInterface
         }
 
         try {
-            $response = Http::timeout(10)->withoutVerifying()->post($this->refundUrl, $body);
+            $response = Http::timeout(10)->post($this->refundUrl, $body);
             $data = (array) ($response->json() ?? []);
             $responseCode = (string) ($data['vnp_ResponseCode'] ?? '-1');
             $txStatus = (string) ($data['vnp_TransactionStatus'] ?? '');

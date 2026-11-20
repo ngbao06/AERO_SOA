@@ -131,4 +131,36 @@ class MoMoGatewayTest extends TestCase
         $payUrl = (new MoMoGateway())->generatePaymentUrl($payment);
         $this->assertSame('https://test-payment.momo.vn/v2/gateway/pay?t=ok', $payUrl);
     }
+
+    public function test_gateways_enforce_tls_verification_and_momo_fails_closed_on_tls_error(): void
+    {
+        $momoSource = (string) file_get_contents(app_path('Services/Payment/Gateways/MoMoGateway.php'));
+        $vnpaySource = (string) file_get_contents(app_path('Services/Payment/Gateways/VNPayGateway.php'));
+        $this->assertStringNotContainsString('withoutVerifying', $momoSource);
+        $this->assertStringNotContainsString('withoutVerifying', $vnpaySource);
+
+        $payment = new Payment([
+            'booking_id' => (string) Str::uuid(),
+            'amount' => 1200000.00,
+            'method' => PaymentMethod::MOMO,
+            'status' => PaymentStatus::PROCESSING,
+            'expires_at' => now()->addMinutes(5),
+        ]);
+        $payment->id = (string) Str::uuid();
+
+        config([
+            'payment.momo.ipn_url' => 'https://aero-demo.ngrok-free.dev/api/v1/payments/momo-ipn',
+            'payment.momo.allow_local_ipn' => false,
+        ]);
+
+        Http::fake([
+            'https://test-payment.momo.vn/*' => function () {
+                throw new \Illuminate\Http\Client\ConnectionException('cURL error 60: SSL certificate problem: self-signed certificate');
+            },
+        ]);
+
+        $this->expectException(BusinessRuleViolationException::class);
+        $this->expectExceptionMessage('SSL certificate problem');
+        (new MoMoGateway())->generatePaymentUrl($payment);
+    }
 }
