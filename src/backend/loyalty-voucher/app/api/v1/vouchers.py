@@ -14,6 +14,7 @@ from app.schemas.voucher import (
     VoucherBulkCreate,
     VoucherBulkResponse,
     VoucherStatusUpdate,
+    AssignVoucherRequest,
     VoucherResponse,
     VoucherMemberResponse,
     ValidateVoucherRequest,
@@ -135,6 +136,16 @@ async def delete_voucher(
 ):
     await controller.delete_voucher(voucher_id, request_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+@router.post("/{voucher_id}/assign", response_model=APIResponse[VoucherMemberResponse], status_code=status.HTTP_201_CREATED)
+async def assign_voucher(
+    voucher_id: UUID,
+    dto: AssignVoucherRequest,
+    admin: AuthUser = Depends(require_admin),
+    controller: VoucherController = Depends(get_voucher_controller),
+    request_id: str = Depends(get_request_id)
+):
+    return await controller.assign_voucher(voucher_id, dto, request_id)
 
 @router.post("/{voucher_id}/restore", response_model=APIResponse[None])
 async def restore_voucher(

@@ -68,6 +68,11 @@ class VoucherStatusUpdate(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
+class AssignVoucherRequest(BaseModel):
+    user_id: UUID = Field(validation_alias="userId")
+
+    model_config = ConfigDict(populate_by_name=True)
+
 class VoucherStatusUpdateResponse(BaseModel):
     voucher_id: UUID = Field(serialization_alias="voucherId")
     status: str

@@ -1,7 +1,8 @@
 from typing import List, Optional, Tuple
-from uuid import UUID
+from uuid import UUID, uuid4
 from datetime import datetime, timezone
 from decimal import Decimal, localcontext
+import logging
 from fastapi import HTTPException, status
 from app.repositories.postgres.voucher_repository import VoucherRepository
 from app.models.postgres_models import (
@@ -11,6 +12,9 @@ from app.models.postgres_models import (
     VoucherStatusEnum,
 )
 from app.schemas.voucher import VoucherCreate, VoucherBulkCreate, VoucherStatusUpdate
+from app.messaging.connection import rabbitmq_manager
+
+logger = logging.getLogger("loyalty.voucher_service")
 
 
 class VoucherApplicationError(HTTPException):
@@ -89,8 +93,63 @@ class VoucherService:
             )
             created_member = await self.repository.create_member_voucher(member_voucher)
             setattr(created_member, "points_cost", voucher.points_cost)
+            await self._publish_voucher_assigned_event(created_member)
             return created_member
         return voucher
+
+    async def assign_voucher_to_user(self, voucher_id: UUID, user_id: UUID) -> VoucherMember:
+        voucher = await self.repository.get_by_id(voucher_id)
+        if not voucher:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Voucher not found.",
+            )
+        expires_at = voucher.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at <= datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Cannot assign an expired voucher.",
+            )
+
+        member_voucher = VoucherMember(
+            voucher_id=voucher.id,
+            code=voucher.code,
+            discount_type=voucher.discount_type,
+            discount_value=voucher.discount_value,
+            status=VoucherStatusEnum.AVAILABLE,
+            expires_at=voucher.expires_at,
+            owner_user_id=user_id,
+        )
+        created_member = await self.repository.create_member_voucher(member_voucher)
+        await self._publish_voucher_assigned_event(created_member)
+        return created_member
+
+    async def _publish_voucher_assigned_event(self, member_voucher: VoucherMember) -> None:
+        if not rabbitmq_manager._is_connected:
+            logger.warning("RabbitMQ not connected; skipping VoucherAssigned notification event for %s", member_voucher.code)
+            return
+        try:
+            event_payload = {
+                "eventId": str(uuid4()),
+                "eventType": "VoucherAssigned",
+                "eventVersion": 1,
+                "occurredAt": datetime.now(timezone.utc).isoformat(),
+                "producer": "loyalty-voucher-service",
+                "payload": {
+                    "voucherId": str(member_voucher.id),
+                    "catalogVoucherId": str(member_voucher.voucher_id),
+                    "userId": str(member_voucher.owner_user_id),
+                    "code": member_voucher.code,
+                    "discountType": member_voucher.discount_type.value if hasattr(member_voucher.discount_type, "value") else str(member_voucher.discount_type),
+                    "discountValue": str(member_voucher.discount_value),
+                    "expiresAt": member_voucher.expires_at.isoformat() if member_voucher.expires_at else None,
+                },
+            }
+            await rabbitmq_manager.publish_event("loyalty.voucher.assigned", event_payload)
+        except Exception as exc:
+            logger.warning("Failed to publish VoucherAssigned event for %s: %s", member_voucher.code, exc)
 
     async def bulk_create_vouchers(self, dto: VoucherBulkCreate) -> dict:
         import asyncio

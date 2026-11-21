@@ -9,6 +9,7 @@ from app.schemas.voucher import (
     VoucherBulkCreate,
     VoucherBulkResponse,
     VoucherStatusUpdate,
+    AssignVoucherRequest,
     VoucherResponse,
     VoucherMemberResponse,
     ValidateVoucherRequest,
@@ -154,6 +155,15 @@ class VoucherController:
     async def delete_voucher(self, voucher_id: UUID, request_id: str):
         await self.service.delete_voucher(voucher_id)
         # 204 handled by router
+
+    async def assign_voucher(self, voucher_id: UUID, dto: AssignVoucherRequest, request_id: str):
+        member_voucher = await self.service.assign_voucher_to_user(voucher_id, dto.user_id)
+        data = VoucherMemberResponse.model_validate(member_voucher)
+        return APIResponse.ok(
+            data=data,
+            message="Voucher assigned to user successfully",
+            request_id=request_id
+        )
 
     async def restore_voucher(self, voucher_id: UUID, dto: Optional[RestoreVoucherRequest], request_id: str):
         # Called via internal saga for compensation
