@@ -6,7 +6,7 @@
 
 /* KHỐI CHỌN PHƯƠNG THỨC THANH TOÁN */
 .payment-method-box {
-  background: #FFFFFF;
+  background: #ffffff;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 24px;
@@ -43,7 +43,7 @@
   gap: 16px;
   padding: 18px 20px;
   border-radius: var(--radius-md);
-  background: #F8FAFC;
+  background: #f8fafc;
   border: 1.5px solid var(--border);
   cursor: pointer;
   transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -51,20 +51,20 @@
 }
 
 .payment-option-card:hover {
-  background: #F1F5F9;
-  border-color: #CBD5E1;
+  background: #f1f5f9;
+  border-color: #cbd5e1;
   transform: translateY(-1px);
 }
 
 .payment-option-card.is-selected {
-  background: #EFF6FF;
+  background: #eff6ff;
   border-color: var(--primary);
   box-shadow: 0 4px 14px rgba(1, 148, 243, 0.12);
 }
 
 .option-radio-indicator {
   margin-top: 2px;
-  color: #94A3B8;
+  color: #94a3b8;
   display: flex;
   align-items: center;
 }
@@ -74,18 +74,24 @@
 }
 
 .radio-icon.checked.momo-checked {
-  color: #D82D8B;
+  color: #d82d8b;
 }
 
 .radio-icon.checked.stripe-checked {
-  color: #635BFF;
+  color: #635bff;
 }
 
 /* Logos */
 .option-brand-logo {
-  width: 56px;
-  height: 40px;
+  width: 64px;
+  height: 44px;
   border-radius: 8px;
+  background-color: #ffffff;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  background-origin: content-box;
+  padding: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -94,8 +100,7 @@
 }
 
 .option-brand-logo.momo-logo {
-  background: #A50064;
-  color: #FFFFFF;
+  background-image: url("/assets/logo/momo.svg");
 }
 
 .logo-momo-inner {
@@ -105,10 +110,7 @@
 }
 
 .option-brand-logo.stripe-logo {
-  background: #635BFF;
-  color: #FFFFFF;
-  gap: 3px;
-  padding: 0 4px;
+  background-image: url("/assets/logo/stripe.svg");
 }
 
 .logo-stripe-inner {
@@ -162,8 +164,8 @@
 }
 
 .option-badge-tag.pink {
-  background: #FDF2F8;
-  color: #BE185D;
+  background: #fdf2f8;
+  color: #be185d;
 }
 
 .option-description {
@@ -175,7 +177,7 @@
 
 /* KHỐI TÓM TẮT ĐƠN HÀNG */
 .booking-recap-box {
-  background: #FFFFFF;
+  background: #ffffff;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 22px 24px;
@@ -199,7 +201,7 @@
 }
 
 .recap-flight-segment {
-  background: #F8FAFC;
+  background: #f8fafc;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 12px 16px;
@@ -248,7 +250,7 @@
 }
 
 .recap-pax-item {
-  background: #F8FAFC;
+  background: #f8fafc;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 8px 12px;
@@ -309,8 +311,8 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  background: #F0FDF4;
-  border: 1px solid #BBF7D0;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
   border-radius: var(--radius-md);
   padding: 14px 18px;
 }
@@ -330,8 +332,7 @@
 
 .security-text p {
   font-size: 0.76rem;
-  color: #15803D;
+  color: #15803d;
   line-height: 1.4;
   margin: 0;
 }
-

@@ -119,7 +119,8 @@ export default function PaymentBookingPage() {
         try {
           const statusRes = await bookingApi.getBookingStatus(bookingId);
           if (statusRes?.bookingStatus === 'CONFIRMED') {
-            navigateToResult('success', 'SUCCESS', null, bookingId);
+            setIsQrModalOpen(false);
+            showToast('Thanh toán thành công, có thể tắt trang này.', 'success', 6000);
           } else if (
             statusRes?.bookingStatus === 'PAYMENT_FAILED' ||
             statusRes?.bookingStatus === 'CANCELLED'
@@ -370,8 +371,8 @@ export default function PaymentBookingPage() {
         checkoutUrl={checkoutUrl}
         expiresAt={lockExpiresAt}
         onPaymentConfirmed={() => {
-          showToast('Thanh toán thành công! Đang chuyển đến vé điện tử...', 'success', 3000);
-          navigateToResult('success', 'SUCCESS', null, bookingId);
+          setIsQrModalOpen(false);
+          showToast('Thanh toán thành công, có thể tắt trang này.', 'success', 6000);
         }}
         onPaymentFailed={(reason) => {
           showToast('Thanh toán không thành công. Đang chuyển trang kết quả...', 'error', 4000);
