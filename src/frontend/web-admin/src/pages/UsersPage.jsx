@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { RefreshCw, Shield, UserCog, Trash2 } from 'lucide-react';
+import { RefreshCw, UserCog, Trash2, Copy } from 'lucide-react';
 import userApi from '../api/userApi';
 import DataTable from '../components/common/DataTable';
 import Badge from '../components/common/Badge';
@@ -21,11 +21,9 @@ export default function UsersPage() {
 
   // Modals state
   const [selectedUser, setSelectedUser] = useState(null);
-  const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
-  const [roleValue, setRoleValue] = useState('PASSENGER');
   const [statusValue, setStatusValue] = useState('ACTIVE');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -60,10 +58,10 @@ export default function UsersPage() {
     loadUsers();
   }, [loadUsers]);
 
-  const handleOpenRole = (user) => {
-    setSelectedUser(user);
-    setRoleValue('PASSENGER');
-    setIsRoleModalOpen(true);
+  const handleCopyUid = (uid) => {
+    if (!uid) return;
+    navigator.clipboard?.writeText(uid);
+    showToast('Đã sao chép UID người dùng.', 'success');
   };
 
   const handleOpenStatus = (user) => {
@@ -75,21 +73,6 @@ export default function UsersPage() {
   const handleOpenDelete = (user) => {
     setSelectedUser(user);
     setIsDeleteModalOpen(true);
-  };
-
-  const handleRoleSubmit = async (e) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-    try {
-      await userApi.updateUserRole(selectedUser.id, roleValue, 'Admin RBAC assignment');
-      showToast(`Đã gán vai trò ${roleValue} cho người dùng ${selectedUser.email}!`, 'success');
-      setIsRoleModalOpen(false);
-      loadUsers();
-    } catch (err) {
-      showToast(err.message || 'Không thể cập nhật vai trò người dùng.', 'error');
-    } finally {
-      setIsSubmitting(false);
-    }
   };
 
   const handleStatusSubmit = async (e) => {
@@ -122,6 +105,41 @@ export default function UsersPage() {
   };
 
   const columns = [
+    {
+      header: 'UID',
+      render: (item) => (
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <code
+            title={item.id}
+            style={{
+              fontSize: '12px',
+              background: 'var(--bg-subtle)',
+              border: '1px solid var(--border)',
+              borderRadius: '6px',
+              padding: '2px 7px',
+              color: 'var(--navy)',
+              fontFamily: 'monospace',
+              maxWidth: '175px',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              display: 'inline-block',
+            }}
+          >
+            {item.id}
+          </code>
+          <button
+            type="button"
+            className="action-btn"
+            style={{ width: '26px', height: '26px', padding: 0 }}
+            onClick={() => handleCopyUid(item.id)}
+            title="Sao chép UID"
+          >
+            <Copy size={13} />
+          </button>
+        </div>
+      ),
+    },
     {
       header: 'Họ tên & Email',
       render: (item) => (
@@ -162,15 +180,6 @@ export default function UsersPage() {
         <div className="table-actions">
           <button
             type="button"
-            className="action-btn action-primary"
-            onClick={() => handleOpenRole(item)}
-            title="Cập nhật vai trò người dùng (RBAC)"
-            disabled={item.role === 'ADMIN'}
-          >
-            <Shield size={15} />
-          </button>
-          <button
-            type="button"
             className="action-btn"
             onClick={() => handleOpenStatus(item)}
             title="Đổi trạng thái tài khoản"
@@ -194,8 +203,8 @@ export default function UsersPage() {
     <div className="page-container">
       <div className="page-header">
         <div className="page-header-text">
-          <h2 className="page-main-title">Quản Lý Người Dùng &amp; Phân Quyền (RBAC)</h2>
-          <p className="page-description">Quản lý tài khoản hành khách và quản trị viên hệ thống</p>
+          <h2 className="page-main-title">Quản Lý Người Dùng</h2>
+          <p className="page-description">Quản lý thông tin, UID và trạng thái tài khoản hành khách và quản trị viên</p>
         </div>
         <div className="page-actions">
           <button type="button" className="btn btn-secondary" onClick={loadUsers} disabled={isLoading}>
@@ -242,34 +251,6 @@ export default function UsersPage() {
         onPageChange={(p) => setPage(p)}
         emptyMessage="Không tìm thấy người dùng phù hợp."
       />
-
-      {/* Modal Phân Quyền User */}
-      <Modal
-        isOpen={isRoleModalOpen}
-        onClose={() => setIsRoleModalOpen(false)}
-        title={`Gán vai trò cho ${selectedUser?.email}`}
-        footer={
-          <>
-            <button type="button" className="btn btn-secondary" onClick={() => setIsRoleModalOpen(false)}>Hủy</button>
-            <button type="button" className="btn btn-primary" onClick={handleRoleSubmit} disabled={isSubmitting}>
-              {isSubmitting ? 'Đang lưu...' : 'Lưu quyền'}
-            </button>
-          </>
-        }
-      >
-        <form onSubmit={handleRoleSubmit}>
-          <div className="form-group">
-            <label className="form-label">Vai trò RBAC</label>
-            <select value={roleValue} onChange={(e) => setRoleValue(e.target.value)}>
-              <option value="PASSENGER">PASSENGER — Hành khách mua vé</option>
-              <option value="ADMIN">ADMIN — Quản trị viên hệ thống</option>
-            </select>
-            <span className="form-hint">
-              * Hệ thống vận hành 2 vai trò RBAC chuẩn là PASSENGER và ADMIN. Thao tác này cập nhật quyền truy cập của người dùng ngay lập tức.
-            </span>
-          </div>
-        </form>
-      </Modal>
 
       {/* Modal Đổi Trạng Thái User */}
       <Modal
