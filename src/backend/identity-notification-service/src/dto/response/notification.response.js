@@ -109,6 +109,7 @@ export const toCampaignResponse = (campaign) => {
     channels: campaign.channels || ['EMAIL'],
     audience: campaign.audience || {},
     title: campaign.title || null,
+    data: campaign.data || null,
     status: campaign.status,
     scheduledAt: campaign.scheduledAt || campaign.scheduled_at,
     delivery: campaign.delivery || null,

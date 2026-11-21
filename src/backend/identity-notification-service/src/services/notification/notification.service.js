@@ -124,18 +124,22 @@ export class NotificationService {
       throw new AppError('Notification campaign not found', 404, 'RESOURCE_NOT_FOUND');
     }
 
-    if (existing.status !== 'SCHEDULED') {
+    if (['QUEUED', 'PROCESSING'].includes(existing.status)) {
       throw new AppError('Notification campaign is already queued', 409, 'RESOURCE_CONFLICT');
     }
+
+    const isResend = ['COMPLETED', 'FAILED'].includes(existing.status);
+    const runId = isResend ? crypto.randomUUID() : undefined;
 
     try {
       await this.publisher('notification.campaign.send', {
         eventType: 'CampaignSend',
         campaignId,
         template: existing.template,
-        status: 'QUEUED'
+        status: 'QUEUED',
+        ...(runId ? { runId } : {})
       });
-      const queued = await this.campaignRepository.markQueued(campaignId);
+      const queued = await this.campaignRepository.markQueued(campaignId, { allowResend: isResend });
       if (!queued) {
         throw new Error('Campaign state changed before queue confirmation was persisted');
       }

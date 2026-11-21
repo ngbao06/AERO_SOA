@@ -50,9 +50,10 @@ export class NotificationCampaignRepository {
     };
   }
 
-  async markQueued(campaignId) {
+  async markQueued(campaignId, { allowResend = false } = {}) {
+    const allowedStatuses = allowResend ? { $in: ['SCHEDULED', 'COMPLETED', 'FAILED'] } : 'SCHEDULED';
     const document = await this.model.findOneAndUpdate(
-      { campaign_id: campaignId, status: 'SCHEDULED' },
+      { campaign_id: campaignId, status: allowedStatuses },
       { $set: { status: 'QUEUED' }, $unset: { last_enqueue_error: 1 } },
       { returnDocument: 'after' }
     ).lean();

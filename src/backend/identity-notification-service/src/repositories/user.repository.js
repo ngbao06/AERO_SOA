@@ -61,7 +61,13 @@ export class UserRepository {
     });
   }
 
-  async findCampaignRecipients({ userIds = [], roles = [] } = {}) {
+  async findCampaignRecipients({ userIds = [], roles = [], sendToAll = false } = {}) {
+    if (sendToAll) {
+      return this.model.findAll({
+        where: { deleted_at: null, status: 'ACTIVE' },
+        attributes: ['id', 'email', 'full_name', 'role']
+      });
+    }
     const selectors = [];
     if (userIds.length) selectors.push({ id: { [Op.in]: userIds } });
     if (roles.length) selectors.push({ role: { [Op.in]: roles } });
