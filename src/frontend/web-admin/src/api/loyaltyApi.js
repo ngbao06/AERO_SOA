@@ -32,6 +32,11 @@ export const loyaltyApi = {
     return axiosClient.delete(`/vouchers/${voucherId}`);
   },
 
+  // POST /api/v1/vouchers/{voucherId}/assign
+  assignVoucher: async (voucherId, userId) => {
+    return axiosClient.post(`/vouchers/${voucherId}/assign`, { userId });
+  },
+
   // ===================== TIER RULES =====================
   // GET /api/v1/tier-rules
   getTierRules: async () => {
