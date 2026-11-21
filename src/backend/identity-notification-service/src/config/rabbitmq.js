@@ -39,6 +39,7 @@ export const assertNotificationTopology = async (targetChannel) => {
     routes.USER_REGISTERED,
     routes.TICKET_ISSUED,
     routes.CAMPAIGN_SEND,
+    routes.VOUCHER_ASSIGNED,
     routes.PAYMENT_STARTED,
     routes.PAYMENT_FAILED,
     routes.FLIGHT_EVENTS_WILDCARD,

@@ -21,7 +21,7 @@ export const createDependencyChecker = (
     rabbitmq: checkRabbitMQ,
     smtp: checkMailer
   },
-  timeoutMs = 3000
+  timeoutMs = 8000
 ) => async () => {
   const entries = await Promise.all(
     Object.entries(probes).map(async ([name, probe]) => {

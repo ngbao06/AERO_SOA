@@ -101,6 +101,7 @@ export const env = {
             TICKET_ISSUED: process.env.RABBITMQ_ROUTING_KEY_TICKET_ISSUED || 'ticket.issued',
             USER_REGISTERED: process.env.RABBITMQ_ROUTING_KEY_USER_REGISTERED || 'identity.user.registered',
             CAMPAIGN_SEND: process.env.RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND || 'notification.campaign.send',
+            VOUCHER_ASSIGNED: process.env.RABBITMQ_ROUTING_KEY_VOUCHER_ASSIGNED || 'loyalty.voucher.assigned',
             PAYMENT_STARTED: process.env.RABBITMQ_ROUTING_KEY_PAYMENT_STARTED || 'payment.started',
             PAYMENT_FAILED: process.env.RABBITMQ_ROUTING_KEY_PAYMENT_FAILED || 'payment.failed',
             FLIGHT_STATUS_CHANGED: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_STATUS_CHANGED || 'flight.status.changed',

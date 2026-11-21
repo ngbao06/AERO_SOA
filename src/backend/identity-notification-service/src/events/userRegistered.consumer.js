@@ -22,6 +22,7 @@ import { PaymentStartedHandler, PAYMENT_STARTED_EVENT_TYPE, PAYMENT_STARTED_ROUT
 import {
   PaymentFailedHandler,
   FlightEventHandler,
+  VoucherAssignedHandler,
   PAYMENT_FAILED_EVENT_TYPE,
   PAYMENT_FAILED_ROUTING_KEY,
   FLIGHT_STATUS_CHANGED_EVENT_TYPE,
@@ -29,7 +30,9 @@ import {
   FLIGHT_COMPLETED_EVENT_TYPE,
   FLIGHT_STATUS_CHANGED_ROUTING_KEY,
   FLIGHT_DEPARTED_ROUTING_KEY,
-  FLIGHT_COMPLETED_ROUTING_KEY
+  FLIGHT_COMPLETED_ROUTING_KEY,
+  VOUCHER_ASSIGNED_EVENT_TYPE,
+  VOUCHER_ASSIGNED_ROUTING_KEY
 } from './businessEvents.consumer.js';
 
 export { NonRetryableNotificationError };
@@ -142,6 +145,7 @@ export const startNotificationConsumer = async ({
   paymentHandler = new PaymentStartedHandler(),
   paymentFailedHandler = new PaymentFailedHandler(),
   flightEventHandler = new FlightEventHandler(),
+  voucherAssignedHandler = new VoucherAssignedHandler(),
   pushHandler = ticketPushHandler,
   retryPublisher = publishMessage
 } = {}) => {
@@ -167,6 +171,7 @@ export const startNotificationConsumer = async ({
         if (event?.eventType === CAMPAIGN_SEND_EVENT_TYPE || event?.campaignId) selectedHandler = campaignHandler;
         if (event?.eventType === PAYMENT_STARTED_EVENT_TYPE) selectedHandler = paymentHandler;
         if (event?.eventType === PAYMENT_FAILED_EVENT_TYPE) selectedHandler = paymentFailedHandler;
+        if (event?.eventType === VOUCHER_ASSIGNED_EVENT_TYPE) selectedHandler = voucherAssignedHandler;
         if (
           event?.eventType === FLIGHT_STATUS_CHANGED_EVENT_TYPE ||
           event?.eventType === FLIGHT_DEPARTED_EVENT_TYPE ||
@@ -181,6 +186,8 @@ export const startNotificationConsumer = async ({
         isTicketIssued = true;
       } else if (routingKey === CAMPAIGN_SEND_ROUTING_KEY) {
         selectedHandler = campaignHandler;
+      } else if (routingKey === VOUCHER_ASSIGNED_ROUTING_KEY) {
+        selectedHandler = voucherAssignedHandler;
       } else if (routingKey === PAYMENT_STARTED_ROUTING_KEY) {
         selectedHandler = paymentHandler;
       } else if (routingKey === PAYMENT_FAILED_ROUTING_KEY) {

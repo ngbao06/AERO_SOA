@@ -9,9 +9,9 @@ const transporterOptions = {
     host: env.MAILER.HOST,
     port: env.MAILER.PORT,
     secure: env.MAILER.SECURE,
-    connectionTimeout: 5000,
-    greetingTimeout: 5000,
-    socketTimeout: 10000,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
     ...(env.MAILER.USER && env.MAILER.PASS
         ? {
             auth: {
@@ -57,8 +57,10 @@ export const closeMailer = async () => {
  */
 export const sendMail = async ({ to, subject, html, text, attachments = [] }) => {
     try {
+        const fromAddress = env.MAILER.FROM || env.MAILER.USER;
         const info = await transporter.sendMail({
-        from: env.MAILER.FROM,
+        from: fromAddress,
+        replyTo: env.MAILER.FROM || undefined,
         to,
         subject,
         text,

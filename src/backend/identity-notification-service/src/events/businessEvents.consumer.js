@@ -20,6 +20,9 @@ import {
 } from '../contracts/flightEvent.contract.js';
 import { NonRetryableNotificationError } from './notification.errors.js';
 
+export const VOUCHER_ASSIGNED_EVENT_TYPE = 'VoucherAssigned';
+export const VOUCHER_ASSIGNED_ROUTING_KEY = 'loyalty.voucher.assigned';
+
 export {
   PAYMENT_FAILED_EVENT_TYPE,
   PAYMENT_FAILED_ROUTING_KEY,
@@ -336,6 +339,95 @@ export class FlightEventHandler {
       eventId: event?.eventId,
       userId: event?.payload?.userId,
       template: 'FLIGHT_STATUS_CHANGED',
+      error
+    });
+  }
+}
+
+export class VoucherAssignedHandler {
+  constructor({
+    users = userRepository,
+    notifications = notificationLogRepository,
+    email = emailService,
+    websocket = websocketService
+  } = {}) {
+    this.users = users;
+    this.notifications = notifications;
+    this.email = email;
+    this.websocket = websocket;
+  }
+
+  async handle(rawEvent, { isRetry = false } = {}) {
+    const eventId = rawEvent?.eventId;
+    const payload = rawEvent?.payload || rawEvent;
+    const userId = payload?.userId;
+    const code = payload?.code;
+
+    if (!eventId || !userId || !code) {
+      throw new NonRetryableNotificationError('Invalid VoucherAssigned event: eventId, userId, and code are required');
+    }
+
+    const existing = await this.notifications.findByEventAndChannel(eventId, 'EMAIL');
+    if (existing?.status === 'SENT') return { duplicate: true, log: existing };
+    if (existing?.status === 'RETRYING' && !isRetry) {
+      return { duplicate: true, inProgress: true, log: existing };
+    }
+
+    const user = await this.users.findById(userId);
+    if (!user || user.status !== 'ACTIVE') {
+      return { duplicate: false, delivered: false, reason: 'RECIPIENT_INACTIVE_OR_MISSING' };
+    }
+
+    if (!existing) {
+      const claim = await this.notifications.createIfAbsent({
+        eventId,
+        userId: user.id,
+        channel: 'EMAIL',
+        template: 'VOUCHER_ASSIGNED',
+        status: 'RETRYING'
+      });
+      if (!claim.created && claim.log?.status === 'SENT') {
+        return { duplicate: true, log: claim.log };
+      }
+      if (!claim.created && claim.log?.status === 'RETRYING' && !isRetry) {
+        return { duplicate: true, inProgress: true, log: claim.log };
+      }
+    }
+
+    const response = await this.email.sendVoucherAssigned({
+      to: user.email,
+      fullName: user.full_name,
+      code,
+      discountType: payload.discountType,
+      discountValue: payload.discountValue,
+      expiresAt: payload.expiresAt
+    });
+    const log = await this.notifications.updateStatus(eventId, 'EMAIL', 'SENT', response);
+
+    if (this.websocket?.io) {
+      try {
+        this.websocket.emitToUser(user.id, {
+          type: VOUCHER_ASSIGNED_EVENT_TYPE,
+          eventId,
+          code,
+          discountType: payload.discountType,
+          discountValue: payload.discountValue,
+          expiresAt: payload.expiresAt,
+          occurredAt: rawEvent.occurredAt || new Date().toISOString()
+        });
+      } catch (wsError) {
+        console.warn('[NotificationWorker] WebSocket emit for VoucherAssigned skipped:', wsError.message);
+      }
+    }
+
+    return { duplicate: false, delivered: true, log };
+  }
+
+  async markFailed(event, error) {
+    await recordFailureForHandler(this.notifications, {
+      eventId: event?.eventId,
+      userId: event?.payload?.userId,
+      template: 'VOUCHER_ASSIGNED',
       error
     });
   }
