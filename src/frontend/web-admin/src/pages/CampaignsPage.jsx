@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Send, RefreshCw, Megaphone, Bell, Clock } from 'lucide-react';
+import { Plus, Send, RefreshCw, Megaphone, Bell, Clock, Eye, RotateCcw } from 'lucide-react';
 import notificationApi from '../api/notificationApi';
 import DataTable from '../components/common/DataTable';
 import Badge from '../components/common/Badge';
@@ -22,6 +22,7 @@ export default function CampaignsPage() {
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
   const [manualCampaignId, setManualCampaignId] = useState('');
   const [sendingId, setSendingId] = useState(null);
+  const [inspectedCampaign, setInspectedCampaign] = useState(null);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -181,7 +182,7 @@ export default function CampaignsPage() {
     }
   };
 
-  const handleSendCampaign = async (campaignId) => {
+  const handleSendCampaign = async (campaignId, isResend = false) => {
     const trimmedId = String(campaignId || '').trim();
     if (!UUID_REGEX.test(trimmedId)) {
       showToast('Vui lòng nhập Campaign ID đúng định dạng UUID.', 'warning');
@@ -193,12 +194,32 @@ export default function CampaignsPage() {
       const res = await notificationApi.sendCampaign(trimmedId);
       const nextStatus = res?.status || 'QUEUED';
       setManualCampaignId('');
-      showToast(`Chiến dịch ${trimmedId} đã được đưa vào hàng đợi gửi (${nextStatus})!`, 'success');
+      showToast(
+        isResend
+          ? `Đã đưa chiến dịch ${trimmedId} vào hàng đợi gửi lại (${nextStatus})!`
+          : `Chiến dịch ${trimmedId} đã được đưa vào hàng đợi gửi (${nextStatus})!`,
+        'success'
+      );
       await loadCampaigns();
     } catch (err) {
       showToast(err.message || 'Không thể kích hoạt gửi chiến dịch.', 'error');
     } finally {
       setSendingId(null);
+    }
+  };
+
+  const getCampaignStatusMeta = (status) => {
+    switch (status) {
+      case 'COMPLETED':
+        return { variant: 'success', label: 'COMPLETED' };
+      case 'QUEUED':
+        return { variant: 'info', label: 'QUEUED' };
+      case 'PROCESSING':
+        return { variant: 'warning', label: 'PROCESSING' };
+      case 'FAILED':
+        return { variant: 'danger', label: 'FAILED' };
+      default:
+        return { variant: 'neutral', label: status || 'SCHEDULED' };
     }
   };
 
@@ -250,32 +271,67 @@ export default function CampaignsPage() {
     {
       header: 'Trạng thái',
       render: (item) => {
-        const variant =
-          item.status === 'QUEUED' || item.status === 'COMPLETED'
-            ? 'success'
-            : item.status === 'FAILED'
-            ? 'danger'
-            : 'warning';
-        return <Badge variant={variant} withDot>{item.status}</Badge>;
+        const meta = getCampaignStatusMeta(item.status);
+        return <Badge variant={meta.variant} withDot>{meta.label}</Badge>;
       },
     },
     {
       header: 'Thao tác',
       align: 'right',
-      render: (item) => (
-        <div className="table-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            style={{ padding: '6px 12px', fontSize: '12.5px' }}
-            disabled={item.status === 'QUEUED' || sendingId === item.campaignId}
-            onClick={() => handleSendCampaign(item.campaignId)}
-          >
-            <Send size={14} />
-            <span>{sendingId === item.campaignId ? 'Đang gửi...' : item.status === 'QUEUED' ? 'Đã đưa vào queue' : 'Gửi ngay'}</span>
-          </button>
-        </div>
-      ),
+      render: (item) => {
+        const isFinished = item.status === 'COMPLETED' || item.status === 'FAILED';
+        const isInQueue = item.status === 'QUEUED' || item.status === 'PROCESSING';
+        const isBusy = sendingId === item.campaignId;
+
+        if (isFinished) {
+          return (
+            <div className="table-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '6px 11px', fontSize: '12.5px' }}
+                onClick={() => setInspectedCampaign(item)}
+              >
+                <Eye size={14} />
+                <span>Kiểm tra chiến dịch</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ padding: '6px 11px', fontSize: '12.5px' }}
+                disabled={isBusy}
+                onClick={() => handleSendCampaign(item.campaignId, true)}
+              >
+                <RotateCcw size={14} />
+                <span>{isBusy ? 'Đang gửi...' : 'Gửi lại'}</span>
+              </button>
+            </div>
+          );
+        }
+
+        return (
+          <div className="table-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ padding: '6px 12px', fontSize: '12.5px' }}
+              disabled={isInQueue || isBusy}
+              onClick={() => handleSendCampaign(item.campaignId)}
+            >
+              <Send size={14} />
+              <span>
+                {isBusy
+                  ? 'Đang gửi...'
+                  : item.status === 'PROCESSING'
+                    ? 'Đang xử lý...'
+                    : item.status === 'QUEUED'
+                      ? 'Đang trong queue'
+                      : 'Gửi ngay'}
+              </span>
+            </button>
+          </div>
+        );
+      },
     },
   ];
 
@@ -399,131 +455,239 @@ export default function CampaignsPage() {
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         title="Tạo Chiến Dịch Thông Báo Email"
+        size="lg"
         footer={
           <>
             <button type="button" className="btn btn-secondary" onClick={() => setIsCreateModalOpen(false)}>Hủy</button>
             <button type="button" className="btn btn-primary" onClick={handleCreateSubmit} disabled={isSubmitting}>
-              {isSubmitting ? 'Đang xử lý...' : formData.sendImmediately ? 'Tạo & Gửi ngay' : 'Tạo chiến dịch'}
+              <Send size={15} />
+              <span>{isSubmitting ? 'Đang xử lý...' : formData.sendImmediately ? 'Tạo & Gửi ngay' : 'Tạo chiến dịch'}</span>
             </button>
           </>
         }
       >
-        <form onSubmit={handleCreateSubmit}>
-          <div className="form-row">
+        <form onSubmit={handleCreateSubmit} className="campaign-modal-form">
+          <div className="campaign-section-card">
+            <div className="campaign-section-header">
+              <span className="campaign-section-title">1. Nội dung Email</span>
+              <Badge variant="info">EMAIL · SMTP / RabbitMQ</Badge>
+            </div>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label className="form-label">Mã Template <span className="required-mark">*</span></label>
+                <input
+                  type="text"
+                  placeholder="VD: PROMO_SUMMER_2026"
+                  value={formData.template}
+                  onChange={(e) => setFormData({ ...formData, template: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Hẹn thời gian gửi (tùy chọn)</label>
+                <input
+                  type="datetime-local"
+                  value={formData.scheduledAt}
+                  onChange={(e) => setFormData({ ...formData, scheduledAt: e.target.value })}
+                />
+              </div>
+            </div>
+
             <div className="form-group">
-              <label className="form-label">Mã Template <span className="required-mark">*</span></label>
+              <label className="form-label">Tiêu đề Email <span className="required-mark">*</span></label>
               <input
                 type="text"
-                placeholder="VD: PROMO_SUMMER_2026"
-                value={formData.template}
-                onChange={(e) => setFormData({ ...formData, template: e.target.value })}
+                placeholder="VD: Ưu đãi giảm 20% vé khứ hồi mùa hè"
+                value={formData.title}
+                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 required
               />
             </div>
+
             <div className="form-group">
-              <label className="form-label">Kênh gửi</label>
-              <input type="text" value="EMAIL (SMTP / RabbitMQ)" disabled />
+              <label className="form-label">Nội dung thông báo <span className="required-mark">*</span></label>
+              <textarea
+                rows={4}
+                placeholder="Nhập nội dung email gửi đến khách hàng..."
+                value={formData.body}
+                onChange={(e) => setFormData({ ...formData, body: e.target.value })}
+                required
+              />
             </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Tiêu đề Email <span className="required-mark">*</span></label>
-            <input
-              type="text"
-              placeholder="VD: Ưu đãi giảm 20% vé khứ hồi mùa hè"
-              value={formData.title}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              required
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Nội dung thông báo <span className="required-mark">*</span></label>
-            <textarea
-              rows={4}
-              placeholder="Nhập nội dung email gửi đến khách hàng..."
-              value={formData.body}
-              onChange={(e) => setFormData({ ...formData, body: e.target.value })}
-              style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--border)', fontFamily: 'inherit', fontSize: '13.5px' }}
-              required
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Nhóm vai trò nhận (Audience Roles)</label>
-            <div style={{ display: 'flex', gap: '16px', paddingTop: '4px' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13.5px', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={formData.roles.includes('PASSENGER')}
-                  onChange={() => handleToggleRole('PASSENGER')}
-                />
-                <span>PASSENGER (Hành khách)</span>
-              </label>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13.5px', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={formData.roles.includes('ADMIN')}
-                  onChange={() => handleToggleRole('ADMIN')}
-                />
-                <span>ADMIN (Quản trị viên)</span>
-              </label>
+          <div className="campaign-section-card">
+            <div className="campaign-section-header">
+              <span className="campaign-section-title">2. Đối tượng nhận tin (Audience)</span>
+              <span className="campaign-section-subtitle">Để trống tất cả để gửi toàn bộ tài khoản ACTIVE</span>
             </div>
-          </div>
 
-          <div className="form-group">
-            <label className="form-label">Hạng thành viên Loyalty (Audience Tiers - tùy chọn)</label>
-            <div style={{ display: 'flex', gap: '16px', paddingTop: '4px', flexWrap: 'wrap' }}>
-              {TIER_OPTIONS.map((tier) => (
-                <label
-                  key={tier}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13.5px', cursor: 'pointer' }}
-                >
+            <div className="form-group">
+              <label className="form-label">Nhóm vai trò nhận</label>
+              <div className="campaign-chip-group">
+                <label className={`campaign-chip-option ${formData.roles.includes('PASSENGER') ? 'is-checked' : ''}`}>
                   <input
                     type="checkbox"
-                    checked={formData.tiers.includes(tier)}
-                    onChange={() => handleToggleTier(tier)}
+                    checked={formData.roles.includes('PASSENGER')}
+                    onChange={() => handleToggleRole('PASSENGER')}
                   />
-                  <span>{tier}</span>
+                  <span>PASSENGER (Hành khách)</span>
                 </label>
-              ))}
+                <label className={`campaign-chip-option ${formData.roles.includes('ADMIN') ? 'is-checked' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={formData.roles.includes('ADMIN')}
+                    onChange={() => handleToggleRole('ADMIN')}
+                  />
+                  <span>ADMIN (Quản trị viên)</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Hạng thành viên Loyalty (tùy chọn)</label>
+              <div className="campaign-chip-group">
+                {TIER_OPTIONS.map((tier) => (
+                  <label
+                    key={tier}
+                    className={`campaign-chip-option ${formData.tiers.includes(tier) ? 'is-checked' : ''}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={formData.tiers.includes(tier)}
+                      onChange={() => handleToggleTier(tier)}
+                    />
+                    <span>{tier}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Danh sách UID cụ thể (tùy chọn, phân cách bằng dấu phẩy)</label>
+              <input
+                type="text"
+                placeholder="VD: 11111111-1111-1111-1111-111111111111"
+                value={formData.userIdsText}
+                onChange={(e) => setFormData({ ...formData, userIdsText: e.target.value })}
+              />
             </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Danh sách User ID cụ thể (tùy chọn, phân cách bởi dấu phẩy)</label>
+          <label className={`campaign-toggle-banner ${formData.sendImmediately ? 'is-checked' : ''}`}>
             <input
-              type="text"
-              placeholder="VD: 11111111-1111-1111-1111-111111111111"
-              value={formData.userIdsText}
-              onChange={(e) => setFormData({ ...formData, userIdsText: e.target.value })}
+              type="checkbox"
+              checked={formData.sendImmediately}
+              onChange={(e) => setFormData({ ...formData, sendImmediately: e.target.checked })}
             />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Hẹn thời gian gửi (tùy chọn)</label>
-            <input
-              type="datetime-local"
-              value={formData.scheduledAt}
-              onChange={(e) => setFormData({ ...formData, scheduledAt: e.target.value })}
-            />
-          </div>
-
-          <div className="form-group">
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13.5px', fontWeight: 600, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={formData.sendImmediately}
-                onChange={(e) => setFormData({ ...formData, sendImmediately: e.target.checked })}
-              />
-              <span>Kích hoạt gửi ngay (POST /send) sau khi tạo thành công</span>
-            </label>
-          </div>
-
-          <span className="form-hint">
-            * Hệ thống hỗ trợ gửi chiến dịch qua kênh EMAIL tới đối tượng lọc theo role, hạng thành viên (tiers) hoặc userIds.
-          </span>
+            <span className="campaign-toggle-text">
+              <strong>Kích hoạt gửi ngay sau khi tạo</strong>
+              <span>Tự động gọi POST /send để đưa chiến dịch vào hàng đợi RabbitMQ và gửi email qua SMTP ngay lập tức.</span>
+            </span>
+          </label>
         </form>
+      </Modal>
+
+      {/* Modal Kiểm Tra Chi Tiết Chiến Dịch */}
+      <Modal
+        isOpen={Boolean(inspectedCampaign)}
+        onClose={() => setInspectedCampaign(null)}
+        title="Chi Tiết & Kết Quả Chiến Dịch"
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setInspectedCampaign(null)}>Đóng</button>
+            {inspectedCampaign && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={sendingId === inspectedCampaign.campaignId}
+                onClick={() => {
+                  const id = inspectedCampaign.campaignId;
+                  setInspectedCampaign(null);
+                  handleSendCampaign(id, true);
+                }}
+              >
+                <RotateCcw size={15} />
+                <span>Gửi lại chiến dịch</span>
+              </button>
+            )}
+          </>
+        }
+      >
+        {inspectedCampaign && (
+          <div className="campaign-modal-form">
+            <div className="campaign-section-card">
+              <div className="campaign-section-header">
+                <span className="campaign-section-title">Thông tin chung</span>
+                <Badge variant={getCampaignStatusMeta(inspectedCampaign.status).variant} withDot>
+                  {inspectedCampaign.status}
+                </Badge>
+              </div>
+              <div style={{ display: 'grid', gap: '8px', fontSize: '13.5px' }}>
+                <div><strong>Tiêu đề:</strong> {inspectedCampaign.title || '—'}</div>
+                <div><strong>Template:</strong> <code>{inspectedCampaign.template}</code></div>
+                <div><strong>Campaign ID:</strong> <code>{inspectedCampaign.campaignId}</code></div>
+                <div><strong>Thời gian tạo:</strong> {formatDateTime(inspectedCampaign.createdAt)}</div>
+                {inspectedCampaign.data?.body && (
+                  <div style={{ marginTop: '4px' }}>
+                    <strong>Nội dung email:</strong>
+                    <div
+                      style={{
+                        marginTop: '6px',
+                        padding: '10px 12px',
+                        borderRadius: '8px',
+                        background: '#FFFFFF',
+                        border: '1px solid var(--border)',
+                        whiteSpace: 'pre-wrap',
+                        fontSize: '13px',
+                        color: 'var(--text-main)',
+                      }}
+                    >
+                      {inspectedCampaign.data.body}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="campaign-section-card">
+              <div className="campaign-section-header">
+                <span className="campaign-section-title">Kết quả gửi qua SMTP</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', textAlign: 'center' }}>
+                <div style={{ background: '#FFFFFF', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px' }}>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontWeight: 600 }}>Tổng mục tiêu</div>
+                  <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--navy)' }}>
+                    {inspectedCampaign.delivery?.target_count ?? 0}
+                  </div>
+                </div>
+                <div style={{ background: '#FFFFFF', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px' }}>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontWeight: 600 }}>Đã gửi thành công</div>
+                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#059669' }}>
+                    {inspectedCampaign.delivery?.sent_count ?? 0}
+                  </div>
+                </div>
+                <div style={{ background: '#FFFFFF', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px' }}>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontWeight: 600 }}>Thất bại</div>
+                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#DC2626' }}>
+                    {inspectedCampaign.delivery?.failed_count ?? 0}
+                  </div>
+                </div>
+              </div>
+              {inspectedCampaign.delivery?.completed_at && (
+                <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
+                  Hoàn tất lúc: <strong>{formatDateTime(inspectedCampaign.delivery.completed_at)}</strong>
+                </div>
+              )}
+              {inspectedCampaign.delivery?.error && (
+                <div style={{ fontSize: '12.5px', color: '#B91C1C', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', padding: '8px 10px' }}>
+                  Lỗi: {inspectedCampaign.delivery.error}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );
