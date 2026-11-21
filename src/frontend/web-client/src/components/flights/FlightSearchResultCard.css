@@ -37,24 +37,25 @@
 }
 
 .airline-logo-box {
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
+  width: 52px;
+  height: 34px;
+  border-radius: 8px;
   background: #ffffff;
   border: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 3px;
+  padding: 4px 6px;
   overflow: hidden;
   flex-shrink: 0;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 3px rgba(12, 35, 64, 0.06);
 }
 
 .airline-logo-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  display: block;
 }
 
 .airline-badge-square {

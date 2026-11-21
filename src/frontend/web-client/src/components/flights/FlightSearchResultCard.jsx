@@ -1,13 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plane, Luggage, Utensils, Wifi, ArrowRight } from 'lucide-react';
+import { getAirlineLogoSrc, preloadAirlineLogos } from '../../utils/airlineLogos';
 import './FlightSearchResultCard.css';
-
-const AIRLINE_LOGOS = {
-  VN: '/assets/logo/logo.png',
-  HVN: '/assets/logo/logo.png',
-  VJ: '/assets/logo/vj.svg',
-  QH: '/assets/logo/bamboo.png',
-};
 
 const formatMoney = (val) => {
   const num = Number(val);
@@ -49,6 +43,10 @@ const STATUS_LABELS = {
 export default function FlightSearchResultCard({ flight, onSelectCabin, preferredCabin = 'ALL' }) {
   const [logoError, setLogoError] = useState(false);
 
+  useEffect(() => {
+    preloadAirlineLogos();
+  }, []);
+
   const flightNumber = flight.flightNumber || flight.flight_number || '---';
   const airlineCode = (
     flight.airline?.code ||
@@ -57,7 +55,7 @@ export default function FlightSearchResultCard({ flight, onSelectCabin, preferre
     ''
   ).toUpperCase();
   const airlineName = flight.airline?.name || flight.airlineName || airlineCode || 'Hãng hàng không';
-  const airlineLogo = AIRLINE_LOGOS[airlineCode];
+  const airlineLogo = getAirlineLogoSrc(airlineName, airlineCode);
 
   const fromCode = flight.departure?.iataCode || flight.departureAirport?.iataCode || '';
   const fromCity = flight.departure?.city || flight.departureAirport?.city || '';
@@ -105,6 +103,7 @@ export default function FlightSearchResultCard({ flight, onSelectCabin, preferre
                 src={airlineLogo}
                 alt={airlineName}
                 className="airline-logo-img"
+                decoding="async"
                 onError={() => setLogoError(true)}
               />
             </div>
