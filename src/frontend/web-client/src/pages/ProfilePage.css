@@ -6,6 +6,7 @@
   min-height: 100vh;
   background-color: var(--bg-main, #F7F9FA);
   color: var(--text-main, #1C2430);
+  font-size: 1.05rem;
   /* Khoảng cách an toàn tránh bị fixed navbar (72px) che mất nội dung */
   padding: 104px 0 64px;
 }
@@ -71,14 +72,14 @@
 }
 
 .profile-auth-prompt-title {
-  font-size: 1.25rem;
+  font-size: 1.4rem;
   font-weight: 800;
   color: var(--navy, #0C2340);
   margin-bottom: 8px;
 }
 
 .profile-auth-prompt-desc {
-  font-size: 0.88rem;
+  font-size: 1rem;
   color: var(--text-muted, #687176);
   line-height: 1.6;
   margin-bottom: 24px;

@@ -54,7 +54,7 @@
 }
 
 .profile-user-name {
-  font-size: 0.95rem;
+  font-size: 1.08rem;
   font-weight: 800;
   color: var(--navy, #0C2340);
   white-space: nowrap;
@@ -64,7 +64,7 @@
 }
 
 .profile-user-email {
-  font-size: 0.8rem;
+  font-size: 0.9rem;
   color: var(--text-muted, #687176);
   white-space: nowrap;
   overflow: hidden;
@@ -145,10 +145,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 11px 14px;
+  padding: 12px 14px;
   border-radius: var(--radius-md, 10px);
   text-align: left;
-  font-size: 0.88rem;
+  font-size: 0.98rem;
   color: var(--text-main, #1C2430);
   background: transparent;
   cursor: pointer;
@@ -164,8 +164,6 @@
   background-color: var(--primary-light, #EBF7FF);
   color: var(--primary, #0194F3);
   font-weight: 700;
-  border-left: 4px solid var(--primary, #0194F3);
-  padding-left: 10px;
 }
 
 .profile-nav-item-left {
@@ -194,7 +192,7 @@
 }
 
 .profile-nav-title {
-  font-size: 0.82rem;
+  font-size: 0.94rem;
   font-weight: 700;
   line-height: 1.3;
   white-space: nowrap;
@@ -203,7 +201,7 @@
 }
 
 .profile-nav-desc {
-  font-size: 0.72rem;
+  font-size: 0.82rem;
   color: var(--text-muted, #687176);
   white-space: nowrap;
   overflow: hidden;

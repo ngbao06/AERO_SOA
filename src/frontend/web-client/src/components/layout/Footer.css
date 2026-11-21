@@ -63,11 +63,13 @@
   padding: 6px 12px;
   overflow: hidden;
   border-radius: var(--radius-md);
-  background: #ffffff;
+  background: #c4bbbb;
   border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   box-sizing: border-box;
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 
 .partner-logo-card:hover {

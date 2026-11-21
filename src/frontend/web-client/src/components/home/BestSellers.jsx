@@ -1,245 +1,193 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, ArrowUpRight, Compass, MapPin, RefreshCw } from 'lucide-react';
-import { flightApi } from '../../api/flightApi';
-import { useSearchStore } from '../../stores/useSearchStore';
-import { useToastStore } from '../../stores/useToastStore';
-import { navigate } from '../../utils/navigation';
-import './BestSellers.css';
+import {
+  AlertCircle,
+  ArrowUpRight,
+  Compass,
+  MapPin,
+  RefreshCw,
+} from "lucide-react";
+import "./BestSellers.css";
 
-const DESTINATION_IMAGE_BY_IATA = {
-  DAD: '/assets/danang_best_seller.jpg',
-  PQC: '/assets/phuquoc_bestseller.jpg',
-  CXR: '/assets/nhatrang_best_seller.jpg',
-  BMV: '/assets/bmt_best_seller.jpg',
-  HAN: '/assets/hero-banner.jpg',
-  SGN: '/assets/hero-banner.jpg',
-};
-
-const PREFERRED_HUB_ORDER = ['HAN', 'DAD', 'PQC', 'CXR', 'SGN', 'BMV', 'DLI', 'HUI'];
-
-const getUpcomingDate = (daysAhead) => {
-  const date = new Date();
-  date.setDate(date.getDate() + daysAhead);
-  return date.toISOString().split('T')[0];
-};
-
-export default function BestSellers({ onSelectDestination }) {
-  const [destinations, setDestinations] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  const setToAirport = useSearchStore((state) => state.setToAirport);
-  const fromAirport = useSearchStore((state) => state.fromAirport);
-  const showToast = useToastStore((state) => state.showToast);
-
-  const loadDestinations = useCallback(async ({ notifyOnError = false } = {}) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const airports = await flightApi.getAirports({ status: 'ACTIVE', pageSize: 50 });
-      const activeAirports = (Array.isArray(airports) ? airports : []).filter(
-        (ap) => ap && ap.iataCode && ap.status === 'ACTIVE'
-      );
-
-      if (activeAirports.length === 0) {
-        setDestinations([]);
-        return;
-      }
-
-      const sortedAirports = [...activeAirports].sort((a, b) => {
-        const idxA = PREFERRED_HUB_ORDER.indexOf(a.iataCode);
-        const idxB = PREFERRED_HUB_ORDER.indexOf(b.iataCode);
-        const rankA = idxA === -1 ? 999 : idxA;
-        const rankB = idxB === -1 ? 999 : idxB;
-        return rankA - rankB;
-      });
-
-      const originCode = fromAirport?.iataCode || 'SGN';
-      const selected = sortedAirports
-        .filter((ap) => ap.iataCode !== originCode)
-        .slice(0, 4);
-      const topAirports = selected.length > 0 ? selected : sortedAirports.slice(0, 4);
-
-      const dateOffsets = [1, 2, 3];
-      const offerResults = await Promise.allSettled(
-        topAirports.map((ap) => {
-          const depCode = ap.iataCode === originCode ? (ap.iataCode === 'HAN' ? 'SGN' : 'HAN') : originCode;
-          return Promise.allSettled(
-            dateOffsets.map((days) =>
-              flightApi.searchFlights({
-                departureAirport: depCode,
-                arrivalAirport: ap.iataCode,
-                departureDate: getUpcomingDate(days),
-                page: 1,
-                pageSize: 5,
-              })
-            )
-          );
-        })
-      );
-
-      const mapped = topAirports.map((airport, index) => {
-        const routeSettle = offerResults[index];
-        let minEconomyPrice = null;
-        let flightCount = 0;
-
-        if (routeSettle?.status === 'fulfilled' && Array.isArray(routeSettle.value)) {
-          routeSettle.value.forEach((dayRes) => {
-            if (dayRes.status !== 'fulfilled') return;
-            const items = Array.isArray(dayRes.value) ? dayRes.value : dayRes.value?.items || [];
-            flightCount += items.length;
-            items.forEach((f) => {
-              const price = Number(f.prices?.economy ?? f.basePriceEconomy);
-              if (Number.isFinite(price) && price > 0) {
-                if (minEconomyPrice === null || price < minEconomyPrice) {
-                  minEconomyPrice = price;
-                }
-              }
-            });
-          });
-        }
-
-        return {
-          id: airport.id || airport.iataCode,
-          airport,
-          city: airport.city || airport.iataCode,
-          airportName: airport.name,
-          iataCode: airport.iataCode,
-          country: airport.country || 'Việt Nam',
-          image: DESTINATION_IMAGE_BY_IATA[airport.iataCode] || null,
-          minPrice: minEconomyPrice,
-          flightCount,
-        };
-      });
-
-      setDestinations(mapped);
-    } catch (err) {
-      const msg = err?.message || 'Không thể tải danh sách điểm đến từ hệ thống.';
-      setDestinations([]);
-      setError(msg);
-      if (notifyOnError) {
-        showToast(msg, 'error', 3000);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [fromAirport?.iataCode, showToast]);
-
-  useEffect(() => {
-    loadDestinations();
-  }, [loadDestinations]);
-
-  const handleDestinationClick = (item) => {
-    if (onSelectDestination) {
-      onSelectDestination(item.airport);
-      return;
-    }
-    setToAirport(item.airport);
-    navigate('/flights/search/1');
-  };
-
+export default function BestSellers() {
   return (
     <section className="bestsellers-section">
       <div className="container">
         <div className="section-header">
-          <div className="section-badge">
-            <Compass size={14} />
-            <span>Mạng Bay AERO</span>
-          </div>
-          <h2 className="section-title">Điểm Đến Đang Khai Thác</h2>
+          <h2 className="section-title">Điểm Đến HOT</h2>
           <p className="section-subtitle">
-            Chọn điểm đến từ danh mục sân bay đang hoạt động để tìm chuyến bay phù hợp
+            Những địa điểm được săn đón nhiều nhất trong thời gian sắp tới. Hãy
+            nhanh tay đặt vé để không bỏ lỡ cơ hội bay với giá tốt!
           </p>
         </div>
 
-        {loading && (
-          <div className="bestsellers-grid" aria-busy="true">
-            {[1, 2, 3, 4].map((idx) => (
-              <div key={idx} className="destination-card destination-skeleton" />
-            ))}
-          </div>
-        )}
-
-        {!loading && error && (
-          <div className="bestsellers-state-box error" role="alert">
-            <AlertCircle size={22} />
-            <p>{error}</p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => loadDestinations({ notifyOnError: true })}
-            >
-              <RefreshCw size={15} />
-              <span>Thử lại</span>
-            </button>
-          </div>
-        )}
-
-        {!loading && !error && destinations.length === 0 && (
-          <div className="bestsellers-state-box">
-            <MapPin size={22} />
-            <p>Hiện chưa có điểm đến nào khả dụng trong danh mục sân bay.</p>
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() => loadDestinations({ notifyOnError: true })}
-            >
-              <RefreshCw size={15} />
-              <span>Tải lại</span>
-            </button>
-          </div>
-        )}
-
-        {!loading && !error && destinations.length > 0 && (
-          <div className="bestsellers-grid">
-            {destinations.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="destination-card"
-                onClick={() => handleDestinationClick(item)}
-              >
-                <div className="dest-image-wrap">
-                  {item.image ? (
-                    <img src={item.image} alt={item.city} className="dest-img" loading="lazy" />
-                  ) : (
-                    <div className="dest-img-fallback" aria-hidden="true">
-                      <span>{item.iataCode}</span>
-                    </div>
-                  )}
-                  <span className="dest-badge">{item.iataCode} · {item.country}</span>
+        <div class="bestsellers-grid">
+          <button type="button" class="destination-card">
+            <div class="dest-image-wrap">
+              <img
+                src="/assets/danang_best_seller.jpg"
+                alt="Đà Nẵng"
+                class="dest-img"
+                loading="lazy"
+              />
+              <span class="dest-badge">DAD · Vietnam</span>
+            </div>
+            <div class="dest-overlay-content">
+              <div class="dest-meta-top">
+                <span class="dest-flight-count">15 chuyến sắp khởi hành</span>
+              </div>
+              <h3 class="dest-city-title">Đà Nẵng</h3>
+              <p class="dest-desc-text">Sân bay Quốc tế Đà Nẵng</p>
+              <div class="dest-price-row">
+                <div>
+                  <span class="dest-price-label">Giá vé tham khảo từ</span>
+                  <p class="dest-price-num">890.000 ₫</p>
                 </div>
+                <span class="dest-explore-btn" aria-hidden="true">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="lucide lucide-arrow-up-right"
+                  >
+                    <path d="M7 7h10v10"></path>
+                    <path d="M7 17 17 7"></path>
+                  </svg>
+                </span>
+              </div>
+            </div>
+          </button>
 
-                <div className="dest-overlay-content">
-                  <div className="dest-meta-top">
-                    <span className="dest-flight-count">
-                      {item.flightCount > 0
-                        ? `${item.flightCount} chuyến sắp khởi hành`
-                        : 'Đang mở tìm kiếm'}
-                    </span>
-                  </div>
-                  <h3 className="dest-city-title">{item.city}</h3>
-                  <p className="dest-desc-text">{item.airportName}</p>
-                  <div className="dest-price-row">
-                    <div>
-                      <span className="dest-price-label">
-                        {item.minPrice ? 'Giá vé tham khảo từ' : 'Khám phá lịch bay'}
-                      </span>
-                      <p className="dest-price-num">
-                        {item.minPrice
-                          ? `${item.minPrice.toLocaleString('vi-VN')} ₫`
-                          : `Tìm vé đến ${item.iataCode}`}
-                      </p>
-                    </div>
-                    <span className="dest-explore-btn" aria-hidden="true">
-                      <ArrowUpRight size={18} />
-                    </span>
-                  </div>
+          <button type="button" class="destination-card">
+            <div class="dest-image-wrap">
+              <img
+                src="/assets/phuquoc_bestseller.jpg"
+                alt="Kiên Giang"
+                class="dest-img"
+                loading="lazy"
+              />
+              <span class="dest-badge">PQC · Vietnam</span>
+            </div>
+            <div class="dest-overlay-content">
+              <div class="dest-meta-top">
+                <span class="dest-flight-count">15 chuyến sắp khởi hành</span>
+              </div>
+              <h3 class="dest-city-title">Kiên Giang</h3>
+              <p class="dest-desc-text">Sân bay Quốc tế Phú Quốc</p>
+              <div class="dest-price-row">
+                <div>
+                  <span class="dest-price-label">Giá vé tham khảo từ</span>
+                  <p class="dest-price-num">1.250.000 ₫</p>
                 </div>
-              </button>
-            ))}
-          </div>
-        )}
+                <span class="dest-explore-btn" aria-hidden="true">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="lucide lucide-arrow-up-right"
+                  >
+                    <path d="M7 7h10v10"></path>
+                    <path d="M7 17 17 7"></path>
+                  </svg>
+                </span>
+              </div>
+            </div>
+          </button>
+
+          <button type="button" class="destination-card">
+            <div class="dest-image-wrap">
+              <img
+                src="/assets/nhatrang_best_seller.jpg"
+                alt="Khánh Hòa"
+                class="dest-img"
+                loading="lazy"
+              />
+              <span class="dest-badge">CXR · Vietnam</span>
+            </div>
+            <div class="dest-overlay-content">
+              <div class="dest-meta-top">
+                <span class="dest-flight-count">15 chuyến sắp khởi hành</span>
+              </div>
+              <h3 class="dest-city-title">Khánh Hòa</h3>
+              <p class="dest-desc-text">Sân bay Quốc tế Cam Ranh</p>
+              <div class="dest-price-row">
+                <div>
+                  <span class="dest-price-label">Giá vé tham khảo từ</span>
+                  <p class="dest-price-num">1.160.000 ₫</p>
+                </div>
+                <span class="dest-explore-btn" aria-hidden="true">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="lucide lucide-arrow-up-right"
+                  >
+                    <path d="M7 7h10v10"></path>
+                    <path d="M7 17 17 7"></path>
+                  </svg>
+                </span>
+              </div>
+            </div>
+          </button>
+
+          <button type="button" class="destination-card">
+            <div class="dest-image-wrap">
+              <img
+                src="/assets/bmt_best_seller.jpg"
+                alt="Đắk Lắk"
+                class="dest-img"
+                loading="lazy"
+              />
+              <span class="dest-badge">BMV · Vietnam</span>
+            </div>
+            <div class="dest-overlay-content">
+              <div class="dest-meta-top">
+                <span class="dest-flight-count">15 chuyến sắp khởi hành</span>
+              </div>
+              <h3 class="dest-city-title">Đắk Lắk</h3>
+              <p class="dest-desc-text">Sân bay Buôn Ma Thuột</p>
+              <div class="dest-price-row">
+                <div>
+                  <span class="dest-price-label">Giá vé tham khảo từ</span>
+                  <p class="dest-price-num">1.070.000 ₫</p>
+                </div>
+                <span class="dest-explore-btn" aria-hidden="true">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="lucide lucide-arrow-up-right"
+                  >
+                    <path d="M7 7h10v10"></path>
+                    <path d="M7 17 17 7"></path>
+                  </svg>
+                </span>
+              </div>
+            </div>
+          </button>
+        </div>
       </div>
     </section>
   );
