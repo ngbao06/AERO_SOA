@@ -1,0 +1,121 @@
+%=====================================================================
+% CHƯƠNG 6: KIỂM THỬ VÀ ĐÁNH GIÁ
+%=====================================================================
+\chapter{KIỂM THỬ VÀ ĐÁNH GIÁ}
+
+
+\section{Mục tiêu và Chiến lược kiểm thử}
+
+Chiến lược kiểm thử của AERO\_SOA được thiết kế theo mô hình kim tự tháp nhiều tầng nhằm bảo đảm tính đúng đắn ở cả cấp độ đơn vị dịch vụ lẫn giao dịch phân tán liên dịch vụ:
+
+\begin{enumerate}
+  \item \textbf{Kiểm thử Đơn vị và Tích hợp nội bộ (Unit \& Service Integration Tests):} Nằm trực tiếp trong từng microservice (\code{go test}, \code{JUnit 5 / Mockito / Testcontainers}, \code{PHPUnit}, \code{Pytest}, \code{Node.\allowbreak{}js node:\allowbreak{}test / Supertest}, \code{Vitest}), tập trung vào quy tắc nghiệp vụ, tiền tệ chính xác, xác thực HMAC, lua script khóa ghế và xử lý message idempotent.
+  \item \textbf{Kiểm thử Cô lập theo Dịch vụ (Tầng 1 --- L1 Isolated Service, \code{test-\allowbreak{}new/\allowbreak{}1-\allowbreak{}isolated-\allowbreak{}service/}):} Kiểm tra từng nhóm API công khai/\allowbreak{}quản trị qua API Gateway, bao gồm phân quyền RBAC (\code{401}/\allowbreak{}\code{403}), kiểm tra đầu vào (\code{400}/\allowbreak{}\code{422}) và phát hiện xung đột (\code{409}).
+  \item \textbf{Kiểm thử Hợp đồng và Lược đồ (Tầng 2 --- L2 Contract, \code{test-\allowbreak{}new/\allowbreak{}2-\allowbreak{}contract/}):} Xác minh Response Envelope thống nhất, mã \code{request\allowbreak{}Id}, các trường dữ liệu bắt buộc và kiểu dữ liệu chuẩn theo \code{shared/\allowbreak{}contracts/\allowbreak{}*.\allowbreak{}yaml}.
+  \item \textbf{Kiểm thử Toàn trình Liên dịch vụ (Tầng 3 --- L3 End-to-End Saga, \code{test-\allowbreak{}new/\allowbreak{}3-\allowbreak{}end-\allowbreak{}to-\allowbreak{}end/}):} Kiểm thử kịch bản đặt vé thành công (Happy Path -> \code{Payment\allowbreak{}Completed} -> \code{Ticket\allowbreak{}Issued}) và kịch bản thất bại kích hoạt bồi hoàn (Compensation -> \code{Payment\allowbreak{}Failed} -> nhả khóa ghế trở về \code{AVAILABLE}).
+  \item \textbf{Kiểm thử Tải và Tranh chấp đồng thời (Concurrency \& Benchmark):} Kiểm chứng khả năng chống overbooking với 500 yêu cầu đồng thời (\code{Booking\allowbreak{}Docker\allowbreak{}Integration\allowbreak{}Test.\allowbreak{}java}) và hiệu năng truy vấn CQRS trên 10.000 chuyến bay (\code{test\_\allowbreak{}reports.\allowbreak{}py}).
+\end{enumerate}
+
+
+\section{Môi trường kiểm thử và Bộ dữ liệu}
+
+Hệ thống kiểm thử API được định nghĩa đồng bộ trong \code{test-\allowbreak{}new/\allowbreak{}AERO\_\allowbreak{}SOA.\allowbreak{}postman\_\allowbreak{}environment.\allowbreak{}json}, \code{test-\allowbreak{}new/\allowbreak{}docker-\allowbreak{}compose.\allowbreak{}tests.\allowbreak{}yml} và các tập dữ liệu khởi tạo mẫu trong \code{infrastructure/\allowbreak{}seed-\allowbreak{}data/} (gồm tài khoản mẫu \code{admin@aero.\allowbreak{}vn} / \code{Admin@123456} và \code{passenger@aero.\allowbreak{}vn} / \code{Passenger@123456}, dữ liệu sân bay \code{HAN}, \code{SGN}, \code{DAD}, chuyến bay \code{VN123} và chuỗi dữ liệu Analytics). Các kịch bản thanh toán tự động trong môi trường cục bộ sử dụng endpoint mô phỏng nội bộ \code{/\allowbreak{}api/\allowbreak{}v1/\allowbreak{}payments/\allowbreak{}mock-\allowbreak{}simulate} (chỉ bật khi \code{APP\_\allowbreak{}ENV} là \code{local}/\allowbreak{}\code{testing}).
+
+
+\section{Kết quả kiểm thử và xác minh}
+
+Kết quả xác minh trực tiếp cấu trúc bộ kiểm thử Postman và unit test độc lập cùng phạm vi thực thi trong môi trường container Docker của từng dịch vụ được tổng hợp tại Bảng 6.1.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{L{3.0cm} L{3.6cm} L{3.2cm} L{4.4cm}}
+\caption{Danh mục bộ kiểm thử và kết quả xác minh} \label{tbl:6-1} \\
+\toprule
+\textbf{Thành phần} & \textbf{Bộ kiểm thử hiện có trong Repo} & \textbf{Trạng thái xác minh hiện tại} & \textbf{Phạm vi kiểm chứng chính} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{c}{\tablename\ \thetable\ \textit{(tiếp theo)}} \\
+\toprule
+\textbf{Thành phần} & \textbf{Bộ kiểm thử hiện có trong Repo} & \textbf{Trạng thái xác minh hiện tại} & \textbf{Phạm vi kiểm chứng chính} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{Postman Contract Matrix} (\code{test-\allowbreak{}new/}) & \code{validate-\allowbreak{}postman.\allowbreak{}js} + 8 collection (168 kịch bản, 176 requests thực thi) & \textbf{713/\allowbreak{}738 assertions PASS} (0 lỗi mạng; Flight, Loyalty, Analytics đạt 100\% PASS) & Xác nhận tính hợp lệ cấu trúc L1/\allowbreak{}L2/\allowbreak{}L3 và thực thi live qua Newman trên cụm Docker \\
+\addlinespace[3pt]
+\textbf{Flight Catalog} (\code{go test}) & 5 file test (\code{money\_\allowbreak{}test.\allowbreak{}go}, \code{publisher\_\allowbreak{}test.\allowbreak{}go}, \code{flight\_\allowbreak{}grpc\_\allowbreak{}server\_\allowbreak{}test.\allowbreak{}go}, \code{scheduler\_\allowbreak{}test.\allowbreak{}go}, \code{service\_\allowbreak{}test.\allowbreak{}go}) & \textbf{PASS (8/\allowbreak{}8 unit tests)} trên 5 package & Kiểm thử tiền tệ chính xác, gRPC \code{Verify\allowbreak{}Flight\allowbreak{}Status}, cache invalidation, outbox lease và scheduler \\
+\addlinespace[3pt]
+\textbf{Booking \& Seat} (\code{booking-\allowbreak{}seat}) & 20 file Java test (gồm \code{Booking\allowbreak{}Saga\allowbreak{}Orchestrator\allowbreak{}Test}, \code{Seat\allowbreak{}Service\allowbreak{}Test}, \code{Booking\allowbreak{}Docker\allowbreak{}Integration\allowbreak{}Test} 500 luồng...) & Chạy trong môi trường JDK 21 / Docker (\code{mvn test}) & Kiểm thử máy trạng thái Saga, khóa Lua 500 luồng tranh chấp, Outbox/\allowbreak{}Inbox và \code{Booking\allowbreak{}Expiry\allowbreak{}Scheduler} \\
+\addlinespace[3pt]
+\textbf{Payment} (\code{payment}) & 15 file PHPUnit (\code{Feature/} và \code{Unit/}) & \textbf{PASS (118 tests, 661 assertions)}, 1 skipped (\code{phpunit}) & Kiểm thử MoMo/\allowbreak{}Stripe HMAC, Idempotency Redis 24h, Outbox, Refund và \code{Reconciliation\allowbreak{}Service} \\
+\addlinespace[3pt]
+\textbf{Loyalty \& Voucher} (\code{loyalty-\allowbreak{}voucher}) & 6 file Pytest (\code{conftest.\allowbreak{}py}, \code{test\_\allowbreak{}tier\_\allowbreak{}rules.\allowbreak{}py}, \code{test\_\allowbreak{}loyalty\_\allowbreak{}service.\allowbreak{}py}, \code{test\_\allowbreak{}phase4\_\allowbreak{}loyalty.\allowbreak{}py}, \code{test\_\allowbreak{}vouchers.\allowbreak{}py}, \code{test\_\allowbreak{}concurrency\_\allowbreak{}real.\allowbreak{}py}) & \textbf{PASS (94/\allowbreak{}94 unit tests)} trong container Docker (\code{pytest}) & Kiểm thử thăng hạng, \code{WELCOME10}, cộng điểm \code{Flight\allowbreak{}Completed}, \code{Apply\allowbreak{}Voucher}/\allowbreak{}\code{Restore\allowbreak{}Voucher} và concurrency \\
+\addlinespace[3pt]
+\textbf{Identity \& Notification} (\code{identity-\allowbreak{}notification-\allowbreak{}service}) & 14 file test (\code{node:\allowbreak{}test} + Supertest + Socket.IO + E2E) & \textbf{62/\allowbreak{}65 subtests PASS} trong container Docker (\code{node -\allowbreak{}-\allowbreak{}test}) & Kiểm thử JWT RS256, Google PKCE, CSRF, RBAC, PDF E-ticket, Socket.IO và retry 3 tầng/\allowbreak{}DLQ \\
+\addlinespace[3pt]
+\textbf{Analytics \& Reporting} (\code{analytics-\allowbreak{}reporting}) & 4 file Pytest (\code{test\_\allowbreak{}health.\allowbreak{}py}, \code{test\_\allowbreak{}reports\_\allowbreak{}unit.\allowbreak{}py}, \code{test\_\allowbreak{}compensation\_\allowbreak{}events.\allowbreak{}py}, \code{test\_\allowbreak{}reports.\allowbreak{}py}) & \textbf{PASS (28/\allowbreak{}28 tests: 19 unit + 9 MongoDB integration)} & Kiểm thử CQRS projection, hoàn tiền âm, lọc 90 ngày UTC và benchmark 10.000 chuyến bay \\
+\addlinespace[3pt]
+\textbf{Web Client} (\code{web-\allowbreak{}client}) & Vitest + React Testing Library (\code{Payment\allowbreak{}Booking\allowbreak{}Page.\allowbreak{}test.\allowbreak{}jsx}) & Chạy với Node \code{node\_\allowbreak{}modules} (\code{npm test -\allowbreak{}- -\allowbreak{}-\allowbreak{}run}) & Kiểm thử lọc sự kiện \code{Ticket\allowbreak{}Issued} qua Socket.IO và modal thanh toán Stripe/\allowbreak{}MoMo \\
+\end{longtable}
+\endgroup
+
+Ảnh chụp kết quả thực thi thực tế bộ kiểm thử Newman E2E (8 collections) và bộ kiểm thử đơn vị/\allowbreak{}tích hợp backend trong cụm Docker được minh họa trực tiếp tại \textbf{Hình 6.1} và \textbf{Hình 6.2}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/6/fig-6-1-newman-e2e-results.png}
+  \caption{Kết quả thực thi bộ kiểm thử hợp đồng và E2E Newman/\allowbreak{}Postman trên Docker}
+  \label{fig:6-1}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/6/fig-6-2-backend-test-results.png}
+  \caption{Kết quả kiểm thử Unit/\allowbreak{}Integration backend trong môi trường Docker}
+  \label{fig:6-2}
+\end{figure}
+
+
+\section{Tổng hợp mức độ đáp ứng yêu cầu hệ thống}
+
+Tổng hợp mức độ đáp ứng toàn bộ \textbf{32 Yêu cầu Chức năng (FR)} và \textbf{15 Yêu cầu Phi chức năng (NFR)} theo các thành phần kiến trúc của hệ thống được trình bày tại Bảng 6.2.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{L{2.9cm} L{2.4cm} L{3.5cm} L{5.4cm}}
+\caption{Thống kê mức độ đáp ứng yêu cầu theo từng phân hệ} \label{tbl:6-2} \\
+\toprule
+\textbf{Phân hệ / Nhóm yêu cầu} & \textbf{Phạm vi mã yêu cầu} & \textbf{Thành phần đáp ứng chính} & \textbf{Đánh giá tổng quát} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{c}{\tablename\ \thetable\ \textit{(tiếp theo)}} \\
+\toprule
+\textbf{Phân hệ / Nhóm yêu cầu} & \textbf{Phạm vi mã yêu cầu} & \textbf{Thành phần đáp ứng chính} & \textbf{Đánh giá tổng quát} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Xác thực, Hồ sơ \& RBAC & \code{FR-\allowbreak{}AUTH-\allowbreak{}01.\allowbreak{}.\allowbreak{}05} & \code{identity-\allowbreak{}notification-\allowbreak{}service}, \code{api-\allowbreak{}gateway} & Đáp ứng đầy đủ đăng ký/\allowbreak{}đăng nhập Local, Google OAuth2 PKCE, RS256 cookies, CSRF và RBAC \\
+\addlinespace[3pt]
+Danh mục Hàng không & \code{FR-\allowbreak{}CAT-\allowbreak{}01.\allowbreak{}.\allowbreak{}05} & \code{flight-\allowbreak{}catalog} (HTTP + gRPC + Outbox) & Đáp ứng CRUD hạ tầng bay, vòng đời chuyến bay, tìm kiếm Redis cache và khóa \code{Flight\allowbreak{}Departed} \\
+\addlinespace[3pt]
+Đặt chỗ, Giữ ghế \& Xuất vé & \code{FR-\allowbreak{}BOOK-\allowbreak{}01.\allowbreak{}.\allowbreak{}05} & \code{booking-\allowbreak{}seat} (Orchestrator + Redisson + PG CAS) & Đáp ứng khóa ghế \code{300s}, Saga booking, xuất vé 1-1 PNR/\allowbreak{}QR và scheduler thu hồi hết hạn \\
+\addlinespace[3pt]
+Thanh toán \& Hoàn tiền & \code{FR-\allowbreak{}PAY-\allowbreak{}01.\allowbreak{}.\allowbreak{}05} & \code{payment} (\code{fpm}, \code{worker}, \code{scheduler}) & Đáp ứng cố định giá server, \code{Idempotency-\allowbreak{}Key}, Webhook HMAC MoMo/\allowbreak{}Stripe, hoàn tiền và đối soát \\
+\addlinespace[3pt]
+Khách hàng thân thiết \& Voucher & \code{FR-\allowbreak{}LOY-\allowbreak{}01.\allowbreak{}.\allowbreak{}07} & \code{loyalty-\allowbreak{}voucher} (FastAPI + PG + MongoDB) & Đáp ứng cấu hình \code{tier\_\allowbreak{}rules}, voucher chào mừng, đổi/\allowbreak{}áp dụng/\allowbreak{}hoàn voucher, cộng điểm hậu kỳ \\
+\addlinespace[3pt]
+Thông báo & \code{FR-\allowbreak{}NOTI-\allowbreak{}01.\allowbreak{}.\allowbreak{}04} & \code{identity-\allowbreak{}notification-\allowbreak{}service} (SMTP + Socket.IO) & Đáp ứng email kích hoạt, OTP thanh toán, gửi PDF vé điện tử tiếng Việt, chiến dịch và retry/\allowbreak{}DLQ \\
+\addlinespace[3pt]
+Báo cáo \& Thống kê CQRS & \code{FR-\allowbreak{}REP-\allowbreak{}01} & \code{analytics-\allowbreak{}reporting}, \code{web-\allowbreak{}admin} & Đáp ứng Read Model \code{reporting\_\allowbreak{}mongo} đồng bộ từ RabbitMQ và API thống kê cho Admin \\
+\addlinespace[3pt]
+Yêu cầu Phi chức năng & \code{NFR-\allowbreak{}PERF}, \code{NFR-\allowbreak{}SEC}, \code{NFR-\allowbreak{}AVAIL} (\code{15} mã) & Toàn hệ thống + Prometheus/\allowbreak{}Grafana/\allowbreak{}Nginx & Đáp ứng cơ chế khóa đồng thời, bảo mật đa tầng, Outbox/\allowbreak{}Inbox, tự phục hồi Saga và giám sát \\
+\end{longtable}
+\endgroup
+
+
+\section{Đánh giá tổng thể}
+
+Hệ thống AERO\_SOA đã hoàn thiện kiến trúc gồm 6 microservice đa ngôn ngữ giao tiếp qua Nginx Gateway, gRPC, RabbitMQ Topic Exchange và mô hình Polyglot Persistence trong Docker Compose. Các cơ chế xử lý đồng thời và giao dịch phân tán trọng tâm (Saga Orchestration, khóa ghế Redis Lua kết hợp Optimistic Locking, Payment Idempotency và giám sát Prometheus/\allowbreak{}Grafana) đều đã được cài đặt, đóng gói container và gắn với các bộ kiểm thử đơn vị, hợp đồng Postman.

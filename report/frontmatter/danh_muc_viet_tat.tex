@@ -1,34 +1,63 @@
 %=====================================================================
-% DANH MỤC CÁC CHỮ VIẾT TẮT
+% DANH MỤC TỪ VIẾT TẮT VÀ THUẬT NGỮ
 %=====================================================================
-\chapter*{DANH MỤC CÁC CHỮ VIẾT TẮT}
+\chapter*{DANH MỤC TỪ VIẾT TẮT VÀ THUẬT NGỮ}
 \phantomsection
-\addcontentsline{toc}{chapter}{DANH MỤC CÁC CHỮ VIẾT TẮT}
+\addcontentsline{toc}{chapter}{DANH MỤC TỪ VIẾT TẮT VÀ THUẬT NGỮ}
 
-\begin{tabbing}
-  \hspace{3.5cm} \= \kill          % điều chỉnh độ rộng cột đầu
-  \textbf{Viết tắt} \> \textbf{Ý nghĩa}\\[6pt]
-  ACID   \> Atomicity, Consistency, Isolation, Durability \\
-  AMQP   \> Advanced Message Queuing Protocol \\
-  API    \> Application Programming Interface \\
-  CORS   \> Cross-Origin Resource Sharing \\
-  CQRS   \> Command Query Responsibility Segregation \\
-  CSRF   \> Cross-Site Request Forgery \\
-  DDD    \> Domain-Driven Design \\
-  DFD    \> Data Flow Diagram \\
-  DLQ    \> Dead Letter Queue \\
-  ERD    \> Entity Relationship Diagram \\
-  gRPC   \> Google Remote Procedure Call \\
-  HMAC   \> Hash-based Message Authentication Code \\
-  IPN    \> Instant Payment Notification \\
-  JWT    \> JSON Web Token \\
-  OAuth  \> Open Authorization \\
-  PNR    \> Passenger Name Record \\
-  RBAC   \> Role-Based Access Control \\
-  REST   \> Representational State Transfer \\
-  SOA    \> Service-Oriented Architecture \\
-  SRS    \> Software Requirements Specification \\
-  TTL    \> Time To Live \\
-\end{tabbing}
+\begingroup
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{longtable}{L{2.8cm} L{5.6cm} L{6.2cm}}
+\toprule
+\textbf{Viết tắt / Thuật ngữ} & \textbf{Ý nghĩa đầy đủ} & \textbf{Giải thích ngắn gọn} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Viết tắt / Thuật ngữ} & \textbf{Ý nghĩa đầy đủ} & \textbf{Giải thích ngắn gọn} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{2PC} & Two-Phase Commit & Giao thức khóa hai pha để đảm bảo giao dịch phân tán nguyên tử \\
+\textbf{ACID} & Atomicity, Consistency, Isolation, Durability & Bốn tính chất bảo toàn của giao dịch cơ sở dữ liệu quan hệ \\
+\textbf{AES-GCM} & Advanced Encryption Standard --- Galois/Counter Mode & Thuật toán mã hóa đối xứng có xác thực toàn vẹn dữ liệu \\
+\textbf{AMQP} & Advanced Message Queuing Protocol & Giao thức chuẩn lớp ứng dụng cho hàng đợi thông điệp (RabbitMQ) \\
+\textbf{API} & Application Programming Interface & Giao diện lập trình ứng dụng \\
+\textbf{BFF} & Backend for Frontend & Mẫu cổng dịch vụ tổng hợp dữ liệu chuyên biệt cho giao diện người dùng \\
+\textbf{BR} & Business Rule & Quy tắc nghiệp vụ \\
+\textbf{CAS} & Compare-And-Swap & Thao tác cập nhật nguyên tử có điều kiện kiểm tra giá trị/phiên bản kỳ vọng \\
+\textbf{CORS} & Cross-Origin Resource Sharing & Cơ chế kiểm soát chia sẻ tài nguyên khác nguồn gốc trên trình duyệt \\
+\textbf{CQRS} & Command Query Responsibility Segregation & Mẫu tách biệt mô hình xử lý ghi (Command) và đọc (Query) \\
+\textbf{CSRF} & Cross-Site Request Forgery & Lỗ hổng tấn công giả mạo yêu cầu liên trang \\
+\textbf{DDD} & Domain-Driven Design & Thiết kế hướng miền nghiệp vụ \\
+\textbf{DFD} & Data Flow Diagram & Biểu đồ luồng dữ liệu \\
+\textbf{DLQ / DLX} & Dead Letter Queue / Dead Letter Exchange & Hàng đợi và bộ định tuyến chứa thông điệp xử lý thất bại sau retry \\
+\textbf{E2E} & End-to-End & Kiểm thử toàn trình từ điểm đầu tới điểm cuối \\
+\textbf{EDA} & Event-Driven Architecture & Kiến trúc hướng sự kiện \\
+\textbf{ERD} & Entity Relationship Diagram & Biểu đồ thực thể kết hợp \\
+\textbf{FR} & Functional Requirement & Yêu cầu chức năng \\
+\textbf{gRPC} & Google Remote Procedure Call & Khung giao tiếp gọi thủ tục từ xa hiệu năng cao dùng HTTP/2 và Protobuf \\
+\textbf{HMAC} & Hash-based Message Authentication Code & Mã xác thực thông điệp dựa trên hàm băm mật mã \\
+\textbf{IATA / ICAO} & International Air Transport Association / International Civil Aviation Organization & Mã chuẩn quốc tế 3 ký tự / 4 ký tự định danh sân bay và hãng hàng không \\
+\textbf{IPN} & Instant Payment Notification & Thông báo kết quả thanh toán tức thời từ cổng thanh toán qua Webhook \\
+\textbf{JWT} & JSON Web Token & Chuỗi định danh chứa thông tin xác thực được ký số theo chuẩn RFC 7519 \\
+\textbf{NFR} & Non-Functional Requirement & Yêu cầu phi chức năng \\
+\textbf{OAuth 2.0} & Open Authorization 2.0 & Chuẩn ủy quyền truy cập mở (RFC 6749) \\
+\textbf{ORM} & Object-Relational Mapping & Kỹ thuật ánh xạ đối tượng lập trình sang bảng quan hệ \\
+\textbf{OTP} & One-Time Password & Mã xác thực dùng một lần \\
+\textbf{PKCE} & Proof Key for Code Exchange & Cơ chế mở rộng bảo mật cho luồng OAuth 2.0 Authorization Code (RFC 7636) \\
+\textbf{PNR} & Passenger Name Record & Mã định danh đặt chỗ hành khách trên vé điện tử \\
+\textbf{QR} & Quick Response (Code) & Mã vạch ma trận hai chiều dùng cho vé điện tử \\
+\textbf{RBAC} & Role-Based Access Control & Kiểm soát truy cập dựa trên vai trò \\
+\textbf{REST} & Representational State Transfer & Kiểu kiến trúc dịch vụ web phi trạng thái dựa trên HTTP \\
+\textbf{RS256} & RSA Signature with SHA-256 & Thuật toán ký số bất đối xứng dùng cho JWT \\
+\textbf{SOA} & Service-Oriented Architecture & Kiến trúc hướng dịch vụ \\
+\textbf{SPA} & Single Page Application & Ứng dụng web đơn trang \\
+\textbf{SRS} & Software Requirements Specification & Tài liệu đặc tả yêu cầu phần mềm \\
+\textbf{TTL} & Time To Live & Thời gian tồn tại của khóa hoặc dữ liệu tạm trước khi tự hủy \\
+\textbf{UUID} & Universally Unique Identifier & Định danh duy nhất toàn cầu 128-bit \\
+\end{longtable}
+\endgroup
 
 \clearpage

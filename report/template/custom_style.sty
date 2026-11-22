@@ -1,5 +1,5 @@
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{custom_style}[2026/05/16 TDTU Bao Cao Style]
+\ProvidesPackage{custom_style}[2026/11/22 TDTU Bao Cao Style]
 
 %---------------------------------------------------------------------
 % FONT & NGÔN NGỮ
@@ -16,7 +16,7 @@
 % LỀ TRANG (chuẩn TDTU)
 %---------------------------------------------------------------------
 \RequirePackage{geometry}
-\geometry{a4paper, left=3.5cm, right=2.0cm, top=3.0cm, bottom=3.0cm}
+\geometry{a4paper, left=3.5cm, right=2.0cm, top=2.5cm, bottom=2.5cm}
 
 %---------------------------------------------------------------------
 % MÀU SẮC
@@ -47,63 +47,73 @@
 %---------------------------------------------------------------------
 % ĐỊNH DẠNG CHƯƠNG / MỤC
 %---------------------------------------------------------------------
+\RequirePackage[nobottomtitles*]{titlesec}
+\renewcommand{\bottomtitlespace}{0.14\textheight}
 
-% Chương: "CHƯƠNG X\n TÊN CHƯƠNG" — màu xanh, đậm
-\RequirePackage{titlesec}
-
-% Định dạng tiêu đề Chương có số: "CHƯƠNG X: TÊN CHƯƠNG"
+% Định dạng tiêu đề Chương có số: "CHƯƠNG X: TÊN CHƯƠNG" (cỡ 16pt để ưu tiên nằm cùng 1 hàng)
 \titleformat{\chapter}[block]
-  {\normalfont\bfseries\Huge}
+  {\normalfont\bfseries\fontsize{16}{21}\selectfont\raggedright}
   {\chaptertitlename\ \thechapter:\ }
-  {0.5em}
+  {0.45em}
   {}
-% Kiểm soát khoảng cách: {vị trí lề trái}{khoảng trống phía trên}{khoảng trống phía dưới}
-% Thay đổi -30pt ở đây để đẩy chương lên sát đầu trang hơn (mặc định của LaTeX thường là 50pt)
-\titlespacing*{\chapter}{0pt}{-30pt}{1.5em}
+\titlespacing*{\chapter}{0pt}{-20pt}{1.2em}
 
 % Định dạng tiêu đề Chương không số (LỜI CẢM ƠN, MỤC LỤC,...) tự động căn giữa
 \titleformat{name=\chapter,numberless}[block]
-  {\normalfont\bfseries\Huge\centering}
+  {\normalfont\bfseries\fontsize{16}{21}\selectfont\centering}
   {}
   {0pt}
   {}
-\titlespacing*{name=\chapter,numberless}{0pt}{-30pt}{1.5em}
+\titlespacing*{name=\chapter,numberless}{0pt}{-20pt}{1.2em}
 
-% Section: đậm, màu xanh, 13pt
+% Section: đậm, 14pt
 \titleformat{\section}
-  {\normalfont\bfseries\fontsize{15}{13}\selectfont}
-  {\thesection.}{0.55em}{}
-\titlespacing*{\section}{0pt}{1.2em}{0.7em}
+  {\normalfont\bfseries\fontsize{14}{18}\selectfont}
+  {\thesection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.6em}
 
-% Subsection: đậm, màu xanh, 12pt
+% Subsection: đậm nghiêng, 13pt
 \titleformat{\subsection}
-  {\normalfont\bfseries\itshape\fontsize{14}{12}\selectfont}
+  {\normalfont\bfseries\itshape\fontsize{13}{17}\selectfont}
   {\thesubsection.}{0.45em}{}
-\titlespacing*{\subsection}{0pt}{1em}{0.45em}
+\titlespacing*{\subsection}{0pt}{0.9em}{0.4em}
 
-% Subsubsection: đậm nghiêng, màu xanh, 12pt
+% Subsubsection: đậm nghiêng, 13pt
 \titleformat{\subsubsection}
-  {\normalfont\bfseries\itshape\fontsize{12}{12}\selectfont}
+  {\normalfont\bfseries\itshape\fontsize{13}{17}\selectfont}
   {\thesubsubsection.}{0.45em}{}
-\titlespacing*{\subsubsection}{0pt}{0.8em}{0.35em}
+\titlespacing*{\subsubsection}{0pt}{0.75em}{0.3em}
 
 %---------------------------------------------------------------------
 % MỤC LỤC, DANH MỤC HÌNH VẼ & BẢNG BIỂU
 %---------------------------------------------------------------------
-% Tùy chọn [titles] ép tocloft dùng trực tiếp định dạng \chapter* của titlesec
 \RequirePackage[titles]{tocloft}
 
-% Ghi đè tên tiêu đề tại \AtBeginDocument để tránh bị polyglossia reset
 \AtBeginDocument{%
+  \gappto\captionsvietnamese{%
+    \renewcommand{\contentsname}{MỤC LỤC}%
+    \renewcommand{\listfigurename}{DANH MỤC HÌNH ẢNH}%
+    \renewcommand{\listtablename}{DANH MỤC BẢNG BIỂU}%
+    \renewcommand{\chaptername}{CHƯƠNG}%
+    \renewcommand{\appendixname}{PHỤ LỤC}%
+    \renewcommand{\figurename}{Hình}%
+    \renewcommand{\tablename}{Bảng}%
+  }%
   \renewcommand{\contentsname}{MỤC LỤC}%
-  \renewcommand{\listfigurename}{DANH MỤC HÌNH VẼ}%
+  \renewcommand{\listfigurename}{DANH MỤC HÌNH ẢNH}%
   \renewcommand{\listtablename}{DANH MỤC BẢNG BIỂU}%
+  \renewcommand{\chaptername}{CHƯƠNG}%
+  \renewcommand{\appendixname}{PHỤ LỤC}%
 }
 
 % Định dạng dòng Chương trong Mục lục: "CHƯƠNG X: TÊN CHƯƠNG"
 \renewcommand{\cftchappresnum}{CHƯƠNG\ }
 \renewcommand{\cftchapaftersnum}{:\ }
-\setlength{\cftchapnumwidth}{6.8em}
+\setlength{\cftchapnumwidth}{7.0em}
+\newcommand{\appendixtocformat}{%
+  \renewcommand{\cftchappresnum}{PHỤ LỤC\ }%
+  \setlength{\cftchapnumwidth}{7.6em}%
+}
 \renewcommand{\cftchapfont}{\bfseries}
 \renewcommand{\cftchappagefont}{\bfseries\color{black}}
 
@@ -113,22 +123,18 @@
 \renewcommand{\cftsubsecfont}{\normalfont}
 \renewcommand{\cftsubsecpagefont}{\normalfont\color{black}}
 
-% Khoảng cách giữa các dòng trong Mục lục
 \setlength{\cftbeforechapskip}{0.4em}
 \setlength{\cftbeforesecskip}{0.15em}
 \setlength{\cftbeforesubsecskip}{0.05em}
-\setlength{\cftsecnumwidth}{2.5em}
-\setlength{\cftsubsecnumwidth}{3.2em}
+\setlength{\cftsecnumwidth}{2.6em}
+\setlength{\cftsubsecnumwidth}{3.6em}
 
-% Dấu chấm dẫn (dot leader) đồng nhất nét mảnh
 \renewcommand{\cftchapleader}{\normalfont\cftdotfill{\cftdotsep}}
 \renewcommand{\cftsecleader}{\normalfont\cftdotfill{\cftdotsep}}
 \renewcommand{\cftsubsecleader}{\normalfont\cftdotfill{\cftdotsep}}
 
-% Căn chỉnh độ rộng cột số thứ tự trong Danh mục hình & Danh mục bảng
-% (Tránh bị dính chữ khi số hình/bảng lên tới 2 chữ số như "Hình 10.12")
-\setlength{\cftfignumwidth}{3.2em}
-\setlength{\cfttabnumwidth}{3.2em}
+\setlength{\cftfignumwidth}{3.6em}
+\setlength{\cfttabnumwidth}{3.6em}
 
 %---------------------------------------------------------------------
 % HEADER / FOOTER
@@ -158,13 +164,18 @@
 \RequirePackage{float}
 \RequirePackage{caption}
 \RequirePackage{chngcntr}
+\RequirePackage{ragged2e}
 
 \counterwithin{figure}{chapter}
 \counterwithin{table}{chapter}
 \captionsetup{font=small, labelfont=bf, justification=centering}
 \captionsetup[figure]{name=Hình, labelsep=colon}
 \captionsetup[table]{name=Bảng, labelsep=colon, position=top}
-\renewcommand{\arraystretch}{1.2}
+\renewcommand{\arraystretch}{1.22}
+
+% Kiểu cột cho bảng dài không tràn lề
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\Centering\arraybackslash}p{#1}}
 
 %---------------------------------------------------------------------
 % TOÁN HỌC
@@ -180,130 +191,59 @@
 \setlist[enumerate]{leftmargin=2.2em, itemsep=0.35em, topsep=0.35em}
 
 %---------------------------------------------------------------------
-% HỘP MÀU (tcolorbox)
+% HỘP MÀU & CODE UTF-8 (tcolorbox + fancyvrb)
 %---------------------------------------------------------------------
 \RequirePackage[most]{tcolorbox}
-\tcbuselibrary{skins,breakable,listings}
+\tcbuselibrary{skins,breakable}
+\RequirePackage{fancyvrb}
 
 \tcbset{
   enhanced,
   breakable,
   sharp corners,
   boxrule=0.5pt,
-  left=2.5pt, right=2.5pt, top=2.5pt, bottom=2.5pt,
-  arc=1pt,
+  left=4pt, right=4pt, top=4pt, bottom=4pt,
+  arc=2pt,
 }
 
-% Hộp xanh dương
-\newtcolorbox{bluebox}[1][]{%
-  colback=lightbluebg,
-  colframe=boxblue,
-  fonttitle=\bfseries\color{white},
-  coltitle=white,
-  colbacktitle=boxblue,
+\newtcolorbox{codebox}[1][]{%
+  colback=listingbg,
+  colframe=listingborder,
   title=#1,
-  boxrule=0.7pt,
-  top=3pt, bottom=3pt, left=4pt, right=4pt
+  fonttitle=\bfseries\small\color{black},
+  colbacktitle=listingbg,
+  boxrule=0.5pt,
+  left=6pt, right=6pt, top=5pt, bottom=5pt,
 }
 
-% Hộp đỏ (NFR, cảnh báo)
-\newtcolorbox{redbox}[1][]{%
-  colback=nfrredbg,
-  colframe=nfrred,
-  fonttitle=\bfseries\color{white},
-  coltitle=white,
-  colbacktitle=nfrred,
-  title=#1,
-  boxrule=0.7pt,
-  top=2.5pt, bottom=2.5pt, left=4pt, right=4pt
-}
-
-% Hộp tím
-\newtcolorbox{purplebox}[1][]{%
-  colback=purplebg,
-  colframe=purpleframe,
-  fonttitle=\bfseries\color{white},
-  coltitle=white,
-  colbacktitle=purplehdr,
-  title=#1,
-  boxrule=0.8pt,
-  top=3pt, bottom=3pt, left=4pt, right=4pt
-}
+\newcommand{\code}[1]{\texttt{\small #1}}
 
 %---------------------------------------------------------------------
-% CODE LISTING
+% TÀI LIỆU THAM KHẢO (IEEE, Biber) & URL / HYPERREF
 %---------------------------------------------------------------------
-\RequirePackage{listings}
-\lstdefinestyle{tdtustyle}{%
-  breakatwhitespace=true,
-  postbreak=\mbox{\textcolor{gray}{$\hookrightarrow$}\space},
-  backgroundcolor=\color{listingbg},
-  basicstyle=\ttfamily\fontsize{9}{10.5}\selectfont,
-  keywordstyle=\color{blue}\bfseries,
-  commentstyle=\color{green!50!black},
-  stringstyle=\color{red!70!black},
-  numbers=left,
-  numberstyle=\tiny\color{gray},
-  numbersep=8pt,
-  showstringspaces=false,
-  frame=single,
-  framerule=0.5pt,
-  rulecolor=\color{listingborder},
-  xleftmargin=2pt, xrightmargin=2pt,
-  framexleftmargin=5pt, framexrightmargin=5pt,
-  aboveskip=0.5em, belowskip=0.5em,
-  breaklines=true,
-  columns=fullflexible,
-  keepspaces=true,
-  tabsize=4,
-  captionpos=b,
-  upquote=true,
-  morekeywords={var,async,await,string,decimal,double,bool,public,private,
-    return,new,using,if,else,try,catch,throw,void}
-}
-\lstset{style=tdtustyle}
-\renewcommand{\lstlistingname}{Mã nguồn}
-\renewcommand{\lstlistlistingname}{Danh mục mã nguồn}
-\captionsetup[lstlisting]{font=small, labelfont=normalfont, justification=centering}
-
-%---------------------------------------------------------------------
-% LỆNH HỘP PHỤ ĐỀ TRANG BÌA
-%---------------------------------------------------------------------
-\newcommand{\frontsubtitle}[1]{%
-\begin{tcolorbox}[
-    enhanced,
-    sharp corners,
-    arc=2pt,
-    boxrule=1pt,
-    colback=white,
-    colframe=chapterblue,
-    drop shadow,
-    width=14cm,
-    boxsep=8pt,
-    left=14pt, right=14pt,
-    top=10pt, bottom=10pt,
-    halign=center
-]
-\bfseries\color{black}\fontsize{13}{15}\selectfont
-#1
-\end{tcolorbox}
-}
-
-%---------------------------------------------------------------------
-% HYPERREF & MISC
-%---------------------------------------------------------------------
-% Tài liệu tham khảo (APA, xử lý bằng Biber)
 \RequirePackage{csquotes}
+\DeclareQuoteStyle{vietnamese}{\textquotedblleft}{\textquotedblright}{\textquoteleft}{\textquoteright}
+\RequirePackage{xurl}
 \RequirePackage[
   backend=biber,
-  style=apa,
-  sorting=nyt
+  style=ieee,
+  sorting=none
 ]{biblatex}
 \addbibresource{references.bib}
 
-\RequirePackage[hidelinks]{hyperref}
+\RequirePackage[
+  hidelinks,
+  unicode=true,
+  bookmarks=true,
+  bookmarksnumbered=true,
+  bookmarksopen=true,
+  bookmarksopenlevel=2,
+  pdftitle={Hệ thống Đặt vé Máy bay và Khách hàng Thân thiết (AERO\_SOA)},
+  pdfauthor={Nguyễn Gia Bảo, Trịnh Tấn Dương, Nguyễn Nhật Duy, Đinh Nhật Minh, Trần Ngọc Tấn},
+  pdfsubject={Báo cáo cuối kỳ môn Kiến trúc Hướng dịch vụ (504070)}
+]{hyperref}
+\RequirePackage{bookmark}
 \RequirePackage{microtype}
-\RequirePackage{ragged2e}
 \justifying
 
 \clubpenalty=10000

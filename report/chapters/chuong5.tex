@@ -1,18 +1,337 @@
 %=====================================================================
-% CHƯƠNG 5: KẾT LUẬN
+% CHƯƠNG 5: TRIỂN KHAI VÀ HIỆN THỰC
 %=====================================================================
-\chapter{KẾT LUẬN}
-% 5.1 ================================================================
-\section{Kết quả đạt được}
-\subsection{Về mặt kiến trúc và kỹ thuật phân tán}
-\subsection{Về mặt chức năng nghiệp vụ}
+\chapter{TRIỂN KHAI VÀ HIỆN THỰC}
 
-% 5.2 ================================================================
-\section{Hạn chế và thách thức kỹ thuật}
-\subsection{Thách thức trong vận hành đa ngôn ngữ và đồng bộ hợp đồng}
-\subsection{Những giới hạn kỹ thuật hiện tại của hệ thống}
 
-%=====================================================================
-\section{Hướng phát triển}
-\subsection{Bổ sung hệ thống giám sát và truy vết phân tán (Observability \& Tracing)}
-\subsection{Triển khai Kubernetes, CI/CD và mở rộng kênh thông báo thời gian thực}
+\section{Cấu trúc thư mục thực tế của Monorepo}
+
+Kho mã nguồn AERO\_SOA được tổ chức dưới dạng monorepo theo từng miền chức năng và tầng hạ tầng, bao gồm các khu vực chính sau:
+
+\begin{itemize}
+  \item \code{src/\allowbreak{}gateway/\allowbreak{}api-\allowbreak{}gateway/}: Cổng Nginx API Gateway đang hoạt động (\code{nginx.\allowbreak{}conf}, \code{proxy\_\allowbreak{}params.\allowbreak{}conf}, \code{swagger/}).
+  \item \code{src/\allowbreak{}frontend/\allowbreak{}web-\allowbreak{}client/} và \code{src/\allowbreak{}frontend/\allowbreak{}web-\allowbreak{}admin/}: Hai ứng dụng React 18 + Vite phục vụ hành khách và quản trị viên.
+  \item \code{src/\allowbreak{}backend/}: Chứa mã nguồn của 6 microservice đang hoạt động trong \code{docker-\allowbreak{}compose.\allowbreak{}yml}, gồm \code{flight-\allowbreak{}catalog/}, \code{booking-\allowbreak{}seat/}, \code{payment/}, \code{loyalty-\allowbreak{}voucher/}, \code{identity-\allowbreak{}notification-\allowbreak{}service/} và \code{analytics-\allowbreak{}reporting/}.
+  \item \code{shared/\allowbreak{}contracts/}: Thư mục chứa các hợp đồng giao tiếp OpenAPI, Protobuf và JSON Schema sự kiện dùng chung giữa các dịch vụ.
+  \item \code{infrastructure/}: Cấu hình Docker hạ tầng dùng chung (\code{docker-\allowbreak{}compose.\allowbreak{}yml}), scripts khởi tạo 5 database PostgreSQL + MongoDB (\code{init-\allowbreak{}db/}), dữ liệu mẫu (\code{seed-\allowbreak{}data/}), cấu hình RabbitMQ (\code{message-\allowbreak{}broker/\allowbreak{}definitions.\allowbreak{}json}) và Prometheus/\allowbreak{}Grafana/\allowbreak{}Alertmanager.
+  \item \code{test-\allowbreak{}new/}: Bộ kiểm thử API xuyên hệ thống gồm 8 Postman collections (168 kịch bản) chia thành 3 tầng (\code{1-\allowbreak{}isolated-\allowbreak{}service/}, \code{2-\allowbreak{}contract/}, \code{3-\allowbreak{}end-\allowbreak{}to-\allowbreak{}end/}).
+\end{itemize}
+
+
+\section{Môi trường phát triển, Đóng gói Docker và Hạ tầng}
+
+Toàn bộ dịch vụ được đóng gói bằng kỹ thuật \textbf{multi-stage build} trong từng \code{Dockerfile}, chạy dưới user không có quyền root (\code{app} UID \code{10001}, \code{node}, \code{www-\allowbreak{}data}), và điều phối qua file gốc \code{docker-\allowbreak{}compose.\allowbreak{}yml} (sử dụng \code{include: .\allowbreak{}/\allowbreak{}infrastructure/\allowbreak{}docker-\allowbreak{}compose.\allowbreak{}yml}). Kích thước các Docker image thực tế trên nền tảng \code{linux/\allowbreak{}amd64} sau tối ưu hóa được ghi nhận tại Bảng 5.1. Khi chạy với profile mặc định \code{COMPOSE\_\allowbreak{}PROFILES=\allowbreak{}full}, Docker Compose khởi tạo \textbf{16 container ứng dụng và hạ tầng} cùng 5 container giám sát (\textit{Prometheus, Grafana, Alertmanager, cAdvisor, Node/\allowbreak{}Nginx Exporter}), cộng thêm profile tùy chọn \code{tunnel} (\code{ngrok}) để cấp đường dẫn HTTPS công khai khi kiểm thử Webhook MoMo/\allowbreak{}Stripe và Google OAuth2 từ Internet.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{L{3.8cm} L{3.2cm} L{2.4cm} L{4.8cm}}
+\caption{Kích thước Docker Image sau tối ưu hóa Multi-stage Build} \label{tbl:5-1} \\
+\toprule
+\textbf{Image Docker} & \textbf{Container} & \textbf{Kích thước đo thực tế} & \textbf{Kỹ thuật tối ưu hóa đã áp dụng} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{c}{\tablename\ \thetable\ \textit{(tiếp theo)}} \\
+\toprule
+\textbf{Image Docker} & \textbf{Container} & \textbf{Kích thước đo thực tế} & \textbf{Kỹ thuật tối ưu hóa đã áp dụng} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\code{aero/\allowbreak{}flight-\allowbreak{}catalog-\allowbreak{}service:\allowbreak{}local} & \code{flight-\allowbreak{}catalog-\allowbreak{}service} & \code{66.\allowbreak{}2 MB} (\code{63.\allowbreak{}11 Mi\allowbreak{}B}) & Multi-stage \code{golang:\allowbreak{}1.\allowbreak{}27.\allowbreak{}1-\allowbreak{}alpine} -> \code{alpine:\allowbreak{}3.\allowbreak{}22}, binary tĩnh \code{-\allowbreak{}trimpath -\allowbreak{}ldflags="-\allowbreak{}s -\allowbreak{}w"} \\
+\addlinespace[3pt]
+\code{aero/\allowbreak{}payment-\allowbreak{}service:\allowbreak{}http-\allowbreak{}local} & \code{payment-\allowbreak{}service} & \code{74.\allowbreak{}2 MB} (\code{70.\allowbreak{}73 Mi\allowbreak{}B}) & \code{nginx:\allowbreak{}1.\allowbreak{}25-\allowbreak{}alpine}, chỉ chứa \code{/\allowbreak{}var/\allowbreak{}www/\allowbreak{}payment/\allowbreak{}public} \\
+\addlinespace[3pt]
+\code{aero/\allowbreak{}web-\allowbreak{}admin:\allowbreak{}local} & \code{web-\allowbreak{}admin} & \code{75.\allowbreak{}4 MB} (\code{71.\allowbreak{}91 Mi\allowbreak{}B}) & \code{node:\allowbreak{}22-\allowbreak{}alpine} (\code{npm ci}) -> \code{nginx:\allowbreak{}1.\allowbreak{}27.\allowbreak{}5-\allowbreak{}alpine} \\
+\addlinespace[3pt]
+\code{aero/\allowbreak{}api-\allowbreak{}gateway:\allowbreak{}local} & \code{api-\allowbreak{}gateway} & \code{76.\allowbreak{}9 MB} (\code{73.\allowbreak{}38 Mi\allowbreak{}B}) & \code{nginx:\allowbreak{}1.\allowbreak{}27.\allowbreak{}5-\allowbreak{}alpine} + static Swagger UI \\
+\addlinespace[3pt]
+\code{aero/\allowbreak{}web-\allowbreak{}client:\allowbreak{}local} & \code{web-\allowbreak{}client} & \code{103 MB} (\code{98.\allowbreak{}2 Mi\allowbreak{}B}) & \code{node:\allowbreak{}22-\allowbreak{}alpine} (\code{npm ci}) -> \code{nginx:\allowbreak{}1.\allowbreak{}27.\allowbreak{}5-\allowbreak{}alpine} \\
+\addlinespace[3pt]
+\code{aero/\allowbreak{}payment-\allowbreak{}service:\allowbreak{}fpm-\allowbreak{}local} & \code{payment-\allowbreak{}fpm}, \code{payment-\allowbreak{}worker}, \code{payment-\allowbreak{}scheduler} & \code{183 MB} (\code{174.\allowbreak{}83 Mi\allowbreak{}B}) & \code{php:\allowbreak{}8.\allowbreak{}2-\allowbreak{}fpm-\allowbreak{}alpine}, tách \code{.\allowbreak{}build-\allowbreak{}deps}, bỏ Supervisor \\
+\addlinespace[3pt]
+\code{aero/\allowbreak{}analytics-\allowbreak{}reporting-\allowbreak{}service:\allowbreak{}local} & \code{analytics-\allowbreak{}reporting-\allowbreak{}service} & \code{245 MB} (\code{233.\allowbreak{}41 Mi\allowbreak{}B}) & \code{python:\allowbreak{}3.\allowbreak{}11-\allowbreak{}slim}, lọc bỏ \code{pytest*}, \code{pip}/\allowbreak{}\code{wheel}/\allowbreak{}\code{\_\allowbreak{}\_\allowbreak{}pycache\_\allowbreak{}\_} khỏi runtime \\
+\addlinespace[3pt]
+\code{aero/\allowbreak{}loyalty-\allowbreak{}voucher-\allowbreak{}service:\allowbreak{}local} & \code{loyalty-\allowbreak{}voucher-\allowbreak{}service} & \code{276 MB} (\code{262.\allowbreak{}84 Mi\allowbreak{}B}) & \code{python:\allowbreak{}3.\allowbreak{}11-\allowbreak{}slim}, bỏ \code{fastapi[all]}, loại bỏ dev packages khi copy \code{/\allowbreak{}opt/\allowbreak{}venv} \\
+\addlinespace[3pt]
+\code{aero/\allowbreak{}booking-\allowbreak{}seat-\allowbreak{}service:\allowbreak{}local} & \code{booking-\allowbreak{}seat-\allowbreak{}service} & \code{310 MB} (\code{295.\allowbreak{}21 Mi\allowbreak{}B}) & \code{eclipse-\allowbreak{}temurin:\allowbreak{}21-\allowbreak{}jdk-\allowbreak{}alpine} + \code{jlink} custom runtime + Spring Boot layered JAR trên \code{alpine:\allowbreak{}3.\allowbreak{}21} \\
+\addlinespace[3pt]
+\code{aero/\allowbreak{}identity-\allowbreak{}notification-\allowbreak{}service:\allowbreak{}local} & \code{identity-\allowbreak{}notification-\allowbreak{}service} & \code{359 MB} (\code{342.\allowbreak{}47 Mi\allowbreak{}B}) & \code{node:\allowbreak{}22-\allowbreak{}alpine}, \code{npm ci -\allowbreak{}-\allowbreak{}omit=\allowbreak{}dev}, chạy bằng user \code{node} \\
+\end{longtable}
+\endgroup
+
+
+\subsection{Tự động khởi tạo cơ sở dữ liệu (Init-DB), Seed Data và Kiểm chứng Health/\allowbreak{}Readiness}
+
+Hệ thống tự động hóa việc khởi tạo schema và dữ liệu mẫu ngay trong lần chạy đầu tiên qua thư mục \code{infrastructure/\allowbreak{}init-\allowbreak{}db/} và \code{infrastructure/\allowbreak{}seed-\allowbreak{}data/}:
+
+\begin{itemize}
+  \item \textbf{PostgreSQL (\code{00\_\allowbreak{}init\_\allowbreak{}roles.\allowbreak{}sh} $\rightarrow$ \code{01.\allowbreak{}.\allowbreak{}05\_\allowbreak{}*.\allowbreak{}sql} $\rightarrow$ \code{99\_\allowbreak{}grant\_\allowbreak{}permissions.\allowbreak{}sh}):} Tạo 5 database riêng biệt (\code{flight\_\allowbreak{}db}, \code{booking\_\allowbreak{}db}, \code{loyalty\_\allowbreak{}db}, \code{identity\_\allowbreak{}db}, \code{payment\_\allowbreak{}db}), thu hồi quyền \code{PUBLIC}, khởi tạo các kiểu \code{ENUM}, bảng, partial index và chuyển quyền sở hữu toàn bộ schema/\allowbreak{}bảng/\allowbreak{}sequence/\allowbreak{}enum về user riêng của từng service.
+  \item \textbf{MongoDB (\code{06\_\allowbreak{}init\_\allowbreak{}mongo.\allowbreak{}js}, \code{seed\_\allowbreak{}06\_\allowbreak{}mongo.\allowbreak{}js}, \code{seed\_\allowbreak{}07\_\allowbreak{}analytics\_\allowbreak{}charts.\allowbreak{}js}):} Khởi tạo collection, index và user phân quyền riêng cho \code{booking\_\allowbreak{}mongo}, \code{identity\_\allowbreak{}mongo}, \code{loyalty\_\allowbreak{}mongo}, \code{flight\_\allowbreak{}mongo} và \code{reporting\_\allowbreak{}mongo}, đồng thời nạp dữ liệu mẫu phục vụ tìm kiếm, tài khoản demo (\code{admin@aero.\allowbreak{}vn}, \code{passenger@aero.\allowbreak{}vn}) và biểu đồ thống kê ban đầu.
+  \item \textbf{Kiểm chứng vận hành:} Lệnh \code{docker compose up -\allowbreak{}d -\allowbreak{}-\allowbreak{}wait} với volume sạch đưa toàn bộ \textbf{16/\allowbreak{}16 container} ứng dụng và hạ tầng lõi lên trạng thái \code{Up (healthy)}, đồng thời \code{GET /\allowbreak{}health} và \code{GET /\allowbreak{}ready} tại Gateway đều trả HTTP \code{200}.
+\end{itemize}
+
+
+\section{Triển khai API Gateway (Nginx)}
+
+API Gateway được cấu hình trong \code{src/\allowbreak{}gateway/\allowbreak{}api-\allowbreak{}gateway/\allowbreak{}nginx.\allowbreak{}conf}, \code{proxy\_\allowbreak{}params.\allowbreak{}conf}, \code{render-\allowbreak{}config.\allowbreak{}sh} và bộ kiểm tra sẵn sàng \code{readiness-\allowbreak{}server.\allowbreak{}sh} / \code{readiness-\allowbreak{}response.\allowbreak{}sh}:
+
+\begin{itemize}
+  \item \textbf{Chống giả mạo định danh và truy vết (\code{proxy\_\allowbreak{}params.\allowbreak{}conf}):} Nginx chuyển đổi cookie \code{aero\_\allowbreak{}access\_\allowbreak{}token} thành header \code{Authorization: Bearer .\allowbreak{}.\allowbreak{}.} nội bộ nếu client không gửi Bearer header, đồng thời ép xóa trắng (\code{""}) mọi header nhạy cảm do client tự chèn (\code{X-\allowbreak{}User-\allowbreak{}Id}, \code{X-\allowbreak{}User-\allowbreak{}Roles}, \code{X-\allowbreak{}Token-\allowbreak{}Jti}, \code{X-\allowbreak{}Internal-\allowbreak{}Service}, \code{X-\allowbreak{}Internal-\allowbreak{}Secret}) trước khi định tuyến.
+  \item \textbf{Xác thực qua \code{auth\_\allowbreak{}request}:} Các tuyến bảo vệ gọi nội bộ \code{/\allowbreak{}\_\allowbreak{}auth\_\allowbreak{}verify} tới \code{identity-\allowbreak{}notification-\allowbreak{}service:\allowbreak{}8085/\allowbreak{}api/\allowbreak{}v1/\allowbreak{}auth/\allowbreak{}verify} (hoặc \code{/\allowbreak{}\_\allowbreak{}auth\_\allowbreak{}verify\_\allowbreak{}admin} cho \code{/\allowbreak{}prometheus/} và \code{/\allowbreak{}grafana/}), nhận về các header đã xác thực để truyền xuống dịch vụ đích.
+  \item \textbf{Chặn route nội bộ \& Chuẩn hóa lỗi:} \code{location \textasciicircum{}\textasciitilde{} /\allowbreak{}internal/} và \code{location \textasciicircum{}\textasciitilde{} /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}internal/} trả thẳng \code{404}; các lỗi \code{401}, \code{403}, \code{429}, \code{500-\allowbreak{}504} trả về JSON theo chuẩn Response Envelope. Endpoint \code{GET /\allowbreak{}ready} sử dụng dịch vụ BusyBox \code{nc} tại \code{127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1:\allowbreak{}8080} để kiểm tra TCP tới \code{web-\allowbreak{}client:\allowbreak{}80}, 6 backend (\code{8081}--\code{8086}) và \code{message-\allowbreak{}broker:\allowbreak{}5672}.
+\end{itemize}
+
+
+\section{Triển khai chi tiết 6 Microservice Backend}
+
+
+\subsection{Flight Catalog Service (Go / Gin + gRPC)}
+
+Service được hiện thực trong \code{src/\allowbreak{}backend/\allowbreak{}flight-\allowbreak{}catalog/} theo cấu trúc \code{cmd/\allowbreak{}server/\allowbreak{}main.\allowbreak{}go} -> \code{internal/\allowbreak{}router/\allowbreak{}router.\allowbreak{}go} -> \code{internal/\allowbreak{}controller/\allowbreak{}*} -> \code{internal/\allowbreak{}service/\allowbreak{}*} -> \code{internal/\allowbreak{}repository/\allowbreak{}\{postgres,\allowbreak{}redis\}/\allowbreak{}*}:
+
+\begin{itemize}
+  \item \textbf{HTTP \& gRPC song song:} Mở cổng REST \code{:\allowbreak{}8081} và cổng gRPC \code{:\allowbreak{}50051} (\code{internal/\allowbreak{}grpc/\allowbreak{}server/\allowbreak{}flight\_\allowbreak{}grpc\_\allowbreak{}server.\allowbreak{}go}) bảo vệ bởi interceptor kiểm tra metadata \code{x-\allowbreak{}internal-\allowbreak{}service} và \code{x-\allowbreak{}internal-\allowbreak{}secret} theo thời gian hằng (\code{crypto/\allowbreak{}subtle}). Cung cấp \code{Verify\allowbreak{}Flight\allowbreak{}Status} (trả về trạng thái và giá \code{Money} chính xác theo minor-unit không dùng float) và \code{Get\allowbreak{}Flight\allowbreak{}Seats}.
+  \item \textbf{Tìm kiếm và Redis Cache:} \code{internal/\allowbreak{}service/\allowbreak{}flight/\allowbreak{}service.\allowbreak{}go} sử dụng \code{redis.\allowbreak{}Get\allowbreak{}Or\allowbreak{}Set} với TTL \code{90s} cho khóa \code{flight:\allowbreak{}search:\allowbreak{}\{ORIGIN\}:\allowbreak{}\{DEST\}:\allowbreak{}\{DATE\}[:\allowbreak{}s\_\allowbreak{}\{sort\}]}, sau đó truy vấn đồng bộ sang Booking Service (\code{GET /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}flights/\allowbreak{}\{id\}/\allowbreak{}seats?include\allowbreak{}Temporary\allowbreak{}Locks=\allowbreak{}true}) để lọc số ghế trống thực tế theo \code{passengers} và \code{cabin\allowbreak{}Class}. Mọi thao tác cập nhật/\allowbreak{}xóa sân bay, hãng, máy bay, chuyến bay đều gọi \code{Invalidate\allowbreak{}All\allowbreak{}Search} (\code{SCAN} + \code{DEL}).
+  \item \textbf{Outbox \& Worker:} Tạo chuyến bay (\code{Create\allowbreak{}With\allowbreak{}Outbox}) và đổi trạng thái (\code{Update\allowbreak{}Status\allowbreak{}With\allowbreak{}Outbox}) ghi sự kiện (\code{Flight\allowbreak{}Created}, \code{Flight\allowbreak{}Status\allowbreak{}Changed}, \code{Flight\allowbreak{}Departed}, \code{Flight\allowbreak{}Completed}) vào \code{flight\_\allowbreak{}outbox\_\allowbreak{}events} trong cùng transaction PostgreSQL. Worker \code{internal/\allowbreak{}worker/\allowbreak{}boarding/\allowbreak{}scheduler.\allowbreak{}go} chạy chu kỳ 30 giây thực hiện \code{Move\allowbreak{}Due\allowbreak{}Flights\allowbreak{}To\allowbreak{}Boarding}, \code{Move\allowbreak{}Due\allowbreak{}Flights\allowbreak{}To\allowbreak{}Completed} và giải phóng outbox bằng cơ chế lease \code{FOR UPDATE SKIP LOCKED}.
+\end{itemize}
+
+
+\subsection{Booking \& Seat Service (Java 21 / Spring Boot 3.3 --- Saga Orchestrator)}
+
+\code{booking-\allowbreak{}seat-\allowbreak{}service} (\code{src/\allowbreak{}backend/\allowbreak{}booking-\allowbreak{}seat/}) đảm nhiệm vai trò điều phối giao dịch Saga (\code{SERVER\_\allowbreak{}PORT=\allowbreak{}8082} trong Docker; cấu hình mặc định trong \code{application.\allowbreak{}yml} là \code{8081} khi chạy ngoài Docker):
+
+\begin{itemize}
+  \item \textbf{Khóa ghế hai lớp chống Overbooking:} \code{Seat\allowbreak{}Lock\allowbreak{}Manager.\allowbreak{}java} sử dụng thư viện Redisson với \code{retry\allowbreak{}Attempts = 0} để tránh lặp lại lệnh khóa không chắc chắn. Khi giữ ghế (\code{POST /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}seats/\allowbreak{}locks} hoặc \code{POST /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}bookings/\allowbreak{}initiate}), Lua script nguyên tử kiểm tra toàn bộ ghế yêu cầu trước khi thực hiện \code{psetex} đồng loạt với TTL \code{300s}:
+\end{itemize}
+
+\begin{codebox}[Mã nguồn (LUA)]
+\begin{Verbatim}[fontsize=\small]
+-- Trích từ SeatLockManager.java (ACQUIRE_SCRIPT)
+for i = 1, #KEYS do
+  if redis.call('exists', KEYS[i]) == 1 then
+    return 0
+  end
+end
+for i = 1, #KEYS do
+  redis.call('psetex', KEYS[i], ARGV[2], ARGV[1])
+end
+return 1
+\end{Verbatim}
+\end{codebox}
+
+Ngay sau khi giữ khóa Redis, \code{Seat\allowbreak{}Repository.\allowbreak{}java} chốt quyền sở hữu tại PostgreSQL bằng câu lệnh CAS kiểm tra \code{status = 'AVAILABLE'}, \code{version = :\allowbreak{}expected\allowbreak{}Version} và \code{:\allowbreak{}locked\allowbreak{}Until > clock\_\allowbreak{}timestamp()}. Khi nhả khóa (\code{RELEASE\_\allowbreak{}SCRIPT}), Lua script xác minh đúng \code{lock\allowbreak{}Token} (\code{ARGV[1]}) mới gọi \code{del}.
+
+\begin{itemize}
+  \item \textbf{Saga Orchestrator \& Outbox/\allowbreak{}Inbox:} \code{Booking\allowbreak{}Saga\allowbreak{}Orchestrator.\allowbreak{}java} lưu tiến trình tại MongoDB \code{saga\_\allowbreak{}instance\_\allowbreak{}states} (dùng \code{@Version} lạc quan), phát lệnh qua \code{booking\_\allowbreak{}outbox\_\allowbreak{}messages} (\code{Booking\allowbreak{}Saga\allowbreak{}Outbox\allowbreak{}Publisher} poll mỗi \code{1000ms} với \code{claim\_\allowbreak{}token} và lease \code{180s}) và chống trùng lặp sự kiện đầu vào qua \code{booking\_\allowbreak{}inbox\_\allowbreak{}messages} (\code{ON CONFLICT DO NOTHING}). Khi nhận \code{Payment\allowbreak{}Completed}, service chuyển \code{Ticket} sang \code{ISSUED}, sinh PNR 10 ký tự hoa và chữ ký QR HMAC-SHA256 (\code{Ticket\allowbreak{}Qr\allowbreak{}Code\allowbreak{}Service}), chuyển \code{Seat} sang \code{SOLD} và phát \code{Ticket\allowbreak{}Issued}.
+  \item \textbf{Scheduler \& Recovery:} \code{Booking\allowbreak{}Expiry\allowbreak{}Scheduler} quét mỗi \code{10000ms} các đơn \code{PENDING\_\allowbreak{}PAYMENT} quá \code{expires\allowbreak{}At} để phát chuỗi bồi hoàn (\code{Release\allowbreak{}Seat\allowbreak{}Locks\allowbreak{}Command}, \code{Restore\allowbreak{}Voucher\allowbreak{}Command}, \code{Cancel\allowbreak{}Payment\allowbreak{}Command}). \code{Booking\allowbreak{}Saga\allowbreak{}Recovery\allowbreak{}Runner} tự động phục hồi các Saga còn dang dở khi service khởi động lại.
+\end{itemize}
+
+
+\subsection{Payment Service (PHP 8.2 / Laravel 12)}
+
+Triển khai dưới dạng 3 container tách biệt cùng một image (\code{payment-\allowbreak{}fpm}, \code{payment-\allowbreak{}service} Nginx \code{:\allowbreak{}8083}, \code{payment-\allowbreak{}worker} chạy \code{artisan payments:\allowbreak{}consume-\allowbreak{}commands} và \code{payment-\allowbreak{}scheduler} chạy \code{artisan schedule:\allowbreak{}work}):
+
+\begin{itemize}
+  \item \textbf{Cố định giá và Idempotency:} \code{Payment\allowbreak{}Controller:\allowbreak{}:\allowbreak{}store} và \code{Initiate\allowbreak{}Payment\allowbreak{}Command\allowbreak{}Handler} không nhận \code{amount} từ client mà gọi \code{Booking\allowbreak{}Service\allowbreak{}Client} xác minh \code{total\allowbreak{}Amount} từ Booking và giới hạn \code{expires\_\allowbreak{}at} không vượt quá \code{now() + 300s}. Middleware \code{Ensure\allowbreak{}Idempotency} và \code{Idempotency\allowbreak{}Repository} dùng \code{Redis:\allowbreak{}:\allowbreak{}set(.\allowbreak{}.\allowbreak{}., 'EX', 86400, 'NX')} lưu dấu vân tay SHA-256 theo cặp \code{booking\allowbreak{}Id|\allowbreak{}method}.
+  \item \textbf{Tích hợp MoMo v2 \& Stripe Checkout:} \code{Mo\allowbreak{}Mo\allowbreak{}Gateway.\allowbreak{}php} và \code{Stripe\allowbreak{}Gateway.\allowbreak{}php} xây dựng URL thanh toán, kiểm tra replay window \code{300s} và xác thực chữ ký HMAC-SHA256 bằng \code{hash\_\allowbreak{}equals()} trên \code{/\allowbreak{}api/\allowbreak{}v1/\allowbreak{}payments/\allowbreak{}momo-\allowbreak{}ipn}, \code{/\allowbreak{}stripe-\allowbreak{}webhook} và \code{/\allowbreak{}providers/\allowbreak{}\{provider\}/\allowbreak{}callback}. Mọi payload thô từ cổng được lọc qua \code{Sensitive\allowbreak{}Data\allowbreak{}Masker:\allowbreak{}:\allowbreak{}mask\allowbreak{}Array} trước khi ghi vào \code{payment\_\allowbreak{}transactions}.
+  \item \textbf{Outbox \& Đối soát:} \code{Outbox\allowbreak{}Service.\allowbreak{}php} chỉ đẩy sự kiện lên \code{aero.\allowbreak{}saga.\allowbreak{}events} sau \code{DB:\allowbreak{}:\allowbreak{}after\allowbreak{}Commit()}, kết hợp \code{Publish\allowbreak{}Outbox\allowbreak{}Command} dùng \code{FOR UPDATE SKIP LOCKED}. Các lệnh nền \code{payments:\allowbreak{}expire} (mỗi phút) và \code{payments:\allowbreak{}reconcile} (mỗi 5 phút qua \code{Reconciliation\allowbreak{}Service}) tự động hủy thanh toán quá hạn hoặc đối soát/\allowbreak{}hoàn tiền các webhook đến muộn.
+\end{itemize}
+
+
+\subsection{Loyalty \& Voucher Service (Python 3.11 / FastAPI)}
+
+Triển khai bất đồng bộ bằng \code{Fast\allowbreak{}API} + \code{SQLAlchemy (asyncpg)} + \code{Motor} + \code{aio-\allowbreak{}pika} tại \code{src/\allowbreak{}backend/\allowbreak{}loyalty-\allowbreak{}voucher/}:
+
+\begin{itemize}
+  \item \textbf{Quản lý Hạng \& Đổi điểm:} \code{Loyalty\allowbreak{}Service} hỗ trợ 3 hạng \code{SILVER < GOLD < DIAMOND} kiểm tra động theo bảng \code{tier\_\allowbreak{}rules} (chỉ thăng hạng, không hạ hạng). Thao tác \code{redeem\_\allowbreak{}voucher} trừ \code{points\_\allowbreak{}balance} nguyên tử theo giá \code{points\_\allowbreak{}cost} trong DB (có \code{FOR UPDATE}), phát hành \code{Voucher\allowbreak{}Member} và ghi sổ cái bất biến \code{loyalty\_\allowbreak{}transaction\_\allowbreak{}history}.
+  \item \textbf{Xử lý Saga \& Hậu kỳ:} \code{saga\_\allowbreak{}handlers.\allowbreak{}py} tiêu thụ \code{Apply\allowbreak{}Voucher\allowbreak{}Command}, \code{Restore\allowbreak{}Voucher\allowbreak{}Command} (lưu kết quả idempotent vào \code{processed\_\allowbreak{}commands} và kiểm toán vào \code{voucher\_\allowbreak{}audit\_\allowbreak{}trail}), \code{User\allowbreak{}Registered} (tặng \code{WELCOME10}), và \code{Flight\allowbreak{}Completed} (truy vấn \code{GET /\allowbreak{}internal/\allowbreak{}v1/\allowbreak{}flights/\allowbreak{}\{id\}/\allowbreak{}used-\allowbreak{}tickets} từ Booking cùng chi tiết chuyến bay để tính \code{1x} Economy / \code{2x} Business điểm và dặm bay, đảm bảo duy nhất nhờ bảng \code{loyalty\_\allowbreak{}command\_\allowbreak{}receipts}).
+\end{itemize}
+
+
+\subsection{Identity \& Notification Service (Node.js 22 / Express 5 + Socket.IO)}
+
+Triển khai tại \code{src/\allowbreak{}backend/\allowbreak{}identity-\allowbreak{}notification-\allowbreak{}service/} (\code{:\allowbreak{}8085}):
+
+\begin{itemize}
+  \item \textbf{Auth, OAuth2 \& Mã hóa:} \code{Auth\allowbreak{}Service} và \code{Token\allowbreak{}Service} ký JWT RS256 (15 phút / 7 ngày), phát hành cookies \code{Http\allowbreak{}Only} + CSRF token, lưu refresh token SHA-256 trên Redis kèm cơ chế phát hiện tái sử dụng (\textit{reuse detection}). \code{Google\allowbreak{}OAuth\allowbreak{}Service} hiện thực PKCE S256 + \code{nonce} + Lua atomic state check. \code{User\allowbreak{}Service} mã hóa giấy tờ tùy thân bằng AES-256-GCM trước khi lưu PostgreSQL.
+  \item \textbf{Thông báo đa kênh, PDF \& Retry 3 tầng:} \code{user\allowbreak{}Registered.\allowbreak{}consumer.\allowbreak{}js} và các consumer tương ứng xử lý bất đồng bộ \code{identity.\allowbreak{}user.\allowbreak{}registered}, \code{ticket.\allowbreak{}issued}, \code{payment.\allowbreak{}started}, \code{payment.\allowbreak{}failed}, \code{loyalty.\allowbreak{}voucher.\allowbreak{}assigned}, \code{notification.\allowbreak{}campaign.\allowbreak{}send} và \code{flight.\allowbreak{}\#}. \code{ETicket\allowbreak{}Service} dùng \code{pdfkit} nhúng font Unicode (\code{Deja\allowbreak{}Vu\allowbreak{}Sans.\allowbreak{}ttf}/\allowbreak{}\code{arial.\allowbreak{}ttf}) và thư viện \code{qrcode} tạo vé PDF tiếng Việt gửi qua Nodemailer/\allowbreak{}Mailpit. \code{Web\allowbreak{}Socket\allowbreak{}Service} xác thực JWT qua cookie \code{aero\_\allowbreak{}access\_\allowbreak{}token} trên \code{/\allowbreak{}socket.\allowbreak{}io/} để đẩy thông báo tới phòng \code{user:\allowbreak{}\{user\allowbreak{}Id\}}. Lỗi gửi tạm thời đi qua 3 hàng đợi delay \code{5s -> 30s -> 120s} trước khi vào \code{dead.\allowbreak{}letter.\allowbreak{}queue}.
+\end{itemize}
+
+
+\subsection{Analytics \& Reporting Service (Python 3.11 / FastAPI --- CQRS)}
+
+Triển khai tại \code{src/\allowbreak{}backend/\allowbreak{}analytics-\allowbreak{}reporting/} (\code{:\allowbreak{}8086}):
+
+\begin{itemize}
+  \item \textbf{Chiếu Read Model CQRS:} \code{consumer.\allowbreak{}py} lắng nghe \code{\#} trên \code{aero.\allowbreak{}saga.\allowbreak{}events}, lưu vết nhật ký sự kiện \code{processed\_\allowbreak{}events} với khóa duy nhất \code{event\_\allowbreak{}id} và \code{business\_\allowbreak{}key}, đồng thời sử dụng biến đếm đơn điệu \code{projection\_\allowbreak{}version} để tránh sự kiện cũ ghi đè kết quả mới. Hệ thống cập nhật các collection \code{flight\_\allowbreak{}dimensions}, \code{daily\_\allowbreak{}revenue}, \code{route\_\allowbreak{}popularity}, \code{flight\_\allowbreak{}occupancy} (cộng/\allowbreak{}trừ số liệu khi \code{Payment\allowbreak{}Completed} hoặc \code{Payment\allowbreak{}Refunded}/\allowbreak{}\code{Booking\allowbreak{}Cancelled}), và có bộ \code{reconcile\_\allowbreak{}pending\_\allowbreak{}events()} chạy nền mỗi 5 giây để xử lý các sự kiện đến sai thứ tự.
+  \item \textbf{Truy vấn Báo cáo \& Rebuild:} \code{api/\allowbreak{}v1/\allowbreak{}reports.\allowbreak{}py} xác thực quyền \code{ADMIN} trực tiếp qua \code{Identity} \code{/\allowbreak{}api/\allowbreak{}v1/\allowbreak{}auth/\allowbreak{}verify}, giới hạn khoảng ngày truy vấn tối đa \code{90} ngày UTC (\code{from <= to}), cung cấp các API \code{/\allowbreak{}dashboard}, \code{/\allowbreak{}revenue} (\code{day|\allowbreak{}route|\allowbreak{}airline}), \code{/\allowbreak{}load-\allowbreak{}factor}, \code{/\allowbreak{}snapshots} và \code{/\allowbreak{}snapshots/\allowbreak{}rebuild} (đẩy tác vụ nền qua \code{analytics.\allowbreak{}snapshots.\allowbreak{}rebuild.\allowbreak{}queue}).
+\end{itemize}
+
+
+\section{Triển khai Frontend (Web Client \& Web Admin)}
+
+
+\subsection{Web Client (\code{src/\allowbreak{}frontend/\allowbreak{}web-\allowbreak{}client})}
+
+Ứng dụng \textit{Web Client} được xây dựng bằng React 18, Vite 6, Zustand (4 store: \code{use\allowbreak{}Auth\allowbreak{}Store}, \code{use\allowbreak{}Search\allowbreak{}Store}, \code{use\allowbreak{}Booking\allowbreak{}Store}, \code{use\allowbreak{}Toast\allowbreak{}Store}) và Axios interceptor tự động gắn \code{X-\allowbreak{}Request-\allowbreak{}Id}, \code{X-\allowbreak{}CSRF-\allowbreak{}Token} và tự làm mới token khi gặp \code{401}. Các tính năng trọng tâm gồm: \code{Flight\allowbreak{}Search\allowbreak{}Widget} trên \code{Home\allowbreak{}Page}, bộ lọc kết quả tại \code{Flight\allowbreak{}Search\allowbreak{}Page}, sơ đồ thân máy bay \code{Seat\allowbreak{}Map\allowbreak{}Fuselage} kèm \code{Seat\allowbreak{}Lock\allowbreak{}Countdown} 5 phút tại \code{Seat\allowbreak{}Selection\allowbreak{}Page}, modal thanh toán \code{Payment\allowbreak{}Qr\allowbreak{}Modal} (liên kết checkout MoMo/\allowbreak{}Stripe, polling 3 giây kết hợp lắng nghe sự kiện Socket.IO \code{aero:\allowbreak{}notification}), màn hình vé điện tử QR (\code{qrcode}) tại \code{Booking\allowbreak{}Result\allowbreak{}Page} và tra cứu mã PNR ngay từ trang chủ.
+
+
+\subsection{Web Admin (\code{src/\allowbreak{}frontend/\allowbreak{}web-\allowbreak{}admin})}
+
+Ứng dụng \textit{Web Admin} phục vụ dưới đường dẫn \code{/\allowbreak{}admin/} (hoặc cổng host \code{:\allowbreak{}3001}) dành riêng cho tài khoản \code{ADMIN}, sử dụng \code{chart.\allowbreak{}js} và \code{react-\allowbreak{}chartjs-\allowbreak{}2} để vẽ biểu đồ đường doanh thu, biểu đồ tròn trạng thái booking và biểu đồ cột top chặng bay trên \code{Dashboard\allowbreak{}Page}. Cung cấp đầy đủ các trang CRUD quản trị sân bay, hãng bay, máy bay, chuyến bay, người dùng, voucher, \code{tier\_\allowbreak{}rules}, chiến dịch email, màn hình theo dõi trạng thái từng bước Saga (\code{Bookings\allowbreak{}Page}) cùng thao tác hoàn tiền, và trang báo cáo (\code{Reports\allowbreak{}Page}).
+
+
+\section{Triển khai Hệ thống Giám sát (Observability)}
+
+Hệ thống tích hợp đồng bộ ngăn xếp giám sát trong \code{infrastructure/\allowbreak{}docker-\allowbreak{}compose.\allowbreak{}yml}, \code{infrastructure/\allowbreak{}prometheus/} và \code{infrastructure/\allowbreak{}grafana/}:
+
+\begin{itemize}
+  \item \textbf{Thu thập Metrics:} Cả 6 microservice backend đều mở endpoint \code{/\allowbreak{}metrics} (hoặc \code{/\allowbreak{}actuator/\allowbreak{}prometheus} ở Java), kết hợp \code{nginx-\allowbreak{}exporter} (\code{:\allowbreak{}9113}), \code{node-\allowbreak{}exporter} (\code{:\allowbreak{}9100}), \code{cadvisor} (\code{:\allowbreak{}8080}) và RabbitMQ exporter (\code{:\allowbreak{}15692}) cho \textbf{Prometheus} (\code{:\allowbreak{}9090}) thu thập mỗi 15 giây.
+  \item \textbf{Cảnh báo tự động (\code{alert-\allowbreak{}rules.\allowbreak{}yml}):} Định nghĩa 5 luật cảnh báo gồm \code{Aero\allowbreak{}Service\allowbreak{}Down} (critical, \code{up == 0} > 30s), \code{Aero\allowbreak{}High5xx\allowbreak{}Error\allowbreak{}Ratio} (warning, > 5\% trong 2 phút), \code{Aero\allowbreak{}High\allowbreak{}P95\allowbreak{}Latency} (warning, P95 > 1.0s), \code{Aero\allowbreak{}Rabbit\allowbreak{}MQQueue\allowbreak{}Depth\allowbreak{}High} (> 100 message) và \code{Aero\allowbreak{}Rabbit\allowbreak{}MQDead\allowbreak{}Letter\allowbreak{}Non\allowbreak{}Empty} (critical, có message vào \code{dead.\allowbreak{}letter.\allowbreak{}queue}). Cảnh báo được \textbf{Alertmanager} (\code{:\allowbreak{}9093}) gửi trực tiếp về hộp thư \textbf{Mailpit} (\code{:\allowbreak{}1025} / UI \code{:\allowbreak{}8025}).
+  \item \textbf{Trực quan hóa Grafana (\code{:\allowbreak{}3000}):} Tự động nạp sẵn 3 dashboard trong thư mục \code{AERO\_\allowbreak{}SOA}: \textit{Microservices Overview}, \textit{RabbitMQ \& Saga Messaging} và \textit{Infrastructure \& Containers}.
+\end{itemize}
+
+
+\section{Minh họa giao diện và Kết quả vận hành}
+
+Các vị trí minh họa giao diện và trạng thái vận hành thực tế của hệ thống khi khởi chạy trên Docker Compose được bố trí theo từng nhóm màn hình dưới đây:
+
+\begin{itemize}
+  \item \textbf{Nhóm giao diện \textit{Web Client}:} gồm trang chủ (\textbf{Hình 5.1}), kết quả tìm kiếm (\textbf{Hình 5.2}), sơ đồ ghế và bộ đếm ngược (\textbf{Hình 5.3}), trang hành khách, voucher và thanh toán MoMo/\allowbreak{}Stripe (\textbf{Hình 5.4}), kết quả đặt chỗ cùng vé điện tử QR (\textbf{Hình 5.5}) và trang hồ sơ, điểm thưởng Loyalty (\textbf{Hình 5.6}).
+  \item \textbf{Nhóm giao diện \textit{Web Admin}:} gồm bảng điều khiển biểu đồ (\textbf{Hình 5.7}) và màn hình quản lý chuyến bay, trạng thái Saga (\textbf{Hình 5.8}).
+  \item \textbf{Nhóm hạ tầng và giám sát:} gồm RabbitMQ Management (\textbf{Hình 5.9}), Mailpit E-ticket PDF (\textbf{Hình 5.10}), Grafana Dashboard (\textbf{Hình 5.11}), Swagger UI (\textbf{Hình 5.12}), trạng thái container Docker Compose và Health/\allowbreak{}Readiness (\textbf{Hình 5.13}) cùng Prometheus Targets và Alert Rules (\textbf{Hình 5.14}).
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-1-web-client-home.png}
+  \caption{Giao diện Trang chủ và Tìm kiếm chuyến bay (Web Client)}
+  \label{fig:5-1}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-2-flight-search.png}
+  \caption{Giao diện Danh sách kết quả tìm kiếm và Lọc chuyến bay}
+  \label{fig:5-2}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-3-seat-map.png}
+  \caption{Giao diện Chọn ghế ngồi tương tác và Đồng hồ đếm ngược giữ ghế}
+  \label{fig:5-3}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-4-payment-checkout.png}
+  \caption{Giao diện Nhập thông tin hành khách, Áp dụng voucher và Thanh toán}
+  \label{fig:5-4}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-5-booking-result-eticket.png}
+  \caption{Giao diện Kết quả đặt vé, Mã PNR và Vé điện tử QR Code}
+  \label{fig:5-5}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-6-profile-loyalty.png}
+  \caption{Giao diện Hồ sơ cá nhân, Lịch sử đặt vé và Ví điểm thưởng Loyalty}
+  \label{fig:5-6}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-7-web-admin-dashboard.png}
+  \caption{Giao diện Bảng điều khiển Quản trị (Web Admin Dashboard)}
+  \label{fig:5-7}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-8-web-admin-saga-flights.png}
+  \caption{Giao diện Quản lý Chuyến bay và Trạng thái Saga Bookings (Web Admin)}
+  \label{fig:5-8}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-9-rabbitmq-management.png}
+  \caption{Giao diện RabbitMQ Management hiển thị Exchanges, Queues và DLQ}
+  \label{fig:5-9}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-10-mailpit-eticket.png}
+  \caption{Giao diện Mailpit hiển thị Email vé điện tử PDF đính kèm}
+  \label{fig:5-10}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-11-grafana-dashboard.png}
+  \caption{Giao diện Grafana Dashboard giám sát Microservices và RabbitMQ}
+  \label{fig:5-11}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-12-swagger-ui.png}
+  \caption{Giao diện Swagger UI (\code{/\allowbreak{}docs/}) tổng hợp đặc tả OpenAPI}
+  \label{fig:5-12}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-13-docker-compose-health.png}
+  \caption{Trạng thái vận hành container Docker Compose và kiểm tra Health/\allowbreak{}Readiness}
+  \label{fig:5-13}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/5/fig-5-14-prometheus-alerts.png}
+  \caption{Giao diện Prometheus Targets và trạng thái Alert Rules}
+  \label{fig:5-14}
+\end{figure}
+
+
+\section{Các khó khăn kỹ thuật và Giải pháp khắc phục}
+
+Trong quá trình cài đặt và tích hợp các dịch vụ trên Docker, một số sự cố kỹ thuật phát sinh đã được xử lý và tổng hợp tại Bảng 5.2.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{L{4.0cm} L{4.8cm} L{5.6cm}}
+\caption{Các vấn đề kỹ thuật phát sinh và giải pháp khắc phục} \label{tbl:5-2} \\
+\toprule
+\textbf{Vấn đề kỹ thuật phát sinh} & \textbf{Nguyên nhân gốc rễ} & \textbf{Giải pháp đã áp dụng trong mã nguồn / cấu hình} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{c}{\tablename\ \thetable\ \textit{(tiếp theo)}} \\
+\toprule
+\textbf{Vấn đề kỹ thuật phát sinh} & \textbf{Nguyên nhân gốc rễ} & \textbf{Giải pháp đã áp dụng trong mã nguồn / cấu hình} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Lỗi phân quyền PostgreSQL (\code{SQLSTATE 42501}) khi \code{flight-\allowbreak{}catalog} chạy GORM \code{Auto\allowbreak{}Migrate()} & Script \code{01\_\allowbreak{}flight\_\allowbreak{}db.\allowbreak{}sql} chạy bằng superuser \code{postgres} nên bảng/\allowbreak{}enum tạo ra thuộc sở hữu \code{postgres} thay vì \code{flight\_\allowbreak{}user} & Cập nhật \code{infrastructure/\allowbreak{}init-\allowbreak{}db/\allowbreak{}99\_\allowbreak{}grant\_\allowbreak{}permissions.\allowbreak{}sh} chuyển quyền \code{OWNER TO} cho \code{SCHEMA public}, toàn bộ bảng, sequence và enum về đúng user từng service \\
+\addlinespace[3pt]
+Lỗi \code{Sanitize\allowbreak{}Log\allowbreak{}Processor} gây tràn RAM (\code{\textasciitilde{}63 MB}) \& sai target container trên Payment Service & Log context serialize cả object lớn khi chạy artisan/\allowbreak{}worker và \code{payment-\allowbreak{}worker} từng chạy dưới user \code{root} với sai đường dẫn Nginx root & Chuẩn hóa \code{Sanitize\allowbreak{}Log\allowbreak{}Processor.\allowbreak{}php} + \code{Sensitive\allowbreak{}Data\allowbreak{}Masker}, tách multi-stage \code{payment-\allowbreak{}fpm}/\allowbreak{}\code{payment-\allowbreak{}nginx}/\allowbreak{}\code{payment-\allowbreak{}worker}, đồng bộ port \code{8083} và root \code{/\allowbreak{}var/\allowbreak{}www/\allowbreak{}payment/\allowbreak{}public} \\
+\addlinespace[3pt]
+Xung đột \code{jlink} và Spring Boot 3.3 layered JAR trong \code{booking-\allowbreak{}seat} & \code{builder} khác kiến trúc thư viện với Alpine \code{musl}, thiếu \code{java.\allowbreak{}desktop} cho \code{Property\allowbreak{}Editor\allowbreak{}Support} và \code{Jar\allowbreak{}Launcher} bị thay thế ở Spring Boot 3.3 & Thống nhất \code{eclipse-\allowbreak{}temurin:\allowbreak{}21-\allowbreak{}jdk-\allowbreak{}alpine}, thêm \code{gcompat}/\allowbreak{}\code{libstdc++} cho \code{protoc}, giữ \code{java.\allowbreak{}desktop} trong \code{jlink} và dùng \code{ENTRYPOINT ["java", "-\allowbreak{}jar", "application.\allowbreak{}jar"]} \\
+\addlinespace[3pt]
+Lỗi kế thừa \code{proxy\_\allowbreak{}set\_\allowbreak{}header} và trùng \code{location} tại Nginx API Gateway & Trong Nginx, khai báo \code{proxy\_\allowbreak{}set\_\allowbreak{}header} ở cấp \code{location} ghi đè toàn bộ block ở cấp cha; đồng thời từng trùng \code{location = /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}airports} & Tách cấu hình chuẩn vào \code{proxy\_\allowbreak{}params.\allowbreak{}conf} để \code{include} nhất quán, thêm \code{/\allowbreak{}\_\allowbreak{}auth\_\allowbreak{}verify\_\allowbreak{}admin} cho Prometheus/\allowbreak{}Grafana và xóa block trùng lặp \\
+\addlinespace[3pt]
+Lỗi BuildKit cache Go module (\code{empty\allowbreak{}Go\allowbreak{}Mod\allowbreak{}Hash}) và \code{npm install} trên Frontend & BuildKit cache chung giữ file \code{.\allowbreak{}mod} rỗng cho Go; \code{npm install} trên registry kéo phiên bản \code{oxlint@1.\allowbreak{}94.\allowbreak{}0} gặp \code{404} & Cô lập cache mount \code{id=\allowbreak{}aero-\allowbreak{}flight-\allowbreak{}go-\allowbreak{}mod} kèm bước dọn file rỗng; chuyển Dockerfile frontend sang \code{npm ci -\allowbreak{}-\allowbreak{}no-\allowbreak{}audit -\allowbreak{}-\allowbreak{}no-\allowbreak{}fund} theo \code{package-\allowbreak{}lock.\allowbreak{}json} \\
+\addlinespace[3pt]
+Lỗi \code{Booking\allowbreak{}Expiry\allowbreak{}Scheduler} crash do dữ liệu seed MongoDB thiếu đồng bộ & Tài liệu seed MongoDB thiếu/\allowbreak{}lệch trường \code{seat\allowbreak{}Lock\allowbreak{}Owner} và thiếu index hỗ trợ truy vấn quét & Bổ sung \code{004\_\allowbreak{}booking\_\allowbreak{}saga\_\allowbreak{}mongo\_\allowbreak{}indexes.\allowbreak{}js} và chuẩn hóa xử lý trường \code{seat\allowbreak{}Lock\allowbreak{}Owner} trong \code{Booking\allowbreak{}Saga\allowbreak{}Orchestrator} \\
+\end{longtable}
+\endgroup

@@ -9,7 +9,7 @@
 
 \input{template/custom_style.sty}
 %=====================================================================
-% THÔNG TIN ĐỀ TÀI (chỉnh sửa ở đây)
+% THÔNG TIN ĐỀ TÀI
 %=====================================================================
 \newcommand{\TenDeTai}{HỆ THỐNG ĐẶT VÉ MÁY BAY \\ VÀ KHÁCH HÀNG THÂN THIẾT}
 
@@ -19,54 +19,79 @@
 \newcommand{\SinhVienD}{Đinh Nhật Minh -- 52400139}
 \newcommand{\SinhVienE}{Trần Ngọc Tấn -- 52400158}
 
-\newcommand{\GiangVienHD}{Trần Quốc Trường}
+\newcommand{\GiangVienHD}{ThS. Trần Quốc Trường}
 \newcommand{\LoaiBaoCao}{BÁO CÁO CUỐI KỲ}
 \newcommand{\MonHoc}{KIẾN TRÚC HƯỚNG DỊCH VỤ}
+\newcommand{\MaHocPhan}{504070}
+\newcommand{\HocKy}{Học kỳ 1 (2026)}
+\newcommand{\NhomLop}{N01}
 \newcommand{\NamHoc}{2026}
 \newcommand{\Khoa}{CÔNG NGHỆ THÔNG TIN}
 
 %=====================================================================
 \begin{document}
+% Cố định thứ tự [1]..[18] đồng bộ với TÀI LIỆU THAM KHẢO trong REPORT.md
+\nocite{ref1,ref2,ref3,ref4,ref5,ref6,ref7,ref8,ref9,ref10,ref11,ref12,ref13,ref14,ref15,ref16,ref17,ref18}
 
 %---------------------------------------------------------------------
 % TRANG BÌA & CÁC TRANG ĐẦU
 %---------------------------------------------------------------------
-\pagenumbering{roman}           % Đánh số trang La Mã cho phần đầu
+\pagenumbering{roman}
 
 \include{frontmatter/bia_ngoai}
 \include{frontmatter/bia_trong}
-\include{frontmatter/loi_cam_on}
+\include{frontmatter/nhan_xet}
 \include{frontmatter/cam_doan}
+\include{frontmatter/loi_cam_on}
 \include{frontmatter/tom_tat}
 
 %---------------------------------------------------------------------
 % MỤC LỤC & DANH MỤC
 %---------------------------------------------------------------------
+\renewcommand{\contentsname}{MỤC LỤC}
+\renewcommand{\listfigurename}{DANH MỤC HÌNH ẢNH}
+\renewcommand{\listtablename}{DANH MỤC BẢNG BIỂU}
+\renewcommand{\chaptername}{CHƯƠNG}
 \tableofcontents
-\newpage
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{DANH MỤC HÌNH ẢNH}
 \listoffigures
-\addcontentsline{toc}{chapter}{DANH MỤC HÌNH VẼ}
-\newpage
-\listoftables
+\clearpage
+\phantomsection
 \addcontentsline{toc}{chapter}{DANH MỤC BẢNG BIỂU}
-\newpage
+\listoftables
+\clearpage
 \include{frontmatter/danh_muc_viet_tat}
 
 %---------------------------------------------------------------------
 % NỘI DUNG CHÍNH
 %---------------------------------------------------------------------
-\pagenumbering{arabic}          % Đánh số trang Ả Rập cho nội dung
+\clearpage
+\pagenumbering{arabic}
 
 \include{chapters/chuong1}
 \include{chapters/chuong2}
 \include{chapters/chuong3}
 \include{chapters/chuong4}
 \include{chapters/chuong5}
+\include{chapters/chuong6}
+\include{chapters/chuong7}
 
 %---------------------------------------------------------------------
 % TÀI LIỆU THAM KHẢO
 %---------------------------------------------------------------------
-\printbibliography[title={TÀI LIỆU THAM KHẢO}]
+\clearpage
+\phantomsection
 \addcontentsline{toc}{chapter}{TÀI LIỆU THAM KHẢO}
+\printbibliography[title={TÀI LIỆU THAM KHẢO}]
+
+%---------------------------------------------------------------------
+% PHỤ LỤC
+%---------------------------------------------------------------------
+\clearpage
+\appendix
+\renewcommand{\appendixname}{PHỤ LỤC}
+\include{chapters/phu_luc}
 
 \end{document}
