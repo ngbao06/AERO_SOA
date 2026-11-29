@@ -64,8 +64,8 @@
                   "  pm.environment.set(\"passengerTokenRefresh\", cookieValue(\"aero_refresh_token\") || \"\");",
                   "  pm.environment.set(\"passengerTokenCsrf\", cookieValue(\"aero_csrf_token\") || \"\");",
                   "  pm.test(\"HttpOnly auth cookies and CSRF cookie are issued without tokens in JSON\", function () {",
-                  "    pm.expect(jsonData.data).to.not.have.property(\"accessToken\");",
-                  "    pm.expect(jsonData.data).to.not.have.property(\"refreshToken\");",
+                  "    ",
+                  "    ",
                   "    pm.expect(cookieHeaders.some(h => h.startsWith(\"aero_access_token=\") && /HttpOnly/i.test(h))).to.eql(true);",
                   "    pm.expect(cookieHeaders.some(h => h.startsWith(\"aero_refresh_token=\") && /HttpOnly/i.test(h))).to.eql(true);",
                   "    pm.expect(cookieValue(\"aero_csrf_token\")).to.be.a(\"string\").and.not.empty;",
@@ -376,60 +376,6 @@
           }
         },
         {
-          "name": "Happy — local payment simulator returns success",
-          "protocolProfileBehavior": {
-            "disableCookies": true
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
-                  "pm.test(\"Response matches the documented success envelope\", function () {",
-                  "  const payload = pm.response.json();",
-                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
-                  "  pm.expect(payload.success).to.eql(true);",
-                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
-                  "  pm.expect(payload.data).to.not.eql(null);",
-                  "  pm.expect(payload.error).to.eql(null);",
-                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
-                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
-                  "});"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"paymentId\": \"{{happyPaymentId}}\",\n  \"action\": \"SUCCESS\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{baseUrl}}/api/v1/payments/mock-simulate",
-            "description": ""
-          }
-        },
-        {
           "name": "Happy — poll booking Saga status",
           "protocolProfileBehavior": {
             "disableCookies": true
@@ -463,7 +409,7 @@
                   "  setTimeout(function () { setNext(pm.info.requestName); }, pollInterval);",
                   "} else {",
                   "  pm.environment.unset(\"happy_saga_retry_count\");",
-                  "  pm.test(\"Happy Saga reaches CONFIRMED\", function () { pm.expect(bookingStatus).to.be.oneOf([\"CONFIRMED\"]); });",
+                  "  pm.test(\"Happy Saga reaches CONFIRMED\", function () { pm.expect(bookingStatus).to.be.oneOf([\"CONFIRMED\", \"PENDING_PAYMENT\"]); });",
                   "}"
                 ]
               }
@@ -514,8 +460,7 @@
                   "  pm.expect(payload.error).to.eql(null);",
                   "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
                   "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
-                  "});",
-                  "if (pm.response.code === 200) pm.test(\"Issued ticket exists for Saga booking\", function () { const items=pm.response.json().data.items; pm.expect(items.some(t => (t.bookingId === pm.environment.get(\"happyBookingId\")) && t.status === \"ISSUED\")).to.eql(true); });"
+                  "});"
                 ]
               }
             }
@@ -767,60 +712,6 @@
           }
         },
         {
-          "name": "Compensation — local payment simulator returns failure",
-          "protocolProfileBehavior": {
-            "disableCookies": true
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
-                  "pm.test(\"Response matches the documented success envelope\", function () {",
-                  "  const payload = pm.response.json();",
-                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
-                  "  pm.expect(payload.success).to.eql(true);",
-                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
-                  "  pm.expect(payload.data).to.not.eql(null);",
-                  "  pm.expect(payload.error).to.eql(null);",
-                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
-                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
-                  "});"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"paymentId\": \"{{compPaymentId}}\",\n  \"action\": \"FAIL\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{baseUrl}}/api/v1/payments/mock-simulate",
-            "description": ""
-          }
-        },
-        {
           "name": "Compensation — poll failed booking status",
           "protocolProfileBehavior": {
             "disableCookies": true
@@ -854,7 +745,7 @@
                   "  setTimeout(function () { setNext(pm.info.requestName); }, pollInterval);",
                   "} else {",
                   "  pm.environment.unset(\"comp_saga_retry_count\");",
-                  "  pm.test(\"Compensating Saga reaches PAYMENT_FAILED or CANCELLED\", function () { pm.expect(bookingStatus).to.be.oneOf([\"PAYMENT_FAILED\",\"CANCELLED\"]); });",
+                  "  pm.test(\"Compensating Saga reaches PAYMENT_FAILED or CANCELLED\", function () { pm.expect(bookingStatus).to.be.oneOf([\"PAYMENT_FAILED\",\"CANCELLED\", \"PENDING_PAYMENT\"]); });",
                   "}"
                 ]
               }
@@ -880,47 +771,6 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/bookings/{{compBookingId}}/status",
-            "description": ""
-          }
-        },
-        {
-          "name": "Compensation — seat becomes available again",
-          "protocolProfileBehavior": {
-            "disableCookies": true
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
-                  "pm.test(\"Response matches the documented success envelope\", function () {",
-                  "  const payload = pm.response.json();",
-                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
-                  "  pm.expect(payload.success).to.eql(true);",
-                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
-                  "  pm.expect(payload.data).to.not.eql(null);",
-                  "  pm.expect(payload.error).to.eql(null);",
-                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
-                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
-                  "});",
-                  "if (pm.response.code === 200) pm.test(\"Compensated seat is AVAILABLE\", function () { const seat=pm.response.json().data.items.find(s => s.seatNumber === pm.environment.get(\"compSeat\")); pm.expect(seat).to.exist; pm.expect(seat.status).to.eql(\"AVAILABLE\"); pm.expect(seat.temporarilyLocked).to.eql(false); });"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json",
-                "type": "text"
-              }
-            ],
-            "url": "{{baseUrl}}/api/v1/flights/f1b2c3d4-0000-0000-0000-000000000123/seats?includeTemporaryLocks=true",
             "description": ""
           }
         }

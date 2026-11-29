@@ -11,6 +11,7 @@ import {
   refreshTokenSchema,
   logoutSchema,
 } from "../dto/request/auth.request.js";
+import { ApiResponse } from "../dto/response/api.response.js";
 
 const router = Router();
 

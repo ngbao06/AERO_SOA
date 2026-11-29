@@ -37,10 +37,14 @@ export const toVerifyEmailResponse = (user = {}) => {
  */
 export const toLoginResponse = ({
   user,
+  accessToken,
+  refreshToken,
   expiresIn = 900,
   refreshExpiresIn = 604800
 }) => {
   return {
+    accessToken,
+    refreshToken,
     expiresIn,
     refreshExpiresIn,
     user: {
