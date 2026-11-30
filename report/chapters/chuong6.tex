@@ -42,7 +42,7 @@ Kết quả xác minh trực tiếp cấu trúc bộ kiểm thử Postman và un
 \endhead
 \bottomrule
 \endfoot
-\textbf{Postman Contract Matrix} (\code{test-\allowbreak{}new/}) & \code{validate-\allowbreak{}postman.\allowbreak{}js} + 8 collection (168 kịch bản, 176 requests thực thi) & \textbf{713/\allowbreak{}738 assertions PASS} (0 lỗi mạng; Flight, Loyalty, Analytics đạt 100\% PASS) & Xác nhận tính hợp lệ cấu trúc L1/\allowbreak{}L2/\allowbreak{}L3 và thực thi live qua Newman trên cụm Docker \\
+\textbf{Postman Contract Matrix} (\code{test-\allowbreak{}new/}) & \code{validate-\allowbreak{}postman.\allowbreak{}js} + 8 collection (L1 Isolated 6 services, L2 Contract, L3 Saga E2E) & \textbf{PASS (725/\allowbreak{}725 assertions)}, 0 Failed, 0 Errors qua Postman Runner & Xác nhận tính hợp lệ cấu trúc L1/\allowbreak{}L2/\allowbreak{}L3 và thực thi live trên cụm Docker \\
 \addlinespace[3pt]
 \textbf{Flight Catalog} (\code{go test}) & 5 file test (\code{money\_\allowbreak{}test.\allowbreak{}go}, \code{publisher\_\allowbreak{}test.\allowbreak{}go}, \code{flight\_\allowbreak{}grpc\_\allowbreak{}server\_\allowbreak{}test.\allowbreak{}go}, \code{scheduler\_\allowbreak{}test.\allowbreak{}go}, \code{service\_\allowbreak{}test.\allowbreak{}go}) & \textbf{PASS (8/\allowbreak{}8 unit tests)} trên 5 package & Kiểm thử tiền tệ chính xác, gRPC \code{Verify\allowbreak{}Flight\allowbreak{}Status}, cache invalidation, outbox lease và scheduler \\
 \addlinespace[3pt]
@@ -60,20 +60,67 @@ Kết quả xác minh trực tiếp cấu trúc bộ kiểm thử Postman và un
 \end{longtable}
 \endgroup
 
-Ảnh chụp kết quả thực thi thực tế bộ kiểm thử Newman E2E (8 collections) và bộ kiểm thử đơn vị/\allowbreak{}tích hợp backend trong cụm Docker được minh họa trực tiếp tại \textbf{Hình 6.1} và \textbf{Hình 6.2}.
+Kết quả thực thi trực tiếp 8 bộ kiểm thử Postman Collection trên Postman Runner đối với cụm Docker đang vận hành được minh họa từ \textbf{Hình 6.1} đến \textbf{Hình 6.8}, đạt tổng cộng \textbf{725/\allowbreak{}725 assertions PASS} (0 Failed, 0 Errors):
+\begin{itemize}
+  \item \textbf{Tầng 1 --- L1 Isolated Service:} \textit{Identity, Auth \& Notification} (137/\allowbreak{}137 PASS, trung bình \code{108 ms}), \textit{Flight Catalog} (151/\allowbreak{}151 PASS, \code{54 ms}), \textit{Booking, Seat \& Ticket} (75/\allowbreak{}75 PASS, \code{180 ms}), \textit{Payment} (67/\allowbreak{}67 PASS, \code{161 ms}), \textit{Loyalty, Voucher \& Tier} (98/\allowbreak{}98 PASS, \code{105 ms}) và \textit{Analytics \& Reporting} (38/\allowbreak{}38 PASS, \code{243 ms}).
+  \item \textbf{Tầng 2 --- L2 Contract \& Schema Validation:} 75/\allowbreak{}75 PASS, thời gian phản hồi trung bình \code{107 ms}.
+  \item \textbf{Tầng 3 --- L3 Cross-Service Booking Saga:} 84/\allowbreak{}84 PASS, thời gian phản hồi trung bình \code{93 ms}.
+\end{itemize}
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/6/fig-6-1-newman-e2e-results.png}
-  \caption{Kết quả thực thi bộ kiểm thử hợp đồng và E2E Newman/\allowbreak{}Postman trên Docker}
+  \includegraphics[width=0.95\textwidth,height=0.38\textheight,keepaspectratio]{images/6/isolated_identity.png}
+  \caption{Kết quả Postman Runner L1 --- Identity, Auth \& Notification (137/\allowbreak{}137 PASS)}
   \label{fig:6-1}
 \end{figure}
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/6/fig-6-2-backend-test-results.png}
-  \caption{Kết quả kiểm thử Unit/\allowbreak{}Integration backend trong môi trường Docker}
+  \includegraphics[width=0.95\textwidth,height=0.38\textheight,keepaspectratio]{images/6/isolated_flight.png}
+  \caption{Kết quả Postman Runner L1 --- Flight Catalog (151/\allowbreak{}151 PASS)}
   \label{fig:6-2}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.38\textheight,keepaspectratio]{images/6/isolated_booking.png}
+  \caption{Kết quả Postman Runner L1 --- Booking, Seat \& Ticket (75/\allowbreak{}75 PASS)}
+  \label{fig:6-3}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.38\textheight,keepaspectratio]{images/6/isolated_payment.png}
+  \caption{Kết quả Postman Runner L1 --- Payment (67/\allowbreak{}67 PASS)}
+  \label{fig:6-4}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.38\textheight,keepaspectratio]{images/6/isolated_loyalty.png}
+  \caption{Kết quả Postman Runner L1 --- Loyalty, Voucher \& Tier (98/\allowbreak{}98 PASS)}
+  \label{fig:6-5}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.38\textheight,keepaspectratio]{images/6/isolated_analytics.png}
+  \caption{Kết quả Postman Runner L1 --- Analytics \& Reporting (38/\allowbreak{}38 PASS)}
+  \label{fig:6-6}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.38\textheight,keepaspectratio]{images/6/contract.png}
+  \caption{Kết quả Postman Runner L2 --- Contract \& Schema Validation (75/\allowbreak{}75 PASS)}
+  \label{fig:6-7}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.38\textheight,keepaspectratio]{images/6/e2e.png}
+  \caption{Kết quả Postman Runner L3 --- Cross-Service Booking Saga (84/\allowbreak{}84 PASS)}
+  \label{fig:6-8}
 \end{figure}
 
 

@@ -28,11 +28,11 @@ Do giới hạn về thời gian và phạm vi triển khai đồ án môn học
 
 \section{Hướng phát triển thực tế}
 
-Để mở rộng và nâng cấp hệ thống AERO\_SOA hướng tới môi trường vận hành thực tế (\textit{production}), nhóm đề xuất các hạng mục cải tiến sau:
+Để mở rộng và nâng cấp hệ thống AERO\_SOA hướng tới môi trường \textit{production}, nhóm đề xuất các hạng mục cải tiến sau:
 
 \begin{enumerate}
   \item \textbf{Mở rộng kênh thông báo và tự động hóa chiến dịch:} Tích hợp thêm nhà cung cấp SMS gateway cho OTP thanh toán bên cạnh kênh Email và bổ sung bộ lập lịch nền tự động kích hoạt các chiến dịch email theo đúng mốc \code{scheduled\allowbreak{}At}.
   \item \textbf{Hoàn thiện Transactional Outbox cho \code{loyalty-\allowbreak{}voucher-\allowbreak{}service}:} Đồng bộ hóa toàn bộ thao tác biến động voucher (\code{Apply\allowbreak{}Voucher}, \code{Restore\allowbreak{}Voucher}, đổi điểm) qua mô hình Transactional Outbox nhằm nâng cao mức độ nhất quán khi broker gián đoạn.
   \item \textbf{Bổ sung kiểm thử tải \code{k6} và đường ống CI/\allowbreak{}CD:} Xây dựng bộ kịch bản đo tải \code{k6} (\code{load-\allowbreak{}test.\allowbreak{}js}) đánh giá trực tiếp thông lượng hệ thống và ngưỡng P95, đồng thời cấu hình GitHub Actions tự động hóa kiểm tra lint, build multi-stage Docker và chạy bộ test E2E.
-  \item \textbf{Nâng cấp bảo mật và triển khai đám mây (Kubernetes \& mTLS):} Đóng gói triển khai lên Kubernetes (Helm charts) kết hợp Service Mesh (Istio/\allowbreak{}Linkerd) để bật mã hóa mTLS tự động giữa các microservice và tự động co giãn (\textit{Horizontal Pod Autoscaler}) theo tải thực tế.
+  \item \textbf{Nâng cấp bảo mật và triển khai đám mây (Kubernetes \& mTLS):} Đóng gói triển khai lên Kubernetes với Helm charts kết hợp Service Mesh (Istio/\allowbreak{}Linkerd) để bật mã hóa mTLS tự động giữa các microservice và tự động co giãn qua \textit{Horizontal Pod Autoscaler} theo tải thực tế.
 \end{enumerate}

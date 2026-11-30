@@ -57,7 +57,7 @@ Thiết kế chi tiết các lớp đối tượng, thành phần điều phối
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/4/fig-4-2-class-booking-seat-service.png}
-  \caption{Biểu đồ lớp (Class Diagram) --- Booking \& Seat Service}
+  \caption{Class Diagram --- Booking \& Seat Service}
   \label{fig:4-2}
 \end{figure}
 
@@ -95,12 +95,12 @@ Mỗi bước tiến thuận trong quy trình đặt vé đều có hành độn
 \begin{longtable}{C{0.9cm} L{2.6cm} L{5.3cm} L{5.4cm}}
 \caption{Ma trận hành động chính và hành động bồi hoàn trong Booking Saga} \label{tbl:4-2} \\
 \toprule
-\textbf{Bước} & \textbf{Dịch vụ thực thi} & \textbf{Giao dịch cục bộ (Forward Action)} & \textbf{Hành động bồi hoàn (Compensating Action)} \\
+\textbf{Bước} & \textbf{Dịch vụ thực thi} & \textbf{Forward Action} & \textbf{Compensating Action} \\
 \midrule
 \endfirsthead
 \multicolumn{4}{c}{\tablename\ \thetable\ \textit{(tiếp theo)}} \\
 \toprule
-\textbf{Bước} & \textbf{Dịch vụ thực thi} & \textbf{Giao dịch cục bộ (Forward Action)} & \textbf{Hành động bồi hoàn (Compensating Action)} \\
+\textbf{Bước} & \textbf{Dịch vụ thực thi} & \textbf{Forward Action} & \textbf{Compensating Action} \\
 \midrule
 \endhead
 \bottomrule
@@ -154,7 +154,7 @@ Cấu trúc hạ tầng hàng đợi RabbitMQ (\code{infrastructure/\allowbreak{
 \endgroup
 
 
-\section{Thiết kế Cơ sở dữ liệu (Polyglot Persistence)}
+\section{Thiết kế Cơ sở dữ liệu Polyglot Persistence}
 
 Hệ thống tách biệt 5 cơ sở dữ liệu PostgreSQL vật lý độc lập trên cùng server quản trị (mỗi database có user riêng và bị \code{REVOKE CONNECT FROM PUBLIC}), kết hợp 5 database MongoDB và bộ khóa quy ước trên Redis. Các sơ đồ ERD quan hệ và mô hình lưu trữ Polyglot được trình bày tại Hình 4.6, Hình 4.7 và Hình 4.8.
 
@@ -278,7 +278,7 @@ Bảng 4.5 tóm tắt quy ước định tuyến tại API Gateway và các chí
 
 \section{Thiết kế UI/\allowbreak{}UX, Cây điều hướng và Trạng thái màn hình}
 
-Ứng dụng khách hàng (\textit{Web Client}) được tổ chức thành cây trang đáp ứng đa thiết bị theo Hình 4.9, liên kết chặt chẽ với luồng đặt vé từng bước (tìm chuyến -> chọn ghế kèm đồng hồ đếm ngược 5 phút -> điền hành khách \& chọn voucher -> thanh toán -> kết quả \& mã QR vé điện tử).
+Ứng dụng \textit{Web Client} được tổ chức thành cây trang đáp ứng đa thiết bị theo Hình 4.9, liên kết chặt chẽ với luồng đặt vé từng bước: tìm chuyến $\rightarrow$ chọn ghế kèm đồng hồ đếm ngược 5 phút $\rightarrow$ điền hành khách \& chọn voucher $\rightarrow$ thanh toán $\rightarrow$ kết quả \& mã QR vé điện tử.
 
 \begin{figure}[H]
   \centering
@@ -330,14 +330,14 @@ Cơ chế bảo mật nhiều lớp trong AERO\_SOA được thiết kế nhằm
 
 \begin{enumerate}
   \item \textbf{Xác thực Token RS256 \& HttpOnly Cookies:} \textit{Identity Service} tự sinh cặp khóa RSA-3072 tại \code{/\allowbreak{}run/\allowbreak{}aero-\allowbreak{}jwt} nếu chưa có khi khởi động container. Khi đăng nhập thành công, Access Token (hạn 15 phút) và Refresh Token (hạn 7 ngày, băm SHA-256 lưu Redis) được cấp qua cookie \code{Http\allowbreak{}Only} (\code{aero\_\allowbreak{}access\_\allowbreak{}token}, \code{aero\_\allowbreak{}refresh\_\allowbreak{}token}) nhằm ngăn JavaScript đọc trộm token. Đồng thời, cookie \code{aero\_\allowbreak{}csrf\_\allowbreak{}token} được gửi kèm để mọi yêu cầu thay đổi dữ liệu phải đính kèm header \code{X-\allowbreak{}CSRF-\allowbreak{}Token} trùng khớp.
-  \item \textbf{Xác thực tại Biên và Tin cậy Nội bộ:} Nginx API Gateway xóa toàn bộ các header giả mạo từ client (\code{X-\allowbreak{}User-\allowbreak{}Id}, \code{X-\allowbreak{}User-\allowbreak{}Roles}, \code{X-\allowbreak{}Token-\allowbreak{}Jti}, \code{X-\allowbreak{}Internal-\allowbreak{}Service}, \code{X-\allowbreak{}Internal-\allowbreak{}Secret}) trong \code{proxy\_\allowbreak{}params.\allowbreak{}conf}, chuyển tiếp cookie thành Bearer header để gọi \code{auth\_\allowbreak{}request} tới Identity \code{/\allowbreak{}api/\allowbreak{}v1/\allowbreak{}auth/\allowbreak{}verify} (kiểm tra chữ ký, hạn, Redis blacklist và trạng thái \code{ACTIVE} trong PostgreSQL), rồi mới ghi đè header định danh chính thức xuống service đích. Riêng hai service Python (\code{loyalty-\allowbreak{}voucher} và \code{analytics-\allowbreak{}reporting}) còn chủ động gọi lại \code{/\allowbreak{}api/\allowbreak{}v1/\allowbreak{}auth/\allowbreak{}verify} để phòng thủ sâu (\textit{defense-in-depth}), không tin mù quáng header nội bộ nếu không hợp lệ.
-  \item \textbf{Bảo vệ dữ liệu nhạy cảm và Tài chính:} Mật khẩu băm \code{bcryptjs} cost 12; giấy tờ tùy thân hành khách (\code{identity\allowbreak{}Document}) trong cả \code{identity\_\allowbreak{}db} và \code{booking\_\allowbreak{}db} đều được mã hóa \textbf{AES-256-GCM} ở tầng ứng dụng trước khi ghi xuống PostgreSQL; các nhật ký giao dịch thô (\code{raw\_\allowbreak{}response}) và \code{activity\_\allowbreak{}logs} đi qua bộ lọc che giấu thông tin nhạy cảm (\code{Sanitize\allowbreak{}Log\allowbreak{}Processor}, \code{Sensitive\allowbreak{}Data\allowbreak{}Masker}, \code{redact\allowbreak{}Sensitive\allowbreak{}Data}).
+  \item \textbf{Xác thực tại Biên và Tin cậy Nội bộ:} Nginx API Gateway xóa toàn bộ các header giả mạo từ client (\code{X-\allowbreak{}User-\allowbreak{}Id}, \code{X-\allowbreak{}User-\allowbreak{}Roles}, \code{X-\allowbreak{}Token-\allowbreak{}Jti}, \code{X-\allowbreak{}Internal-\allowbreak{}Service}, \code{X-\allowbreak{}Internal-\allowbreak{}Secret}) trong \code{proxy\_\allowbreak{}params.\allowbreak{}conf}, chuyển tiếp cookie thành Bearer header để gọi \code{auth\_\allowbreak{}request} tới Identity \code{/\allowbreak{}api/\allowbreak{}v1/\allowbreak{}auth/\allowbreak{}verify} nhằm kiểm tra chữ ký, hạn, Redis blacklist và trạng thái \code{ACTIVE} trong PostgreSQL, rồi mới ghi đè header định danh chính thức xuống service đích. Riêng hai service Python (\code{loyalty-\allowbreak{}voucher} và \code{analytics-\allowbreak{}reporting}) còn chủ động gọi lại \code{/\allowbreak{}api/\allowbreak{}v1/\allowbreak{}auth/\allowbreak{}verify} để áp dụng \textit{defense-in-depth}, không tin mù quáng header nội bộ nếu không hợp lệ.
+  \item \textbf{Bảo vệ dữ liệu nhạy cảm và Tài chính:} Mật khẩu băm \code{bcryptjs} cost 12; trường \code{identity\allowbreak{}Document} trong cả \code{identity\_\allowbreak{}db} và \code{booking\_\allowbreak{}db} đều được mã hóa \textbf{AES-256-GCM} ở tầng ứng dụng trước khi ghi xuống PostgreSQL; các nhật ký \code{raw\_\allowbreak{}response} và \code{activity\_\allowbreak{}logs} đi qua bộ lọc che giấu thông tin nhạy cảm (\code{Sanitize\allowbreak{}Log\allowbreak{}Processor}, \code{Sensitive\allowbreak{}Data\allowbreak{}Masker}, \code{redact\allowbreak{}Sensitive\allowbreak{}Data}).
 \end{enumerate}
 
 
 \section{Thiết kế xử lý lỗi và Các quyết định thiết kế quan trọng}
 
-Hệ thống áp dụng chiến lược không làm sập dây chuyền (\textit{Graceful Degradation}): gRPC \code{Flight\allowbreak{}Catalog\allowbreak{}Grpc\allowbreak{}Client} bọc \textbf{Resilience4j Circuit Breaker} (ngưỡng lỗi 50\%, mở mạch 30 giây, timeout 3 giây); lỗi từ Notification hoặc Analytics tách biệt khỏi luồng Saga đặt vé; mọi thao tác xuất bản sự kiện ở Flight, Booking và Payment đều đi qua bảng Outbox ghi chung transaction với dữ liệu nghiệp vụ.
+Hệ thống áp dụng chiến lược \textit{Graceful Degradation}: gRPC \code{Flight\allowbreak{}Catalog\allowbreak{}Grpc\allowbreak{}Client} bọc \textbf{Resilience4j Circuit Breaker} với ngưỡng lỗi 50\%, mở mạch 30 giây, timeout 3 giây; lỗi từ Notification hoặc Analytics tách biệt khỏi luồng Saga đặt vé; mọi thao tác xuất bản sự kiện ở Flight, Booking và Payment đều đi qua bảng Outbox ghi chung transaction với dữ liệu nghiệp vụ.
 
 Bảng 4.7 tổng kết các quyết định kiến trúc quan trọng (ADR) và những đánh đổi kỹ thuật tương ứng của dự án.
 

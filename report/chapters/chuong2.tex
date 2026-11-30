@@ -7,21 +7,21 @@
 \section{Kiến thức nền tảng về Kiến trúc Hướng dịch vụ và Microservices}
 
 
-\subsection{Từ Kiến trúc Hướng dịch vụ (SOA) đến Microservices}
+\subsection{Từ SOA đến Microservices}
 
-\textbf{Kiến trúc Hướng dịch vụ (Service-Oriented Architecture --- SOA)} là phong cách kiến trúc phần mềm tổ chức hệ thống thành các dịch vụ rời rạc, có khả năng tái sử dụng và giao tiếp thông qua các giao thức mạng chuẩn hóa \cite{ref1}. Tuy nhiên, các hệ thống SOA truyền thống thường phụ thuộc vào trục tích hợp doanh nghiệp (\textit{Enterprise Service Bus --- ESB}) tập trung chứa nhiều logic định tuyến và chuyển đổi dữ liệu phức tạp, dễ dẫn đến tình trạng thắt cổ chai và phụ thuộc lẫn nhau khi triển khai.
+\textbf{Service-Oriented Architecture (SOA)} là phong cách kiến trúc phần mềm tổ chức hệ thống thành các dịch vụ rời rạc, có khả năng tái sử dụng và giao tiếp thông qua các giao thức mạng chuẩn hóa. Tuy nhiên, các hệ thống SOA truyền thống thường phụ thuộc vào trục tích hợp doanh nghiệp tập trung chứa nhiều logic định tuyến và chuyển đổi dữ liệu phức tạp, dễ dẫn đến tình trạng thắt cổ chai và phụ thuộc lẫn nhau khi triển khai.
 
-\textbf{Kiến trúc Microservices} phát triển từ tinh thần của SOA nhưng nhấn mạnh nguyên tắc \textit{``smart endpoints and dumb pipes''} (điểm cuối thông minh, đường truyền đơn giản) \cite{ref2}. Mỗi microservice là một tiến trình triển khai độc lập, xoay quanh một năng lực nghiệp vụ duy nhất, sở hữu toàn quyền vòng đời dữ liệu riêng và có thể phát triển bằng những ngôn ngữ lập trình phù hợp nhất (\textit{Polyglot Architecture}) \cite{ref1}. Trong đồ án \textbf{AERO\_SOA}, nhóm kết hợp tư duy phân tách dịch vụ có hợp đồng chặt chẽ của SOA với khả năng triển khai độc lập, đóng gói container và giao tiếp nhẹ của Microservices.
+\textbf{Kiến trúc Microservices} phát triển từ tinh thần của SOA nhưng nhấn mạnh nguyên tắc \textit{``smart endpoints and dumb pipes''}. Mỗi microservice là một tiến trình triển khai độc lập, xoay quanh một năng lực nghiệp vụ duy nhất, sở hữu toàn quyền vòng đời dữ liệu riêng và có thể phát triển bằng những ngôn ngữ lập trình phù hợp nhất theo mô hình \textit{Polyglot Architecture}. Trong đồ án \textbf{AERO\_SOA}, nhóm kết hợp tư duy phân tách dịch vụ có hợp đồng chặt chẽ của SOA với khả năng triển khai độc lập, đóng gói container và giao tiếp nhẹ của Microservices.
 
 
 \subsection{Domain-Driven Design (DDD) và Bounded Context}
 
-Để tránh phân chia dịch vụ tùy tiện dẫn đến kiến trúc ``nguyên khối phân tán'' (\textit{distributed monolith}), hệ thống vận dụng \textbf{Thiết kế hướng miền (Domain-Driven Design --- DDD)} do Eric Evans đề xuất \cite{ref3}. Khái niệm trung tâm của DDD trong thiết kế Microservices là \textbf{Bounded Context (Ngữ cảnh giới hạn)} --- ranh giới logic rõ ràng trong đó một mô hình miền và ngôn ngữ chung (\textit{Ubiquitous Language}) mang ý nghĩa nhất quán. Trong AERO\_SOA, thực thể ``Chuyến bay'' hay ``Ghế'' ở miền danh mục hạ tầng (\code{Flight Catalog}) chỉ quan tâm đến cấu hình khoang máy bay và lịch trình bay, trong khi ở miền đặt chỗ (\code{Booking \& Seat}) ``Ghế'' gắn liền với trạng thái khóa tạm thời, \code{lock\_\allowbreak{}token} và vé xuất cho hành khách. Việc ánh xạ mỗi Bounded Context thành một microservice giúp ranh giới trách nhiệm rõ ràng và giảm thiểu tối đa sự ràng buộc chéo.
+Để tránh phân chia dịch vụ tùy tiện dẫn đến kiến trúc ``nguyên khối phân tán'', hệ thống vận dụng \textbf{Domain-Driven Design (DDD)}. Khái niệm trung tâm của DDD trong thiết kế Microservices là \textbf{Bounded Context} --- ranh giới logic rõ ràng trong đó một mô hình miền và ngôn ngữ chung mang ý nghĩa nhất quán. Trong AERO\_SOA, thực thể ``Chuyến bay'' hay ``Ghế'' ở miền \code{Flight Catalog} chỉ quan tâm đến cấu hình khoang máy bay và lịch trình bay, trong khi ở miền \code{Booking \& Seat} thực thể ``Ghế'' gắn liền với trạng thái khóa tạm thời, \code{lock\_\allowbreak{}token} và vé xuất cho hành khách. Việc ánh xạ mỗi Bounded Context thành một microservice giúp ranh giới trách nhiệm rõ ràng và giảm thiểu tối đa sự ràng buộc chéo.
 
 
 \subsection{Mẫu thiết kế API Gateway}
 
-Trong hệ thống phân tán gồm nhiều dịch vụ chạy trên các cổng nội bộ khác nhau, ứng dụng client không thể gọi trực tiếp từng dịch vụ do rào cản về CORS, lộ topology mạng nội bộ và phân tán logic xác thực. \textbf{API Gateway} (triển khai trên NGINX \cite{ref16}) làm điểm vào duy nhất (\textit{Single Entry Point}) ở biên hệ thống \cite{ref4}, đảm nhận việc định tuyến (\textit{reverse proxy}), kiểm tra xác thực tập trung (\code{auth\_\allowbreak{}request}), giới hạn tốc độ (\textit{rate limiting}), chèn mã truy vết (\code{X-\allowbreak{}Request-\allowbreak{}Id}), chuẩn hóa phản hồi lỗi và tổng hợp tài liệu API cho nhà phát triển.
+Trong hệ thống phân tán gồm nhiều dịch vụ chạy trên các cổng nội bộ khác nhau, ứng dụng client không thể gọi trực tiếp từng dịch vụ do rào cản về CORS, lộ topology mạng nội bộ và phân tán logic xác thực. \textbf{API Gateway} làm điểm vào duy nhất ở biên hệ thống, đảm nhận việc định tuyến, kiểm tra xác thực tập trung, giới hạn tốc độ gọi API, chèn mã truy vết, chuẩn hóa phản hồi lỗi và tổng hợp tài liệu API cho nhà phát triển.
 
 
 \section{Cơ chế giao tiếp liên dịch vụ}
@@ -29,16 +29,16 @@ Trong hệ thống phân tán gồm nhiều dịch vụ chạy trên các cổng
 Hệ thống phân tán thường sử dụng phối hợp hai hình thức giao tiếp:
 
 \begin{enumerate}
-  \item \textbf{Giao tiếp đồng bộ (Synchronous Communication):}
+  \item \textbf{Synchronous Communication:}
 \begin{itemize}
   \item \textbf{RESTful API over HTTP/\allowbreak{}JSON:} Phù hợp cho tương tác giữa Client--Gateway và các truy vấn đọc/\allowbreak{}ghi theo tài nguyên nhờ tính phổ biến, dễ kiểm thử và hỗ trợ chuẩn OpenAPI.
-  \item \textbf{gRPC \& Protocol Buffers:} Được sử dụng cho giao tiếp nội bộ giữa các microservice yêu cầu độ trễ thấp và hợp đồng kiểu dữ liệu chặt chẽ \cite{ref5}. gRPC hoạt động trên nền tảng giao thức HTTP/\allowbreak{}2 hỗ trợ ghép kênh (\textit{multiplexing}) và tuần tự hóa nhị phân với Protocol Buffers (\code{.\allowbreak{}proto}), giúp giảm đáng kể kích thước gói tin và chi phí phân tích cú pháp so với JSON thuần túy. Trong AERO\_SOA, \code{booking-\allowbreak{}seat-\allowbreak{}service} gọi gRPC tới \code{flight-\allowbreak{}catalog-\allowbreak{}service} qua hàm \code{Verify\allowbreak{}Flight\allowbreak{}Status} để kiểm tra trạng thái chuyến bay và đơn giá gốc tức thời trước khi giữ ghế.
+  \item \textbf{gRPC \& Protocol Buffers:} Được sử dụng cho giao tiếp nội bộ giữa các microservice yêu cầu độ trễ thấp và hợp đồng kiểu dữ liệu chặt chẽ. gRPC hoạt động trên nền tảng HTTP/\allowbreak{}2 hỗ trợ \textit{multiplexing} và tuần tự hóa nhị phân với Protocol Buffers, giúp giảm đáng kể kích thước gói tin và chi phí phân tích cú pháp so với JSON thuần túy. Trong AERO\_SOA, \code{booking-\allowbreak{}seat-\allowbreak{}service} gọi gRPC tới \code{flight-\allowbreak{}catalog-\allowbreak{}service} qua hàm \code{Verify\allowbreak{}Flight\allowbreak{}Status} để kiểm tra trạng thái chuyến bay và đơn giá gốc tức thời trước khi giữ ghế.
 \end{itemize}
-  \item \textbf{Giao tiếp bất đồng bộ qua Message Broker (RabbitMQ, AMQP 0-9-1):}
+  \item \textbf{Asynchronous Communication qua RabbitMQ (AMQP 0-9-1):}
 \begin{itemize}
-  \item Với các tác vụ có độ trễ cao hoặc trải qua nhiều dịch vụ (như xử lý thanh toán, phát hành vé, gửi email, cập nhật thống kê), giao tiếp đồng bộ dễ gây lỗi dây chuyền (\textit{cascading failure}). Hệ thống sử dụng \textbf{RabbitMQ} theo giao thức \textbf{AMQP 0-9-1} \cite{ref6} với mô hình \textit{Topic Exchange} để phân phối lệnh (\textit{Command}) và sự kiện miền (\textit{Domain Event}).
-  \item Để nâng cao độ tin cậy truyền tin, hệ thống kết hợp mẫu \textbf{Transactional Outbox} (lưu thông điệp cần phát vào bảng Outbox trong cùng giao dịch cơ sở dữ liệu với dữ liệu nghiệp vụ trước khi worker đẩy lên Broker) và \textbf{Inbox / Idempotent Consumer} (kiểm tra mã \code{event\allowbreak{}Id} đã xử lý để chống xử lý trùng khi RabbitMQ giao lại theo cơ chế \textit{at-least-once delivery}) \cite{ref4}.
-  \item Khi consumer xử lý thất bại do lỗi tạm thời (mạng, cơ sở dữ liệu bận), thông điệp được thử lại theo chiến lược \textbf{Exponential Backoff} (giãn cách thời gian lũy thừa, ví dụ \code{5s -> 30s -> 120s}). Nếu vượt quá số lần thử tối đa hoặc gặp lỗi dữ liệu không thể phục hồi, thông điệp được chuyển (\textit{reject without requeue}) sang \textbf{Dead Letter Exchange (DLX)} và \textbf{Dead Letter Queue (DLQ)} để bảo toàn dữ liệu phục vụ điều tra \cite{ref6}.
+  \item Với các tác vụ có độ trễ cao hoặc trải qua nhiều dịch vụ như xử lý thanh toán, phát hành vé, gửi email hay cập nhật thống kê, giao tiếp đồng bộ dễ gây \textit{cascading failure}. Hệ thống sử dụng \textbf{RabbitMQ} theo giao thức \textbf{AMQP 0-9-1} với mô hình \textit{Topic Exchange} để phân phối \textit{Command} và \textit{Domain Event}.
+  \item Để nâng cao độ tin cậy truyền tin, hệ thống kết hợp mẫu \textbf{Transactional Outbox} và \textbf{Inbox / Idempotent Consumer}: thông điệp cần phát được lưu vào bảng Outbox trong cùng database transaction với dữ liệu nghiệp vụ trước khi worker đẩy lên Broker, đồng thời consumer kiểm tra \code{event\allowbreak{}Id} đã xử lý để chống trùng lặp khi RabbitMQ giao lại theo cơ chế \textit{at-least-once delivery}.
+  \item Khi consumer xử lý thất bại do lỗi tạm thời, thông điệp được thử lại theo chiến lược \textbf{Exponential Backoff} với các mốc \code{5s -> 30s -> 120s}. Nếu vượt quá số lần thử tối đa hoặc gặp lỗi dữ liệu không thể phục hồi, thông điệp được chuyển sang \textbf{Dead Letter Exchange (DLX)} và \textbf{Dead Letter Queue (DLQ)} để bảo toàn dữ liệu phục vụ điều tra.
 \end{itemize}
 \end{enumerate}
 
@@ -48,54 +48,54 @@ Hệ thống phân tán thường sử dụng phối hợp hai hình thức giao
 
 \subsection{Database-per-Service và Polyglot Persistence}
 
-Theo nguyên tắc \textbf{Database-per-Service}, mỗi microservice toàn quyền quản lý lược đồ dữ liệu của riêng mình; các service khác không truy vấn trực tiếp vào bảng hay collection của service khác \cite{ref4}. Điều này bảo đảm tính đóng gói và cho phép mỗi dịch vụ lựa chọn động cơ lưu trữ phù hợp nhất với đặc thù dữ liệu --- gọi là \textbf{Polyglot Persistence}:
+Theo nguyên tắc \textbf{Database-per-Service}, mỗi microservice toàn quyền quản lý lược đồ dữ liệu của riêng mình; các service khác không truy vấn trực tiếp vào bảng hay collection của service khác. Điều này bảo đảm tính đóng gói và cho phép mỗi dịch vụ lựa chọn động cơ lưu trữ phù hợp nhất với đặc thù dữ liệu theo mô hình \textbf{Polyglot Persistence}:
 
 \begin{itemize}
-  \item \textbf{CSDL Quan hệ (PostgreSQL \cite{ref14}):} Đảm bảo tính chất \textbf{ACID}, kiểm soát đồng thời đa phiên bản (MVCC), ràng buộc toàn vẹn khóa ngoại nội bộ và kiểu \code{NUMERIC(12,\allowbreak{}2)} chính xác cho các nghiệp vụ tài chính, vé, ghế và điểm thưởng.
-  \item \textbf{CSDL Tài liệu NoSQL (MongoDB \cite{ref15}):} Phù hợp lưu trữ tài liệu có cấu trúc linh hoạt, nhật ký kiểm toán append-only (\code{loyalty\_\allowbreak{}transaction\_\allowbreak{}history}, \code{activity\_\allowbreak{}logs}), trạng thái tiến trình phân tán (\code{saga\_\allowbreak{}instance\_\allowbreak{}states}) và các read model phi chuẩn hóa cho báo cáo.
-  \item \textbf{Kho dữ liệu bộ nhớ đệm (Redis \cite{ref13}):} Đáp ứng độ trễ dưới mili-giây cho bộ nhớ đệm truy vấn tìm kiếm (\textit{Cache-Aside}), danh sách thu hồi JWT (\textit{Blacklist}), khóa chống trùng lặp thanh toán (\textit{Idempotency}) và khóa phân tán giữ ghế.
+  \item \textbf{Relational Database --- PostgreSQL:} Đảm bảo tính chất \textbf{ACID}, kiểm soát đồng thời \textbf{MVCC}, ràng buộc toàn vẹn khóa ngoại nội bộ và kiểu \code{NUMERIC(12,\allowbreak{}2)} chính xác cho các nghiệp vụ tài chính, vé, ghế và điểm thưởng.
+  \item \textbf{Document NoSQL --- MongoDB:} Phù hợp lưu trữ tài liệu có cấu trúc linh hoạt, nhật ký kiểm toán append-only như \code{loyalty\_\allowbreak{}transaction\_\allowbreak{}history}, \code{activity\_\allowbreak{}logs}, trạng thái tiến trình phân tán \code{saga\_\allowbreak{}instance\_\allowbreak{}states} và các read model phi chuẩn hóa cho báo cáo.
+  \item \textbf{In-Memory Store --- Redis:} Đáp ứng độ trễ dưới mili-giây cho \textit{Cache-Aside}, \textit{JWT Blacklist}, \textit{Idempotency} và khóa phân tán giữ ghế.
 \end{itemize}
 
 
 \subsection{Giao dịch phân tán với Saga Pattern}
 
-Trong kiến trúc Database-per-Service, các giao dịch kinh doanh xuyên nhiều dịch vụ không thể sử dụng giao dịch ACID truyền thống hay Two-Phase Commit (2PC) do tính sẵn sàng kém và khóa tài nguyên kéo dài. Khái niệm \textbf{Saga} được Hector Garcia-Molina và Kenneth Salem giới thiệu năm 1987 \cite{ref7} và được Chris Richardson hệ thống hóa cho Microservices \cite{ref4} chia một giao dịch dài thành chuỗi các \textbf{giao dịch cục bộ (\textit{Local Transactions})} nối tiếp nhau. Nếu một bước thất bại, hệ thống thực thi chuỗi \textbf{hành động bồi hoàn (\textit{Compensating Transactions})} theo thứ tự đảo ngược để đưa trạng thái nghiệp vụ về mức nhất quán cuối cùng (\textit{Eventual Consistency}).
+Trong kiến trúc Database-per-Service, các giao dịch kinh doanh xuyên nhiều dịch vụ không thể sử dụng giao dịch ACID truyền thống hay Two-Phase Commit (2PC) do tính sẵn sàng kém và khóa tài nguyên kéo dài. \textbf{Saga Pattern} chia một giao dịch dài thành chuỗi các \textit{Local Transactions} nối tiếp nhau. Nếu một bước thất bại, hệ thống thực thi chuỗi \textit{Compensating Transactions} theo thứ tự đảo ngược để đưa trạng thái nghiệp vụ về mức \textit{Eventual Consistency}.
 
 Có hai mô hình triển khai Saga phổ biến:
 
 \begin{itemize}
-  \item \textbf{Choreography (Biên đạo):} Các service tự phát sự kiện và phản ứng độc lập không có bộ điều phối trung tâm. Nhược điểm là khó theo dõi luồng tổng thể và dễ tạo vòng lặp phụ thuộc khi số bước tăng lên.
-  \item \textbf{Orchestration (Điều phối):} Một thành phần \textbf{Saga Orchestrator} trung tâm chịu trách nhiệm duy trì máy trạng thái, phát lệnh tới từng dịch vụ và quyết định luồng bồi hoàn khi có lỗi. AERO\_SOA chọn \textbf{Saga Orchestration} đặt tại \code{booking-\allowbreak{}seat-\allowbreak{}service} vì luồng đặt vé hàng không đòi hỏi kiểm soát thứ tự nghiêm ngặt, đồng bộ thời hạn khóa ghế 5 phút và phục hồi tự động khi sự cố.
+  \item \textbf{Choreography:} Các service tự phát sự kiện và phản ứng độc lập không có bộ điều phối trung tâm. Nhược điểm là khó theo dõi luồng tổng thể và dễ tạo vòng lặp phụ thuộc khi số bước tăng lên.
+  \item \textbf{Orchestration:} Một \textbf{Saga Orchestrator} trung tâm chịu trách nhiệm duy trì máy trạng thái, phát lệnh tới từng dịch vụ và quyết định luồng bồi hoàn khi có lỗi. AERO\_SOA chọn \textbf{Saga Orchestration} đặt tại \code{booking-\allowbreak{}seat-\allowbreak{}service} vì luồng đặt vé hàng không đòi hỏi kiểm soát thứ tự nghiêm ngặt, đồng bộ thời hạn khóa ghế 5 phút và phục hồi tự động khi sự cố.
 \end{itemize}
 
 
-\subsection{Kiểm soát đồng thời hai lớp (Redis Distributed Lock và Optimistic Locking)}
+\subsection{Kiểm soát đồng thời hai lớp}
 
 Để triệt tiêu nguy cơ bán trùng ghế khi hàng trăm người dùng đặt cùng một chỗ ngồi, khóa đơn thuần ở bộ nhớ ứng dụng không có tác dụng khi chạy nhiều instance dịch vụ. Hệ thống kết hợp hai lớp bảo vệ:
 
 \begin{itemize}
-  \item \textbf{Lớp tranh chấp nhanh tại Redis \cite{ref13}:} Sử dụng lệnh nguyên tử \code{SET key token NX PX 300000} (hoặc Lua script kiểm tra hàng loạt ghế nguyên tử) để gán quyền giữ tạm thời cho một phiên đặt vé duy nhất kèm mã sở hữu (\textit{fencing/\allowbreak{}owner token}) có thời gian sống TTL 300 giây. Khi giải phóng khóa, Lua script bắt buộc kiểm tra \code{redis.\allowbreak{}call('get', KEYS[1]) == ARGV[1]} trước khi \code{DEL} nhằm tránh trường hợp một tiến trình chậm vô tình xóa nhầm khóa mới của tiến trình khác.
-  \item \textbf{Lớp chốt nguồn sự thật tại PostgreSQL \cite{ref14}:} Redis lock chỉ là lớp lọc nhanh và có thể hết hạn hoặc bị gián đoạn trước khi giao dịch DB kịp commit. Do đó, tầng PostgreSQL sử dụng \textbf{Optimistic Locking} bằng câu lệnh cập nhật có điều kiện (\code{UPDATE seats SET .\allowbreak{}.\allowbreak{}. version = version + 1 WHERE id = :\allowbreak{}id AND status = 'AVAILABLE' AND version = :\allowbreak{}expected\_\allowbreak{}version AND :\allowbreak{}locked\_\allowbreak{}until > clock\_\allowbreak{}timestamp()}), giữ tính nhất quán dữ liệu ngay cả trong kịch bản trễ mạng hay hết TTL giữa chừng.
+  \item \textbf{Redis Distributed Lock:} Sử dụng lệnh nguyên tử \code{SET key token NX PX 300000} hoặc Lua script kiểm tra hàng loạt ghế nguyên tử để gán quyền giữ tạm thời cho một phiên đặt vé duy nhất kèm \textit{fencing token} có TTL 300 giây. Khi giải phóng khóa, Lua script bắt buộc kiểm tra \code{redis.\allowbreak{}call('get', KEYS[1]) == ARGV[1]} trước khi \code{DEL} nhằm tránh trường hợp một tiến trình chậm vô tình xóa nhầm khóa mới của tiến trình khác.
+  \item \textbf{PostgreSQL Optimistic Locking:} Redis lock chỉ là lớp lọc nhanh và có thể hết hạn hoặc bị gián đoạn trước khi giao dịch DB kịp commit. Do đó, tầng PostgreSQL sử dụng \textbf{Optimistic Locking} bằng câu lệnh cập nhật có điều kiện \code{UPDATE seats SET .\allowbreak{}.\allowbreak{}. version = version + 1 WHERE id = :\allowbreak{}id AND status = 'AVAILABLE' AND version = :\allowbreak{}expected\_\allowbreak{}version AND :\allowbreak{}locked\_\allowbreak{}until > clock\_\allowbreak{}timestamp()}, giữ tính nhất quán dữ liệu ngay cả trong kịch bản trễ mạng hay hết TTL giữa chừng.
 \end{itemize}
 
 
-\subsection{Mẫu thiết kế CQRS}
+\subsection{CQRS Pattern}
 
-\textbf{CQRS (Command Query Responsibility Segregation)} tách riêng mô hình ghi dữ liệu (\textit{Command}) phục vụ giao dịch nghiệp vụ khỏi mô hình đọc (\textit{Query}) phục vụ thống kê, tìm kiếm phức tạp \cite{ref4}. Trong AERO\_SOA, \textit{Analytics \& Reporting Service} không gọi truy vấn \code{JOIN} sang \code{booking\_\allowbreak{}db} hay \code{payment\_\allowbreak{}db} mà đăng ký tiêu thụ các sự kiện nghiệp vụ từ RabbitMQ để tính toán sẵn các bảng tổng hợp phi chuẩn hóa trên MongoDB (\code{daily\_\allowbreak{}revenue}, \code{flight\_\allowbreak{}occupancy}, \code{route\_\allowbreak{}popularity}, \code{report\_\allowbreak{}snapshots}), giúp truy xuất Dashboard Admin nhanh chóng mà không ảnh hưởng hiệu năng đặt vé.
+\textbf{Command Query Responsibility Segregation (CQRS)} tách riêng mô hình ghi dữ liệu \textit{Command} phục vụ giao dịch nghiệp vụ khỏi mô hình đọc \textit{Query} phục vụ thống kê, tìm kiếm phức tạp. Trong AERO\_SOA, \textit{Analytics \& Reporting Service} không gọi truy vấn \code{JOIN} sang \code{booking\_\allowbreak{}db} hay \code{payment\_\allowbreak{}db} mà đăng ký tiêu thụ các sự kiện nghiệp vụ từ RabbitMQ để tính toán sẵn các bảng tổng hợp phi chuẩn hóa trên MongoDB gồm \code{daily\_\allowbreak{}revenue}, \code{flight\_\allowbreak{}occupancy}, \code{route\_\allowbreak{}popularity} và \code{report\_\allowbreak{}snapshots}, giúp truy xuất Dashboard Admin nhanh chóng mà không ảnh hưởng hiệu năng đặt vé.
 
 
 \section{Bảo mật hệ thống phân tán và Tích hợp thanh toán}
 
 \begin{itemize}
-  \item \textbf{JWT RS256 và Quản lý phiên an toàn:} Chuẩn JSON Web Token (RFC 7519) \cite{ref8} với thuật toán chữ ký bất đối xứng \textbf{RS256} cho phép \textit{Identity Service} giữ khóa bí mật (\textit{Private Key}) để ký phát token trong khi các thành phần xác minh chỉ cần khóa công khai (\textit{Public Key}). Token được truyền qua cookie \code{Http\allowbreak{}Only} và \code{Same\allowbreak{}Site} giúp chống đánh cắp qua mã độc JavaScript (XSS), đồng thời kết hợp cơ chế \textbf{Double-Submit CSRF Token} (\code{X-\allowbreak{}CSRF-\allowbreak{}Token} khớp cookie \code{aero\_\allowbreak{}csrf\_\allowbreak{}token}) trên các request thay đổi trạng thái. Access Token có vòng đời ngắn (15 phút) và có thể thu hồi tức thì bằng danh sách đen \code{jti} lưu trên Redis.
-  \item \textbf{OAuth 2.0 với PKCE:} Luồng đăng nhập Google sử dụng chuẩn OAuth 2.0 Authorization Code (RFC 6749) \cite{ref9} tăng cường \textbf{PKCE} (RFC 7636) \cite{ref10} nhằm chống tấn công đánh cắp authorization code, kết hợp \code{state} và \code{nonce} lưu một lần trên Redis gắn với định danh trình duyệt.
-  \item \textbf{Bảo vệ giao dịch thanh toán:} Áp dụng \textbf{Fixed Price Snapshot} (máy chủ tự tính và khóa giá từ cơ sở dữ liệu nội bộ, từ chối mọi trường \code{amount} do client gửi), cơ chế \textbf{Idempotency-Key} (lưu kết quả theo dấu vân tay yêu cầu trong 24 giờ trên Redis), và xác thực \textbf{HMAC-SHA256} kèm kiểm tra cửa sổ thời gian (\code{300s}) đối với mọi Webhook/\allowbreak{}IPN từ Stripe Checkout \cite{ref17} và MoMo Payment API v2 \cite{ref18} để chống giả mạo và tấn công phát lại (\textit{replay attack}).
+  \item \textbf{JWT RS256 và Quản lý phiên an toàn:} Chuẩn JSON Web Token theo RFC 7519 với thuật toán chữ ký bất đối xứng \textbf{RS256} cho phép \textit{Identity Service} giữ \textit{Private Key} để ký phát token trong khi các thành phần xác minh chỉ cần \textit{Public Key}. Token được truyền qua cookie \code{Http\allowbreak{}Only} và \code{Same\allowbreak{}Site} giúp chống XSS, đồng thời kết hợp cơ chế \textbf{Double-Submit CSRF Token} kiểm tra \code{X-\allowbreak{}CSRF-\allowbreak{}Token} khớp với cookie \code{aero\_\allowbreak{}csrf\_\allowbreak{}token} trên các request thay đổi trạng thái. Access Token có vòng đời ngắn 15 phút và có thể thu hồi tức thì bằng danh sách đen \code{jti} lưu trên Redis.
+  \item \textbf{OAuth 2.0 với PKCE:} Luồng đăng nhập Google sử dụng chuẩn OAuth 2.0 Authorization Code theo RFC 6749 tăng cường \textbf{PKCE} theo RFC 7636 nhằm chống tấn công đánh cắp authorization code, kết hợp \code{state} và \code{nonce} lưu một lần trên Redis gắn với định danh trình duyệt.
+  \item \textbf{Bảo vệ giao dịch thanh toán:} Áp dụng \textbf{Fixed Price Snapshot} để máy chủ tự tính và khóa giá từ cơ sở dữ liệu nội bộ, từ chối mọi trường \code{amount} do client gửi; sử dụng \textbf{Idempotency-Key} lưu kết quả theo dấu vân tay yêu cầu trong 24 giờ trên Redis; và xác thực \textbf{HMAC-SHA256} kèm kiểm tra cửa sổ thời gian \code{300s} đối với mọi Webhook/\allowbreak{}IPN từ Stripe Checkout và MoMo Payment API v2 để chống giả mạo và \textit{replay attack}.
 \end{itemize}
 
 
-\section{Khả năng quan sát và Đóng gói triển khai}
+\section{Observability và Đóng gói triển khai}
 
-Hệ thống phân tán đòi hỏi khả năng giám sát tập trung (\textbf{Observability}) qua ba trụ cột: \textit{Logs}, \textit{Metrics} và \textit{Health/\allowbreak{}Readiness Probes}. \textbf{Prometheus} \cite{ref11} thu thập chỉ số thời gian thực theo mô hình \textit{pull-based scraping} qua giao thức HTTP từ từng microservice, đánh giá quy tắc cảnh báo (\textit{PromQL Alert Rules}) và chuyển tiếp cảnh báo qua \textbf{Alertmanager}. \textbf{Grafana} \cite{ref12} trực quan hóa dữ liệu thời gian thực thành các bảng điều khiển (\textit{dashboards}) tự động nạp (\textit{provisioning}). Toàn bộ kiến trúc được đóng gói bằng \textbf{Docker} sử dụng kỹ thuật \textit{multi-stage build} để tách môi trường biên dịch nặng khỏi ảnh thực thi tối giản, và điều phối mạng nội bộ cô lập thông qua \textbf{Docker Compose}.
+Hệ thống phân tán đòi hỏi khả năng \textbf{Observability} qua ba trụ cột: \textit{Logs}, \textit{Metrics} và \textit{Health/\allowbreak{}Readiness Probes}. \textbf{Prometheus} thu thập chỉ số thời gian thực theo mô hình \textit{pull-based scraping} qua giao thức HTTP từ từng microservice, đánh giá \textit{PromQL Alert Rules} và chuyển tiếp cảnh báo qua \textbf{Alertmanager}. \textbf{Grafana} trực quan hóa dữ liệu thời gian thực thành các \textit{dashboards} tự động \textit{provisioning}. Toàn bộ kiến trúc được đóng gói bằng \textbf{Docker} sử dụng kỹ thuật \textit{multi-stage build} để tách môi trường biên dịch nặng khỏi ảnh thực thi tối giản, và điều phối mạng nội bộ cô lập thông qua \textbf{Docker Compose}.
 
 
 \section{Lựa chọn công nghệ thực tế trong AERO\_SOA và đánh giá ưu nhược điểm}

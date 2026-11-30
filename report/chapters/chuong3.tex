@@ -24,24 +24,24 @@ Hệ thống AERO\_SOA phục vụ hai nhóm người dùng chính cùng các h�
 \endhead
 \bottomrule
 \endfoot
-\textbf{Hành khách (Passenger)} & Tác nhân con người (chính) & Đăng ký/\allowbreak{}đăng nhập (Local hoặc Google OAuth2), tìm kiếm chuyến bay, chọn và khóa ghế tạm thời, áp dụng voucher, thanh toán trực tuyến, quản lý hồ sơ, tra cứu vé điện tử PNR/\allowbreak{}QR và đổi điểm Loyalty. Chỉ thao tác trên dữ liệu thuộc quyền sở hữu của mình (\code{user\allowbreak{}Id} từ JWT). \\
+\textbf{Passenger} & Tác nhân con người (chính) & Đăng ký/\allowbreak{}đăng nhập Local hoặc Google OAuth2, tìm kiếm chuyến bay, chọn và khóa ghế tạm thời, áp dụng voucher, thanh toán trực tuyến, quản lý hồ sơ, tra cứu vé điện tử PNR/\allowbreak{}QR và đổi điểm Loyalty. Chỉ thao tác trên dữ liệu thuộc quyền sở hữu của mình (\code{user\allowbreak{}Id} từ JWT). \\
 \addlinespace[3pt]
-\textbf{Quản trị viên (Admin)} & Tác nhân con người (quản trị) & Toàn quyền vận hành danh mục hàng không (sân bay, hãng bay, máy bay, chuyến bay), quản lý người dùng và trạng thái tài khoản, cấu hình quy tắc thăng hạng \code{tier\_\allowbreak{}rules}, phát hành voucher, tạo chiến dịch email, hoàn tiền thủ công và theo dõi báo cáo CQRS, Grafana/\allowbreak{}Prometheus. \\
+\textbf{Admin} & Tác nhân con người (quản trị) & Toàn quyền vận hành danh mục hàng không (sân bay, hãng bay, máy bay, chuyến bay), quản lý người dùng và trạng thái tài khoản, cấu hình quy tắc thăng hạng \code{tier\_\allowbreak{}rules}, phát hành voucher, tạo chiến dịch email, hoàn tiền thủ công và theo dõi báo cáo CQRS, Grafana/\allowbreak{}Prometheus. \\
 \addlinespace[3pt]
-\textbf{Cổng thanh toán (MoMo / Stripe)} & Hệ thống ngoài & Tiếp nhận khởi tạo giao dịch từ Payment Service, hiển thị trang thanh toán cho hành khách và gửi thông báo kết quả bất đồng bộ qua IPN / Webhook kèm chữ ký HMAC. \\
+\textbf{Payment Gateway (MoMo / Stripe)} & Hệ thống ngoài & Tiếp nhận khởi tạo giao dịch từ Payment Service, hiển thị trang thanh toán cho hành khách và gửi thông báo kết quả bất đồng bộ qua IPN / Webhook kèm chữ ký HMAC. \\
 \addlinespace[3pt]
 \textbf{Google OAuth2 Provider} & Hệ thống ngoài & Xác thực định danh người dùng qua Authorization Code + PKCE và trả về thông tin email đã xác minh cho Identity Service. \\
 \addlinespace[3pt]
 \textbf{Hộp thư SMTP / Mailpit} & Hạ tầng giao tiếp ngoài & Tiếp nhận và phân phối email kích hoạt tài khoản, OTP thanh toán, vé điện tử PDF và email chiến dịch. \\
 \addlinespace[3pt]
-\textbf{Nhân viên vận hành cổng (\code{Operations Admin})} & Tác nhân mở rộng (quyền \code{ADMIN}) & Nghiệp vụ xác thực vé PNR/\allowbreak{}QR và nâng hạng ghế tại cổng được mô tả trong biểu đồ phân tích luồng nghiệp vụ và cấp quyền thực thi thông qua vai trò \code{ADMIN}. \\
+\textbf{\code{Operations Admin}} & Tác nhân mở rộng (quyền \code{ADMIN}) & Nghiệp vụ xác thực vé PNR/\allowbreak{}QR và nâng hạng ghế tại cổng được mô tả trong biểu đồ phân tích luồng nghiệp vụ và cấp quyền thực thi thông qua vai trò \code{ADMIN}. \\
 \end{longtable}
 \endgroup
 
 
-\section{Đặc tả yêu cầu chức năng (Functional Requirements)}
+\section{Đặc tả Functional Requirements}
 
-Dựa trên đặc tả yêu cầu phần mềm (SRS), toàn bộ \textbf{32 yêu cầu chức năng (FR)} được chia thành 7 phân hệ nghiệp vụ dưới đây kèm ánh xạ tới thành phần hiện thực trong hệ thống.
+Dựa trên đặc tả SRS, toàn bộ \textbf{32 Functional Requirements (FR)} được chia thành 7 phân hệ nghiệp vụ dưới đây kèm ánh xạ tới thành phần hiện thực trong hệ thống.
 
 
 \subsection{Phân hệ Xác thực và Người dùng (\code{FR-\allowbreak{}AUTH})}
@@ -154,7 +154,7 @@ Reports & 1 & \code{FR-\allowbreak{}REP-\allowbreak{}01} & \code{analytics-\allo
 \endgroup
 
 
-\section{Đặc tả yêu cầu phi chức năng (Non-Functional Requirements)}
+\section{Đặc tả Non-Functional Requirements}
 
 Đặc tả phi chức năng của hệ thống gồm 15 yêu cầu thuộc 3 nhóm: Hiệu năng (\code{NFR-\allowbreak{}PERF-\allowbreak{}01.\allowbreak{}.\allowbreak{}04}), Bảo mật (\code{NFR-\allowbreak{}SEC-\allowbreak{}01.\allowbreak{}.\allowbreak{}06}) và Tính khả dụng/\allowbreak{}Phục hồi (\code{NFR-\allowbreak{}AVAIL-\allowbreak{}01.\allowbreak{}.\allowbreak{}05}). Bảng 3.3 tổng hợp chi tiết các cơ chế kỹ thuật đáp ứng trong hệ thống.
 
@@ -207,7 +207,7 @@ Reports & 1 & \code{FR-\allowbreak{}REP-\allowbreak{}01} & \code{analytics-\allo
 \endgroup
 
 
-\section{Quy tắc nghiệp vụ cốt lõi (Business Rules)}
+\section{Quy tắc nghiệp vụ cốt lõi (BR)}
 
 Từ đặc tả yêu cầu, thiết kế cơ sở dữ liệu và hợp đồng giao dịch Saga, Bảng 3.4 hệ thống hóa 12 quy tắc nghiệp vụ trọng tâm của AERO\_SOA.
 
@@ -237,7 +237,7 @@ Từ đặc tả yêu cầu, thiết kế cơ sở dữ liệu và hợp đồng
 \addlinespace[3pt]
 \code{BR-\allowbreak{}05} & Quan hệ giữa ghế (\code{Seat}) và vé (\code{Ticket}) còn hiệu lực (chưa \code{VOIDED}, chưa soft-delete) là 1-1; không thể xuất vé \code{ISSUED} nếu thanh toán chưa \code{COMPLETED}. & \code{FR-\allowbreak{}BOOK-\allowbreak{}04} \\
 \addlinespace[3pt]
-\code{BR-\allowbreak{}06} & Giá thanh toán luôn được tính và khóa cứng phía máy chủ (\textit{Fixed Price Snapshot}); từ chối hoặc bỏ qua mọi \code{amount} gửi từ client. & \code{FR-\allowbreak{}PAY-\allowbreak{}01} \\
+\code{BR-\allowbreak{}06} & Giá thanh toán luôn được tính và khóa cứng phía máy chủ theo cơ chế \textit{Fixed Price Snapshot}; từ chối hoặc bỏ qua mọi \code{amount} gửi từ client. & \code{FR-\allowbreak{}PAY-\allowbreak{}01} \\
 \addlinespace[3pt]
 \code{BR-\allowbreak{}07} & Mỗi \code{Idempotency-\allowbreak{}Key} (16--100 ký tự) có hiệu lực 24 giờ trên Redis; trùng khóa và trùng tham số trả lại kết quả cũ, khác tham số trả lỗi \code{409 IDEMPOTENCY\_\allowbreak{}CONFLICT}. & \code{FR-\allowbreak{}PAY-\allowbreak{}03} \\
 \addlinespace[3pt]
@@ -309,7 +309,7 @@ Luồng nghiệp vụ cốt lõi của hệ thống xoay quanh quy trình đặt
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/3/fig-3-2-activity-saga-booking-flow.png}
-  \caption{Biểu đồ hoạt động (Activity Diagram) quy trình đặt vé và điều phối Saga}
+  \caption{Activity Diagram quy trình đặt vé và điều phối Saga}
   \label{fig:3-2}
 \end{figure}
 
@@ -318,7 +318,7 @@ Luồng nghiệp vụ cốt lõi của hệ thống xoay quanh quy trình đặt
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/3/fig-3-3-dfd-level-1-overview.png}
-  \caption{Biểu đồ luồng dữ liệu Mức 1 (DFD Level 1)}
+  \caption{DFD Level 1 hệ thống AERO\_SOA}
   \label{fig:3-3}
 \end{figure}
 
@@ -337,21 +337,21 @@ Luồng nghiệp vụ cốt lõi của hệ thống xoay quanh quy trình đặt
 \end{figure}
 
 
-\section{Biểu đồ tuần tự (Sequence Diagrams)}
+\section{Sequence Diagrams}
 
 Tương tác theo trục thời gian giữa các dịch vụ trong luồng đặt vé --- thanh toán --- bồi hoàn Saga được minh họa tại Hình 3.6, trong khi luồng đổi điểm và tích điểm hậu kỳ sau \code{Flight\allowbreak{}Completed} được minh họa tại Hình 3.7.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/3/fig-3-6-seq-booking-payment-saga.png}
-  \caption{Biểu đồ tuần tự --- Luồng Đặt vé, Thanh toán và Bồi hoàn Saga}
+  \caption{Sequence Diagram --- Luồng Đặt vé, Thanh toán và Bồi hoàn Saga}
   \label{fig:3-6}
 \end{figure}
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/3/fig-3-7-seq-loyalty-redeem-earn.png}
-  \caption{Biểu đồ tuần tự --- Luồng Đổi điểm và Tích điểm sau chuyến bay}
+  \caption{Sequence Diagram --- Luồng Đổi điểm và Tích điểm sau chuyến bay}
   \label{fig:3-7}
 \end{figure}
 
@@ -360,7 +360,7 @@ Ngoài hai luồng giao dịch chính trên, kịch bản nghiệp vụ mở r�
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/3/fig-3-8-seq-gate-check-upgrade.png}
-  \caption{Biểu đồ tuần tự --- Luồng Check-in và Nâng hạng tại cổng (mô hình phân tích mở rộng)}
+  \caption{Sequence Diagram --- Luồng Check-in và Nâng hạng tại cổng (mô hình phân tích mở rộng)}
   \label{fig:3-8}
 \end{figure}
 
