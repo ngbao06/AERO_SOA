@@ -213,8 +213,8 @@ Cần thiết khi demo trên mạng ngoài, test **MoMo IPN**, hoặc test **Goo
   Bật xác thực 2 bước trên tài khoản Google, tạo **App Password**, sau đó cập nhật `.env`:
   ```env
   SMTP_HOST=smtp.gmail.com
-  SMTP_PORT=587
-  SMTP_SECURE=false
+  SMTP_PORT=465
+  SMTP_SECURE=true
   SMTP_USER=<your-email@gmail.com>
   SMTP_PASS=<your-16-char-app-password>
   MAIL_FROM=<your-email@gmail.com>
