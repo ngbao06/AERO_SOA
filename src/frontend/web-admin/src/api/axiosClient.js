@@ -1,65 +1,90 @@
 import axios from 'axios';
+import { getCsrfToken, isUnsafeMethod } from './csrf';
 
-// Khởi tạo axios client trỏ qua API Gateway /api/v1 theo chuẩn APIs.md
+const SKIP_REFRESH_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout'];
+const generateRequestId = () => crypto?.randomUUID?.() || `adm-${Date.now()}`;
+const shouldSkipRefresh = (url = '') => SKIP_REFRESH_PATHS.some((path) => url.includes(path));
+
+const clearSession = () => {
+  localStorage.removeItem('aero_admin_user');
+  const basePath = (import.meta.env.BASE_URL || '/admin/').replace(/\/+$/, '');
+  const publicPaths = ['/login', '/', `${basePath}/login`, basePath, `${basePath}/`];
+  if (!publicPaths.includes(window.location.pathname)) window.location.href = `${basePath}/login`;
+};
+
+const normalizeError = (error) => {
+  const body = error?.response?.data;
+  const normalized = new Error(
+    body?.message || body?.error?.message || body?.error?.code || error?.message || 'Không thể kết nối tới máy chủ.'
+  );
+  normalized.status = error?.response?.status ?? null;
+  normalized.code = body?.error?.code || body?.code || error?.code || null;
+  normalized.response = error?.response;
+  return normalized;
+};
+
 const axiosClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api/v1',
-  headers: {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json',
-  },
+  headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
   timeout: 15000,
+  withCredentials: true,
 });
 
-// Request Interceptor: đính kèm Bearer token và X-Request-Id
-axiosClient.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('aero_admin_token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
+let refreshPromise = null;
+const refreshSession = () => {
+  if (!refreshPromise) {
+    const csrfToken = getCsrfToken();
+    refreshPromise = axios.post(
+      `${(axiosClient.defaults.baseURL || '/api/v1').replace(/\/+$/, '')}/auth/refresh`,
+      {},
+      {
+        withCredentials: true,
+        timeout: 15000,
+        headers: {
+          'Content-Type': 'application/json', Accept: 'application/json',
+          'X-Request-Id': generateRequestId(),
+          ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
+        },
+      }
+    ).catch((error) => {
+      clearSession();
+      throw error;
+    }).finally(() => { refreshPromise = null; });
+  }
+  return refreshPromise;
+};
 
-    if (!config.headers['X-Request-Id']) {
-      config.headers['X-Request-Id'] = 'adm-' + Math.random().toString(36).substring(2, 11) + '-' + Date.now();
-    }
+axiosClient.interceptors.request.use((config) => {
+  if (!config.headers['X-Request-Id']) config.headers['X-Request-Id'] = generateRequestId();
+  if (isUnsafeMethod(config.method)) {
+    const csrfToken = getCsrfToken();
+    if (csrfToken) config.headers['X-CSRF-Token'] = csrfToken;
+  }
+  return config;
+});
 
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
-
-// Response Interceptor: unwrap chuẩn response envelope của AERO_SOA
 axiosClient.interceptors.response.use(
   (response) => {
-    // 204 No Content
-    if (response.status === 204) {
-      return true;
-    }
+    if (response.status === 204) return true;
     if (response.data && response.data.success !== undefined) {
       return response.data.data !== undefined ? response.data.data : response.data;
     }
     return response.data;
   },
-  (error) => {
-    // Nếu token hết hạn hoặc không có quyền Admin (ngoại trừ request đăng nhập)
-    const isAuthLogin = error.config?.url?.includes('/auth/login');
-    if (error.response?.status === 401 && !isAuthLogin) {
-      localStorage.removeItem('aero_admin_token');
-      localStorage.removeItem('aero_admin_refresh_token');
-      localStorage.removeItem('aero_admin_user');
-      if (window.location.pathname !== '/login' && window.location.pathname !== '/') {
-        window.location.href = '/login';
+  async (error) => {
+    const request = error?.config;
+    if (error?.response?.status === 401 && request && !request._retry && !shouldSkipRefresh(request.url || '')) {
+      request._retry = true;
+      try {
+        await refreshSession();
+        return axiosClient(request);
+      } catch (refreshError) {
+        return Promise.reject(normalizeError(refreshError));
       }
     }
-
-    const message =
-      error.response?.data?.message ||
-      error.response?.data?.error?.code ||
-      error.message ||
-      'Đã xảy ra lỗi khi kết nối tới máy chủ.';
-
-    return Promise.reject(new Error(message));
+    if (error?.response?.status === 401 && !shouldSkipRefresh(request?.url || '')) clearSession();
+    return Promise.reject(normalizeError(error));
   }
 );
 
 export default axiosClient;
-

@@ -36,8 +36,10 @@ class BookingSagaConsumersTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"VoucherApplied", "PaymentCompleted", "PaymentFailed", "PaymentExpired",
-            "VoucherApplyFailed", "VoucherRestored", "VoucherRestoreFailed"})
+    @ValueSource(strings = {"VoucherApplied", "PaymentInitiated", "PaymentCompleted", "PaymentFailed",
+            "PaymentExpired", "PaymentRefunded", "RefundCompleted", "PaymentRefundFailed", "RefundFailed",
+            "VoucherApplyFailed", "VoucherRestored", "VoucherRestoreFailed",
+            "FlightCreated", "FlightStatusChanged", "FlightDeparted", "FlightCompleted"})
     void dispatchesEverySupportedEvent(String eventType) throws Exception {
         ObjectNode event = event(eventType);
 
@@ -45,12 +47,19 @@ class BookingSagaConsumersTest {
 
         switch (eventType) {
             case "VoucherApplied" -> verify(orchestrator).onVoucherApplied(event);
+            case "PaymentInitiated" -> verify(orchestrator).onPaymentInitiated(event);
             case "PaymentCompleted" -> verify(orchestrator).onPaymentCompleted(event);
             case "PaymentFailed" -> verify(orchestrator).onPaymentFailed(event);
             case "PaymentExpired" -> verify(orchestrator).onPaymentExpired(event);
+            case "PaymentRefunded", "RefundCompleted" -> verify(orchestrator).onPaymentRefunded(event);
+            case "PaymentRefundFailed", "RefundFailed" -> verify(orchestrator).onPaymentRefundFailed(event);
             case "VoucherApplyFailed" -> verify(orchestrator).onVoucherApplyFailed(event);
             case "VoucherRestored" -> verify(orchestrator).onVoucherRestored(event);
             case "VoucherRestoreFailed" -> verify(orchestrator).onVoucherRestoreFailed(event);
+            case "FlightCreated" -> verify(orchestrator).onFlightCreated(event);
+            case "FlightStatusChanged" -> verify(orchestrator).onFlightStatusChanged(event);
+            case "FlightDeparted" -> verify(orchestrator).onFlightDeparted(event);
+            case "FlightCompleted" -> verify(orchestrator).onFlightCompleted(event);
             default -> throw new AssertionError("Unverified event type");
         }
         verifyNoMoreInteractions(orchestrator);

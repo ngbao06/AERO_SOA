@@ -355,7 +355,7 @@ class RefundHandler
                 );
             }
 
-            // Call payment gateway Refund API (VNPay / MoMo / BankTransfer / Mock)
+            // Call payment gateway Refund API (MoMo / Stripe / Mock)
             $gateway = $this->gatewayFactory->make($payment->method->value);
             try {
                 $gatewayResult = $gateway->refund($payment, $fullAmount, $reason);

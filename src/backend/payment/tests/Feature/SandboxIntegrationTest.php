@@ -18,7 +18,7 @@ use App\Services\Booking\BookingServiceClient;
 use App\Services\Event\OutboxService;
 use App\Services\Payment\Gateways\GatewayFactory;
 use App\Services\Payment\Gateways\MoMoGateway;
-use App\Services\Payment\Gateways\VNPayGateway;
+use App\Services\Payment\Gateways\StripeGateway;
 use App\Services\Payment\PaymentService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -45,10 +45,10 @@ class SandboxIntegrationTest extends TestCase
                     'message' => 'Successful.',
                     'payUrl' => 'https://test-payment.momo.vn/v2/gateway/pay?t=simulated_sandbox_token',
                 ], 200),
-                'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html*' => Http::response(
-                    str_repeat('<html><body>VNPay Sandbox Checkout Page</body></html>', 30),
-                    200
-                ),
+                'https://api.stripe.com/v1/checkout/sessions*' => Http::response([
+                    'id' => 'cs_test_simulated_01',
+                    'url' => 'https://checkout.stripe.com/c/pay/cs_test_simulated_01',
+                ], 200),
             ]);
         }
 
@@ -64,6 +64,8 @@ class SandboxIntegrationTest extends TestCase
      */
     public function test_real_momo_sandbox_create_transaction(): void
     {
+        $this->requireSandboxOptIn();
+
         $partnerCode = (string) config('payment.momo.partner_code');
         $accessKey = (string) config('payment.momo.access_key');
         $secretKey = (string) config('payment.momo.secret_key');
@@ -111,46 +113,58 @@ class SandboxIntegrationTest extends TestCase
     }
 
     /**
-     * Test 2: Real VNPay Sandbox URL generation and checksum verification
-     * Generates a payment URL with HMAC-SHA512 checksum using official sandbox credentials
-     * and verifies that VNPay Sandbox endpoint responds with valid page
+     * Test 2: Stripe Checkout session URL generation and webhook signature verification
      */
-    public function test_real_vnpay_sandbox_url_generation_and_checksum(): void
+    public function test_stripe_checkout_url_generation_and_webhook_signature(): void
     {
-        $gateway = app(VNPayGateway::class);
+        config([
+            'payment.stripe.secret_key' => 'sk_test_sandbox_integ',
+            'payment.stripe.webhook_secret' => 'whsec_test_sandbox_integ',
+            'payment.stripe.currency' => 'vnd',
+            'payment.stripe.api_base' => 'https://api.stripe.com',
+        ]);
+
+        Http::fake([
+            'https://api.stripe.com/v1/checkout/sessions' => Http::response([
+                'id' => 'cs_test_integ_01',
+                'url' => 'https://checkout.stripe.com/c/pay/cs_test_integ_01',
+            ], 200),
+        ]);
+
+        $gateway = app(StripeGateway::class);
 
         $payment = Payment::create([
             'booking_id' => (string) Str::uuid(),
-            'idempotency_key' => 'idempotency-vnpay-' . Str::random(16),
+            'idempotency_key' => 'idempotency-stripe-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(15),
         ]);
 
         $url = $gateway->generatePaymentUrl($payment);
+        $this->assertEquals('https://checkout.stripe.com/c/pay/cs_test_integ_01', $url);
 
-        $this->assertStringStartsWith('https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', $url);
-        $this->assertStringContainsString('vnp_TmnCode=' . config('payment.vnpay.tmn_code'), $url);
-        $this->assertStringContainsString('vnp_Amount=120000000', $url);
-        $this->assertStringContainsString('vnp_SecureHash=', $url);
-
-        // Parse query params and re-verify HMAC-SHA512
-        $queryString = parse_url($url, PHP_URL_QUERY);
-        parse_str($queryString, $params);
-
-        $this->assertTrue($gateway->verifyWebhookSignature($params));
-
-        // Perform HTTP GET request to VNPay Sandbox payment gateway
-        $response = Http::timeout(10)
-            ->withoutVerifying()
-            ->withHeaders([
-                'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            ])
-            ->get($url);
-
-        $this->assertTrue($response->successful(), 'VNPay Sandbox payment page did not return HTTP 200');
-        $this->assertGreaterThan(1000, strlen($response->body()), 'VNPay page response body is too small');
+        $rawBody = json_encode([
+            'id' => 'evt_stripe_integ',
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_test_integ_01',
+                    'payment_intent' => 'pi_test_integ_01',
+                    'payment_status' => 'paid',
+                    'currency' => 'vnd',
+                    'amount_total' => 1200000,
+                    'metadata' => ['payment_id' => (string) $payment->id],
+                ],
+            ],
+        ], JSON_UNESCAPED_SLASHES);
+        $ts = time();
+        $sig = hash_hmac('sha256', "{$ts}.{$rawBody}", 'whsec_test_sandbox_integ');
+        $this->assertTrue($gateway->verifyWebhookSignature([
+            '_rawBody' => $rawBody,
+            '_stripeSignature' => "t={$ts},v1={$sig}",
+        ]));
     }
 
     /**
@@ -164,7 +178,7 @@ class SandboxIntegrationTest extends TestCase
 
         $payload1 = [
             'status' => 'IN_PROGRESS',
-            'fingerprint' => hash('sha256', 'booking-1|VNPAY'),
+            'fingerprint' => hash('sha256', 'booking-1|STRIPE'),
             'createdAt' => now()->toIso8601ZuluString(),
         ];
 
@@ -201,24 +215,28 @@ class SandboxIntegrationTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-strict-tx-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(5),
         ]);
 
-        $gateway = app(VNPayGateway::class);
+        $gateway = app(StripeGateway::class);
 
-        // Missing vnp_TransactionNo or empty
         $payloadMissingTx = [
-            'vnp_TxnRef' => $payment->id,
-            'vnp_Amount' => '120000000',
-            'vnp_ResponseCode' => '00',
-            'vnp_TransactionStatus' => '00',
-            'vnp_TransactionNo' => '0', // '0' indicates no transaction generated by VNPay
+            'id' => 'evt_missing_tx',
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'payment_status' => 'paid',
+                    'currency' => 'vnd',
+                    'amount_total' => 1200000,
+                    'metadata' => ['payment_id' => (string) $payment->id],
+                ],
+            ],
         ];
 
         $this->expectException(BusinessRuleViolationException::class);
-        $this->expectExceptionMessage('Callback missing required provider transaction ID');
+        $this->expectExceptionMessage('Stripe callback missing required transaction reference');
         $gateway->parseWebhookResponse($payloadMissingTx);
     }
 
@@ -248,13 +266,22 @@ class SandboxIntegrationTest extends TestCase
             app(OutboxService::class)
         );
 
+        config(['payment.stripe.secret_key' => 'sk_test_sandbox_sync_2026']);
+        Http::fake([
+            'https://api.stripe.com/v1/checkout/sessions*' => Http::response([
+                'id' => 'cs_test_sync_01',
+                'url' => 'https://checkout.stripe.com/c/pay/cs_test_sync_01',
+            ], 200),
+        ]);
+
         $idempotencyKey = 'idempotency-ttl-sync-' . Str::random(16);
         $response = $service->createPayment([
             'bookingId' => $bookingId,
-            'method' => 'BANK_TRANSFER',
+            'method' => 'STRIPE',
         ], $idempotencyKey, 'user-123');
 
         $this->assertNotEmpty($response['expiresAt']);
+        $this->assertSame('cs_test_sync_01', Payment::findOrFail($response['paymentId'])->provider_transaction_id);
         $paymentExpiresAt = Carbon::parse($response['expiresAt']);
 
         // Assert payment expiresAt matches seatLockExpiresAt (120s) instead of unconditional 300s
@@ -271,7 +298,7 @@ class SandboxIntegrationTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-scheduler-expire-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->subMinutes(2), // Expired 2 minutes ago
         ]);
@@ -299,28 +326,44 @@ class SandboxIntegrationTest extends TestCase
      */
     public function test_payment_completed_records_outbox_event(): void
     {
+        $stripeSecret = 'whsec_test_outbox_complete';
+        config([
+            'payment.stripe.webhook_secret' => $stripeSecret,
+            'payment.stripe.currency' => 'vnd',
+        ]);
+
         $payment = Payment::create([
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-outbox-complete-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(10),
         ]);
 
-        $btTxn = 'REAL_BT_TXN_' . Str::random(8);
-        $secret = config('payment.bank_transfer.webhook_secret') ?: 'bank_transfer_secret_key_2026';
-        $btSig = hash_hmac('sha256', "{$btTxn}|1200000", $secret);
-
-        $payload = [
-            'paymentId' => $payment->id,
-            'status' => 'SUCCESS',
-            'amount' => 1200000.00,
-            'transactionReference' => $btTxn,
-            'signature' => $btSig,
+        $stripeTxn = 'pi_outbox_' . Str::random(8);
+        $event = [
+            'id' => 'evt_outbox_complete',
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_outbox_01',
+                    'payment_status' => 'paid',
+                    'payment_intent' => $stripeTxn,
+                    'currency' => 'vnd',
+                    'amount_total' => 1200000,
+                    'metadata' => ['payment_id' => (string) $payment->id],
+                ],
+            ],
         ];
+        $rawBody = json_encode($event, JSON_UNESCAPED_SLASHES);
+        $ts = time();
+        $sig = hash_hmac('sha256', "{$ts}.{$rawBody}", $stripeSecret);
 
-        $result = $this->paymentService->processWebhook('bank_transfer', $payload);
+        $result = $this->paymentService->processWebhook('stripe', array_merge($event, [
+            '_rawBody' => $rawBody,
+            '_stripeSignature' => "t={$ts},v1={$sig}",
+        ]));
 
         $this->assertTrue($result['isSuccess']);
         $payment->refresh();
@@ -335,7 +378,7 @@ class SandboxIntegrationTest extends TestCase
         $this->assertEquals('PaymentCompleted', $outbox->payload['eventType']);
         $this->assertEquals($payment->id, $outbox->payload['payload']['paymentId']);
         $this->assertEquals('1200000.00', $outbox->payload['payload']['amount']);
-        $this->assertEquals($payload['transactionReference'], $outbox->payload['payload']['transactionReference']);
+        $this->assertEquals($stripeTxn, $outbox->payload['payload']['transactionReference']);
     }
 
     /**
@@ -360,7 +403,7 @@ class SandboxIntegrationTest extends TestCase
         $this->expectException(\App\Exceptions\ResourceNotFoundException::class);
         $service->createPayment([
             'bookingId' => $bookingId,
-            'method' => 'BANK_TRANSFER',
+            'method' => 'STRIPE',
         ], 'idempotency-key-' . Str::random(16), 'user-999');
     }
 
@@ -376,43 +419,46 @@ class SandboxIntegrationTest extends TestCase
     }
 
     /**
-     * Test 10: VNPay failed/cancelled callback (e.g. code 24, transactionNo 0) transitions payment to FAILED
+     * Test 10: Stripe failed/expired webhook transitions payment to FAILED and emits PaymentFailed
      */
-    public function test_vnpay_failed_callback_transitions_to_failed(): void
+    public function test_stripe_failed_callback_transitions_to_failed(): void
     {
+        $stripeSecret = 'whsec_test_fail_integ';
+        config([
+            'payment.stripe.webhook_secret' => $stripeSecret,
+            'payment.stripe.currency' => 'vnd',
+        ]);
+
         $payment = Payment::create([
             'booking_id' => (string) Str::uuid(),
-            'idempotency_key' => 'idemp-vnp-fail-' . Str::random(16),
+            'idempotency_key' => 'idemp-stripe-fail-' . Str::random(16),
             'amount' => '1500000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(10),
         ]);
 
-        $hashSecret = (string) config('payment.vnpay.hash_secret');
-        $fields = [
-            'vnp_Amount' => '150000000',
-            'vnp_PayDate' => now()->format('YmdHis'),
-            'vnp_ResponseCode' => '24', // Customer cancelled payment
-            'vnp_TransactionNo' => '0',
-            'vnp_TransactionStatus' => '02',
-            'vnp_TxnRef' => (string) $payment->id,
+        $event = [
+            'id' => 'evt_fail_integ',
+            'type' => 'checkout.session.expired',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_fail_01',
+                    'payment_status' => 'unpaid',
+                    'currency' => 'vnd',
+                    'amount_total' => 1500000,
+                    'metadata' => ['payment_id' => (string) $payment->id],
+                ],
+            ],
         ];
+        $rawBody = json_encode($event, JSON_UNESCAPED_SLASHES);
+        $ts = time();
+        $sig = hash_hmac('sha256', "{$ts}.{$rawBody}", $stripeSecret);
 
-        ksort($fields);
-        $hashData = '';
-        $i = 0;
-        foreach ($fields as $key => $value) {
-            if ($i == 1) {
-                $hashData .= '&' . urlencode($key) . '=' . urlencode($value);
-            } else {
-                $hashData .= urlencode($key) . '=' . urlencode($value);
-                $i = 1;
-            }
-        }
-        $fields['vnp_SecureHash'] = hash_hmac('sha512', $hashData, $hashSecret);
-
-        $result = $this->paymentService->processWebhook('vnpay', $fields);
+        $result = $this->paymentService->processWebhook('stripe', array_merge($event, [
+            '_rawBody' => $rawBody,
+            '_stripeSignature' => "t={$ts},v1={$sig}",
+        ]));
 
         $this->assertFalse($result['isSuccess']);
         $payment->refresh();
@@ -502,5 +548,12 @@ class SandboxIntegrationTest extends TestCase
         $exception = new ForbiddenException('Access denied');
         $this->assertEquals(403, $exception->getStatusCode());
         $this->assertEquals('FORBIDDEN', $exception->getErrorCode());
+    }
+
+    private function requireSandboxOptIn(): void
+    {
+        if (env('RUN_PAYMENT_SANDBOX_TESTS') !== '1') {
+            $this->markTestSkipped('Set RUN_PAYMENT_SANDBOX_TESTS=1 to call external payment sandboxes.');
+        }
     }
 }

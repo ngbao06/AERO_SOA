@@ -26,7 +26,7 @@ async function runTests() {
   }
 
   // Khởi tạo in-memory repositories để test độc lập
-  const { userRepository, tokenRepository, notificationLogRepository } = installTestRepositories();
+  const { userRepository, tokenRepository, notificationLogRepository, emailService } = installTestRepositories();
   const app = createApp({
     readinessCheck: async () => ({ ready: true, dependencies: { postgresql: { status: 'UP' } } })
   });
@@ -97,23 +97,41 @@ async function runTests() {
   const resVerifyEmail = await request(app).post('/api/v1/auth/verify-email').send({ token: 'mock-verify-token-123' });
   assert(resVerifyEmail.status === 200 && resVerifyEmail.body.data.status === 'ACTIVE', 'POST /api/v1/auth/verify-email returns 200 ACTIVE', resVerifyEmail);
 
+  const cookieValue = (response, name) => {
+    const entry = response.headers['set-cookie']?.find((value) => value.startsWith(`${name}=`));
+    return entry ? entry.split(';', 1)[0].slice(name.length + 1) : null;
+  };
+
   // POST /login
   const resLogin = await request(app).post('/api/v1/auth/login').send({
     email: 'newuser@example.com',
     password: 'SecurePassword!123'
   });
-  assert(resLogin.status === 200 && resLogin.body.data.accessToken && resLogin.body.data.refreshToken, 'POST /api/v1/auth/login returns 200 with tokens', resLogin);
+  const loginRefreshCookie = cookieValue(resLogin, 'aero_refresh_token');
+  const loginCsrfCookie = cookieValue(resLogin, 'aero_csrf_token');
+  assert(resLogin.status === 200 && cookieValue(resLogin, 'aero_access_token') && loginRefreshCookie && loginCsrfCookie, 'POST /api/v1/auth/login returns 200 with HttpOnly cookies', resLogin);
 
   // POST /google
   const resGoogle = await request(app).post('/api/v1/auth/google').send({ authorizationCode: 'google-auth-code-123' });
   assert(resGoogle.status === 501 || resGoogle.status === 401, 'POST /api/v1/auth/google returns 501 or 401', resGoogle);
 
   // POST /refresh
-  const resRefreshInvalid = await request(app).post('/api/v1/auth/refresh').send({ refreshToken: 'mock-refresh-token' });
+  const resRefreshNoCsrf = await request(app).post('/api/v1/auth/refresh')
+    .set('Cookie', [`aero_refresh_token=${loginRefreshCookie}`])
+    .send({});
+  assert(resRefreshNoCsrf.status === 403 && resRefreshNoCsrf.body.error?.code === 'CSRF_VALIDATION_FAILED', 'POST /api/v1/auth/refresh rejects missing CSRF token with 403', resRefreshNoCsrf);
+
+  const resRefreshInvalid = await request(app).post('/api/v1/auth/refresh')
+    .set('Cookie', [`aero_refresh_token=mock-refresh-token`, `aero_csrf_token=${loginCsrfCookie}`])
+    .set('X-CSRF-Token', loginCsrfCookie)
+    .send({});
   assert(resRefreshInvalid.status === 401 && resRefreshInvalid.body.error?.code === 'TOKEN_REVOKED', 'POST /api/v1/auth/refresh rejects invalid refresh token with 401', resRefreshInvalid);
 
-  const resRefresh = await request(app).post('/api/v1/auth/refresh').send({ refreshToken: resLogin.body.data.refreshToken });
-  assert(resRefresh.status === 200 && resRefresh.body.data.accessToken && resRefresh.body.data.expiresIn === 900, 'POST /api/v1/auth/refresh returns 200', resRefresh);
+  const resRefresh = await request(app).post('/api/v1/auth/refresh')
+    .set('Cookie', [`aero_refresh_token=${loginRefreshCookie}`, `aero_csrf_token=${loginCsrfCookie}`])
+    .set('X-CSRF-Token', loginCsrfCookie)
+    .send({});
+  assert(resRefresh.status === 200 && cookieValue(resRefresh, 'aero_access_token') && resRefresh.body.data.expiresIn === 900, 'POST /api/v1/auth/refresh returns 200 with rotated cookies', resRefresh);
 
   // GET /verify (Gateway auth subrequest)
   const resVerify = await request(app).get('/api/v1/auth/verify').set('Authorization', `Bearer ${passengerToken}`);
@@ -146,11 +164,10 @@ async function runTests() {
   assert(resChangeEmail.status === 202 && resChangeEmail.body.data.maskedEmail, 'POST /api/v1/users/me/change-email returns 202 masked email', resChangeEmail);
 
   // POST /me/verify-email-change
-  const otpRecord = await tokenRepository.getEmailVerificationToken(`email_change:${passengerUserId}`);
   const resVerifyEmailChange = await request(app)
     .post('/api/v1/users/me/verify-email-change')
     .set('Authorization', `Bearer ${passengerToken}`)
-    .send({ otp: otpRecord?.otp });
+    .send({ otp: emailService.sentEmailChangeOtps.at(-1)?.otp });
   assert(resVerifyEmailChange.status === 200 && resVerifyEmailChange.body.data.email, 'POST /api/v1/users/me/verify-email-change returns 200', resVerifyEmailChange);
 
   // 5. Admin User Management Routes (/api/v1/users)
@@ -167,8 +184,8 @@ async function runTests() {
   const resPatchRole = await request(app)
     .patch(`/api/v1/users/${targetUserId}/role`)
     .set('Authorization', `Bearer ${adminToken}`)
-    .send({ role: 'GATE_AGENT', reason: 'Assign gate duty' });
-  assert(resPatchRole.status === 200 && resPatchRole.body.data.role === 'GATE_AGENT', 'PATCH /api/v1/users/:userId/role (Admin) returns 200', resPatchRole);
+    .send({ role: 'PASSENGER', reason: 'Reset user role to passenger' });
+  assert(resPatchRole.status === 200 && resPatchRole.body.data.role === 'PASSENGER', 'PATCH /api/v1/users/:userId/role (Admin) returns 200', resPatchRole);
 
   // PATCH /users/:userId/status (as Admin)
   const resPatchStatus = await request(app)
@@ -184,7 +201,7 @@ async function runTests() {
   // 6. Notification Routes (/api/v1/notifications)
   // GET /notifications
   const resGetNotifs = await request(app).get('/api/v1/notifications?page=1&limit=5').set('Authorization', `Bearer ${passengerToken}`);
-  assert(resGetNotifs.status === 200 && Array.isArray(resGetNotifs.body.data.notifications), 'GET /api/v1/notifications returns 200 with list', resGetNotifs);
+  assert(resGetNotifs.status === 200 && Array.isArray(resGetNotifs.body.data.items), 'GET /api/v1/notifications returns 200 with list', resGetNotifs);
 
   // GET /notifications/:notificationId (Passenger - without providerResponse)
   const notifId = crypto.randomUUID();
@@ -209,7 +226,7 @@ async function runTests() {
     .set('Authorization', `Bearer ${adminToken}`)
     .send({
       template: 'YEAR_END_2026',
-      channels: ['EMAIL', 'SMS'],
+      channels: ['EMAIL'],
       audience: { tiers: ['DIAMOND'] }
     });
   assert(resCreateCampaign.status === 201 && resCreateCampaign.body.data.status === 'SCHEDULED', 'POST /api/v1/notifications/campaigns (Admin) returns 201', resCreateCampaign);

@@ -50,6 +50,42 @@ export default function PaymentBookingPage() {
     window.scrollTo(0, 0);
   }, []);
 
+  // Reload this page automatically when the Stripe return tab signals payment success
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+
+    const triggerReload = () => {
+      window.location.reload();
+    };
+
+    const handleStorage = (event) => {
+      if (event.key === 'aero_stripe_payment_success' && event.newValue) {
+        triggerReload();
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+
+    let channel = null;
+    try {
+      if (typeof window.BroadcastChannel === 'function') {
+        channel = new window.BroadcastChannel('aero_stripe_payment');
+        channel.onmessage = (msg) => {
+          if (msg?.data?.type === 'STRIPE_PAYMENT_SUCCESS') {
+            triggerReload();
+          }
+        };
+      }
+    } catch {
+      // Ignore BroadcastChannel errors
+    }
+
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      if (channel) channel.close();
+    };
+  }, []);
+
   const navigateToResult = useCallback(
     (statusParam, resultState, errorMsg, targetBookingId) => {
       setIsQrModalOpen(false);
@@ -113,11 +149,14 @@ export default function PaymentBookingPage() {
     const handleNotification = async (event) => {
       const detail = event?.detail;
       if (!detail) return;
-      if (detail.bookingId === bookingId || detail.type === 'TicketIssued') {
+      const matchesBooking = detail.bookingId && detail.bookingId === bookingId;
+      const matchesPayment = detail.paymentId && paymentId && detail.paymentId === paymentId;
+      if (matchesBooking || matchesPayment) {
         try {
           const statusRes = await bookingApi.getBookingStatus(bookingId);
           if (statusRes?.bookingStatus === 'CONFIRMED') {
-            navigateToResult('success', 'SUCCESS', null, bookingId);
+            setIsQrModalOpen(false);
+            showToast('Thanh toán thành công, có thể tắt trang này.', 'success', 6000);
           } else if (
             statusRes?.bookingStatus === 'PAYMENT_FAILED' ||
             statusRes?.bookingStatus === 'CANCELLED'
@@ -134,7 +173,7 @@ export default function PaymentBookingPage() {
 
     window.addEventListener('aero:notification', handleNotification);
     return () => window.removeEventListener('aero:notification', handleNotification);
-  }, [bookingId, navigateToResult]);
+  }, [bookingId, paymentId, navigateToResult]);
 
   const handleTimerExpire = useCallback(async () => {
     const state = useBookingStore.getState();
@@ -163,8 +202,7 @@ export default function PaymentBookingPage() {
   }, [clearAllPassengerSeats, navigateToResult]);
 
   const handleConfirmPayment = async () => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('aero_access_token') : null;
-    if (!isAuthenticated || !user || !token) {
+    if (!isAuthenticated || !user) {
       showToast('Vui lòng đăng nhập để thực hiện thanh toán.', 'info', 3500);
       openAuthModal('login');
       return;
@@ -250,6 +288,7 @@ export default function PaymentBookingPage() {
         activePaymentMethod === paymentMethod &&
         (!existingExpiryMs || existingExpiryMs > Date.now());
 
+      let targetCheckoutUrl = checkoutUrl;
       if (!canReusePayment) {
         const paymentRes = await paymentApi.createPayment({
           bookingId: currentBookingId,
@@ -259,11 +298,24 @@ export default function PaymentBookingPage() {
         setPaymentSession(paymentRes);
         setActivePaymentMethod(paymentRes.method || paymentMethod);
         setPaymentAmount(paymentRes.amount ?? freshBooking.totalAmount);
+        targetCheckoutUrl = paymentRes?.checkoutUrl || null;
       } else if (paymentAmount === null) {
         setPaymentAmount(freshBooking.totalAmount);
       }
 
       setIsQrModalOpen(true);
+
+      if (
+        targetCheckoutUrl &&
+        typeof window !== 'undefined' &&
+        typeof window.open === 'function'
+      ) {
+        try {
+          window.open(targetCheckoutUrl, '_blank', 'noopener,noreferrer');
+        } catch {
+          // Popup blocked or unsupported environment; user can still click open button in modal
+        }
+      }
     } catch (err) {
       const msg = err?.message || 'Không thể khởi tạo phiên thanh toán. Vui lòng thử lại.';
       showToast(msg, 'error', 4500);
@@ -355,8 +407,8 @@ export default function PaymentBookingPage() {
         checkoutUrl={checkoutUrl}
         expiresAt={lockExpiresAt}
         onPaymentConfirmed={() => {
-          showToast('Thanh toán thành công! Đang chuyển đến vé điện tử...', 'success', 3000);
-          navigateToResult('success', 'SUCCESS', null, bookingId);
+          setIsQrModalOpen(false);
+          showToast('Thanh toán thành công, có thể tắt trang này.', 'success', 6000);
         }}
         onPaymentFailed={(reason) => {
           showToast('Thanh toán không thành công. Đang chuyển trang kết quả...', 'error', 4000);

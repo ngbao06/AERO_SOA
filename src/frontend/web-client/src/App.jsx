@@ -12,6 +12,7 @@ import BookingResultPage from './pages/BookingResultPage';
 import ProfilePage from './pages/ProfilePage';
 import PolicyPage from './pages/PolicyPage';
 import PromotionsPage from './pages/PromotionsPage';
+import VerifyEmailPage from './pages/VerifyEmailPage';
 import { useCurrentRoute, navigate } from './utils/navigation';
 import { useAuthStore } from './stores/useAuthStore';
 import { useToastStore } from './stores/useToastStore';
@@ -31,20 +32,16 @@ export default function App() {
   const initAuth = useAuthStore((state) => state.initAuth);
   const showToast = useToastStore((state) => state.showToast);
 
-  // Khởi tạo phiên đăng nhập từ localStorage khi tải ứng dụng,
-  // xử lý callback redirect từ Google OAuth (?accessToken=...&refreshToken=...)
-  // hoặc flash notification từ sessionStorage
+  // Khởi tạo phiên đăng nhập từ HttpOnly cookie session khi tải ứng dụng,
+  // Google OAuth returns only a success marker; tokens remain in HttpOnly cookies.
+  // và hiển thị flash notification từ sessionStorage nếu có
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
-    const tokenFromUrl = searchParams.get('accessToken') || searchParams.get('token');
-    const refreshFromUrl = searchParams.get('refreshToken');
+    const isVerifyEmailRoute = window.location.pathname === '/verify-email';
+    const authSuccess = !isVerifyEmailRoute && searchParams.get('auth') === 'success';
     const authError = searchParams.get('authError');
 
-    if (tokenFromUrl) {
-      localStorage.setItem('aero_access_token', tokenFromUrl);
-      if (refreshFromUrl) {
-        localStorage.setItem('aero_refresh_token', refreshFromUrl);
-      }
+    if (authSuccess) {
       window.history.replaceState({}, '', window.location.pathname);
       showToast('Đăng nhập Google thành công! Chào mừng bạn quay lại.', 'success', 3000);
     } else if (authError) {
@@ -77,6 +74,9 @@ export default function App() {
 
   // Điều hướng hiển thị trang dựa trên pathname
   const renderCurrentPage = () => {
+    if (pathname === '/verify-email') {
+      return <VerifyEmailPage />;
+    }
     if (pathname === '/flights' || pathname.startsWith('/flights/search')) {
       return <FlightSearchPage />;
     }

@@ -9,17 +9,20 @@ import { env } from './env.js';
 export const JWT_CONFIG = {
     ISSUER: 'aero-identity-service',
     AUDIENCE: env.JWT.AUDIENCE,
-    ACCESS_SECRET: env.JWT.ACCESS_SECRET,
-    ACCESS_PRIVATE_KEY: env.JWT.PRIVATE_KEY || env.JWT.ACCESS_SECRET,
-    ACCESS_PUBLIC_KEY: env.JWT.PUBLIC_KEY || env.JWT.ACCESS_SECRET,
+    ACCESS_PRIVATE_KEY: env.JWT.PRIVATE_KEY,
+    ACCESS_PUBLIC_KEY: env.JWT.PUBLIC_KEY,
     ACCESS_EXPIRES_IN: env.JWT.ACCESS_EXPIRES_IN || '15m',
     ACCESS_TTL_SECONDS: 900, // 15 phút
-    REFRESH_SECRET: env.JWT.REFRESH_SECRET,
-    REFRESH_PRIVATE_KEY: env.JWT.PRIVATE_KEY || env.JWT.REFRESH_SECRET,
-    REFRESH_PUBLIC_KEY: env.JWT.PUBLIC_KEY || env.JWT.REFRESH_SECRET,
+    REFRESH_PRIVATE_KEY: env.JWT.PRIVATE_KEY,
+    REFRESH_PUBLIC_KEY: env.JWT.PUBLIC_KEY,
     REFRESH_EXPIRES_IN: env.JWT.REFRESH_EXPIRES_IN || '7d',
     REFRESH_TTL_SECONDS: 604800, // 7 ngày
-    USE_RS256: !!(env.JWT.PRIVATE_KEY && env.JWT.PUBLIC_KEY)
+    ALGORITHM: 'RS256'
+};
+
+const requireKey = (key, name) => {
+    if (!key) throw new Error(`${name} is required; AERO authentication only supports RS256`);
+    return key;
 };
 
 /**
@@ -43,12 +46,12 @@ export const signAccessToken = ({ userId, email, role, roles = null, jti }) => {
         roles: userRoles,
         jti
         },
-        JWT_CONFIG.USE_RS256 ? JWT_CONFIG.ACCESS_PRIVATE_KEY : JWT_CONFIG.ACCESS_SECRET,
+        requireKey(JWT_CONFIG.ACCESS_PRIVATE_KEY, 'JWT_PRIVATE_KEY'),
         {
         expiresIn: JWT_CONFIG.ACCESS_EXPIRES_IN,
         issuer: JWT_CONFIG.ISSUER,
         ...(JWT_CONFIG.AUDIENCE && { audience: JWT_CONFIG.AUDIENCE }),
-        ...(JWT_CONFIG.USE_RS256 && { algorithm: 'RS256' })
+        algorithm: 'RS256'
         }
     );
 };
@@ -67,12 +70,12 @@ export const signRefreshToken = ({ userId, tokenId }) => {
         userId,
         tokenId
         },
-        JWT_CONFIG.USE_RS256 ? JWT_CONFIG.REFRESH_PRIVATE_KEY : JWT_CONFIG.REFRESH_SECRET,
+        requireKey(JWT_CONFIG.REFRESH_PRIVATE_KEY, 'JWT_PRIVATE_KEY'),
         {
         expiresIn: JWT_CONFIG.REFRESH_EXPIRES_IN,
         issuer: JWT_CONFIG.ISSUER,
         ...(JWT_CONFIG.AUDIENCE && { audience: JWT_CONFIG.AUDIENCE }),
-        ...(JWT_CONFIG.USE_RS256 && { algorithm: 'RS256' })
+        algorithm: 'RS256'
         }
     );
 };
@@ -85,11 +88,11 @@ export const signRefreshToken = ({ userId, tokenId }) => {
 export const verifyAccessToken = (token) => {
     return jwt.verify(
         token, 
-        JWT_CONFIG.USE_RS256 ? JWT_CONFIG.ACCESS_PUBLIC_KEY : JWT_CONFIG.ACCESS_SECRET, 
+        requireKey(JWT_CONFIG.ACCESS_PUBLIC_KEY, 'JWT_PUBLIC_KEY'),
         {
             issuer: JWT_CONFIG.ISSUER,
             ...(JWT_CONFIG.AUDIENCE && { audience: JWT_CONFIG.AUDIENCE }),
-            ...(JWT_CONFIG.USE_RS256 && { algorithms: ['RS256'] })
+            algorithms: ['RS256']
         }
     );
 };
@@ -102,11 +105,11 @@ export const verifyAccessToken = (token) => {
 export const verifyRefreshToken = (token) => {
     return jwt.verify(
         token, 
-        JWT_CONFIG.USE_RS256 ? JWT_CONFIG.REFRESH_PUBLIC_KEY : JWT_CONFIG.REFRESH_SECRET, 
+        requireKey(JWT_CONFIG.REFRESH_PUBLIC_KEY, 'JWT_PUBLIC_KEY'),
         {
             issuer: JWT_CONFIG.ISSUER,
             ...(JWT_CONFIG.AUDIENCE && { audience: JWT_CONFIG.AUDIENCE }),
-            ...(JWT_CONFIG.USE_RS256 && { algorithms: ['RS256'] })
+            algorithms: ['RS256']
         }
     );
 };

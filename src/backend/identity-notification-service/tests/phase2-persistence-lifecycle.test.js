@@ -155,12 +155,12 @@ test('registration and user mutations create safe audit events', async () => {
   const emailChange = await tokens.getEmailVerificationToken(`email_change:${registered.user.id}`);
   await service.verifyEmailChange(
     registered.user.id,
-    { otp: emailChange.otp },
+    { otp: sentOtps[0].otp },
     { userId: registered.user.id, role: 'PASSENGER' }
   );
   await service.updateUserRole(
     registered.user.id,
-    { role: 'GATE_AGENT' },
+    { role: 'PASSENGER' },
     { userId: 'admin-id', role: 'ADMIN' }
   );
   await service.updateUserStatus(

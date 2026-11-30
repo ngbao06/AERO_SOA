@@ -8,6 +8,7 @@ import { ApiResponse } from './dto/response/api.response.js';
 import { env } from './config/env.js';
 import { createCorsOriginValidator } from './config/cors.js';
 import { checkDependencies } from './config/dependency-health.js';
+import { metricsHandler, metricsMiddleware } from './config/metrics.js';
 
 export const createApp = ({ readinessCheck = checkDependencies } = {}) => {
 const app = express();
@@ -25,10 +26,11 @@ app.use(
       'Authorization',
       'X-Request-Id',
       'X-Correlation-Id',
-      'X-User-Id',
-      'X-User-Roles'
+      'X-CSRF-Token',
+      'X-Original-Method'
     ],
-    exposedHeaders: ['X-Request-Id']
+    exposedHeaders: ['X-Request-Id'],
+    credentials: true
   })
 );
 
@@ -36,10 +38,12 @@ app.use(
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// 4. Gán Correlation ID cho mọi request
+// 4. Gán Correlation ID & thu thập Prometheus HTTP metrics
 app.use(correlationMiddleware);
+app.use(metricsMiddleware);
 
-// 5. Health & Readiness Check tại Root path (Gateway Forwarding)
+// 5. Health, Readiness & Prometheus Metrics (Gateway / Internal Scraping)
+app.get('/metrics', metricsHandler);
 app.get('/health', (req, res) => {
   return ApiResponse.success(res, {
     statusCode: 200,

@@ -18,14 +18,11 @@ import {
 
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 
-for (const algorithm of ['HS256', 'RS256']) {
+for (const algorithm of ['RS256']) {
   for (const audience of [undefined, '', 'aero-api']) {
     test(`${algorithm}: sign and verify token pair with audience ${JSON.stringify(audience)}`, () => {
       const original = { ...JWT_CONFIG };
       Object.assign(JWT_CONFIG, {
-        USE_RS256: algorithm === 'RS256',
-        ACCESS_SECRET: 'test-access-secret',
-        REFRESH_SECRET: 'test-refresh-secret',
         ACCESS_PRIVATE_KEY: keys.privateKey,
         ACCESS_PUBLIC_KEY: keys.publicKey,
         REFRESH_PRIVATE_KEY: keys.privateKey,

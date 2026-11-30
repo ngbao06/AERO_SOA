@@ -19,6 +19,7 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <env name="APP_KEY" value="base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
@@ -32,7 +33,9 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
-        <env name="BANK_TRANSFER_WEBHOOK_SECRET" value="bank_transfer_secret_key_2026"/>
+        <env name="STRIPE_SECRET_KEY" value=""/>
+        <env name="STRIPE_WEBHOOK_SECRET" value="whsec_test_secret_key_2026"/>
+        <env name="STRIPE_CURRENCY" value="vnd"/>
         <env name="MOCK_GATEWAY_SECRET" value="local-test-mock-secret"/>
     </php>
 </phpunit>

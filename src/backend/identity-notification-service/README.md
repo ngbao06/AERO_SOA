@@ -7,10 +7,12 @@ từ `.env` ở gốc monorepo. Biến môi trường của process có độ ư
 giá trị rỗng trong file service cũng có thể che giá trị ở file gốc.
 Khởi động lại service sau khi thay đổi cấu hình.
 
-JWT dùng RS256 khi có cả `JWT_PRIVATE_KEY` và `JWT_PUBLIC_KEY`; nếu không,
-dùng `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` (hoặc `JWT_SECRET`) cho HS256.
-`JWT_AUDIENCE` là tùy chọn. Nếu đặt, service kiểm tra audience khi xác minh token.
-Access token mặc định sống 15 phút, refresh token 7 ngày.
+JWT chỉ dùng RS256 và service dừng an toàn nếu thiếu `JWT_PRIVATE_KEY` hoặc
+`JWT_PUBLIC_KEY`. Local Compose tạo keypair trong named volume ngoài Git;
+deployment phải inject key qua secret manager. Identity là thành phần duy nhất
+giữ private key. `JWT_AUDIENCE` được kiểm tra cùng issuer và expiry.
+Access token mặc định sống 15 phút, refresh token 7 ngày và được gửi bằng
+cookie HttpOnly; mutation từ browser phải gửi `X-CSRF-Token`.
 
 Đăng nhập Google cần OAuth client thật. Đặt các biến sau trong `.env`
 của service hoặc môi trường chạy, với giá trị thuộc cùng một OAuth client:

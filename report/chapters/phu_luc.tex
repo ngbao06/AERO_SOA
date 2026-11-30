@@ -1,0 +1,200 @@
+%=====================================================================
+% PHỤ LỤC A - D
+%=====================================================================
+\addtocontents{toc}{\protect\appendixtocformat}
+
+
+\chapter{Danh mục API Endpoints}
+
+Bảng A.1 tổng hợp các nhóm API công khai (\code{/\allowbreak{}api/\allowbreak{}v1/\allowbreak{}*}) và nội bộ thực tế đã cài đặt trong mã nguồn 6 microservice.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{L{2.5cm} L{5.5cm} L{2.4cm} L{3.8cm}}
+\caption{Danh mục API Endpoints công khai và nội bộ đã triển khai} \label{tbl:A-1} \\
+\toprule
+\textbf{Service} & \textbf{Method \& Endpoint} & \textbf{Quyền hạn} & \textbf{Ghi chú thực tế} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{c}{\tablename\ \thetable\ \textit{(tiếp theo)}} \\
+\toprule
+\textbf{Service} & \textbf{Method \& Endpoint} & \textbf{Quyền hạn} & \textbf{Ghi chú thực tế} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{Gateway} & \code{GET /\allowbreak{}health}, \code{GET /\allowbreak{}ready}, \code{GET /\allowbreak{}docs/} & Public & Healthcheck, kiểm TCP upstreams, Swagger UI \\
+\addlinespace[3pt]
+\textbf{Identity} & \code{POST /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}auth/\allowbreak{}register}, \code{/\allowbreak{}verify-\allowbreak{}email}, \code{/\allowbreak{}login}, \code{/\allowbreak{}google}, \code{/\allowbreak{}refresh}, \code{/\allowbreak{}logout} & Public / Cookie & OAuth hỗ trợ cả \code{GET /\allowbreak{}google} redirect PKCE \& \code{POST /\allowbreak{}google} \\
+\addlinespace[3pt]
+\textbf{Identity} & \code{GET /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}auth/\allowbreak{}verify}, \code{/\allowbreak{}verify/\allowbreak{}admin} & Internal / Gateway & Dùng cho Nginx \code{auth\_\allowbreak{}request} và Python AuthMiddleware \\
+\addlinespace[3pt]
+\textbf{Identity} & \code{GET|\allowbreak{}PATCH /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}users/\allowbreak{}me}, \code{POST /\allowbreak{}change-\allowbreak{}password}, \code{/\allowbreak{}change-\allowbreak{}email}, \code{/\allowbreak{}verify-\allowbreak{}email-\allowbreak{}change} & \code{PASSENGER}/\allowbreak{}\code{ADMIN} & Đổi email dùng OTP 6 số (Redis TTL 300s) \\
+\addlinespace[3pt]
+\textbf{Identity} & \code{GET /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}users}, \code{GET /\allowbreak{}:\allowbreak{}id}, \code{PATCH /\allowbreak{}:\allowbreak{}id/\allowbreak{}role}, \code{PATCH /\allowbreak{}:\allowbreak{}id/\allowbreak{}status}, \code{DELETE /\allowbreak{}:\allowbreak{}id} & \code{ADMIN} & Soft delete, không cho phép tự gán \code{ADMIN} qua \code{/\allowbreak{}role} \\
+\addlinespace[3pt]
+\textbf{Identity} & \code{GET /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}notifications}, \code{GET /\allowbreak{}:\allowbreak{}id}, \code{GET|\allowbreak{}POST /\allowbreak{}campaigns}, \code{POST /\allowbreak{}campaigns/\allowbreak{}:\allowbreak{}id/\allowbreak{}send} & Bearer / \code{ADMIN} & Notification ID dùng \code{ObjectId}; chiến dịch hỗ trợ \code{EMAIL} \\
+\addlinespace[3pt]
+\textbf{Flight} & \code{GET /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}flights/\allowbreak{}search}, \code{GET /\allowbreak{}flights/\allowbreak{}:\allowbreak{}id}, \code{GET /\allowbreak{}flights/\allowbreak{}:\allowbreak{}id/\allowbreak{}availability} & Public & Redis cache \code{90s} + lọc ghế trống từ Booking \\
+\addlinespace[3pt]
+\textbf{Flight} & CRUD \code{/\allowbreak{}api/\allowbreak{}v1/\allowbreak{}airports}, \code{/\allowbreak{}airlines}, \code{/\allowbreak{}planes}, \code{/\allowbreak{}flights} + \code{PATCH /\allowbreak{}*/\allowbreak{}status} & \code{ADMIN} \textit{(GET airports Public)} & Soft delete; phát Outbox khi tạo và đổi trạng thái chuyến bay \\
+\addlinespace[3pt]
+\textbf{Flight (gRPC)} & \code{Verify\allowbreak{}Flight\allowbreak{}Status}, \code{Get\allowbreak{}Flight\allowbreak{}Seats} (\code{:\allowbreak{}50051}) & Internal Secret & \code{x-\allowbreak{}internal-\allowbreak{}service} + \code{x-\allowbreak{}internal-\allowbreak{}secret} \\
+\addlinespace[3pt]
+\textbf{Booking} & \code{GET /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}flights/\allowbreak{}\{id\}/\allowbreak{}seats}, \code{POST /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}seats/\allowbreak{}locks}, \code{DELETE /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}seats/\allowbreak{}locks/\allowbreak{}\{lock\allowbreak{}Id\}} & Public / \code{PASSENGER} & Khóa ghế Redis Lua \code{300s} + PostgreSQL CAS \\
+\addlinespace[3pt]
+\textbf{Booking} & \code{POST /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}bookings}, \code{POST /\allowbreak{}bookings/\allowbreak{}initiate}, \code{GET /\allowbreak{}bookings}, \code{GET /\allowbreak{}\{id\}}, \code{/\allowbreak{}\{id\}/\allowbreak{}status}, \code{POST /\allowbreak{}\{id\}/\allowbreak{}cancel} & Bearer / Owner / \code{ADMIN} & \code{/\allowbreak{}initiate} gộp lock ghế + tạo booking + chạy Saga \\
+\addlinespace[3pt]
+\textbf{Booking} & \code{GET /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}tickets}, \code{GET /\allowbreak{}tickets/\allowbreak{}\{id\}}, \code{GET /\allowbreak{}tickets/\allowbreak{}pnr/\allowbreak{}\{pnr\allowbreak{}Code\}} & Bearer / Owner / \code{ADMIN} & Trả kèm chuỗi QR đã ký HMAC \\
+\addlinespace[3pt]
+\textbf{Booking (Internal)} & \code{GET /\allowbreak{}internal/\allowbreak{}v1/\allowbreak{}flights/\allowbreak{}\{id\}/\allowbreak{}\{confirmed-\allowbreak{}bookings,\allowbreak{}affected-\allowbreak{}passengers,\allowbreak{}used-\allowbreak{}tickets\}}, \code{/\allowbreak{}internal/\allowbreak{}v1/\allowbreak{}bookings/\allowbreak{}\{id\}} & Internal Secret & Phục vụ Flight, Identity và Loyalty \\
+\addlinespace[3pt]
+\textbf{Payment} & \code{POST /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}payments}, \code{/\allowbreak{}create-\allowbreak{}url}, \code{GET /\allowbreak{}payments/\allowbreak{}\{id\}}, \code{GET /\allowbreak{}bookings/\allowbreak{}\{id\}/\allowbreak{}payment}, \code{POST /\allowbreak{}\{id\}/\allowbreak{}cancel}, \code{/\allowbreak{}\{id\}/\allowbreak{}refund} & Bearer / \code{ADMIN} & Bắt buộc \code{Idempotency-\allowbreak{}Key} (16--100 ký tự) khi tạo mới \\
+\addlinespace[3pt]
+\textbf{Payment} & \code{POST /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}payments/\allowbreak{}momo-\allowbreak{}ipn}, \code{/\allowbreak{}stripe-\allowbreak{}webhook}, \code{/\allowbreak{}providers/\allowbreak{}\{provider\}/\allowbreak{}callback} & Provider HMAC & Xác thực \code{Stripe-\allowbreak{}Signature} hoặc MoMo HMAC + tolerance \code{300s} \\
+\addlinespace[3pt]
+\textbf{Payment (Admin/\allowbreak{}Internal)} & \code{GET /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}admin/\allowbreak{}payments/\allowbreak{}summary}, \code{POST /\allowbreak{}admin/\allowbreak{}payments/\allowbreak{}reconcile}, \code{GET /\allowbreak{}internal/\allowbreak{}payments/\allowbreak{}verify-\allowbreak{}reference/\allowbreak{}\{ref\}} & \code{ADMIN} / Internal Secret & Đối soát \& thống kê dòng tiền \\
+\addlinespace[3pt]
+\textbf{Loyalty} & \code{GET /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}loyalty/\allowbreak{}me}, \code{/\allowbreak{}me/\allowbreak{}history}, \code{GET /\allowbreak{}users/\allowbreak{}\{id\}}, \code{POST /\allowbreak{}users/\allowbreak{}\{id\}/\allowbreak{}adjustments} & Bearer / \code{ADMIN} & Lịch sử append-only trên MongoDB \\
+\addlinespace[3pt]
+\textbf{Loyalty} & \code{GET /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}vouchers}, \code{/\allowbreak{}me}, \code{/\allowbreak{}\{id\}}, \code{POST /\allowbreak{}validate}, \code{/\allowbreak{}\{id\}/\allowbreak{}redeem}, \code{POST|\allowbreak{}PATCH|\allowbreak{}DELETE} quản trị, \code{POST /\allowbreak{}apply}, \code{/\allowbreak{}\{id\}/\allowbreak{}restore}, \code{GET /\allowbreak{}internal/\allowbreak{}members/\allowbreak{}by-\allowbreak{}tiers} & Bearer / \code{ADMIN} / Internal & \code{/\allowbreak{}apply} và \code{/\allowbreak{}restore} chỉ nhận Internal Secret \\
+\addlinespace[3pt]
+\textbf{Loyalty} & \code{GET|\allowbreak{}POST|\allowbreak{}PATCH|\allowbreak{}DELETE /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}tier-\allowbreak{}rules} + \code{PATCH /\allowbreak{}\{id\}/\allowbreak{}status} & Public (\code{GET}) / \code{ADMIN} & Cấu hình động ngưỡng \code{SILVER}, \code{GOLD}, \code{DIAMOND} \\
+\addlinespace[3pt]
+\textbf{Analytics} & \code{GET /\allowbreak{}api/\allowbreak{}v1/\allowbreak{}reports/\allowbreak{}\{dashboard,\allowbreak{}revenue,\allowbreak{}load-\allowbreak{}factor,\allowbreak{}snapshots\}}, \code{POST /\allowbreak{}snapshots/\allowbreak{}rebuild} & \code{ADMIN} & Đọc từ \code{reporting\_\allowbreak{}mongo}; giới hạn tối đa 90 ngày UTC \\
+\end{longtable}
+\endgroup
+
+
+\chapter{Danh mục Bảng PostgreSQL, Collection MongoDB và Khóa Redis}
+
+Bảng B.1 liệt kê các bảng PostgreSQL và quan hệ sở hữu theo từng database vật lý.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{L{2.6cm} L{5.2cm} L{6.6cm}}
+\caption{Danh mục bảng PostgreSQL và quan hệ sở hữu} \label{tbl:B-1} \\
+\toprule
+\textbf{Database PostgreSQL} & \textbf{Danh sách bảng} & \textbf{Khóa ngoại nội bộ / Ràng buộc nổi bật} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{c}{\tablename\ \thetable\ \textit{(tiếp theo)}} \\
+\toprule
+\textbf{Database PostgreSQL} & \textbf{Danh sách bảng} & \textbf{Khóa ngoại nội bộ / Ràng buộc nổi bật} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\code{identity\_\allowbreak{}db} & \code{users} & Unique active \code{email}, \code{google\_\allowbreak{}id}; enum \code{user\_\allowbreak{}role}, \code{user\_\allowbreak{}status}; \code{identity\_\allowbreak{}document\_\allowbreak{}encrypted} \\
+\addlinespace[3pt]
+\code{flight\_\allowbreak{}db} & \code{airports}, \code{airlines}, \code{planes}, \code{flights}, \code{flight\_\allowbreak{}outbox\_\allowbreak{}events}, \code{flight\_\allowbreak{}inbox\_\allowbreak{}events} & \code{planes.\allowbreak{}airline\_\allowbreak{}id -> airlines}, \code{flights -> airlines/\allowbreak{}planes/\allowbreak{}airports}; \code{CHECK (arrival\_\allowbreak{}time > departure\_\allowbreak{}time)} \\
+\addlinespace[3pt]
+\code{booking\_\allowbreak{}db} & \code{seats}, \code{bookings}, \code{tickets}, \code{booking\_\allowbreak{}outbox\_\allowbreak{}messages}, \code{booking\_\allowbreak{}inbox\_\allowbreak{}messages} & \code{tickets -> bookings/\allowbreak{}seats}; partial unique \code{uq\_\allowbreak{}tickets\_\allowbreak{}seat\_\allowbreak{}active} (\code{status <> 'VOIDED'}); \code{seats.\allowbreak{}version} \\
+\addlinespace[3pt]
+\code{payment\_\allowbreak{}db} & \code{payments}, \code{payment\_\allowbreak{}transactions}, \code{refunds}, \code{outbox\_\allowbreak{}events} & \code{payment\_\allowbreak{}transactions.\allowbreak{}payment\_\allowbreak{}id -> payments}; \code{refunds.\allowbreak{}payment\_\allowbreak{}id -> payments} (1-1 unique) \\
+\addlinespace[3pt]
+\code{loyalty\_\allowbreak{}db} & \code{loyalty\_\allowbreak{}members}, \code{tier\_\allowbreak{}rules}, \code{vouchers}, \code{vouchers\_\allowbreak{}members}, \code{loyalty\_\allowbreak{}command\_\allowbreak{}receipts} & \code{vouchers\_\allowbreak{}members.\allowbreak{}voucher\_\allowbreak{}id -> vouchers}; \code{CHECK (points\_\allowbreak{}balance >= 0)} \\
+\end{longtable}
+\endgroup
+
+Bảng B.2 tổng hợp các collection MongoDB và quy ước khóa Redis đang hoạt động thực tế.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{L{1.8cm} L{2.5cm} L{5.3cm} L{4.6cm}}
+\caption{Danh mục Collection MongoDB và khóa Redis} \label{tbl:B-2} \\
+\toprule
+\textbf{Nền tảng} & \textbf{Database / Tiền tố} & \textbf{Collection / Khóa} & \textbf{Mục đích và Chính sách tồn tại} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{c}{\tablename\ \thetable\ \textit{(tiếp theo)}} \\
+\toprule
+\textbf{Nền tảng} & \textbf{Database / Tiền tố} & \textbf{Collection / Khóa} & \textbf{Mục đích và Chính sách tồn tại} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{MongoDB} & \code{identity\_\allowbreak{}mongo} & \code{notification\_\allowbreak{}logs}, \code{notification\_\allowbreak{}campaigns}, \code{activity\_\allowbreak{}logs} & Nhật ký gửi thông báo (unique \code{event\_\allowbreak{}id+channel}), chiến dịch, lịch sử thao tác \\
+\addlinespace[3pt]
+\textbf{MongoDB} & \code{booking\_\allowbreak{}mongo} & \code{saga\_\allowbreak{}instance\_\allowbreak{}states} & Lưu trạng thái phục hồi Saga Orchestrator (\code{\_\allowbreak{}id = saga\allowbreak{}Id}, \code{@Version}) \\
+\addlinespace[3pt]
+\textbf{MongoDB} & \code{loyalty\_\allowbreak{}mongo} & \code{loyalty\_\allowbreak{}transaction\_\allowbreak{}history}, \code{processed\_\allowbreak{}commands}, \code{voucher\_\allowbreak{}audit\_\allowbreak{}trail}, \code{loyalty\_\allowbreak{}flight\_\allowbreak{}events} & Sổ cái điểm bất biến, idempotency Saga voucher, trạng thái \code{Flight\allowbreak{}Completed} \\
+\addlinespace[3pt]
+\textbf{MongoDB} & \code{reporting\_\allowbreak{}mongo} & \code{daily\_\allowbreak{}revenue}, \code{flight\_\allowbreak{}occupancy}, \code{flight\_\allowbreak{}dimensions}, \code{route\_\allowbreak{}popularity}, \code{processed\_\allowbreak{}events}, \code{report\_\allowbreak{}snapshots} & Read Model CQRS phục vụ báo cáo tổng hợp và rebuild \\
+\addlinespace[3pt]
+\textbf{Redis} & \code{token:\allowbreak{}*}, \code{payment:\allowbreak{}otp:\allowbreak{}*} & \code{token:\allowbreak{}refresh:\allowbreak{}\{user\}:\allowbreak{}\{id\}}, \code{token:\allowbreak{}blacklist:\allowbreak{}\{jti\}}, \code{token:\allowbreak{}oauth:\allowbreak{}google:\allowbreak{}\{state\}}, \code{payment:\allowbreak{}otp:\allowbreak{}\{id\}} & Quản lý phiên JWT RS256, PKCE state (\code{600s}), OTP hash (\code{<=300s}) \\
+\addlinespace[3pt]
+\textbf{Redis} & \code{flight:\allowbreak{}search:\allowbreak{}*} & \code{flight:\allowbreak{}search:\allowbreak{}\{ORIGIN\}:\allowbreak{}\{DEST\}:\allowbreak{}\{DATE\}} & Cache-Aside danh mục chuyến bay (\code{90s}) \\
+\addlinespace[3pt]
+\textbf{Redis} & \code{lock:\allowbreak{}seat:\allowbreak{}*}, \code{lock:\allowbreak{}owner:\allowbreak{}*} & \code{lock:\allowbreak{}seat:\allowbreak{}\{flight\allowbreak{}Id\}:\allowbreak{}\{seat\allowbreak{}Number\}}, \code{lock:\allowbreak{}owner:\allowbreak{}\{lock\allowbreak{}Id\}} & Khóa ghế phân tán Lua nguyên tử (\code{300s}) \\
+\addlinespace[3pt]
+\textbf{Redis} & \code{idempotency:\allowbreak{}payment:\allowbreak{}*} & \code{idempotency:\allowbreak{}payment:\allowbreak{}\{key\}}, \code{idempotency:\allowbreak{}payment:\allowbreak{}payment:\allowbreak{}saga:\allowbreak{}\{id\}} & Chống lặp thanh toán (\code{86400s}) \\
+\end{longtable}
+\endgroup
+
+
+\chapter{Hướng dẫn Cài đặt và Vận hành}
+
+Các bước khởi chạy toàn bộ hệ thống AERO\_SOA ở môi trường cục bộ sử dụng Docker Compose (yêu cầu Docker Compose v2.20.3+ và BuildKit bật sẵn):
+
+\begin{codebox}[Mã nguồn (POWERSHELL)]
+\begin{Verbatim}[fontsize=\small]
+# 1. Tạo tệp biến môi trường từ mẫu
+Copy-Item .env.example .env
+
+# 2. Khởi chạy toàn bộ 16+ container (backend, frontend, gateway, DBs,
+# broker, observability)
+docker compose up -d --build --wait
+
+# 3. Kiểm tra trạng thái sức khỏe gateway và danh sách container
+docker compose --profile full ps
+Invoke-RestMethod http://localhost/health
+Invoke-RestMethod http://localhost/ready
+\end{Verbatim}
+\end{codebox}
+
+Khi máy host đã có dịch vụ PostgreSQL (\code{5432}) hoặc MongoDB (\code{27017}), có thể đổi \code{POSTGRES\_\allowbreak{}PUBLISHED\_\allowbreak{}PORT=\allowbreak{}5433} và \code{MONGO\_\allowbreak{}PUBLISHED\_\allowbreak{}PORT=\allowbreak{}27018} trong \code{.\allowbreak{}env}. Để mở đường dẫn HTTPS công khai phục vụ kiểm thử Webhook/\allowbreak{}OAuth qua \code{ngrok}, chạy \code{docker compose -\allowbreak{}-\allowbreak{}profile full -\allowbreak{}-\allowbreak{}profile tunnel up -\allowbreak{}d ngrok} và cập nhật \code{AERO\_\allowbreak{}PUBLIC\_\allowbreak{}ORIGIN}, \code{MOMO\_\allowbreak{}IPN\_\allowbreak{}URL}, \code{GOOGLE\_\allowbreak{}REDIRECT\_\allowbreak{}URI}.
+
+
+\chapter{Tóm tắt 168 Kịch bản Kiểm thử Postman Matrix}
+
+Toàn bộ danh sách 168 kịch bản kiểm thử API được định nghĩa trong \code{test-\allowbreak{}new/\allowbreak{}TEST\_\allowbreak{}MATRIX.\allowbreak{}md} và xác thực cấu trúc hợp lệ qua \code{node test-\allowbreak{}new/\allowbreak{}scripts/\allowbreak{}validate-\allowbreak{}postman.\allowbreak{}js}, phân bổ theo 3 tầng như Bảng D.1.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{L{2.9cm} L{4.1cm} C{1.6cm} L{5.6cm}}
+\caption{Tóm tắt phân bổ 168 kịch bản kiểm thử trong \code{test-\allowbreak{}new/\allowbreak{}TEST\_\allowbreak{}MATRIX.\allowbreak{}md}} \label{tbl:D-1} \\
+\toprule
+\textbf{Tầng kiểm thử} & \textbf{Collection Postman} & \textbf{Số kịch bản} & \textbf{Phạm vi kiểm chứng chính} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{c}{\tablename\ \thetable\ \textit{(tiếp theo)}} \\
+\toprule
+\textbf{Tầng kiểm thử} & \textbf{Collection Postman} & \textbf{Số kịch bản} & \textbf{Phạm vi kiểm chứng chính} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{Tầng 1 --- Isolated Service} & \code{01\_\allowbreak{}Identity\_\allowbreak{}Auth\_\allowbreak{}Notification} (\#1--33) & 33 & Health/\allowbreak{}ready, đăng ký/\allowbreak{}đăng nhập, OAuth error, refresh/\allowbreak{}logout, hồ sơ, RBAC users, campaigns \\
+\addlinespace[3pt]
+\textbf{Tầng 1 --- Isolated Service} & \code{02\_\allowbreak{}Flight\_\allowbreak{}Catalog} (\#34--71) & 38 & Tìm kiếm chuyến bay, availability, CRUD \& status Sân bay, Hãng bay, Máy bay, Chuyến bay \\
+\addlinespace[3pt]
+\textbf{Tầng 1 --- Isolated Service} & \code{03\_\allowbreak{}Booking\_\allowbreak{}Seat\_\allowbreak{}Ticket} (\#72--89) & 18 & Seat map, khóa/\allowbreak{}nhả ghế, xung đột \code{409}, tạo/\allowbreak{}hủy booking, tra cứu ticket theo PNR \\
+\addlinespace[3pt]
+\textbf{Tầng 1 --- Isolated Service} & \code{04\_\allowbreak{}Payment} (\#90--105) & 16 & Tạo Stripe payment, replay \& xung đột \code{Idempotency-\allowbreak{}Key}, hủy payment, refund RBAC, MoMo IPN \\
+\addlinespace[3pt]
+\textbf{Tầng 1 --- Isolated Service} & \code{05\_\allowbreak{}Loyalty\_\allowbreak{}Voucher\_\allowbreak{}Tier} (\#106--129) & 24 & Số dư/\allowbreak{}lịch sử điểm, chặn điểm âm \code{422}, validate/\allowbreak{}redeem/\allowbreak{}CRUD/\allowbreak{}bulk voucher, tier rules \\
+\addlinespace[3pt]
+\textbf{Tầng 1 --- Isolated Service} & \code{06\_\allowbreak{}Analytics\_\allowbreak{}Reporting} (\#130--138) & 9 & Dashboard preset, doanh thu theo hãng, Load Factor, snapshots, rebuild \code{202}, RBAC \code{403}/\allowbreak{}\code{401} \\
+\addlinespace[3pt]
+\textbf{Tầng 2 --- Contract \& Schema} & \code{01\_\allowbreak{}Contract\_\allowbreak{}Schema\_\allowbreak{}Validation} (\#139--153) & 15 & Kiểm tra cấu trúc JSON schema \& Response Envelope xuyên suốt 6 dịch vụ \\
+\addlinespace[3pt]
+\textbf{Tầng 3 --- Cross-Service Saga} & \code{01\_\allowbreak{}Saga\_\allowbreak{}Cross\_\allowbreak{}Service\_\allowbreak{}Flows} (\#154--168) & 15 & Full Happy Path (khóa ghế -> booking -> payment -> \code{Ticket\allowbreak{}Issued}) và Compensation (payment fail -> nhả ghế) \\
+\addlinespace[3pt]
+\textbf{Tổng cộng} & \textbf{8 Collections} & \textbf{168} & \textbf{Kiểm tra cấu trúc: PASS; Thực thi live qua Newman: 176 requests (713/\allowbreak{}738 assertions PASS)} \\
+\end{longtable}
+\endgroup

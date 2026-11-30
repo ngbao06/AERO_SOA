@@ -44,11 +44,10 @@ export const toLoginResponse = ({
 }) => {
   return {
     accessToken,
-    tokenType: 'Bearer',
-    expiresIn,
     refreshToken,
+    expiresIn,
     refreshExpiresIn,
-    userProfile: {
+    user: {
       id: user.id || user.userId,
       email: user.email,
       fullName: user.full_name || user.fullName,
@@ -64,16 +63,11 @@ export const toLoginResponse = ({
  * @param {Object} params
  */
 export const toTokenRefreshResponse = ({
-  accessToken,
-  refreshToken,
   expiresIn = 900,
   refreshExpiresIn = 604800
 }) => {
   return {
-    accessToken,
-    tokenType: 'Bearer',
     expiresIn,
-    refreshToken,
     refreshExpiresIn
   };
 };

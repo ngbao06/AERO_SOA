@@ -2,7 +2,6 @@ import { io } from 'socket.io-client';
 import { useToastStore } from '../stores/useToastStore';
 
 let socketInstance = null;
-let activeToken = null;
 const notificationListeners = new Set();
 
 const formatNotificationToast = (payload) => {
@@ -57,34 +56,23 @@ export const disconnectSocket = () => {
     socketInstance.disconnect();
     socketInstance = null;
   }
-  activeToken = null;
 };
 
-export const connectSocket = (token) => {
-  if (!token) {
-    disconnectSocket();
-    return null;
-  }
-
-  if (socketInstance && activeToken === token) {
+export const connectSocket = () => {
+  if (socketInstance) {
     if (!socketInstance.connected) {
       socketInstance.connect();
     }
     return socketInstance;
   }
 
-  if (socketInstance) {
-    disconnectSocket();
-  }
-
   const origin =
     import.meta.env?.VITE_SOCKET_URL ||
     (typeof window !== 'undefined' ? window.location.origin : '');
 
-  activeToken = token;
   socketInstance = io(origin, {
     path: '/socket.io/',
-    auth: { token },
+    withCredentials: true,
     transports: ['websocket', 'polling'],
   });
 

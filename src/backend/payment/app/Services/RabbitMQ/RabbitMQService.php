@@ -10,11 +10,7 @@ class RabbitMQService implements RabbitMQServiceInterface
     protected ?object $connection = null;
     protected ?object $channel = null;
 
-    /**
-     * Publish message to an exchange with a routing key.
-     * Supports dual-exchange compatibility between infrastructure (aero.events)
-     * and PROJECT_PLAN.md specification (aero.saga.events).
-     */
+    /** Publish a message to the canonical Saga event exchange. */
     public function publish(string $exchange, string $routingKey, array $message): bool
     {
         $payloadJson = json_encode($message, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -98,10 +94,7 @@ class RabbitMQService implements RabbitMQServiceInterface
         return false;
     }
 
-    /**
-     * Consume messages from a queue with a callback.
-     * Binds queue to both aero.commands and aero.saga.commands exchanges for compatibility.
-     */
+    /** Consume messages from the canonical Saga command exchange. */
     public function consume(string $queue, callable $callback, array $options = []): int
     {
         $once = (bool) ($options['once'] ?? false);
@@ -234,7 +227,18 @@ class RabbitMQService implements RabbitMQServiceInterface
                 );
 
                 while ($streamChannel->is_consuming()) {
-                    $streamChannel->wait(null, false, (int) ($options['timeout'] ?? 3));
+                    try {
+                        $streamChannel->wait(null, false, (int) ($options['timeout'] ?? 3));
+                    } catch (\PhpAmqpLib\Exception\AMQPTimeoutException) {
+                        // An idle queue is normal for a long-running consumer. Returning here
+                        // makes the container supervisor restart the worker and leaks/bounces
+                        // consumer connections in RabbitMQ.
+                        if ($once || $limit > 0) {
+                            break;
+                        }
+
+                        continue;
+                    }
                     if ($once || ($limit > 0 && $processed >= $limit)) {
                         break;
                     }
@@ -254,34 +258,16 @@ class RabbitMQService implements RabbitMQServiceInterface
         return 0;
     }
 
-    /**
-     * Resolve event exchanges to publish to (ensuring both aero.events and aero.saga.events are supported)
-     *
-     * @return array<int, string>
-     */
+    /** @return array<int, string> */
     public function resolvePublishExchanges(string $exchange): array
     {
-        $eventsExchange = (string) config('payment.rabbitmq.events_exchange', 'aero.events');
-        $sagaEventsExchange = (string) config('payment.rabbitmq.saga_events_exchange', 'aero.saga.events');
-
-        if ($exchange === $eventsExchange || $exchange === $sagaEventsExchange) {
-            return array_values(array_unique(array_filter([$exchange, $eventsExchange, $sagaEventsExchange])));
-        }
-
-        return [$exchange];
+        return [(string) config('payment.rabbitmq.events_exchange', 'aero.saga.events')];
     }
 
-    /**
-     * Resolve command exchanges to bind payment.commands.queue to (aero.commands and aero.saga.commands)
-     *
-     * @return array<int, string>
-     */
+    /** @return array<int, string> */
     public function resolveCommandExchanges(): array
     {
-        $commandsExchange = (string) config('payment.rabbitmq.commands_exchange', 'aero.commands');
-        $sagaCommandsExchange = (string) config('payment.rabbitmq.saga_commands_exchange', 'aero.saga.commands');
-
-        return array_values(array_unique(array_filter([$commandsExchange, $sagaCommandsExchange])));
+        return [(string) config('payment.rabbitmq.commands_exchange', 'aero.saga.commands')];
     }
 
     /**

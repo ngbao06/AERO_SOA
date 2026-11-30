@@ -8,6 +8,8 @@ springdoc:
     path: /v3/api-docs
 
 booking:
+  internal:
+    secret: ${INTERNAL_SERVICE_SECRET:local-internal-service-secret}
   seat-lock:
     ttl-seconds: ${BOOKING_SEAT_LOCK_TTL_SECONDS:300}
   payment:
@@ -19,7 +21,7 @@ booking:
   identity:
     encryption-key: ${BOOKING_IDENTITY_ENCRYPTION_KEY:local-booking-identity-encryption-key-change-in-production}
   saga:
-    # Required: BANK_TRANSFER, VNPAY or MOMO. Snapshotted when each Saga starts.
+    # Required: MOMO or STRIPE. Snapshotted when each Saga starts.
     payment-method: ${BOOKING_SAGA_PAYMENT_METHOD}
     outbox-poll-ms: ${BOOKING_SAGA_OUTBOX_POLL_MS:1000}
     expiry:
@@ -98,7 +100,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
 
 # gRPC client — Flight Catalog Service (Go, port 50051)
 grpc:
@@ -106,6 +108,7 @@ grpc:
     flight-catalog:
       host: ${FLIGHT_GRPC_HOST:localhost}
       port: ${FLIGHT_GRPC_PORT:50051}
+      internal-secret: ${INTERNAL_SERVICE_SECRET:local-internal-service-secret}
 
 # Resilience4j Circuit Breaker — protect gRPC call to flight-catalog
 resilience4j:

@@ -3,6 +3,7 @@ import { ApiResponse } from '../dto/response/api.response.js';
 import {
   toNotificationDetailResponse,
   toNotificationListResponse,
+  toCampaignListResponse,
   toCreateCampaignResponse,
   toSendCampaignResponse
 } from '../dto/response/notification.response.js';
@@ -50,6 +51,19 @@ export class NotificationController {
         statusCode: 200,
         message: 'Notification retrieved successfully',
         data: toNotificationDetailResponse(log, isAdmin)
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  listCampaigns = async (req, res, next) => {
+    try {
+      const result = await this.notificationService.listCampaigns(req.query);
+      return ApiResponse.success(res, {
+        statusCode: 200,
+        message: 'Notification campaigns retrieved successfully',
+        data: toCampaignListResponse(result)
       });
     } catch (error) {
       next(error);

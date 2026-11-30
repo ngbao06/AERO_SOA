@@ -1,0 +1,13 @@
+apiVersion: 1
+
+providers:
+  - name: 'AERO_SOA Dashboards'
+    orgId: 1
+    folder: 'AERO_SOA'
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards
+      foldersFromFilesStructure: false

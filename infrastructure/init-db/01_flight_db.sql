@@ -8,6 +8,7 @@ CREATE TYPE flight_status AS ENUM (
     'DELAYED',
     'BOARDING',
     'DEPARTED',
+    'COMPLETED',
     'CANCELLED'
 );
 CREATE TABLE airports (
@@ -91,11 +92,16 @@ CREATE TABLE flight_outbox_events (
     payload JSONB NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     retry_count INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    claim_token UUID,
+    claimed_by VARCHAR(100),
+    lease_expires_at TIMESTAMPTZ,
     last_error TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     published_at TIMESTAMPTZ
 );
-CREATE INDEX idx_flight_outbox_status_created ON flight_outbox_events (status, created_at);
+CREATE INDEX idx_flight_outbox_status_created ON flight_outbox_events (status, next_attempt_at, created_at);
+CREATE INDEX idx_flight_outbox_lease ON flight_outbox_events (status, lease_expires_at);
 
 CREATE TABLE flight_inbox_events (
     message_id UUID PRIMARY KEY,

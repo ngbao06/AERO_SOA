@@ -1,18 +1,5 @@
 .search-widget-container {
-  width: min(1180px, calc(100% - 32px));
-  margin: 0 auto;
-}
-
-.search-widget-card {
-  padding: 20px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-float);
-}
-
-.search-widget-container {
-  width: min(1180px, calc(100% - 32px));
+  width: min(880px, calc(100% - 32px));
   margin: 0 auto;
 }
 
@@ -30,18 +17,18 @@
   gap: 12px;
 }
 
-/* Hàng 1: Điểm đi, Điểm đến, Ngày khởi hành */
+/* Hàng 1: Điểm đi, Điểm đến */
 .search-row-primary {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) 40px minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr);
   gap: 12px;
   align-items: end;
 }
 
-/* Hàng 2: Hành khách, Hạng ghế, Nút Tìm chuyến bay */
+/* Hàng 2: Ngày khởi hành, Hành khách, Nút Tìm chuyến bay */
 .search-row-secondary {
   display: grid;
-  grid-template-columns: 1fr 1fr minmax(200px, 240px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(190px, 230px);
   gap: 12px;
   align-items: end;
 }
@@ -75,7 +62,9 @@
   background: var(--bg-surface);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 
 .search-field:hover,
@@ -95,6 +84,18 @@
   flex: 1;
   flex-direction: column;
   gap: 3px;
+}
+
+.airport-label-desktop {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.airport-label-mobile {
+  display: none;
+  min-width: 0;
 }
 
 .field-content strong,
@@ -171,16 +172,10 @@
 
 /* Popover alignments */
 .passenger-popover-anchor .passenger-popover-card,
-.cabin-popover-anchor .cabin-class-popover {
+.date-popover-anchor .date-picker-popover {
   left: 0;
   right: auto;
   transform-origin: top left;
-}
-
-.date-popover-anchor .date-picker-popover {
-  right: 0;
-  left: auto;
-  transform-origin: top right;
 }
 
 /* Thông báo lỗi validation */
@@ -215,17 +210,16 @@
 
 /* Tablet Responsive */
 @media (max-width: 960px) {
-  .search-row-primary {
-    grid-template-columns: 1fr 40px 1fr;
-  }
-  .search-row-primary .date-popover-anchor {
-    grid-column: 1 / -1;
-  }
   .search-row-secondary {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(165px, 200px);
   }
-  .search-row-secondary .search-submit-group {
-    grid-column: 1 / -1;
+  .btn-search-cta {
+    padding: 0 18px;
+  }
+  .airport-to-group .airport-dropdown-menu {
+    right: 0;
+    left: auto;
+    transform-origin: top right;
   }
 }
 
@@ -239,27 +233,61 @@
     border-radius: var(--radius-lg);
   }
   .search-row-primary {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr);
+    gap: 8px;
+    align-items: end;
   }
   .btn-swap-airports {
-    align-self: center;
-    margin: -4px 0;
-    transform: rotate(90deg);
+    width: 34px;
+    height: 34px;
+    margin-bottom: 11px;
+    transform: none;
   }
-  .search-row-secondary {
+  .airport-label-desktop {
+    display: none;
+  }
+  .airport-label-mobile {
     display: flex;
     flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
+  }
+  .airport-label-mobile strong {
+    font-size: 1.05rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: var(--navy);
+  }
+  .search-row-secondary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    align-items: end;
+  }
+  .search-row-secondary .search-submit-group {
+    grid-column: 1 / -1;
+  }
+  .passenger-popover-anchor .passenger-popover-card {
+    right: 0;
+    left: auto;
+    transform-origin: top right;
   }
   .search-field {
     min-height: 56px;
+    padding: 8px 10px;
+    gap: 7px;
+  }
+  .search-field-icon {
+    width: 17px;
+    height: 17px;
+  }
+  .field-content strong {
+    font-size: 0.84rem;
+  }
+  .field-content small {
+    font-size: 0.7rem;
   }
   .btn-search-cta {
-    min-height: 54px;
+    min-height: 52px;
   }
   .search-quick-bar {
     display: none;

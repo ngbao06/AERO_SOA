@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
@@ -157,7 +157,7 @@
       <rect x="620" y="292" width="600" height="104" rx="4" fill="rgba(28, 36, 48, 0.02)" stroke="rgba(28, 36, 48, 0.24)" stroke-width="1.2"/>
       <rect x="620" y="292" width="46" height="18" rx="2" fill="#f7f9fa" stroke="rgba(28, 36, 48, 0.24)" stroke-width="1"/>
       <text x="643" y="304" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" font-weight="600" letter-spacing="0.12em" fill="#52606d">OPT</text>
-      <text x="678" y="305" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#334e68">[if points_balance &gt;= TierRule.min_points (SILVER / GOLD / PLATINUM)]</text>
+      <text x="678" y="305" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#334e68">[if points_balance &gt;= TierRule.min_points (SILVER / GOLD / DIAMOND)]</text>
 
       <!-- ========================================================= -->
       <!-- ACTIVATION BARS -->
@@ -279,7 +279,7 @@
   <div class="footer-notes">
     <div class="note-card">
       <h3>1. Công thức Tích điểm</h3>
-      <p>Trong <code>LoyaltyService.record_flight</code>, điểm thưởng = <code>floor(amount_paid / 1000) * TierRule.points_multiplier</code> (STANDARD 1.0x, SILVER 1.2x, GOLD 1.5x, PLATINUM 2.0x).</p>
+      <p>Trong <code>LoyaltyService.record_flight</code>, điểm thưởng = <code>floor(amount_paid / 1000) * TierRule.points_multiplier</code> (STANDARD 1.0x, SILVER 1.2x, GOLD 1.5x, DIAMOND 2.0x).</p>
     </div>
     <div class="note-card">
       <h3>2. Idempotent Consumer</h3>

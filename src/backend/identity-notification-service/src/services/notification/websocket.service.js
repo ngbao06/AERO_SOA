@@ -7,6 +7,7 @@ import { userRepository } from '../../repositories/user.repository.js';
 import { notificationLogRepository } from '../../repositories/notificationLog.repository.js';
 import { validateTicketIssuedEvent } from '../../contracts/ticketIssued.contract.js';
 import { NonRetryableNotificationError } from '../../events/notification.errors.js';
+import { ACCESS_COOKIE, parseCookies } from '../../security/auth-session.js';
 
 const socketAuthError = (code = 'AUTHENTICATION_REQUIRED') => {
   const error = new Error('Socket authentication failed');
@@ -29,7 +30,7 @@ export class WebSocketService {
   }
 
   async authenticate(socket) {
-    const token = socket.handshake?.auth?.token;
+    const token = parseCookies(socket.handshake?.headers?.cookie)[ACCESS_COOKIE];
     if (typeof token !== 'string' || token.length === 0) {
       throw socketAuthError();
     }

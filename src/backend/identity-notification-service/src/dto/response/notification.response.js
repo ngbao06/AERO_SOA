@@ -91,14 +91,46 @@ export const toNotificationListResponse = ({
   limit = 20
 }) => {
   const pageSize = Number(limit);
+  const totalItems = Number(total);
   return {
-    notifications: notifications.map(toNotificationLogResponse),
-    pagination: {
-      page: Number(page),
-      limit: pageSize,
-      total: Number(total),
-      totalPages: Math.ceil(total / pageSize) || 1
-    }
+    items: notifications.map(toNotificationLogResponse),
+    page: Number(page),
+    pageSize,
+    totalItems,
+    totalPages: totalItems > 0 ? Math.ceil(totalItems / pageSize) : 0
+  };
+};
+
+export const toCampaignResponse = (campaign) => {
+  if (!campaign) return null;
+  return {
+    campaignId: campaign.campaignId || campaign.campaign_id,
+    template: campaign.template,
+    channels: campaign.channels || ['EMAIL'],
+    audience: campaign.audience || {},
+    title: campaign.title || null,
+    data: campaign.data || null,
+    status: campaign.status,
+    scheduledAt: campaign.scheduledAt || campaign.scheduled_at,
+    delivery: campaign.delivery || null,
+    createdAt: campaign.createdAt || campaign.created_at || null
+  };
+};
+
+export const toCampaignListResponse = ({
+  campaigns = [],
+  total = 0,
+  page = 1,
+  limit = 20
+}) => {
+  const pageSize = Number(limit);
+  const totalItems = Number(total);
+  return {
+    items: campaigns.map(toCampaignResponse),
+    page: Number(page),
+    pageSize,
+    totalItems,
+    totalPages: totalItems > 0 ? Math.ceil(totalItems / pageSize) : 0
   };
 };
 

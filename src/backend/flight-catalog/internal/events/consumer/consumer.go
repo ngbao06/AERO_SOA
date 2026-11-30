@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -134,7 +135,7 @@ func (c *RabbitMQConsumer) consumeLoop(ctx context.Context) error {
 	})
 	if err != nil {
 		c.mu.Unlock()
-		return fmt.Errorf("dial: %w", err)
+		return fmt.Errorf("dial %s: %w", redactAMQPURL(c.amqpURL), err)
 	}
 
 	ch, err := conn.Channel()
@@ -219,7 +220,7 @@ func (c *RabbitMQConsumer) consumeLoop(ctx context.Context) error {
 		return fmt.Errorf("consume: %w", err)
 	}
 
-	log.Printf("[RabbitMQ-Consumer] Worker listening on queue %s (exchange: %s)", q.Name, c.exchange)
+	log.Printf("[RabbitMQ-Consumer] Worker listening on queue %s at %s (exchange: %s)", q.Name, redactAMQPURL(c.amqpURL), c.exchange)
 
 	for {
 		select {
@@ -380,4 +381,12 @@ func (c *RabbitMQConsumer) Close() error {
 		_ = c.conn.Close()
 	}
 	return nil
+}
+
+func redactAMQPURL(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "[redacted-amqp-url]"
+	}
+	return parsed.Redacted()
 }

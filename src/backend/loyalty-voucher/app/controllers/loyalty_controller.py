@@ -60,6 +60,17 @@ class LoyaltyController:
             request_id=request_id
         )
 
+    async def get_members_by_tiers(self, tiers: list, request_id: str):
+        user_ids = await self.service.get_user_ids_by_tiers(tiers)
+        return APIResponse.ok(
+            data={
+                "tiers": [t.value if hasattr(t, "value") else str(t) for t in tiers],
+                "userIds": [str(uid) for uid in user_ids],
+            },
+            message="Tier members retrieved successfully",
+            request_id=request_id,
+        )
+
     async def adjust_user_loyalty(self, user_id: UUID, dto: LoyaltyAdjustmentRequest, request_id: str):
         updated = await self.service.adjust_points(user_id, dto)
         data = LoyaltyAdjustmentResponse(
@@ -76,20 +87,20 @@ class LoyaltyController:
             request_id=request_id
         )
 
-    async def redeem_voucher(self, voucher_id: UUID, points_cost: int, user_id: UUID, request_id: str):
-        voucher, member = await self.service.redeem_voucher(
+    async def redeem_voucher(self, voucher_id: UUID, points_cost, user_id: UUID, request_id: str):
+        member_voucher, member, points_spent = await self.service.redeem_voucher(
             user_id=user_id,
             voucher_id=voucher_id,
             points_cost=points_cost
         )
         data = RedeemVoucherResponse(
-            voucher_id=voucher.id,
-            code=voucher.code,
-            points_spent=points_cost,
+            voucher_id=member_voucher.id,
+            code=member_voucher.code,
+            points_spent=points_spent,
             remaining_points=member.points_balance,
-            status=voucher.status.value,
-            expires_at=voucher.expires_at,
-            ledger_reference=voucher.id
+            status=member_voucher.status.value,
+            expires_at=member_voucher.expires_at,
+            ledger_reference=member_voucher.id
         )
         return APIResponse.ok(
             data=data,

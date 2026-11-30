@@ -4,6 +4,8 @@ import crypto from 'crypto';
 import { readFile } from 'node:fs/promises';
 import { EmailService } from '../src/services/notification/email.service.js';
 import { TicketIssuedHandler } from '../src/events/ticketIssued.consumer.js';
+import { PaymentFailedHandler, FlightEventHandler } from '../src/events/businessEvents.consumer.js';
+import { BookingInternalClient, BookingInternalClientError } from '../src/clients/booking.client.js';
 import { startNotificationConsumer, NonRetryableNotificationError } from '../src/events/userRegistered.consumer.js';
 import { validateTicketIssuedEvent } from '../src/contracts/ticketIssued.contract.js';
 import env from '../src/config/env.js';
@@ -58,6 +60,13 @@ test('TicketIssued runtime validator follows the shared v1 payload without inven
   const ticketPayload = shared.$defs.TicketIssued.allOf[1].properties.payload;
   assert.deepEqual(ticketPayload.required, ['bookingId', 'userId', 'paymentId', 'tickets']);
   assert.equal(ticketPayload.properties.tickets.items.properties.seatNumber, undefined);
+});
+
+test('TicketIssued accepts canonical UUID values persisted by legacy demo fixtures', () => {
+  const event = makeEvent('a1b2c3d4-0000-0000-0000-000000000003');
+  event.payload.tickets[0].seatId = 'e1b2c3d4-0000-0000-0000-00000000012a';
+
+  assert.deepEqual(validateTicketIssuedEvent(event), event);
 });
 
 test('e-ticket email contains contract data, QR images and exactly one PDF attachment', async () => {
@@ -235,4 +244,238 @@ test('TicketIssued SMTP failure follows 5s/30s/120s retry then FAILED/DLQ withou
   assert.equal(markedFailed, 1);
   assert.deepEqual(nacks, [[false, false]]);
   assert.equal(JSON.stringify(published).includes('compens'), false);
+});
+
+test('PaymentFailedHandler resolves user from Redis payment session, sends email idempotently, and handles broadcast safely', async () => {
+  const users = new FakeUserRepository();
+  const notifications = new FakeNotificationLogRepository();
+  const user = await users.create({
+    email: 'payfail@example.com', full_name: 'PayFail User', status: 'ACTIVE'
+  });
+  const paymentId = uuid();
+  const sentEmails = [];
+  const wsEmits = [];
+  const handler = new PaymentFailedHandler({
+    users,
+    notifications,
+    email: {
+      async sendPaymentFailedNotice(msg) {
+        sentEmails.push(msg);
+        return { messageId: 'fail-mail-1' };
+      }
+    },
+    redis: {
+      async get(key) {
+        if (key === `payment:otp:${paymentId}`) return JSON.stringify({ userId: user.id });
+        return null;
+      }
+    },
+    bookingClient: { async getBookingOwner() { return null; } },
+    websocket: {
+      io: {},
+      emitToUser(targetUserId, payload) {
+        wsEmits.push({ targetUserId, payload });
+      }
+    }
+  });
+
+  const evt = {
+    eventId: uuid(),
+    eventType: 'PaymentFailed',
+    eventVersion: 1,
+    occurredAt: new Date().toISOString(),
+    producer: 'payment-service',
+    sagaId: uuid(),
+    correlationId: uuid(),
+    causationId: uuid(),
+    payload: { paymentId, bookingId: uuid(), code: 'PAYMENT_DECLINED', reason: 'Insufficient funds' }
+  };
+
+  const first = await handler.handle(evt);
+  const replay = await handler.handle(evt);
+  assert.equal(first.delivered, true);
+  assert.equal(first.log.status, 'SENT');
+  assert.equal(replay.duplicate, true);
+  assert.equal(sentEmails.length, 1);
+  assert.equal(wsEmits.length, 1);
+  assert.equal(wsEmits[0].targetUserId, user.id);
+
+  // Domain event without userId resolves authoritatively via Booking internal client
+  const bookedUser = await users.create({
+    email: 'owner.lookup@example.com', full_name: 'Owner Lookup', status: 'ACTIVE'
+  });
+  const bookingLookupHandler = new PaymentFailedHandler({
+    users,
+    notifications,
+    email: {
+      async sendPaymentFailedNotice(msg) {
+        sentEmails.push(msg);
+        return { messageId: 'fail-mail-2' };
+      }
+    },
+    redis: { async get() { return null; } },
+    bookingClient: {
+      async getBookingOwner(bId) {
+        return bId === evt.payload.bookingId ? bookedUser.id : null;
+      }
+    },
+    websocket: { io: {}, emitToUser() {} }
+  });
+  const resolvedViaBooking = await bookingLookupHandler.handle({
+    ...evt,
+    eventId: uuid(),
+    payload: { ...evt.payload, paymentId: uuid() }
+  });
+  assert.equal(resolvedViaBooking.delivered, true);
+  assert.equal(sentEmails[sentEmails.length - 1].to, 'owner.lookup@example.com');
+
+  // Missing authoritative recipient is terminal and must enter the DLQ instead of being ACKed silently.
+  await assert.rejects(
+    handler.handle({
+      ...evt,
+      eventId: uuid(),
+      payload: { ...evt.payload, paymentId: uuid() }
+    }),
+    NonRetryableNotificationError
+  );
+});
+
+test('BookingInternalClient distinguishes not-found from retryable dependency failures', async () => {
+  const notFoundClient = new BookingInternalClient({
+    baseUrl: 'http://booking-seat-service:8082',
+    internalSecret: 'test-secret',
+    fetchImpl: async () => ({ ok: false, status: 404 })
+  });
+  assert.equal(await notFoundClient.getBookingOwner(uuid()), null);
+
+  const unavailableClient = new BookingInternalClient({
+    baseUrl: 'http://booking-seat-service:8082',
+    internalSecret: 'test-secret',
+    fetchImpl: async () => ({ ok: false, status: 503 })
+  });
+  await assert.rejects(
+    unavailableClient.getAffectedPassengers(uuid()),
+    (error) => error instanceof BookingInternalClientError && error.status === 503
+  );
+
+  const networkClient = new BookingInternalClient({
+    baseUrl: 'http://booking-seat-service:8082',
+    internalSecret: 'test-secret',
+    fetchImpl: async () => { throw new Error('connection refused'); }
+  });
+  await assert.rejects(networkClient.getBookingOwner(uuid()), BookingInternalClientError);
+});
+
+test('FlightEventHandler and notification consumer dispatch payment.failed and flight.* events', async () => {
+  const users = new FakeUserRepository();
+  const notifications = new FakeNotificationLogRepository();
+  const user = await users.create({
+    email: 'flight@example.com', full_name: 'Flight Passenger', status: 'ACTIVE'
+  });
+  const sentFlightNotices = [];
+  const broadcasts = [];
+  const flightHandler = new FlightEventHandler({
+    users,
+    notifications,
+    email: {
+      async sendFlightStatusNotice(msg) {
+        sentFlightNotices.push(msg);
+        return { messageId: 'flight-mail-1' };
+      }
+    },
+    bookingClient: { async getAffectedPassengers() { return []; } },
+    websocket: {
+      io: { emit(name, payload) { broadcasts.push({ name, payload }); } },
+      emitToUser() {}
+    }
+  });
+
+  const broadcastEvt = {
+    eventId: uuid(),
+    eventType: 'FlightStatusChanged',
+    eventVersion: 1,
+    occurredAt: new Date().toISOString(),
+    producer: 'flight-catalog-service',
+    sagaId: '00000000-0000-0000-0000-000000000000',
+    correlationId: uuid(),
+    causationId: uuid(),
+    payload: {
+      flightId: uuid(),
+      oldStatus: 'SCHEDULED',
+      newStatus: 'DELAYED',
+      reason: 'Weather delay'
+    }
+  };
+  const broadcastRes = await flightHandler.handle(broadcastEvt);
+  assert.equal(broadcastRes.broadcast, true);
+  assert.equal(broadcasts.length, 1);
+
+  const targetedEvt = {
+    ...broadcastEvt,
+    eventId: uuid(),
+    payload: { ...broadcastEvt.payload, userId: user.id }
+  };
+  const targetedRes = await flightHandler.handle(targetedEvt);
+  assert.equal(targetedRes.delivered, true);
+  assert.equal(sentFlightNotices.length, 1);
+
+  // Real Flight Catalog payload (no userId/affectedUserIds) resolves affected passengers via Booking internal contract
+  const lookedUpNotices = [];
+  const lookupFlightHandler = new FlightEventHandler({
+    users,
+    notifications,
+    email: {
+      async sendFlightStatusNotice(msg) {
+        lookedUpNotices.push(msg);
+        return { messageId: 'flight-lookup-1' };
+      }
+    },
+    bookingClient: {
+      async getAffectedPassengers(flightId) {
+        return flightId === broadcastEvt.payload.flightId ? [user.id] : [];
+      }
+    },
+    websocket: { io: {}, emitToUser() {} }
+  });
+  const lookedUpRes = await lookupFlightHandler.handle({
+    ...broadcastEvt,
+    eventId: uuid()
+  });
+  assert.equal(lookedUpRes.delivered, true);
+  assert.equal(lookedUpNotices.length, 1);
+  assert.equal(lookedUpNotices[0].to, user.email);
+
+  let consume;
+  const acks = [];
+  const dispatched = [];
+  await startNotificationConsumer({
+    channel: {
+      async prefetch() {},
+      async consume(_q, cb) { consume = cb; return { consumerTag: 'biz-worker' }; },
+      ack(m) { acks.push(m); },
+      nack() { assert.fail('Valid business events must not nack'); },
+      async cancel() {}
+    },
+    paymentFailedHandler: { async handle(e) { dispatched.push(e.eventType); }, async markFailed() {} },
+    flightEventHandler: { async handle(e) { dispatched.push(e.eventType); }, async markFailed() {} },
+    retryPublisher: async () => {}
+  });
+
+  await consume({
+    content: Buffer.from(JSON.stringify({ eventId: uuid(), eventType: 'PaymentFailed', payload: {} })),
+    fields: { routingKey: 'payment.failed' },
+    properties: { headers: {} }
+  });
+  await consume({
+    content: Buffer.from(JSON.stringify(broadcastEvt)),
+    fields: { routingKey: 'flight.status.changed' },
+    properties: { headers: {} }
+  });
+  await consume({
+    content: Buffer.from(JSON.stringify({ ...broadcastEvt, eventType: 'FlightDeparted' })),
+    fields: { routingKey: 'flight.departed' },
+    properties: { headers: {} }
+  });
+  assert.deepEqual(dispatched, ['PaymentFailed', 'FlightStatusChanged', 'FlightDeparted']);
+  assert.equal(acks.length, 3);
 });

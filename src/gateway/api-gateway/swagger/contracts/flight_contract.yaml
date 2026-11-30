@@ -15,6 +15,8 @@ servers:
 tags:
   - name: Public Flights
     description: Public flight search, flight details, and seat availability
+  - name: Public Airports
+    description: Public airport discovery for flight search and booking
   - name: Admin Flights
     description: Administrative flight scheduling, updates, operational status transitions, and soft delete
   - name: Admin Airports
@@ -154,7 +156,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+            enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, COMPLETED, CANCELLED]
         - name: from
           in: query
           schema:
@@ -407,7 +409,8 @@ paths:
       summary: Transition flight operational status (ADMIN only)
       description: >
         Allowed transitions: SCHEDULED -> DELAYED/BOARDING/CANCELLED,
-        DELAYED -> BOARDING/CANCELLED, BOARDING -> DEPARTED/CANCELLED.
+        DELAYED -> BOARDING/CANCELLED, BOARDING -> DEPARTED/CANCELLED,
+        DEPARTED -> COMPLETED.
       security:
         - bearerAuth: []
       parameters:
@@ -463,10 +466,11 @@ paths:
 
   /airports:
     get:
-      tags: [Admin Airports]
+      tags: [Public Airports]
       operationId: listAirports
-      summary: List and filter airports with pagination (ADMIN only)
+      summary: List and filter airports with pagination
       security:
+        - {}
         - bearerAuth: []
       parameters:
         - name: page
@@ -501,6 +505,7 @@ paths:
             enum: [ACTIVE, UNDER_MAINTENANCE, INACTIVE]
         - name: includeDeleted
           in: query
+          description: Honored only for an authenticated ADMIN; otherwise treated as false.
           schema:
             type: boolean
             default: false
@@ -511,18 +516,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnvelopeAirportList'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '403':
-          description: Requires ADMIN role
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
     post:
       tags: [Admin Airports]
       operationId: createAirport
@@ -1732,7 +1725,7 @@ components:
           format: date-time
         status:
           type: string
-          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, COMPLETED, CANCELLED]
         basePriceEconomy:
           type: string
           example: '1200000.00'
@@ -1885,7 +1878,7 @@ components:
       properties:
         status:
           type: string
-          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, COMPLETED, CANCELLED]
           example: DELAYED
         reason:
           type: string
@@ -1910,7 +1903,7 @@ components:
           example: VN123
         status:
           type: string
-          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, COMPLETED, CANCELLED]
         totalSeats:
           type: integer
           example: 180
@@ -1950,7 +1943,7 @@ components:
           format: uuid
         status:
           type: string
-          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, COMPLETED, CANCELLED]
         departureTime:
           type: string
           format: date-time

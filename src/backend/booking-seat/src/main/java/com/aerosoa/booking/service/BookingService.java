@@ -33,6 +33,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
@@ -245,17 +247,32 @@ public class BookingService {
     }
 
     public Page<BookingResponse> list(UUID userId, BookingStatus status, int page, int pageSize) {
+        return list(userId, null, status, page, pageSize);
+    }
+
+    public Page<BookingResponse> list(UUID userId, UUID flightId, BookingStatus status, int page, int pageSize) {
         Pageable pageable = PageRequest.of(page - 1, pageSize);
         Page<Booking> bookings;
         if (userId == null) {
-            // Admin querying all bookings — no user filter
-            bookings = status == null
-                    ? bookingRepository.findByDeletedAtIsNullOrderByCreatedAtDesc(pageable)
-                    : bookingRepository.findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(status, pageable);
+            if (flightId != null && status != null) {
+                bookings = bookingRepository.findByFlightIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(flightId, status, pageable);
+            } else if (flightId != null) {
+                bookings = bookingRepository.findByFlightIdAndDeletedAtIsNullOrderByCreatedAtDesc(flightId, pageable);
+            } else if (status != null) {
+                bookings = bookingRepository.findByStatusAndDeletedAtIsNullOrderByCreatedAtDesc(status, pageable);
+            } else {
+                bookings = bookingRepository.findByDeletedAtIsNullOrderByCreatedAtDesc(pageable);
+            }
         } else {
-            bookings = status == null
-                    ? bookingRepository.findByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(userId, pageable)
-                    : bookingRepository.findByUserIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(userId, status, pageable);
+            if (flightId != null && status != null) {
+                bookings = bookingRepository.findByUserIdAndFlightIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(userId, flightId, status, pageable);
+            } else if (flightId != null) {
+                bookings = bookingRepository.findByUserIdAndFlightIdAndDeletedAtIsNullOrderByCreatedAtDesc(userId, flightId, pageable);
+            } else if (status != null) {
+                bookings = bookingRepository.findByUserIdAndStatusAndDeletedAtIsNullOrderByCreatedAtDesc(userId, status, pageable);
+            } else {
+                bookings = bookingRepository.findByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(userId, pageable);
+            }
         }
         return bookings.map(this::toResponse);
     }
@@ -281,6 +298,37 @@ public class BookingService {
         return sagaInstanceStateRepository.findById(sagaId)
                 .map(state -> state.getState() == null ? "UNKNOWN" : state.getState())
                 .orElse("UNKNOWN");
+    }
+
+    public long countConfirmedBookings(UUID flightId) {
+        return bookingRepository.countByFlightIdAndStatusAndDeletedAtIsNull(flightId, BookingStatus.CONFIRMED);
+    }
+
+    public List<UUID> getAffectedConfirmedPassengerIds(UUID flightId) {
+        return bookingRepository.findDistinctUserIdsByFlightIdAndStatus(flightId, BookingStatus.CONFIRMED);
+    }
+
+    public Booking getInternalBooking(UUID bookingId) {
+        return bookingRepository.findByIdAndDeletedAtIsNull(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+    }
+
+    public List<Map<String, Object>> getUsedTicketsForFlight(UUID flightId) {
+        return ticketRepository.findUsedTicketsByFlightId(flightId).stream()
+                .map(row -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("ticketId", row.getTicketId());
+                    item.put("bookingId", row.getBookingId());
+                    item.put("userId", row.getUserId());
+                    item.put("seatId", row.getSeatId());
+                    item.put("pnrCode", row.getPnrCode());
+                    item.put("cabinClass", row.getCabinClass() != null ? row.getCabinClass().name() : null);
+                    item.put("status", row.getStatus() != null ? row.getStatus().name() : TicketStatus.USED.name());
+                    item.put("usedAt", row.getUsedAt());
+                    item.put("bookingTotalAmount", row.getBookingTotalAmount() != null ? row.getBookingTotalAmount().toPlainString() : null);
+                    return item;
+                })
+                .toList();
     }
 
     private Booking findAccessible(UUID id, UUID userId, boolean privileged) {

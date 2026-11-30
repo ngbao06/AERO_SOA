@@ -35,18 +35,18 @@ Gateway phải xóa hoặc ghi đè các header `X-User-Id`, `X-User-Roles`, `X-
 | Loại route | Header bắt buộc | Quyền |
 | --- | --- | --- |
 | Public | Không có `Authorization` | Đăng ký, đăng nhập, tìm kiếm chuyến bay, xem catalog public |
-| Passenger | `Authorization: Bearer <access_token>` | Dữ liệu và thao tác của chính user |
-| Gate Agent | Bearer token với role `GATE_AGENT` | Quét vé, xử lý upgrade tại gate |
-| Admin | Bearer token với role `ADMIN` | Quản trị catalog, user, voucher, tier rule, reports |
-| Internal | mTLS/service credential + `X-Internal-Service` | Chỉ service được cấp quyền, không qua public Gateway |
+| Passenger | HttpOnly access cookie, hoặc `Authorization: Bearer <access_token>` cho non-browser client | Dữ liệu và thao tác của chính user |
+| Admin | Cookie/Bearer token với role `ADMIN` | Quản trị catalog, user, voucher, tier rule, reports, xác minh & nâng hạng vé |
+| Internal | mTLS/service credential + `X-Internal-Service` + `X-Internal-Secret` | Chỉ service được cấp quyền, không qua public Gateway |
 
-Access token có thời hạn 15 phút; refresh token có thời hạn 7 ngày. Gateway phải trả `401` khi token thiếu, sai chữ ký, hết hạn hoặc bị blacklist; trả `403` khi token hợp lệ nhưng không đủ role.
+Browser nhận access/refresh token qua cookie `HttpOnly`, `SameSite`; cookie phải có `Secure` ngoài localhost. Mutation dùng cookie phải gửi `X-CSRF-Token` bằng giá trị cookie `aero_csrf_token`. JWT chỉ dùng RS256, có `iss`, `aud`, `exp`; chỉ Identity giữ private key. Access token có thời hạn 15 phút, refresh token 7 ngày. JWT không được đặt trong URL, localStorage, log hoặc cookie JavaScript có thể đọc.
 
 ### 1.4 Headers và correlation
 
 | Header | Bắt buộc | Quy tắc |
 | --- | --- | --- |
 | `Authorization` | Route protected | `Bearer <JWT>` |
+| `X-CSRF-Token` | Mutation dùng cookie auth | Khớp cookie `aero_csrf_token` |
 | `Content-Type` | Request có body | `application/json` |
 | `Accept` | Khuyến nghị | `application/json` |
 | `X-Request-Id` | Gateway tự tạo nếu thiếu | UUID, dùng để trace một HTTP request |
@@ -54,6 +54,7 @@ Access token có thời hạn 15 phút; refresh token có thời hạn 7 ngày. 
 | `Idempotency-Key` | API payment | 16–100 ký tự, duy nhất trong phạm vi thao tác |
 | `If-Match` | Update có optimistic locking nếu service yêu cầu | ETag của resource hiện tại |
 | `X-Internal-Service` | Internal API | Gateway không nhận header này từ public client |
+| `X-Internal-Secret` | Internal API | So sánh constant-time; Gateway luôn xóa giá trị client gửi |
 
 Response thành công và lỗi phải trả `X-Request-Id`; service không được expose stack trace, SQL error, token hoặc thông tin cổng thanh toán.
 
@@ -287,10 +288,7 @@ Response `200`:
   "success": true,
   "message": "Login successful",
   "data": {
-    "accessToken": "JWT",
-    "tokenType": "Bearer",
     "expiresIn": 900,
-    "refreshToken": "opaque-or-JWT-refresh-token",
     "refreshExpiresIn": 604800,
     "user": {
       "id": "UUID",
@@ -317,14 +315,14 @@ Request:
 }
 ```
 
-Response `200`: dùng đúng token response ở mục 3.3. Google user mới được tạo `ACTIVE`; lỗi Google credential trả `401 AUTHENTICATION_REQUIRED`.
+Response `200` thiết lập cookie session như mục 3.3. Browser callback chỉ redirect về `CLIENT_URL` đã cấu hình với `?auth=success`; không đưa token hoặc URL do client cung cấp vào redirect.
 
 ### 3.5 Refresh, logout và profile
 
 | Method | Path | Auth | Response |
 | --- | --- | --- | --- |
-| `POST` | `/api/v1/auth/refresh` | Public | `200`, token pair mới |
-| `POST` | `/api/v1/auth/logout` | Bearer | `204`, blacklist access token và revoke refresh token |
+| `POST` | `/api/v1/auth/refresh` | Refresh cookie + CSRF | `200`, rotate cookie session |
+| `POST` | `/api/v1/auth/logout` | Access cookie + CSRF hoặc Bearer | `204`, blacklist access token, revoke refresh token và xóa cookie |
 | `GET` | `/api/v1/users/me` | Bearer | `200`, profile của JWT subject |
 | `PATCH` | `/api/v1/users/me` | Bearer | `200`, profile đã cập nhật |
 | `POST` | `/api/v1/users/me/change-password` | Bearer | `204` |
@@ -339,7 +337,7 @@ Response `200`: dùng đúng token response ở mục 3.3. Google user mới đ�
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/users` | `ADMIN` | List/filter user theo email, role, status |
 | `GET` | `/api/v1/users/{userId}` | `ADMIN` | Xem user |
-| `PATCH` | `/api/v1/users/{userId}/role` | `ADMIN` | Gán `PASSENGER`, `GATE_AGENT` hoặc `ADMIN` theo policy |
+| `PATCH` | `/api/v1/users/{userId}/role` | `ADMIN` | Gán vai trò `PASSENGER` theo policy (không cho phép tự gán `ADMIN`) |
 | `PATCH` | `/api/v1/users/{userId}/status` | `ADMIN` | Suspend/activate/inactivate |
 | `DELETE` | `/api/v1/users/{userId}` | `ADMIN` | Soft delete user |
 
@@ -770,7 +768,7 @@ Request:
 }
 ```
 
-Server đặt `status = SCHEDULED`, sinh flight ID và phát event tạo seat ở Booking Service. Kiểm tra: airport đi khác airport đến, arrival sau departure, airport/airline/plane active, giá không âm. Response `201`:
+Server đặt `status = SCHEDULED`, sinh flight ID và ghi event `FlightCreated v1` (`flightId`, `flightNumber`, `planeId`, `airlineCode`, `departureIata`, `arrivalIata`, `seats[{seatNumber,cabinClass}]`) vào outbox trong cùng transaction để Booking Service khởi tạo sơ đồ ghế idempotent và Analytics lưu chiều tuyến/hãng. Kiểm tra: airport đi khác airport đến, arrival sau departure, airport/airline/plane active, giá không âm. Response `201`:
 
 ```json
 {
@@ -819,11 +817,11 @@ Request:
 }
 ```
 
-Allowed transitions: `SCHEDULED -> DELAYED/BOARDING/CANCELLED`, `DELAYED -> BOARDING/CANCELLED`, `BOARDING -> DEPARTED/CANCELLED`. Khi chuyển `DEPARTED`, phát `FlightDeparted`; Booking khóa dữ liệu chưa sử dụng. Response `200` trả flight resource với status mới trong payload fenced cùng schema với `GET /api/v1/flights/{flightId}`; transition sai trả `409 INVALID_STATUS_TRANSITION`.
+Allowed transitions: `SCHEDULED -> DELAYED/BOARDING/CANCELLED`, `DELAYED -> BOARDING/CANCELLED`, `BOARDING -> DEPARTED/CANCELLED`, `DEPARTED -> COMPLETED`. Khi chuyển `DEPARTED`, phát `FlightDeparted`; Booking khóa dữ liệu chưa sử dụng. Khi chuyển `COMPLETED` (qua admin hoặc scheduler sau `arrivalTime`), phát `FlightStatusChanged` và `FlightCompleted` đúng một lần qua transactional outbox. Response `200` trả flight resource với status mới trong payload fenced cùng schema với `GET /api/v1/flights/{flightId}`; transition sai trả `409 INVALID_STATUS_TRANSITION`.
 
 **DELETE `/api/v1/flights/{flightId}`** — `ADMIN`
 
-Không có request body. Chỉ soft delete flight chưa `DEPARTED` và chưa có booking confirmed; response `204`. Nếu không đủ điều kiện trả `409 RESOURCE_CONFLICT`.
+Không có request body. Chỉ soft delete flight chưa `DEPARTED`/`COMPLETED` và chưa có booking confirmed; response `204`. Nếu không đủ điều kiện trả `409 RESOURCE_CONFLICT`.
 
 ## 5. Booking, Seat và Ticket API
 
@@ -941,28 +939,26 @@ Response `201`:
 | `POST` | `/api/v1/bookings/{bookingId}/cancel` | Owner/Admin | Chỉ trước `DEPARTED`; kích hoạt compensation |
 | `GET` | `/api/v1/bookings/{bookingId}/status` | Owner/Admin | Trạng thái Saga/booking đã chuẩn hóa |
 
-### 5.4 Ticket và gate upgrade
+### 5.4 Ticket operations (Read & PNR Lookup)
 
 | Method | Path | Auth | Mục đích |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/tickets` | Bearer | Ticket của passenger hiện tại |
-| `GET` | `/api/v1/tickets/{ticketId}` | Owner/Gate/Admin | Chi tiết e-ticket |
-| `GET` | `/api/v1/tickets/pnr/{pnrCode}` | `GATE_AGENT`/`ADMIN` | Tra cứu để làm thủ tục |
-| `POST` | `/api/v1/tickets/verify` | `GATE_AGENT`/`ADMIN` | Verify PNR/QR, flight và boarding cutoff |
-| `POST` | `/api/v1/tickets/{ticketId}/upgrade` | `GATE_AGENT`/`ADMIN` | Upgrade Economy -> Business |
-| `POST` | `/api/v1/tickets/{ticketId}/use` | `GATE_AGENT`/`ADMIN` | Đánh dấu ticket `USED` sau boarding |
+| `GET` | `/api/v1/tickets/{ticketId}` | Owner/`ADMIN` | Chi tiết e-ticket |
+| `GET` | `/api/v1/tickets/pnr/{pnrCode}` | Owner/`ADMIN` | Tra cứu e-ticket theo mã PNR |
 
-Upgrade request:
+Khi chuyến bay chuyển sang `COMPLETED` (sự kiện `FlightCompleted`), hệ thống tự động đánh dấu các vé `ISSUED` thuộc chuyến bay đó thành `USED` để phục vụ tích điểm Loyalty.
 
-```json
-{
-  "targetCabinClass": "BUSINESS",
-  "paymentReference": "provider-reference-or-null",
-  "reason": "LOYALTY_BENEFIT"
-}
-```
+### 5.5 Internal Booking API
 
-`paymentReference` không thay thế payment API; giá phụ phí được server tính hoặc xác minh. Không cho upgrade sau `DEPARTED`; ghế Business phải được lock atomically.
+Các endpoint sau chỉ được gọi trực tiếp trong service network, bị API Gateway chặn và bắt buộc có `X-Internal-Service` + `X-Internal-Secret`:
+
+| Method | Path | Consumer | Mục đích |
+| --- | --- | --- | --- |
+| `GET` | `/internal/v1/flights/{flightId}/confirmed-bookings` | Flight Catalog | Kiểm tra flight có booking `CONFIRMED` trước thay đổi phá hủy |
+| `GET` | `/internal/v1/flights/{flightId}/affected-passengers` | Identity & Notification | Lấy danh sách owner của booking `CONFIRMED` để gửi thông báo |
+| `GET` | `/internal/v1/flights/{flightId}/used-tickets` | Loyalty & Voucher | Lấy danh sách vé `USED` để tích điểm và `flight_miles` sau `FlightCompleted` |
+| `GET` | `/internal/v1/bookings/{bookingId}` | Payment, Identity & Notification | Lấy booking/owner authoritative theo đúng database ownership |
 
 ## 6. Payment API
 
@@ -976,11 +972,11 @@ Request:
 ```json
 {
   "bookingId": "UUID",
-  "method": "VNPAY"
+  "method": "STRIPE"
 }
 ```
 
-Không nhận `amount`. Payment Service lấy fixed price từ booking snapshot/service contract, kiểm tra booking là `PENDING_PAYMENT`, tạo transaction `PROCESSING` với TTL 300 giây.
+Phương thức hợp lệ: `MOMO`, `STRIPE`. Không nhận `amount`. Payment Service lấy fixed price từ booking snapshot/service contract, kiểm tra booking là `PENDING_PAYMENT`, tạo transaction `PROCESSING` với TTL 300 giây.
 
 Response `201`:
 
@@ -989,9 +985,9 @@ Response `201`:
   "paymentId": "UUID",
   "bookingId": "UUID",
   "amount": "1200000.00",
-  "method": "VNPAY",
+  "method": "STRIPE",
   "status": "PROCESSING",
-  "checkoutUrl": "https://provider.example/checkout",
+  "checkoutUrl": "https://checkout.stripe.com/c/pay/cs_test_example",
   "expiresAt": "ISO-8601"
 }
 ```
@@ -1006,9 +1002,15 @@ Repeated request với cùng key và cùng fingerprint trả lại kết quả g
 | `GET` | `/api/v1/bookings/{bookingId}/payment` | Owner/Admin | Payment hiện tại của booking |
 | `POST` | `/api/v1/payments/{paymentId}/cancel` | Owner/Admin/Saga internal | Hủy payment `PROCESSING` |
 | `POST` | `/api/v1/payments/{paymentId}/refund` | `ADMIN` hoặc Saga internal | Refund payment `COMPLETED` |
-| `POST` | `/api/v1/payments/providers/{provider}/callback` | Provider signature | Webhook/IPN, không dùng user JWT |
+| `POST` | `/api/v1/payments/providers/{provider}/callback` | Provider signature | Webhook/IPN (`momo`, `stripe`), không dùng user JWT |
+| `POST` | `/api/v1/payments/momo-ipn` | MoMo HMAC signature | Webhook MoMo IPN, không dùng user JWT |
+| `POST` | `/api/v1/payments/stripe-webhook` | Stripe-Signature HMAC | Webhook Stripe Checkout, không dùng user JWT |
 
 Callback phải verify chữ ký provider, deduplicate theo provider transaction ID và phát `PaymentCompleted` hoặc `PaymentFailed`. Client không được gọi callback giả lập.
+
+### 6.3 Internal Payment verification
+
+`GET /api/v1/internal/payments/verify-reference/{reference}` chỉ dành cho service network, bị API Gateway chặn và bắt buộc `X-Internal-Service` + `X-Internal-Secret`. Booking & Seat dùng response authoritative (`paymentId`, `bookingId`, `userId`, `amount`, `currency`, `status`, `method`, `providerTransactionId`) để xác minh payment nâng hạng; client public không được gọi endpoint này.
 
 Refund request:
 
@@ -1059,7 +1061,8 @@ Balance không được âm; lịch sử MongoDB append-only, không có update/
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/vouchers` | Bearer | Voucher public hoặc owner hiện tại |
 | `GET` | `/api/v1/vouchers/{voucherId}` | Owner/Admin | Chi tiết voucher |
-| `POST` | `/api/v1/vouchers/validate` | Bearer | Validate trước khi tạo booking |
+| `POST` | `/api/v1/vouchers/validate` | Bearer | Validate trước khi tạo booking (nhận optional `orderAmount` để tính `discountAmount` và `finalEstimatedAmount`) |
+| `POST` | `/api/v1/vouchers/apply` | Internal Saga | Áp dụng voucher (`X-Internal-Service` + `X-Internal-Secret`), public caller trả `403` |
 | `POST` | `/api/v1/vouchers/{voucherId}/redeem` | Bearer | Đổi điểm lấy voucher |
 | `POST` | `/api/v1/vouchers/{voucherId}/restore` | Internal Saga | Compensation, không public client |
 | `POST` | `/api/v1/vouchers` | `ADMIN` | Tạo voucher |
@@ -1098,7 +1101,8 @@ Notification chủ yếu chạy asynchronous qua RabbitMQ. Public API chỉ ph�
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/notifications` | Bearer | Lịch sử notification của user |
 | `GET` | `/api/v1/notifications/{notificationId}` | Owner/Admin | Chi tiết log gửi |
-| `POST` | `/api/v1/notifications/campaigns` | `ADMIN` | Tạo campaign cá nhân hóa |
+| `GET` | `/api/v1/notifications/campaigns` | `ADMIN` | Danh sách campaign có phân trang (`items`, `page`, `pageSize`, `totalItems`, `totalPages`) |
+| `POST` | `/api/v1/notifications/campaigns` | `ADMIN` | Tạo campaign cá nhân hóa (`channels` chỉ hỗ trợ `EMAIL`) |
 | `POST` | `/api/v1/notifications/campaigns/{campaignId}/send` | `ADMIN` | Lên lịch/gửi campaign |
 
 Event consumer nội bộ nhận `UserRegistered`, `TicketIssued`, `PaymentStarted` và các event campaign; không expose endpoint public để giả mạo domain event.
@@ -1170,6 +1174,8 @@ Các contract này chỉ dùng qua private network hoặc RabbitMQ; không publi
 
 Internal response vẫn dùng response envelope hoặc protobuf equivalent, có `X-Correlation-Id`, timeout và retry policy rõ ràng.
 
+Trong Docker network tin cậy, gRPC bắt buộc metadata `x-internal-service` và `x-internal-secret`. Khi đi qua biên mạng không tin cậy, deployment phải bật TLS; ưu tiên mTLS với certificate riêng cho từng service và không truyền shared secret qua plaintext.
+
 ### 10.2 Domain events
 
 | Event | Publisher | Consumers | Required identifiers |
@@ -1206,14 +1212,12 @@ Phần này làm rõ các endpoint trước đó được liệt kê trong bản
 
 ### 12.1 Auth và profile
 
-**POST `/api/v1/auth/refresh`** — Public
+**POST `/api/v1/auth/refresh`** — Refresh cookie + `X-CSRF-Token`
 
 Request:
 
 ```json
-{
-  "refreshToken": "opaque-or-JWT-refresh-token"
-}
+{}
 ```
 
 Response `200` dùng payload token đầy đủ:
@@ -1223,10 +1227,7 @@ Response `200` dùng payload token đầy đủ:
   "success": true,
   "message": "Token refreshed successfully",
   "data": {
-    "accessToken": "JWT",
-    "tokenType": "Bearer",
     "expiresIn": 900,
-    "refreshToken": "opaque-or-JWT-refresh-token",
     "refreshExpiresIn": 604800
   },
   "error": null,
@@ -1237,7 +1238,7 @@ Response `200` dùng payload token đầy đủ:
 
 `401 TOKEN_EXPIRED` hoặc `TOKEN_REVOKED` nếu refresh token không còn hợp lệ.
 
-**POST `/api/v1/auth/logout`** — Bearer
+**POST `/api/v1/auth/logout`** — Access cookie + CSRF hoặc Bearer
 
 Request không có body. Response `204` không có body; Gateway blacklist access token theo `jti`, Identity revoke refresh token. Token thiếu/sai trả `401`.
 
@@ -1363,12 +1364,12 @@ Request:
 
 ```json
 {
-  "role": "GATE_AGENT",
-  "reason": "Assign gate duty"
+  "role": "PASSENGER",
+  "reason": "Reset user role to passenger"
 }
 ```
 
-Giá trị role trong endpoint này: `PASSENGER` hoặc `GATE_AGENT`; `PASSENGER` là thao tác thu hồi quyền Gate Agent. Không cho endpoint này tự gán `ADMIN`. Response `200`:
+Giá trị role được phép gán qua endpoint này: `PASSENGER`. Không cho endpoint này tự gán `ADMIN`. Response `200`:
 
 ```json
 {
@@ -1376,7 +1377,7 @@ Giá trị role trong endpoint này: `PASSENGER` hoặc `GATE_AGENT`; `PASSENGER
   "message": "User role updated successfully",
   "data": {
     "userId": "UUID",
-    "role": "GATE_AGENT",
+    "role": "PASSENGER",
     "updatedAt": "ISO-8601"
   },
   "error": null,
@@ -1491,11 +1492,11 @@ Request không có body. Response `200`:
 
 Query: `page`, `pageSize`, `status`, `flightId`. Request không có body. Response `200` là danh sách ticket của JWT subject.
 
-**GET `/api/v1/tickets/{ticketId}`** — Owner/Gate/Admin
+**GET `/api/v1/tickets/{ticketId}`** — Owner/Admin
 
 Request không có body. Response `200` là ticket detail gồm `id`, `bookingId`, `seatNumber`, `cabinClass`, `pnrCode`, `status`, `qrCode`, `issuedAt`; `404` nếu không thuộc quyền truy cập.
 
-**GET `/api/v1/tickets/pnr/{pnrCode}`** — Gate/Admin
+**GET `/api/v1/tickets/pnr/{pnrCode}`** — Owner/Admin
 
 Request không có body. Response `200`:
 
@@ -1522,93 +1523,6 @@ Request không có body. Response `200`:
 
 Không trả password, identity document plaintext hoặc payment data.
 
-**POST `/api/v1/tickets/verify`** — Gate/Admin
-
-Request:
-
-```json
-{
-  "pnrCode": "ABC123XYZ",
-  "qrCode": "signed-qr-payload",
-  "flightId": "UUID"
-}
-```
-
-Response `200`:
-
-```json
-{
-  "success": true,
-  "message": "Ticket verification completed",
-  "data": {
-    "valid": true,
-    "ticketId": "UUID",
-    "pnrCode": "ABC123XYZ",
-    "ticketStatus": "ISSUED",
-    "passengerName": "Nguyen Van A",
-    "cabinClass": "ECONOMY",
-    "loyaltyTier": "GOLD"
-  },
-  "error": null,
-  "timestamp": "ISO-8601",
-  "requestId": "UUID"
-}
-```
-
-Vé không `ISSUED`, sai flight hoặc quá boarding cutoff trả `422 BUSINESS_RULE_VIOLATION`.
-
-**POST `/api/v1/tickets/{ticketId}/upgrade`** — Gate/Admin
-
-Request:
-
-```json
-{
-  "targetCabinClass": "BUSINESS",
-  "reason": "LOYALTY_BENEFIT",
-  "paymentReference": "provider-reference-or-null"
-}
-```
-
-Response `200`:
-
-```json
-{
-  "success": true,
-  "message": "Ticket upgraded successfully",
-  "data": {
-    "ticketId": "UUID",
-    "oldSeatNumber": "12A",
-    "seatNumber": "2A",
-    "cabinClass": "BUSINESS",
-    "status": "ISSUED"
-  },
-  "error": null,
-  "timestamp": "ISO-8601",
-  "requestId": "UUID"
-}
-```
-
-Ghế Business phải được lock atomically; không còn ghế trả `409 SEAT_ALREADY_LOCKED` hoặc `422 BUSINESS_RULE_VIOLATION`. Không upgrade sau `DEPARTED`.
-
-**POST `/api/v1/tickets/{ticketId}/use`** — Gate/Admin
-
-Request không có body. Response `200`:
-
-```json
-{
-  "success": true,
-  "message": "Ticket marked as used",
-  "data": {
-    "ticketId": "UUID",
-    "status": "USED",
-    "usedAt": "ISO-8601"
-  },
-  "error": null,
-  "timestamp": "ISO-8601",
-  "requestId": "UUID"
-}
-```
-
 ### 12.3 Payment
 
 **GET `/api/v1/payments/{paymentId}`** — Owner/Admin
@@ -1623,7 +1537,7 @@ Request không có body. Response `200`:
     "paymentId": "UUID",
     "bookingId": "UUID",
     "amount": "1200000.00",
-    "method": "VNPAY",
+    "method": "STRIPE",
     "status": "PROCESSING",
     "providerTransactionId": "provider-reference",
     "expiresAt": "ISO-8601"
@@ -2141,7 +2055,7 @@ Query bắt buộc `from`, `to` hoặc `preset` (`TODAY`, `YESTERDAY`, `LAST_WEE
 
 **GET `/api/v1/reports/revenue`** — Admin
 
-Query bắt buộc `from`, `to`, tùy chọn `groupBy` (`airline`, `route`, `day`), `page`, `pageSize`. Giới hạn khoảng ngày và metadata `pagination` theo mục 9. Request không có body. Schema response thành công (chiều hãng/tuyến hiện trả `503` nếu thiếu dữ liệu):
+Query bắt buộc `from`, `to`, tùy chọn `groupBy` (`airline`, `route`, `day`), `page`, `pageSize`. Giới hạn khoảng ngày và metadata `pagination` theo mục 9. Request không có body. `day` dựa trên ngày phát sinh payment/refund UTC; `route` và `airline` dùng chiều chuyến bay được lưu trong Analytics từ `FlightCreated` hoặc đối soát qua API Flight cho event cũ. Cả ba chiều trả `200` cùng pagination; khi không có khoản thanh toán phù hợp, `items` rỗng. Schema response thành công:
 
 ```json
 {

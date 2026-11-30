@@ -36,11 +36,6 @@ export default function LoginPage() {
     }
   };
 
-  const fillDemoAdmin = () => {
-    setEmail('admin@aero.test');
-    setPassword('AdminSecret!123');
-  };
-
   return (
     <div className="login-page-root">
       <div className="login-card">
@@ -65,7 +60,7 @@ export default function LoginPage() {
             <input
               id="admin-email"
               type="email"
-              placeholder="admin@aero.test"
+              placeholder="admin@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               disabled={isLoading}
@@ -107,21 +102,6 @@ export default function LoginPage() {
             )}
           </button>
         </form>
-
-        <div className="login-demo-box">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong>Tài khoản Quản trị viên đã seed:</strong>
-            <button
-              type="button"
-              onClick={fillDemoAdmin}
-              style={{ color: 'var(--primary)', fontWeight: 600, fontSize: '11.5px', textDecoration: 'underline' }}
-            >
-              Tự điền mẫu
-            </button>
-          </div>
-          <div>Email: <code>admin@aero.test</code></div>
-          <div>Mật khẩu: <code>AdminSecret!123</code></div>
-        </div>
       </div>
     </div>
   );

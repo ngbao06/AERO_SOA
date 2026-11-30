@@ -1,0 +1,38 @@
+%=====================================================================
+% CHƯƠNG 7: KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN
+%=====================================================================
+\chapter{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}
+
+
+\section{Kết quả đạt được}
+
+Đề tài \textbf{AERO\_SOA --- Hệ thống Đặt vé Máy bay và Khách hàng Thân thiết} đã đạt được các kết quả chính sau:
+
+\begin{enumerate}
+  \item \textbf{Bộ đặc tả và hợp đồng tích hợp:} Xây dựng đặc tả yêu cầu hệ thống, thiết kế CSDL Polyglot, hợp đồng REST/\allowbreak{}gRPC/\allowbreak{}Event (\code{shared/\allowbreak{}contracts/}), luồng giao dịch Saga và 17 sơ đồ thiết kế kiến trúc.
+  \item \textbf{Kiến trúc Microservices đa ngôn ngữ:} Triển khai 6 backend service (\code{Go/\allowbreak{}Gin}, \code{Java 21/\allowbreak{}Spring Boot 3}, \code{PHP 8.\allowbreak{}2/\allowbreak{}Laravel 12}, 2 service \code{Python/\allowbreak{}Fast\allowbreak{}API}, \code{Node.\allowbreak{}js/\allowbreak{}Express + Socket.\allowbreak{}IO}), \textit{Nginx API Gateway} và 2 giao diện \textit{React/\allowbreak{}Vite} (\textit{Web Client}, \textit{Web Admin}).
+  \item \textbf{Xử lý giao dịch và tranh chấp phân tán:} Cài đặt cơ chế \textbf{Saga Orchestration} kèm \textbf{Transactional Outbox/\allowbreak{}Inbox}, khóa ghế hai lớp bằng \textbf{Redis Lua Script (\code{300s}) + PostgreSQL Optimistic Locking}, thanh toán idempotent \code{24h} có xác thực HMAC MoMo/\allowbreak{}Stripe, tích điểm hậu kỳ sau \code{Flight\allowbreak{}Completed} và mô hình đọc/\allowbreak{}ghi \textbf{CQRS} trên MongoDB.
+  \item \textbf{Đóng gói triển khai và giám sát:} Xây dựng multi-stage Dockerfiles cho từng runtime (Go \code{66.\allowbreak{}2 MB}, Java \code{310 MB}, PHP \code{183 MB}, React \code{75-\allowbreak{}103 MB}), script khởi tạo phân quyền 5 DB PostgreSQL + 5 DB MongoDB, cùng hệ thống Prometheus, Grafana (3 dashboards), Alertmanager, Mailpit và profile \code{ngrok}.
+\end{enumerate}
+
+
+\section{Mức độ đáp ứng mục tiêu}
+
+Đối chiếu với mục tiêu đề ra ở Chương 1, hệ thống đã bao phủ về mặt thiết kế kiến trúc, đóng gói container và cài đặt nghiệp vụ cho \textbf{47 yêu cầu} (\code{32 FR} và \code{15 NFR}). Bên cạnh đó, bộ 168 kịch bản kiểm thử hợp đồng Postman (L1/\allowbreak{}L2/\allowbreak{}L3) và các unit/\allowbreak{}integration test tại từng dịch vụ đã được xây dựng để kiểm chứng khi vận hành trên cụm Docker.
+
+
+\section{Hạn chế của đề tài}
+
+Do giới hạn về thời gian và phạm vi triển khai đồ án môn học trên hạ tầng cục bộ, hệ thống chủ yếu vận hành trên môi trường Sandbox thanh toán (MoMo Test / Stripe Test Mode), hộp thư kiểm thử Mailpit và mạng nội bộ Docker Compose; các tích hợp hạ tầng thương mại thực tế (cổng SMS viễn thông, hệ thống GDS hàng không, chứng chỉ mTLS nội bộ và kiểm thử tải quy mô lớn) sẽ được đặt làm trọng tâm cho giai đoạn phát triển tiếp theo.
+
+
+\section{Hướng phát triển thực tế}
+
+Để mở rộng và nâng cấp hệ thống AERO\_SOA hướng tới môi trường \textit{production}, nhóm đề xuất các hạng mục cải tiến sau:
+
+\begin{enumerate}
+  \item \textbf{Mở rộng kênh thông báo và tự động hóa chiến dịch:} Tích hợp thêm nhà cung cấp SMS gateway cho OTP thanh toán bên cạnh kênh Email và bổ sung bộ lập lịch nền tự động kích hoạt các chiến dịch email theo đúng mốc \code{scheduled\allowbreak{}At}.
+  \item \textbf{Hoàn thiện Transactional Outbox cho \code{loyalty-\allowbreak{}voucher-\allowbreak{}service}:} Đồng bộ hóa toàn bộ thao tác biến động voucher (\code{Apply\allowbreak{}Voucher}, \code{Restore\allowbreak{}Voucher}, đổi điểm) qua mô hình Transactional Outbox nhằm nâng cao mức độ nhất quán khi broker gián đoạn.
+  \item \textbf{Bổ sung kiểm thử tải \code{k6} và đường ống CI/\allowbreak{}CD:} Xây dựng bộ kịch bản đo tải \code{k6} (\code{load-\allowbreak{}test.\allowbreak{}js}) đánh giá trực tiếp thông lượng hệ thống và ngưỡng P95, đồng thời cấu hình GitHub Actions tự động hóa kiểm tra lint, build multi-stage Docker và chạy bộ test E2E.
+  \item \textbf{Nâng cấp bảo mật và triển khai đám mây (Kubernetes \& mTLS):} Đóng gói triển khai lên Kubernetes với Helm charts kết hợp Service Mesh (Istio/\allowbreak{}Linkerd) để bật mã hóa mTLS tự động giữa các microservice và tự động co giãn qua \textit{Horizontal Pod Autoscaler} theo tải thực tế.
+\end{enumerate}

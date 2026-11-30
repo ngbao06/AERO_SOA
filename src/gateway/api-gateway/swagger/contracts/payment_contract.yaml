@@ -15,7 +15,9 @@ tags:
   - name: Payments
     description: Payment session creation (with Idempotency-Key), status queries, cancellation, and refund
   - name: Provider Webhooks & IPN
-    description: Third-party payment gateway IPN/webhook callbacks (VNPay, MoMo, Bank Transfer, Mock)
+    description: Third-party payment gateway IPN/webhook callbacks (MoMo, Stripe, Mock)
+  - name: Internal Service API
+    description: Authenticated service-to-service payment verification; never exposed by API Gateway
 
 paths:
   /payments:
@@ -342,7 +344,7 @@ paths:
       operationId: handleProviderCallback
       summary: Handle provider webhook / IPN callback
       description: >
-        Receives webhook notification from third-party gateway (VNPay, MoMo, Bank Transfer, Mock).
+        Receives webhook notification from third-party gateway (MoMo, Stripe, Mock).
         Verifies cryptographic signature, deduplicates callback, and transitions payment status.
       parameters:
         - name: provider
@@ -350,7 +352,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [vnpay, momo, bank_transfer, mock]
+            enum: [momo, stripe, mock]
       requestBody:
         required: true
         content:
@@ -382,31 +384,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
 
-  /payments/vnpay-ipn:
-    get:
-      tags: [Provider Webhooks & IPN]
-      operationId: handleVNPayIpnGet
-      summary: VNPay IPN Webhook (GET)
-      description: Returns raw VNPay acknowledgment { RspCode, Message }
-      responses:
-        '200':
-          description: VNPay IPN Acknowledgment
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/VNPayIpnAck'
+  /payments/stripe-webhook:
     post:
       tags: [Provider Webhooks & IPN]
-      operationId: handleVNPayIpnPost
-      summary: VNPay IPN Webhook (POST)
-      description: Returns raw VNPay acknowledgment { RspCode, Message }
+      operationId: handleStripeWebhook
+      summary: Stripe Checkout Webhook (POST)
+      description: Verifies Stripe-Signature HMAC header and returns { received, duplicate, paymentId, status }
       responses:
         '200':
-          description: VNPay IPN Acknowledgment
+          description: Stripe Webhook Acknowledgment
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VNPayIpnAck'
+                $ref: '#/components/schemas/StripeWebhookAck'
+        '400':
+          description: Invalid Stripe signature or malformed webhook payload
 
   /payments/momo-ipn:
     get:
@@ -434,6 +426,50 @@ paths:
               schema:
                 $ref: '#/components/schemas/MoMoIpnAck'
 
+  /internal/payments/verify-reference/{reference}:
+    get:
+      tags: [Internal Service API]
+      operationId: verifyPaymentReferenceInternal
+      summary: Verify authoritative payment details by payment ID or provider transaction reference
+      description: Used by Booking & Seat for cabin-upgrade verification. Blocked by API Gateway.
+      servers:
+        - url: http://payment-service:8000/api/v1
+      parameters:
+        - name: X-Internal-Service
+          in: header
+          required: true
+          schema: { type: string, minLength: 1 }
+        - name: X-Internal-Secret
+          in: header
+          required: true
+          schema: { type: string, minLength: 1 }
+        - name: reference
+          in: path
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: Authoritative payment details returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeInternalPaymentVerification'
+        '401':
+          description: Missing internal credentials
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvelopeError' }
+        '403':
+          description: Invalid internal credentials
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvelopeError' }
+        '404':
+          description: Payment reference not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvelopeError' }
+
   /payments/webhook/ipn:
     post:
       tags: [Provider Webhooks & IPN]
@@ -445,7 +481,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VNPayIpnAck'
+                $ref: '#/components/schemas/StripeWebhookAck'
 
 components:
   securitySchemes:
@@ -457,7 +493,7 @@ components:
   schemas:
     PaymentMethod:
       type: string
-      enum: [VNPAY, MOMO, BANK_TRANSFER, MOCK]
+      enum: [MOMO, STRIPE]
 
     PaymentStatus:
       type: string
@@ -534,7 +570,7 @@ components:
         providerTransactionId:
           type: string
           nullable: true
-          example: 'VNPAY-TX-100001'
+          example: 'pi_3Q9x123456'
         expiresAt:
           type: string
           format: date-time
@@ -562,6 +598,21 @@ components:
         expiresAt:
           type: string
           format: date-time
+
+    InternalPaymentVerificationData:
+      type: object
+      required: [paymentId, bookingId, userId, amount, currency, status, method]
+      properties:
+        paymentId: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        amount: { type: string, example: '1500000.00' }
+        currency: { type: string, enum: [VND] }
+        status: { $ref: '#/components/schemas/PaymentStatus' }
+        method: { $ref: '#/components/schemas/PaymentMethod' }
+        providerTransactionId:
+          type: string
+          nullable: true
 
     PaymentCancelledData:
       type: object
@@ -623,18 +674,22 @@ components:
           type: boolean
           example: false
 
-    VNPayIpnAck:
+    StripeWebhookAck:
       type: object
       required:
-        - RspCode
-        - Message
+        - received
       properties:
-        RspCode:
+        received:
+          type: boolean
+          example: true
+        duplicate:
+          type: boolean
+          example: false
+        paymentId:
           type: string
-          example: '00'
-        Message:
-          type: string
-          example: Confirm Success
+          format: uuid
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
 
     MoMoIpnAck:
       type: object
@@ -813,6 +868,17 @@ components:
         requestId:
           type: string
           format: uuid
+
+    EnvelopeInternalPaymentVerification:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success: { type: boolean, enum: [true] }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/InternalPaymentVerificationData' }
+        error: { nullable: true }
+        timestamp: { type: string, format: date-time }
+        requestId: { type: string, format: uuid }
 
     EnvelopeError:
       type: object

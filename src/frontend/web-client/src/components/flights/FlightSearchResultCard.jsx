@@ -1,13 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plane, Luggage, Utensils, Wifi, ArrowRight } from 'lucide-react';
+import { getAirlineLogoSrc, preloadAirlineLogos } from '../../utils/airlineLogos';
 import './FlightSearchResultCard.css';
-
-const AIRLINE_LOGOS = {
-  VN: '/assets/logo/logo.png',
-  HVN: '/assets/logo/logo.png',
-  VJ: '/assets/logo/vj.svg',
-  QH: '/assets/logo/bamboo.png',
-};
 
 const formatMoney = (val) => {
   const num = Number(val);
@@ -46,8 +40,12 @@ const STATUS_LABELS = {
   CANCELLED: { label: 'Đã hủy', className: 'delayed' },
 };
 
-export default function FlightSearchResultCard({ flight, onSelectCabin }) {
+export default function FlightSearchResultCard({ flight, onSelectCabin, preferredCabin = 'ALL' }) {
   const [logoError, setLogoError] = useState(false);
+
+  useEffect(() => {
+    preloadAirlineLogos();
+  }, []);
 
   const flightNumber = flight.flightNumber || flight.flight_number || '---';
   const airlineCode = (
@@ -57,7 +55,7 @@ export default function FlightSearchResultCard({ flight, onSelectCabin }) {
     ''
   ).toUpperCase();
   const airlineName = flight.airline?.name || flight.airlineName || airlineCode || 'Hãng hàng không';
-  const airlineLogo = AIRLINE_LOGOS[airlineCode];
+  const airlineLogo = getAirlineLogoSrc(airlineName, airlineCode);
 
   const fromCode = flight.departure?.iataCode || flight.departureAirport?.iataCode || '';
   const fromCity = flight.departure?.city || flight.departureAirport?.city || '';
@@ -75,6 +73,13 @@ export default function FlightSearchResultCard({ flight, onSelectCabin }) {
   const priceBusiness = Number(flight.prices?.business ?? flight.basePriceBusiness ?? flight.priceBusiness ?? 0);
   const hasEconomy = Number.isFinite(priceEconomy) && priceEconomy > 0;
   const hasBusiness = Number.isFinite(priceBusiness) && priceBusiness > 0;
+  const hasAnySeat = hasEconomy || hasBusiness;
+  const targetCabin =
+    preferredCabin === 'BUSINESS' && hasBusiness
+      ? 'BUSINESS'
+      : hasEconomy
+        ? 'ECONOMY'
+        : 'BUSINESS';
 
   const getAirlineBadgeClass = (code) => {
     switch (code) {
@@ -98,6 +103,7 @@ export default function FlightSearchResultCard({ flight, onSelectCabin }) {
                 src={airlineLogo}
                 alt={airlineName}
                 className="airline-logo-img"
+                decoding="async"
                 onError={() => setLogoError(true)}
               />
             </div>
@@ -154,37 +160,27 @@ export default function FlightSearchResultCard({ flight, onSelectCabin }) {
         </div>
 
         <div className="cabin-cta-group">
-          <div className="cabin-price-card">
-            <div className="cabin-price-info">
+          <div className="cabin-price-summary">
+            <div className="cabin-price-card">
               <span className="cabin-title">Phổ thông</span>
               <span className="cabin-price-val">{formatMoney(priceEconomy)}</span>
             </div>
-            <button
-              type="button"
-              className="btn-choose-cabin btn-choose-economy"
-              disabled={!hasEconomy}
-              onClick={() => onSelectCabin(flight, 'ECONOMY')}
-            >
-              <span>{hasEconomy ? 'Chọn vé' : 'Hết vé'}</span>
-              {hasEconomy && <ArrowRight size={14} />}
-            </button>
-          </div>
 
-          <div className="cabin-price-card business">
-            <div className="cabin-price-info">
+            <div className="cabin-price-card business">
               <span className="cabin-title">Thương gia</span>
               <span className="cabin-price-val">{formatMoney(priceBusiness)}</span>
             </div>
-            <button
-              type="button"
-              className="btn-choose-cabin btn-choose-business"
-              disabled={!hasBusiness}
-              onClick={() => onSelectCabin(flight, 'BUSINESS')}
-            >
-              <span>{hasBusiness ? 'Chọn vé' : 'Hết vé'}</span>
-              {hasBusiness && <ArrowRight size={14} />}
-            </button>
           </div>
+
+          <button
+            type="button"
+            className="btn-choose-cabin btn-choose-flight"
+            disabled={!hasAnySeat}
+            onClick={() => onSelectCabin(flight, targetCabin)}
+          >
+            <span>{hasAnySeat ? 'Chọn vé' : 'Hết vé'}</span>
+            {hasAnySeat && <ArrowRight size={15} />}
+          </button>
         </div>
       </div>
     </div>

@@ -35,7 +35,7 @@
             "arguments": {}
         },
         {
-            "name": "aero.saga.commands",
+            "name": "aero.commands",
             "vhost": "/",
             "type": "topic",
             "durable": true,
@@ -71,6 +71,16 @@
             "arguments": {
                 "x-dead-letter-exchange": "aero.dlx",
                 "x-dead-letter-routing-key": "flight.dlq"
+            }
+        },
+        {
+            "name": "booking.commands.queue",
+            "vhost": "/",
+            "durable": true,
+            "auto_delete": false,
+            "arguments": {
+                "x-dead-letter-exchange": "aero.dlx",
+                "x-dead-letter-routing-key": "dead-letter.booking"
             }
         },
         {
@@ -184,14 +194,6 @@
             "arguments": {}
         },
         {
-            "source": "aero.saga.events",
-            "vhost": "/",
-            "destination": "aero.saga.events",
-            "destination_type": "exchange",
-            "routing_key": "#",
-            "arguments": {}
-        },
-        {
             "source": "aero.commands",
             "vhost": "/",
             "destination": "aero.saga.commands",
@@ -276,7 +278,23 @@
             "vhost": "/",
             "destination": "notification.events.queue",
             "destination_type": "queue",
+            "routing_key": "loyalty.voucher.assigned",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
+            "vhost": "/",
+            "destination": "notification.events.queue",
+            "destination_type": "queue",
             "routing_key": "payment.started",
+            "arguments": {}
+        },
+        {
+            "source": "aero.saga.events",
+            "vhost": "/",
+            "destination": "notification.events.queue",
+            "destination_type": "queue",
+            "routing_key": "payment.failed",
             "arguments": {}
         },
         {
@@ -372,7 +390,7 @@
             "vhost": "/",
             "destination": "loyalty.events.queue",
             "destination_type": "queue",
-            "routing_key": "flight.completed",
+            "routing_key": "identity.user.registered",
             "arguments": {}
         },
         {
@@ -380,15 +398,7 @@
             "vhost": "/",
             "destination": "notification.events.queue",
             "destination_type": "queue",
-            "routing_key": "flight.*",
-            "arguments": {}
-        },
-        {
-            "source": "aero.saga.events",
-            "vhost": "/",
-            "destination": "analytics.events.queue",
-            "destination_type": "queue",
-            "routing_key": "#",
+            "routing_key": "flight.#",
             "arguments": {}
         },
         {

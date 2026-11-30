@@ -67,6 +67,23 @@ type FlightDepartedPayload struct {
 	NewStatus      string `json:"newStatus"` // Must be "DEPARTED"
 }
 
+// SeatSnapshot captures minimal plane layout needed by Booking to materialize seats.
+type SeatSnapshot struct {
+	SeatNumber string `json:"seatNumber"`
+	CabinClass string `json:"cabinClass"`
+}
+
+// FlightCreatedPayload matches $defs/FlightCreated in saga-messages.json
+type FlightCreatedPayload struct {
+	FlightID     string         `json:"flightId"`
+	FlightNumber string         `json:"flightNumber"`
+	PlaneID      string         `json:"planeId"`
+	AirlineCode  string         `json:"airlineCode"`
+	DepartureIata string       `json:"departureIata"`
+	ArrivalIata string         `json:"arrivalIata"`
+	Seats        []SeatSnapshot `json:"seats"`
+}
+
 // FlightCompletedPayload matches $defs/FlightCompleted in saga-messages.json
 type FlightCompletedPayload struct {
 	FlightID    string `json:"flightId"`

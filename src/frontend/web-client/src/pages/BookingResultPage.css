@@ -357,6 +357,16 @@
   color: var(--navy);
 }
 
+.qr-preview-image {
+  width: 96px;
+  height: 96px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  padding: 4px;
+  object-fit: contain;
+}
+
 .qr-preview-box span {
   font-size: 0.68rem;
   color: var(--text-muted);

@@ -1,7 +1,7 @@
 {
   "info": {
     "_postman_id": "7a61644e-bc7e-45ce-9b57-f11200000003",
-    "name": "3 - Booking Seat Ticket Isolated",
+    "name": "AERO_SOA Sprint 4 - Booking Seat Ticket Isolated",
     "description": "Isolated contract tests for all 16 Booking, Seat and Ticket runtime endpoints. Health and Identity bootstrap logins are excluded from the endpoint count. Reset/reseed databases before a full run because ticket upgrade/use and booking cancellation mutate fixtures.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -136,7 +136,7 @@
                   "pm.collectionVariables.set(\"identityDocumentA\", `ID-${runUuid}`);",
                   "pm.collectionVariables.set(\"identityDocumentB\", `ID-${pm.variables.replaceIn(\"{{$guid}}\")}`);",
                   "pm.collectionVariables.set(\"identityDocumentC\", `ID-${pm.variables.replaceIn(\"{{$guid}}\")}`);",
-                  "const volatileNames = [\"adminToken\",\"passengerToken\",\"passenger2Token\",\"gateToken\",\"availableSeatA\",\"availableSeatB\",\"availableSeatC\",\"availableSeatD\",\"availableSeatE\",\"multiSeatLockId\",\"releaseSeatLockId\",\"ownershipSeatLockId\",\"bookingSeatLockId\",\"createdBookingId\",\"createdBookingTicketId\",\"createdBookingPnr\",\"initiateBookingId\",\"unexpectedAdminLockId\",\"unexpectedProtectedBookingId\",\"issuedTicketQrCode\",\"lockedTicketId\"];",
+                  "const volatileNames = [\"adminToken\",\"passengerToken\",\"passenger2Token\",\"availableSeatA\",\"availableSeatB\",\"availableSeatC\",\"availableSeatD\",\"availableSeatE\",\"multiSeatLockId\",\"releaseSeatLockId\",\"ownershipSeatLockId\",\"bookingSeatLockId\",\"createdBookingId\",\"createdBookingTicketId\",\"createdBookingPnr\",\"initiateBookingId\",\"unexpectedAdminLockId\",\"unexpectedProtectedBookingId\",\"issuedTicketQrCode\",\"lockedTicketId\"];",
                   "volatileNames.forEach((name) => pm.environment.unset(name));"
                 ]
               }
@@ -180,12 +180,12 @@
                   "if (pm.response.code === 200) {",
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"adminToken\", data.accessToken);",
-                  "  pm.environment.set(\"adminUserId\", data.userProfile.id);",
+                  "  pm.environment.set(\"adminUserId\", data.user.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Login returns the expected role and token pair\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
-                  "    pm.expect(data.userProfile.role).to.eql(\"ADMIN\");",
+                  "    pm.expect(data.user.role).to.eql(\"ADMIN\");",
                   "  });",
                   "}"
                 ]
@@ -230,12 +230,12 @@
                   "if (pm.response.code === 200) {",
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"passengerToken\", data.accessToken);",
-                  "  pm.environment.set(\"passengerUserId\", data.userProfile.id);",
+                  "  pm.environment.set(\"passengerUserId\", data.user.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Login returns the expected role and token pair\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
-                  "    pm.expect(data.userProfile.role).to.eql(\"PASSENGER\");",
+                  "    pm.expect(data.user.role).to.eql(\"PASSENGER\");",
                   "  });",
                   "}"
                 ]
@@ -280,12 +280,12 @@
                   "if (pm.response.code === 200) {",
                   "  const data = pm.response.json().data;",
                   "  pm.environment.set(\"passenger2Token\", data.accessToken);",
-                  "  pm.environment.set(\"passenger2UserId\", data.userProfile.id);",
+                  "  pm.environment.set(\"passenger2UserId\", data.user.id);",
                   "  pm.environment.set(\"token\", data.accessToken);",
                   "  pm.test(\"Login returns the expected role and token pair\", function () {",
                   "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
                   "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
-                  "    pm.expect(data.userProfile.role).to.eql(\"PASSENGER\");",
+                  "    pm.expect(data.user.role).to.eql(\"PASSENGER\");",
                   "  });",
                   "}"
                 ]
@@ -309,56 +309,6 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"passenger2@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{baseUrl}}/api/v1/auth/login",
-            "description": ""
-          }
-        },
-        {
-          "name": "[NORMAL][200] Login gate agent and save token",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code === 200) {",
-                  "  const data = pm.response.json().data;",
-                  "  pm.environment.set(\"gateToken\", data.accessToken);",
-                  "  pm.environment.set(\"gateUserId\", data.userProfile.id);",
-                  "  pm.environment.set(\"token\", data.accessToken);",
-                  "  pm.test(\"Login returns the expected role and token pair\", function () {",
-                  "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
-                  "    pm.expect(data.refreshToken).to.be.a(\"string\").and.not.empty;",
-                  "    pm.expect(data.userProfile.role).to.eql(\"GATE_AGENT\");",
-                  "  });",
-                  "}"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"gateagent@aero.test\",\n  \"password\": \"{{seedPasswordPlaintext}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1708,7 +1658,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatA}}\"\n  ],\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger B\",\n      \"identityDocument\": \"{{identityDocumentB}}\"\n    }\n  ],\n  \"voucherCode\": null\n}",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatA}}\"\n  ],\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger B\",\n      \"identityDocument\": \"{{identityDocumentB}}\"\n    }\n  ],\n  \"paymentMethod\": \"VNPAY\",\n  \"voucherCode\": null\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1760,7 +1710,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatA}}\"\n  ],\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger C\",\n      \"identityDocument\": \"{{identityDocumentC}}\"\n    }\n  ],\n  \"voucherCode\": null\n}",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatA}}\"\n  ],\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger C\",\n      \"identityDocument\": \"{{identityDocumentC}}\"\n    }\n  ],\n  \"paymentMethod\": \"VNPAY\",\n  \"voucherCode\": null\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1812,7 +1762,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatB}}\",\n    \"{{availableSeatC}}\"\n  ],\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger A\",\n      \"identityDocument\": \"{{identityDocumentA}}\"\n    }\n  ],\n  \"voucherCode\": null\n}",
+              "raw": "{\n  \"flightId\": \"{{e2eFlightId}}\",\n  \"seatNumbers\": [\n    \"{{availableSeatB}}\",\n    \"{{availableSeatC}}\"\n  ],\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger A\",\n      \"identityDocument\": \"{{identityDocumentA}}\"\n    }\n  ],\n  \"paymentMethod\": \"VNPAY\",\n  \"voucherCode\": null\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1864,7 +1814,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"flightId\": \"{{departedFlightId}}\",\n  \"seatNumbers\": [\n    \"1A\"\n  ],\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger A\",\n      \"identityDocument\": \"{{identityDocumentA}}\"\n    }\n  ],\n  \"voucherCode\": null\n}",
+              "raw": "{\n  \"flightId\": \"{{departedFlightId}}\",\n  \"seatNumbers\": [\n    \"1A\"\n  ],\n  \"passengers\": [\n    {\n      \"fullName\": \"Postman Passenger A\",\n      \"identityDocument\": \"{{identityDocumentA}}\"\n    }\n  ],\n  \"paymentMethod\": \"VNPAY\",\n  \"voucherCode\": null\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2814,44 +2764,6 @@
           }
         },
         {
-          "name": "[NORMAL][200] Gate agent gets ticket detail",
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const requiredNames = [\"gateToken\",\"ticketId\"];",
-                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
-                  "if (missingNames.length) {",
-                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
-                  "  console.error(reason);",
-                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
-                  "  pm.execution.skipRequest();",
-                  "}"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
-                "type": "text"
-              }
-            ],
-            "url": "{{baseUrl}}/api/v1/tickets/{{ticketId}}",
-            "description": ""
-          }
-        },
-        {
           "name": "[NORMAL][200] Admin gets ticket detail",
           "event": [
             {
@@ -2935,7 +2847,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\"];",
+                  "const requiredNames = [\"adminToken\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -2957,7 +2869,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               }
             ],
@@ -2973,7 +2885,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\"];",
+                  "const requiredNames = [\"adminToken\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -2995,58 +2907,11 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               }
             ],
             "url": "{{baseUrl}}/api/v1/tickets/not-a-uuid",
-            "description": ""
-          }
-        },
-        {
-          "name": "[NORMAL][200] Gate agent finds ticket by PNR",
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const requiredNames = [\"gateToken\",\"seedPnrCode\"];",
-                  "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
-                  "if (missingNames.length) {",
-                  "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
-                  "  console.error(reason);",
-                  "  pm.collectionVariables.set(\"lastSkippedPrerequisite\", reason);",
-                  "  pm.execution.skipRequest();",
-                  "}"
-                ]
-              }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code === 200) pm.test(\"PNR response excludes sensitive data\", () => { const d=pm.response.json().data; pm.expect(d.pnrCode).to.eql(pm.environment.get(\"seedPnrCode\")); pm.expect(JSON.stringify(d)).to.not.include(\"identityDocument\"); });"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
-                "type": "text"
-              }
-            ],
-            "url": "{{baseUrl}}/api/v1/tickets/pnr/{{seedPnrCode}}",
             "description": ""
           }
         },
@@ -3134,7 +2999,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\"];",
+                  "const requiredNames = [\"adminToken\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3156,7 +3021,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               }
             ],
@@ -3165,14 +3030,14 @@
           }
         },
         {
-          "name": "[NORMAL][200] Gate agent verifies issued ticket QR",
+          "name": "[NORMAL][200] Admin verifies issued ticket QR",
           "event": [
             {
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\",\"seedPnrCode\",\"issuedTicketQrCode\",\"flightId\"];",
+                  "const requiredNames = [\"adminToken\",\"seedPnrCode\",\"issuedTicketQrCode\",\"flightId\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3203,7 +3068,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               },
               {
@@ -3233,7 +3098,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\",\"seedPnrCode\",\"flightId\"];",
+                  "const requiredNames = [\"adminToken\",\"seedPnrCode\",\"flightId\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3255,7 +3120,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               },
               {
@@ -3285,7 +3150,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\",\"seedPnrCode\",\"issuedTicketQrCode\"];",
+                  "const requiredNames = [\"adminToken\",\"seedPnrCode\",\"issuedTicketQrCode\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3307,7 +3172,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               },
               {
@@ -3337,7 +3202,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\",\"seedPnrCode\",\"flightId\"];",
+                  "const requiredNames = [\"adminToken\",\"seedPnrCode\",\"flightId\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3359,7 +3224,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               },
               {
@@ -3446,7 +3311,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\",\"seedLockedPnrCode\"];",
+                  "const requiredNames = [\"adminToken\",\"seedLockedPnrCode\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3481,7 +3346,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               }
             ],
@@ -3530,7 +3395,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"PAID_UPGRADE\",\n  \"paymentReference\": \"UNKNOWN-UPGRADE-PAYMENT\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3549,7 +3414,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\",\"ticketId\"];",
+                  "const requiredNames = [\"adminToken\",\"ticketId\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3571,7 +3436,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               },
               {
@@ -3582,7 +3447,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"targetCabinClass\": \"ECONOMY\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}",
+              "raw": "{\n  \"targetCabinClass\": \"ECONOMY\",\n  \"reason\": \"PAID_UPGRADE\",\n  \"paymentReference\": \"UNKNOWN-UPGRADE-PAYMENT\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3601,7 +3466,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\",\"lockedTicketId\"];",
+                  "const requiredNames = [\"adminToken\",\"lockedTicketId\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3623,7 +3488,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               },
               {
@@ -3634,7 +3499,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"PAID_UPGRADE\",\n  \"paymentReference\": \"UNKNOWN-UPGRADE-PAYMENT\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3653,7 +3518,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\"];",
+                  "const requiredNames = [\"adminToken\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3675,7 +3540,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               },
               {
@@ -3686,7 +3551,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"PAID_UPGRADE\",\n  \"paymentReference\": \"UNKNOWN-UPGRADE-PAYMENT\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3698,14 +3563,14 @@
           }
         },
         {
-          "name": "[NORMAL][200] Gate agent upgrades issued Economy ticket",
+          "name": "[NORMAL][200] Admin upgrades issued Economy ticket",
           "event": [
             {
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\",\"ticketId\"];",
+                  "const requiredNames = [\"adminToken\",\"ticketId\",\"upgradePaymentReference\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3736,7 +3601,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               },
               {
@@ -3747,7 +3612,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"LOYALTY_BENEFIT\",\n  \"paymentReference\": null\n}",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"PAID_UPGRADE\",\n  \"paymentReference\": \"{{upgradePaymentReference}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3766,7 +3631,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\",\"departedTicketId\"];",
+                  "const requiredNames = [\"adminToken\",\"departedTicketId\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3788,7 +3653,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               },
               {
@@ -3799,7 +3664,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"OPERATIONAL_UPGRADE\",\n  \"paymentReference\": null\n}",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"PAID_UPGRADE\",\n  \"paymentReference\": \"UNKNOWN-UPGRADE-PAYMENT\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3818,7 +3683,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\",\"fullBusinessFlightTicketId\"];",
+                  "const requiredNames = [\"adminToken\",\"fullBusinessFlightTicketId\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3840,7 +3705,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               },
               {
@@ -3851,7 +3716,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"OPERATIONAL_UPGRADE\",\n  \"paymentReference\": null\n}",
+              "raw": "{\n  \"targetCabinClass\": \"BUSINESS\",\n  \"reason\": \"PAID_UPGRADE\",\n  \"paymentReference\": \"UNKNOWN-UPGRADE-PAYMENT\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3901,14 +3766,14 @@
           }
         },
         {
-          "name": "[NORMAL][200] Gate agent marks issued ticket used",
+          "name": "[NORMAL][200] Admin marks issued ticket used",
           "event": [
             {
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\",\"ticketId\"];",
+                  "const requiredNames = [\"adminToken\",\"ticketId\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3939,7 +3804,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               }
             ],
@@ -3955,7 +3820,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\",\"ticketId\"];",
+                  "const requiredNames = [\"adminToken\",\"ticketId\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -3977,7 +3842,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               }
             ],
@@ -3993,7 +3858,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const requiredNames = [\"gateToken\"];",
+                  "const requiredNames = [\"adminToken\"];",
                   "const missingNames = requiredNames.filter((name) => !pm.environment.get(name) && !pm.collectionVariables.get(name));",
                   "if (missingNames.length) {",
                   "  const reason = `PREREQUISITE MISSING: ${missingNames.join(\", \")}; this request is skipped and the collection will continue`;",
@@ -4015,7 +3880,7 @@
               },
               {
                 "key": "Authorization",
-                "value": "Bearer {{gateToken}}",
+                "value": "Bearer {{adminToken}}",
                 "type": "text"
               }
             ],

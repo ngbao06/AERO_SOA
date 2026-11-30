@@ -34,6 +34,7 @@ class BookingServiceClientTest extends TestCase
                     'status' => 'PENDING_PAYMENT',
                     'totalAmount' => '2500000.00',
                     'expiresAt' => '2026-10-05T12:00:00Z',
+                    'sagaId' => '33333333-3333-3333-3333-333333333333',
                 ],
             ], 200),
         ]);
@@ -45,6 +46,7 @@ class BookingServiceClientTest extends TestCase
         $this->assertEquals($bookingId, $result['id']);
         $this->assertEquals('22222222-2222-2222-2222-222222222222', $result['userId']);
         $this->assertEquals('2500000.00', $result['totalAmount']);
+        $this->assertEquals('33333333-3333-3333-3333-333333333333', $result['sagaId']);
 
         Http::assertSent(function ($request) use ($bookingId) {
             return $request->url() === "http://mock-booking-service:8081/api/v1/bookings/{$bookingId}"
@@ -118,5 +120,6 @@ class BookingServiceClientTest extends TestCase
         $this->assertNull($result['status']);
         $this->assertNull($result['totalAmount']);
         $this->assertNull($result['expiresAt']);
+        $this->assertNull($result['sagaId']);
     }
 }

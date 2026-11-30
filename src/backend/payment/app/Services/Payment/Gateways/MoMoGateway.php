@@ -21,13 +21,16 @@ class MoMoGateway implements PaymentGatewayInterface
 
     public function __construct()
     {
-        $this->partnerCode = (string) config('payment.momo.partner_code');
-        $this->accessKey = (string) config('payment.momo.access_key');
-        $this->secretKey = (string) config('payment.momo.secret_key');
+        $this->partnerCode = trim((string) config('payment.momo.partner_code'));
+        $this->accessKey = trim((string) config('payment.momo.access_key'));
+        $this->secretKey = trim((string) config('payment.momo.secret_key'));
+        if ($this->partnerCode === 'MOMO_TEST_PARTNER' && $this->accessKey === 'F8BBA842ECF85') {
+            $this->partnerCode = 'MOMO';
+        }
         $this->endpoint = (string) config('payment.momo.endpoint', 'https://test-payment.momo.vn/v2/gateway/api/create');
         $this->refundEndpoint = (string) config('payment.momo.refund_endpoint', 'https://test-payment.momo.vn/v2/gateway/api/refund');
-        $this->redirectUrl = (string) config('payment.momo.redirect_url', 'http://localhost:8082/api/v1/payments/providers/momo/callback');
-        $this->ipnUrl = (string) config('payment.momo.ipn_url', 'http://localhost:8082/api/v1/payments/providers/momo/callback');
+        $this->redirectUrl = (string) config('payment.momo.redirect_url', 'http://localhost/api/v1/payments/providers/momo/callback');
+        $this->ipnUrl = trim((string) config('payment.momo.ipn_url', ''));
 
         if (empty($this->partnerCode) || empty($this->accessKey) || empty($this->secretKey)) {
             if (app()->environment('production')) {
@@ -37,10 +40,44 @@ class MoMoGateway implements PaymentGatewayInterface
     }
 
     /**
+     * Fail fast when MoMo IPN URL is missing or points to localhost/non-HTTPS in live/sandbox mode.
+     */
+    protected function assertValidPublicIpnUrl(): void
+    {
+        if ($this->ipnUrl === '') {
+            throw new BusinessRuleViolationException(
+                'MOMO_IPN_URL must be configured with a public HTTPS callback URL (e.g. ngrok tunnel) before creating MoMo payments'
+            );
+        }
+
+        if ((bool) config('payment.momo.allow_local_ipn', false)) {
+            return;
+        }
+
+        $parsed = parse_url($this->ipnUrl);
+        $scheme = strtolower((string) ($parsed['scheme'] ?? ''));
+        $host = strtolower((string) ($parsed['host'] ?? ''));
+
+        $isLocalHost = in_array($host, ['localhost', '127.0.0.1', '0.0.0.0', '::1'], true)
+            || str_ends_with($host, '.local');
+
+        if ($scheme !== 'https' || $host === '' || $isLocalHost) {
+            throw new BusinessRuleViolationException(
+                "Invalid MOMO_IPN_URL '{$this->ipnUrl}': external MoMo provider requires a public HTTPS URL (set MOMO_ALLOW_LOCAL_IPN=true only for explicit local mock profiles)"
+            );
+        }
+    }
+
+    /**
      * Create real transaction via MoMo v2 API and return provider payUrl
      */
     public function generatePaymentUrl(Payment $payment, array $options = []): string
     {
+        $isOfflineSim = $this->shouldSimulateInOfflineTesting();
+        if (!$isOfflineSim) {
+            $this->assertValidPublicIpnUrl();
+        }
+
         $orderId = (string) $payment->id;
         $requestId = (string) ($payment->id . '_' . time());
         $amount = (int) round((float) $payment->amount);
@@ -48,7 +85,9 @@ class MoMoGateway implements PaymentGatewayInterface
         $extraData = '';
         $requestType = 'captureWallet';
 
-        $rawHash = "accessKey={$this->accessKey}&amount={$amount}&extraData={$extraData}&ipnUrl={$this->ipnUrl}&orderId={$orderId}&orderInfo={$orderInfo}&partnerCode={$this->partnerCode}&redirectUrl={$this->redirectUrl}&requestId={$requestId}&requestType={$requestType}";
+        $effectiveIpnUrl = $this->ipnUrl !== '' ? $this->ipnUrl : 'https://offline-testing.invalid/api/v1/payments/momo-ipn';
+        $effectiveRedirectUrl = $this->appendBookingQuery($this->redirectUrl, (string) $payment->booking_id);
+        $rawHash = "accessKey={$this->accessKey}&amount={$amount}&extraData={$extraData}&ipnUrl={$effectiveIpnUrl}&orderId={$orderId}&orderInfo={$orderInfo}&partnerCode={$this->partnerCode}&redirectUrl={$effectiveRedirectUrl}&requestId={$requestId}&requestType={$requestType}";
         $signature = hash_hmac('sha256', $rawHash, $this->secretKey);
 
         $body = [
@@ -59,21 +98,20 @@ class MoMoGateway implements PaymentGatewayInterface
             'amount' => $amount,
             'orderId' => $orderId,
             'orderInfo' => $orderInfo,
-            'redirectUrl' => $this->redirectUrl,
-            'ipnUrl' => $this->ipnUrl,
+            'redirectUrl' => $effectiveRedirectUrl,
+            'ipnUrl' => $effectiveIpnUrl,
             'lang' => 'vi',
             'extraData' => $extraData,
             'requestType' => $requestType,
             'signature' => $signature,
         ];
 
-        if ($this->shouldSimulateInOfflineTesting()) {
+        if ($isOfflineSim) {
             return "https://test-payment.momo.vn/v2/gateway/pay?t={$orderId}&signature={$signature}";
         }
 
         try {
             $response = Http::timeout(10)
-                ->withoutVerifying()
                 ->withHeaders(['Content-Type' => 'application/json'])
                 ->post($this->endpoint, $body);
 
@@ -231,7 +269,7 @@ class MoMoGateway implements PaymentGatewayInterface
         }
 
         try {
-            $response = Http::timeout(10)->withoutVerifying()->post($this->refundEndpoint, $body);
+            $response = Http::timeout(10)->post($this->refundEndpoint, $body);
             $data = $response->json();
             $resultCode = isset($data['resultCode']) ? (int) $data['resultCode'] : -1;
 
@@ -291,7 +329,7 @@ class MoMoGateway implements PaymentGatewayInterface
         }
 
         try {
-            $response = Http::timeout(10)->withoutVerifying()->post($queryEndpoint, $body);
+            $response = Http::timeout(10)->post($queryEndpoint, $body);
             $data = (array) ($response->json() ?? []);
             $resultCode = isset($data['resultCode']) ? (int) $data['resultCode'] : -1;
 
@@ -336,6 +374,15 @@ class MoMoGateway implements PaymentGatewayInterface
                 'rawResponse' => [],
             ];
         }
+    }
+
+    protected function appendBookingQuery(string $url, string $bookingId): string
+    {
+        if ($bookingId === '' || str_contains($url, 'bookingId=')) {
+            return $url;
+        }
+        $separator = str_contains($url, '?') ? '&' : '?';
+        return "{$url}{$separator}bookingId=" . urlencode($bookingId);
     }
 
     protected function shouldSimulateInOfflineTesting(): bool

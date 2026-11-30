@@ -1,10 +1,8 @@
 # syntax=docker/dockerfile:1.7
-FROM eclipse-temurin:21-jdk-jammy AS builder
+FROM eclipse-temurin:21-jdk-alpine AS builder
 
 WORKDIR /workspace
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends unzip \
-    && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache unzip gcompat libstdc++
 
 COPY .mvn .mvn
 COPY mvnw pom.xml ./

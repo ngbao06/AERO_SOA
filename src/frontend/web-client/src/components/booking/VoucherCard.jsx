@@ -46,7 +46,7 @@ export default function VoucherCard() {
     setLoadingVouchers(true);
     setVouchersError(null);
     try {
-      const res = await loyaltyApi.getVouchers({ page: 1, pageSize: 100 });
+      const res = await loyaltyApi.getMyVouchers({ page: 1, pageSize: 100 });
       const items = Array.isArray(res) ? res : res?.items || [];
       const nowMs = Date.now();
       const activeItems = items.filter((v) => {

@@ -42,6 +42,10 @@ async def connect_to_mongo():
         await events.create_index("business_key", unique=True, name="uq_reporting_business_event",
                                   partialFilterExpression={"business_key": {"$type": "string"}})
         await events.create_index([("event_type", 1), ("date", 1)], name="idx_event_revenue_date")
+        await events.create_index([("event_type", 1), ("date", 1), ("route_key", 1)], name="idx_event_revenue_route")
+        await events.create_index([("event_type", 1), ("date", 1), ("airline_code", 1)], name="idx_event_revenue_airline")
+        await db_instance.db["flight_dimensions"].create_index(
+            "flight_id", unique=True, name="uq_flight_dimensions_id")
         await events.create_index([("event_type", 1), ("booking_id", 1)], name="idx_event_booking")
         await events.create_index([("event_type", 1), ("flight_id", 1)], name="idx_event_flight")
         await events.create_index([("state", 1), ("next_attempt_at", 1), ("received_at", 1)], name="idx_event_pending")

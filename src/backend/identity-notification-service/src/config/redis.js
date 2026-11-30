@@ -3,7 +3,7 @@ import env from './env.js';
 
 /**
  * Cấu hình Redis client cho Identity & Notification Service
- * Phục vụ lưu trữ Refresh Token Whitelist, Access Token Blacklist, và Gate Agent Session
+ * Phục vụ lưu trữ Refresh Token Whitelist, Access Token Blacklist và OTP đổi email
  */
 export const redisClient = new Redis({
     host: env.REDIS.HOST,

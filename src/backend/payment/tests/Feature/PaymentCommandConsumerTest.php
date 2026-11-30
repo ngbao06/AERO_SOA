@@ -48,7 +48,7 @@ class PaymentCommandConsumerTest extends TestCase
             'payload' => [
                 'bookingId' => $bookingId,
                 'amountSnapshot' => '2100000.00',
-                'method' => 'VNPAY',
+                'method' => 'STRIPE',
                 'idempotencyKey' => $idempotencyKey,
                 'expiresAt' => $expiresAt,
             ],
@@ -70,7 +70,7 @@ class PaymentCommandConsumerTest extends TestCase
         $this->assertNotNull($payment);
         $this->assertEquals(PaymentStatus::PROCESSING, $payment->status);
         $this->assertEquals('2100000.00', $payment->amount);
-        $this->assertEquals('VNPAY', $payment->method->value);
+        $this->assertEquals('STRIPE', $payment->method->value);
 
         // Assert transaction linked to saga_id and booking_id
         $tx = PaymentTransaction::where('payment_id', $payment->id)->first();
@@ -91,6 +91,12 @@ class PaymentCommandConsumerTest extends TestCase
         $idempotencyKey = 'idem_e2e_saga_' . Str::random(16);
         $expiresAt = now()->addMinutes(10)->toIso8601ZuluString();
 
+        $stripeSecret = 'whsec_test_consumer_e2e';
+        config([
+            'payment.stripe.webhook_secret' => $stripeSecret,
+            'payment.stripe.currency' => 'vnd',
+        ]);
+
         // 1. Booking Service sends InitiatePaymentCommand
         $command = [
             'commandId' => $commandId,
@@ -103,7 +109,7 @@ class PaymentCommandConsumerTest extends TestCase
             'payload' => [
                 'bookingId' => $bookingId,
                 'amountSnapshot' => '1750000.00',
-                'method' => 'VNPAY',
+                'method' => 'STRIPE',
                 'idempotencyKey' => $idempotencyKey,
                 'expiresAt' => $expiresAt,
             ],
@@ -119,39 +125,39 @@ class PaymentCommandConsumerTest extends TestCase
         $this->assertNotNull($payment);
         $this->assertEquals(PaymentStatus::PROCESSING, $payment->status);
 
-        // 3. Third-party Gateway sends Webhook / IPN callback
-        $txRef = 'VNPAY_REAL_' . Str::random(12);
-        $vnpHashSecret = config('payment.vnpay.hash_secret', 'test_secret');
+        // 3. Stripe Gateway sends Webhook callback
+        $txRef = 'pi_real_' . Str::random(12);
+        $rawBody = json_encode([
+            'id' => 'evt_consumer_1',
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_test_consumer_1',
+                    'payment_intent' => $txRef,
+                    'payment_status' => 'paid',
+                    'currency' => 'vnd',
+                    'amount_total' => 1750000,
+                    'metadata' => ['payment_id' => (string) $payment->id],
+                ],
+            ],
+        ], JSON_UNESCAPED_SLASHES);
+        $ts = time();
+        $sig = hash_hmac('sha256', "{$ts}.{$rawBody}", $stripeSecret);
 
-        $ipnData = [
-            'vnp_TmnCode' => config('payment.vnpay.tmn_code', 'TMNCODE'),
-            'vnp_Amount' => 175000000, // in VNPay format (x100)
-            'vnp_TxnRef' => (string) $payment->id,
-            'vnp_OrderInfo' => 'Thanh toan ve may bay',
-            'vnp_ResponseCode' => '00',
-            'vnp_TransactionNo' => $txRef,
-            'vnp_BankCode' => 'NCB',
-            'vnp_PayDate' => now()->format('YmdHis'),
-        ];
-
-        ksort($ipnData);
-        $hashData = '';
-        $i = 0;
-        foreach ($ipnData as $key => $value) {
-            if ($i == 1) {
-                $hashData .= '&' . urlencode($key) . '=' . urlencode($value);
-            } else {
-                $hashData .= urlencode($key) . '=' . urlencode($value);
-                $i = 1;
-            }
-        }
-        $secureHash = hash_hmac('sha512', $hashData, $vnpHashSecret);
-        $ipnData['vnp_SecureHash'] = $secureHash;
-
-        // Post IPN callback
-        $response = $this->postJson('/api/v1/payments/vnpay-ipn', $ipnData);
+        $response = $this->call(
+            'POST',
+            '/api/v1/payments/stripe-webhook',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_STRIPE_SIGNATURE' => "t={$ts},v1={$sig}",
+            ],
+            $rawBody
+        );
         $response->assertStatus(200);
-        $response->assertJson(['RspCode' => '00', 'Message' => 'Confirm Success']);
+        $response->assertJson(['received' => true]);
 
         // 4. Assert Payment status is COMPLETED
         $payment->refresh();
@@ -188,17 +194,15 @@ class PaymentCommandConsumerTest extends TestCase
         $this->assertArrayHasKey('payments:publish-outbox', $commands);
     }
 
-    public function test_rabbitmq_service_supports_both_infrastructure_and_project_plan_saga_exchanges(): void
+    public function test_rabbitmq_service_uses_only_canonical_saga_exchanges(): void
     {
         $service = new \App\Services\RabbitMQ\RabbitMQService();
 
         $publishExchanges = $service->resolvePublishExchanges('aero.events');
-        $this->assertContains('aero.events', $publishExchanges);
-        $this->assertContains('aero.saga.events', $publishExchanges);
+        $this->assertSame(['aero.saga.events'], $publishExchanges);
 
         $commandExchanges = $service->resolveCommandExchanges();
-        $this->assertContains('aero.commands', $commandExchanges);
-        $this->assertContains('aero.saga.commands', $commandExchanges);
+        $this->assertSame(['aero.saga.commands'], $commandExchanges);
     }
 
     public function test_transactional_outbox_does_not_publish_phantom_event_on_db_rollback(): void
@@ -207,7 +211,7 @@ class PaymentCommandConsumerTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idem_outbox_rollback_' . Str::random(16),
             'amount' => '1500000.00',
-            'method' => \App\Enums\PaymentMethod::VNPAY,
+            'method' => \App\Enums\PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(5),
         ]);
@@ -306,7 +310,7 @@ class PaymentCommandConsumerTest extends TestCase
             'booking_id' => $bookingId,
             'idempotency_key' => $idempotencyKey,
             'amount' => '1500000.00',
-            'method' => \App\Enums\PaymentMethod::VNPAY,
+            'method' => \App\Enums\PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(10),
         ]);
@@ -342,7 +346,7 @@ class PaymentCommandConsumerTest extends TestCase
             'payload' => [
                 'bookingId' => $bookingId,
                 'amountSnapshot' => '1500000.00',
-                'method' => 'VNPAY',
+                'method' => 'STRIPE',
                 'idempotencyKey' => $idempotencyKey,
                 'expiresAt' => now()->addMinutes(10)->toIso8601ZuluString(),
             ],
@@ -364,7 +368,7 @@ class PaymentCommandConsumerTest extends TestCase
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_consumer_refund_' . Str::random(16),
             'amount' => '1750000.00',
-            'method' => \App\Enums\PaymentMethod::VNPAY,
+            'method' => \App\Enums\PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
             'provider_transaction_id' => 'VNP_TX_CONSUMER_01',
             'expires_at' => now()->addMinutes(10),
@@ -476,7 +480,7 @@ class PaymentCommandConsumerTest extends TestCase
             'payload' => [
                 'bookingId' => $bookingId,
                 'amountSnapshot' => '2100000.00',
-                'method' => 'BANK_TRANSFER',
+                'method' => 'STRIPE',
                 'idempotencyKey' => 'idem_e2e_saga_comp_' . Str::random(16),
                 'expiresAt' => now()->addMinutes(15)->toIso8601ZuluString(),
             ],
@@ -488,18 +492,37 @@ class PaymentCommandConsumerTest extends TestCase
         $this->assertNotNull($payment);
         $this->assertEquals(PaymentStatus::PROCESSING, $payment->status);
 
-        // Step 2: Process IPN Callback -> PaymentCompleted
-        $secret = (string) config('payment.bank_transfer.webhook_secret', 'bank_transfer_secret_key_2026');
-        $txnRef = 'BT_TX_SAGA_E2E_99';
-        $sig = hash_hmac('sha256', "{$txnRef}|2100000.00", $secret);
+        // Step 2: Process Stripe Webhook Callback -> PaymentCompleted
+        $secret = 'whsec_test_saga_consumer';
+        config(['payment.stripe.webhook_secret' => $secret, 'payment.stripe.currency' => 'vnd']);
+        $txnRef = 'pi_saga_e2e_99';
+        $event = [
+            'id' => 'evt_saga_e2e_99',
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_saga_e2e_99',
+                    'payment_status' => 'paid',
+                    'payment_intent' => $txnRef,
+                    'currency' => 'vnd',
+                    'amount_total' => 2100000,
+                    'metadata' => ['payment_id' => (string) $payment->id],
+                ],
+            ],
+        ];
+        $rawBody = json_encode($event, JSON_UNESCAPED_SLASHES);
+        $ts = time();
+        $sig = hash_hmac('sha256', "{$ts}.{$rawBody}", $secret);
 
-        $this->postJson('/api/v1/payments/providers/bank_transfer/callback', [
-            'paymentId' => (string) $payment->id,
-            'status' => 'SUCCESS',
-            'amount' => '2100000.00',
-            'transactionReference' => $txnRef,
-            'signature' => $sig,
-        ])->assertStatus(200);
+        $this->call(
+            'POST',
+            '/api/v1/payments/stripe-webhook',
+            [],
+            [],
+            [],
+            ['HTTP_STRIPE_SIGNATURE' => "t={$ts},v1={$sig}", 'CONTENT_TYPE' => 'application/json'],
+            $rawBody
+        )->assertStatus(200);
 
         $this->assertEquals(PaymentStatus::COMPLETED, $payment->fresh()->status);
         $this->rabbitFake->assertPublished('payment.completed');

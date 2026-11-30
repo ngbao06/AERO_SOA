@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -157,6 +158,17 @@ func (r *FlightRepo) Create(f *model.Flight) error {
 	return r.db.Create(f).Error
 }
 
+// CreateWithOutbox inserts a new flight and its initial outbox events in one SQL transaction.
+func (r *FlightRepo) CreateWithOutbox(f *model.Flight, outboxEvents ...*model.OutboxEvent) error {
+	now := time.Now().UTC()
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(f).Error; err != nil {
+			return err
+		}
+		return insertOutboxTx(tx, now, outboxEvents...)
+	})
+}
+
 // Save saves modified fields of a flight.
 func (r *FlightRepo) Save(f *model.Flight) error {
 	return r.db.Save(f).Error
@@ -169,33 +181,24 @@ func (r *FlightRepo) SoftDelete(id string) error {
 	).Error
 }
 
+// SearchAll returns all active flights matching route/date without pagination so the service can apply live availability filters.
+func (r *FlightRepo) SearchAll(departureAirport, arrivalAirport, departureDate, sort string) ([]model.Flight, error) {
+	db, err := r.buildSearchQuery(departureAirport, arrivalAirport, departureDate, sort)
+	if err != nil {
+		return nil, err
+	}
+	var flights []model.Flight
+	if err := db.Find(&flights).Error; err != nil {
+		return nil, err
+	}
+	return flights, nil
+}
+
 // Search queries flights based on departure/arrival airport, departure date, and sort options.
 func (r *FlightRepo) Search(departureAirport, arrivalAirport, departureDate, sort string, page, pageSize int) ([]model.Flight, int64, error) {
-	db := r.db.Model(&model.Flight{}).
-		Preload("Airline").
-		Preload("DepartureAirport").
-		Preload("ArrivalAirport").
-		Preload("Plane").
-		Where("deleted_at IS NULL").
-		Where("status IN ('SCHEDULED', 'DELAYED')").
-		Where("airline_id IN (SELECT id FROM airlines WHERE deleted_at IS NULL AND status = 'ACTIVE')").
-		Where("plane_id IN (SELECT id FROM planes WHERE deleted_at IS NULL AND status = 'ACTIVE')")
-
-	if len(departureAirport) == 36 {
-		db = db.Where("departure_airport_id = ?", departureAirport)
-	} else {
-		db = db.Where("departure_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL)", departureAirport)
-	}
-	if len(arrivalAirport) == 36 {
-		db = db.Where("arrival_airport_id = ?", arrivalAirport)
-	} else {
-		db = db.Where("arrival_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL)", arrivalAirport)
-	}
-
-	if t, err := time.Parse("2006-01-02", departureDate); err == nil {
-		startOfDay := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-		endOfDay := startOfDay.Add(24 * time.Hour)
-		db = db.Where("departure_time >= ? AND departure_time < ?", startOfDay, endOfDay)
+	db, err := r.buildSearchQuery(departureAirport, arrivalAirport, departureDate, sort)
+	if err != nil {
+		return nil, 0, err
 	}
 
 	var total int64
@@ -211,7 +214,41 @@ func (r *FlightRepo) Search(departureAirport, arrivalAirport, departureDate, sor
 	}
 	offset := (page - 1) * pageSize
 
-	// Apply sorting per APIs.md Section 4.1
+	var flights []model.Flight
+	err = db.Limit(pageSize).Offset(offset).Find(&flights).Error
+	return flights, total, err
+}
+
+func (r *FlightRepo) buildSearchQuery(departureAirport, arrivalAirport, departureDate, sort string) (*gorm.DB, error) {
+	t, err := time.Parse("2006-01-02", strings.TrimSpace(departureDate))
+	if err != nil {
+		return nil, fmt.Errorf("invalid departureDate %q: expected YYYY-MM-DD", departureDate)
+	}
+	startOfDay := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+	endOfDay := startOfDay.Add(24 * time.Hour)
+
+	db := r.db.Model(&model.Flight{}).
+		Preload("Airline").
+		Preload("DepartureAirport").
+		Preload("ArrivalAirport").
+		Preload("Plane").
+		Where("deleted_at IS NULL").
+		Where("status IN ('SCHEDULED', 'DELAYED')").
+		Where("airline_id IN (SELECT id FROM airlines WHERE deleted_at IS NULL AND status = 'ACTIVE')").
+		Where("plane_id IN (SELECT id FROM planes WHERE deleted_at IS NULL AND status = 'ACTIVE')").
+		Where("departure_time >= ? AND departure_time < ?", startOfDay, endOfDay)
+
+	if len(departureAirport) == 36 {
+		db = db.Where("departure_airport_id = ?", departureAirport)
+	} else {
+		db = db.Where("departure_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL AND status = 'ACTIVE')", strings.ToUpper(strings.TrimSpace(departureAirport)))
+	}
+	if len(arrivalAirport) == 36 {
+		db = db.Where("arrival_airport_id = ?", arrivalAirport)
+	} else {
+		db = db.Where("arrival_airport_id IN (SELECT id FROM airports WHERE iata_code = ? AND deleted_at IS NULL AND status = 'ACTIVE')", strings.ToUpper(strings.TrimSpace(arrivalAirport)))
+	}
+
 	switch strings.ToLower(strings.TrimSpace(sort)) {
 	case "price:asc", "price_asc":
 		db = db.Order("base_price_economy ASC")
@@ -222,10 +259,7 @@ func (r *FlightRepo) Search(departureAirport, arrivalAirport, departureDate, sor
 	default:
 		db = db.Order("departure_time ASC")
 	}
-
-	var flights []model.Flight
-	err := db.Limit(pageSize).Offset(offset).Find(&flights).Error
-	return flights, total, err
+	return db, nil
 }
 
 // ErrStatusConflict indicates a race condition or concurrent status transition
@@ -262,20 +296,7 @@ func (r *FlightRepo) UpdateStatusWithOutbox(id, oldStatus, nextStatus string, ou
 		}
 		updated = rows[0]
 
-		for _, evt := range outboxEvents {
-			if evt != nil {
-				if evt.CreatedAt.IsZero() {
-					evt.CreatedAt = now
-				}
-				if evt.Status == "" {
-					evt.Status = "PENDING"
-				}
-				if err := tx.Create(evt).Error; err != nil {
-					return fmt.Errorf("create outbox event: %w", err)
-				}
-			}
-		}
-		return nil
+		return insertOutboxTx(tx, now, outboxEvents...)
 	})
 
 	if err != nil {
@@ -348,18 +369,117 @@ func (r *FlightRepo) ClaimForBoarding(id string, now time.Time, outboxEvent ...*
 
 		if len(outboxEvent) > 0 && outboxEvent[0] != nil {
 			evt := outboxEvent[0]
-			if evt.CreatedAt.IsZero() {
-				evt.CreatedAt = time.Now().UTC()
-			}
-			if evt.Status == "" {
-				evt.Status = "PENDING"
-			}
-			if err := tx.Create(evt).Error; err != nil {
+			if err := patchBoardingOutboxPreviousStatus(evt, transition.PreviousStatus); err != nil {
 				return err
 			}
+			return insertOutboxTx(tx, time.Now().UTC(), evt)
 		}
 		return nil
 	})
 
 	return transition, claimed, err
+}
+
+// ListDueForCompletion returns identifiers of DEPARTED flights whose arrival_time has elapsed.
+func (r *FlightRepo) ListDueForCompletion(now time.Time, limit int) ([]string, error) {
+	if limit < 1 || limit > 1000 {
+		limit = 100
+	}
+
+	var ids []string
+	err := r.db.Raw(`
+		SELECT id
+		FROM flights
+		WHERE deleted_at IS NULL
+		  AND status = 'DEPARTED'
+		  AND arrival_time <= ?
+		ORDER BY arrival_time ASC
+		LIMIT ?
+	`, now.UTC(), limit).Scan(&ids).Error
+	return ids, err
+}
+
+// ClaimForCompletion atomically transitions one due DEPARTED flight to COMPLETED and persists outbox events.
+func (r *FlightRepo) ClaimForCompletion(id string, now time.Time, outboxEvents ...*model.OutboxEvent) (ClaimedStatusTransition, bool, error) {
+	var transition ClaimedStatusTransition
+	var claimed bool
+	ts := time.Now().UTC()
+
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		var rows []ClaimedStatusTransition
+		err := tx.Raw(`
+			WITH due AS (
+				SELECT id, status::text AS previous_status
+				FROM flights
+				WHERE id = ?
+				  AND deleted_at IS NULL
+				  AND status = 'DEPARTED'
+				  AND arrival_time <= ?
+				FOR UPDATE SKIP LOCKED
+			), updated AS (
+				UPDATE flights AS flight
+				SET status = 'COMPLETED', updated_at = ?
+				FROM due
+				WHERE flight.id = due.id
+				RETURNING flight.*, due.previous_status
+			)
+			SELECT * FROM updated
+		`, id, now.UTC(), ts).Scan(&rows).Error
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			claimed = false
+			return nil
+		}
+		transition = rows[0]
+		claimed = true
+		return insertOutboxTx(tx, ts, outboxEvents...)
+	})
+
+	return transition, claimed, err
+}
+
+func insertOutboxTx(tx *gorm.DB, now time.Time, outboxEvents ...*model.OutboxEvent) error {
+	for _, evt := range outboxEvents {
+		if evt == nil {
+			continue
+		}
+		if evt.CreatedAt.IsZero() {
+			evt.CreatedAt = now
+		}
+		if evt.NextAttemptAt.IsZero() {
+			evt.NextAttemptAt = now
+		}
+		if evt.Status == "" {
+			evt.Status = "PENDING"
+		}
+		if err := tx.Create(evt).Error; err != nil {
+			return fmt.Errorf("create outbox event: %w", err)
+		}
+	}
+	return nil
+}
+
+// patchBoardingOutboxPreviousStatus aligns FlightStatusChanged payload.oldStatus
+// with the authoritative previous_status captured atomically by ClaimForBoarding.
+func patchBoardingOutboxPreviousStatus(evt *model.OutboxEvent, previousStatus string) error {
+	if evt == nil || len(evt.Payload) == 0 || previousStatus == "" {
+		return nil
+	}
+	var envelope map[string]any
+	if err := json.Unmarshal(evt.Payload, &envelope); err != nil {
+		return fmt.Errorf("decode boarding outbox envelope: %w", err)
+	}
+	payload, ok := envelope["payload"].(map[string]any)
+	if !ok || payload == nil {
+		return nil
+	}
+	payload["oldStatus"] = previousStatus
+	updated, err := json.Marshal(envelope)
+	if err != nil {
+		return fmt.Errorf("encode boarding outbox envelope: %w", err)
+	}
+	evt.Payload = updated
+	return nil
 }

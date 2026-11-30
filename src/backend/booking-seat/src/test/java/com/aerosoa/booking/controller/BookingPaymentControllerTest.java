@@ -101,8 +101,8 @@ class BookingPaymentControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"PASSENGER", "GATE_AGENT"})
-    void wrongOwnerCannotReadPaymentEvenAsGateAgent(String role) throws Exception {
+    @ValueSource(strings = {"PASSENGER", "UNKNOWN_ROLE"})
+    void wrongOwnerCannotReadPaymentWithoutAdminRole(String role) throws Exception {
         when(bookingService.get(bookingId, userId, false))
                 .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
 

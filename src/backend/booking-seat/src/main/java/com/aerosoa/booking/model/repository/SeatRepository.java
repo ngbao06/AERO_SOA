@@ -55,4 +55,18 @@ public interface SeatRepository extends JpaRepository<Seat, UUID> {
                          @Param("lockToken") UUID lockToken,
                          @Param("expectedVersion") Long expectedVersion,
                          @Param("cutoff") OffsetDateTime cutoff);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(nativeQuery = true, value = "UPDATE seats SET status = 'BLOCKED', lock_token = NULL, locked_until = NULL, " +
+            "version = version + 1, updated_at = now() WHERE flight_id = :flightId AND deleted_at IS NULL " +
+            "AND status IN ('AVAILABLE', 'LOCKED')")
+    int blockOpenSeatsByFlightId(@Param("flightId") UUID flightId);
+
+    @Modifying(flushAutomatically = true)
+    @Query(nativeQuery = true, value = "INSERT INTO seats (id, flight_id, seat_number, cabin_class, status, version, created_at, updated_at) " +
+            "VALUES (gen_random_uuid(), :flightId, :seatNumber, CAST(:cabinClass AS cabin_class), 'AVAILABLE', 0, now(), now()) " +
+            "ON CONFLICT (flight_id, seat_number) WHERE deleted_at IS NULL DO NOTHING")
+    int insertIfAbsent(@Param("flightId") UUID flightId,
+                       @Param("seatNumber") String seatNumber,
+                       @Param("cabinClass") String cabinClass);
 }

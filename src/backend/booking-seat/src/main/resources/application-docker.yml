@@ -35,3 +35,5 @@ grpc:
   client:
     flight-catalog:
       host: ${FLIGHT_GRPC_HOST}
+      port: ${FLIGHT_GRPC_PORT:50051}
+      internal-secret: ${INTERNAL_SERVICE_SECRET}

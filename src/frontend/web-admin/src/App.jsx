@@ -10,6 +10,7 @@ import BookingsPage from './pages/BookingsPage';
 import VouchersPage from './pages/VouchersPage';
 import TierRulesPage from './pages/TierRulesPage';
 import UsersPage from './pages/UsersPage';
+import CampaignsPage from './pages/CampaignsPage';
 import ReportsPage from './pages/ReportsPage';
 import ToastNotification from './components/common/ToastNotification';
 import { useCurrentRoute, navigate } from './utils/navigation';
@@ -60,6 +61,7 @@ export default function App() {
     if (pathname.startsWith('/vouchers')) return <VouchersPage />;
     if (pathname.startsWith('/tier-rules')) return <TierRulesPage />;
     if (pathname.startsWith('/users')) return <UsersPage />;
+    if (pathname.startsWith('/campaigns')) return <CampaignsPage />;
     if (pathname.startsWith('/reports')) return <ReportsPage />;
     return <DashboardPage />;
   };

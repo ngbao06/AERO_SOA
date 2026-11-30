@@ -101,6 +101,21 @@
   box-shadow: 0 2px 8px rgba(1, 148, 243, 0.4);
 }
 
+.nav-item-label {
+  flex: 1;
+}
+
+.nav-item-external-icon {
+  opacity: 0.55;
+  flex-shrink: 0;
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
+}
+
+.nav-item-link:hover .nav-item-external-icon {
+  opacity: 1;
+  transform: translate(1px, -1px);
+}
+
 .sidebar-footer {
   padding: 16px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);

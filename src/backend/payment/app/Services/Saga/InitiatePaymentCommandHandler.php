@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\PaymentTransaction;
 use App\Repositories\Contracts\IdempotencyRepositoryInterface;
 use App\Repositories\Contracts\PaymentRepositoryInterface;
+use App\Services\Event\OutboxService;
 use App\Services\Payment\Gateways\GatewayFactory;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -19,11 +20,16 @@ use Illuminate\Support\Str;
 
 class InitiatePaymentCommandHandler
 {
+    protected OutboxService $outboxService;
+
     public function __construct(
         protected PaymentRepositoryInterface $paymentRepository,
         protected IdempotencyRepositoryInterface $idempotencyRepository,
-        protected GatewayFactory $gatewayFactory
-    ) {}
+        protected GatewayFactory $gatewayFactory,
+        ?OutboxService $outboxService = null
+    ) {
+        $this->outboxService = $outboxService ?? app(OutboxService::class);
+    }
 
     /**
      * Handle incoming InitiatePaymentCommand envelope
@@ -104,11 +110,11 @@ class InitiatePaymentCommandHandler
                 ->first();
 
             if ($existingBookingPayment) {
-                return $this->buildIdempotentResult($existingBookingPayment, $sagaId, $bookingId, $currentFingerprint);
+                return $this->buildIdempotentResult($existingBookingPayment, $sagaId, $bookingId, $currentFingerprint, true);
             }
 
             // 4. Atomic creation of Payment session and PaymentTransaction
-            return DB::transaction(function () use (
+            $result = DB::transaction(function () use (
                 $commandId,
                 $sagaId,
                 $correlationId,
@@ -133,6 +139,14 @@ class InitiatePaymentCommandHandler
                 // Generate payment gateway checkout URL
                 $gateway = $this->gatewayFactory->make($rawMethod);
                 $checkoutUrl = $gateway->generatePaymentUrl($payment);
+                if ($rawMethod === \App\Enums\PaymentMethod::STRIPE->value) {
+                    $sessionId = basename((string) parse_url($checkoutUrl, PHP_URL_PATH));
+                    if (str_starts_with($sessionId, 'cs_')) {
+                        $payment = $this->paymentRepository->update($payment, [
+                            'provider_transaction_id' => $sessionId,
+                        ]);
+                    }
+                }
 
                 // Create PaymentTransaction audit record linking saga_id and booking_id
                 $this->paymentRepository->logTransaction([
@@ -152,6 +166,15 @@ class InitiatePaymentCommandHandler
                         'initiatedAt' => now()->toIso8601ZuluString(),
                     ],
                 ]);
+
+                // Record PaymentInitiated outbox event so Booking Saga stores paymentId
+                $this->outboxService->recordPaymentInitiated(
+                    $payment,
+                    $checkoutUrl,
+                    $sagaId,
+                    $correlationId,
+                    $commandId
+                );
 
                 // Save mappings in Redis
                 $this->idempotencyRepository->set("idempotency:saga:{$sagaId}", ['paymentId' => (string) $payment->id], $idempotencyTtl);
@@ -175,6 +198,10 @@ class InitiatePaymentCommandHandler
                     'checkoutUrl' => $checkoutUrl,
                 ];
             });
+
+            $this->outboxService->flushPendingAfterCommit();
+
+            return $result;
         } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
             $existingPayment = $this->paymentRepository->findByIdempotencyKey($idempotencyKey)
                 ?? Payment::where('booking_id', $bookingId)
@@ -214,15 +241,22 @@ class InitiatePaymentCommandHandler
         }
     }
 
-    protected function buildIdempotentResult(Payment $payment, string $sagaId, string $bookingId, string $currentFingerprint): array
-    {
-        $existingFingerprint = hash('sha256', "{$sagaId}|{$payment->booking_id}|" . number_format((float) $payment->amount, 2, '.', '') . "|{$payment->method->value}");
-        if ($existingFingerprint !== $currentFingerprint || (string) $payment->booking_id !== $bookingId) {
+    protected function buildIdempotentResult(
+        Payment $payment,
+        string $sagaId,
+        string $bookingId,
+        string $currentFingerprint,
+        bool $allowMethodDiff = false
+    ): array {
+        $existingAmount = number_format((float) $payment->amount, 2, '.', '');
+        $existingFingerprint = hash('sha256', "{$sagaId}|{$payment->booking_id}|{$existingAmount}|{$payment->method->value}");
+        if ((string) $payment->booking_id !== $bookingId || (!$allowMethodDiff && $existingFingerprint !== $currentFingerprint)) {
             throw new IdempotencyConflictException('Idempotency conflict: key already used with different parameters');
         }
 
         $initTx = $payment->transactions()
             ->where('type', TransactionType::PAYMENT->value)
+            ->latest('created_at')
             ->first();
 
         $checkoutUrl = $initTx?->raw_response['checkoutUrl'] ?? '';
@@ -273,8 +307,8 @@ class InitiatePaymentCommandHandler
         }
 
         $method = strtoupper((string) ($payload['method'] ?? ''));
-        if (!in_array($method, ['BANK_TRANSFER', 'VNPAY', 'MOMO'], true)) {
-            throw new BusinessRuleViolationException("Invalid payment method: {$method}. Supported methods: BANK_TRANSFER, VNPAY, MOMO.");
+        if (!in_array($method, ['MOMO', 'STRIPE'], true)) {
+            throw new BusinessRuleViolationException("Invalid payment method: {$method}. Supported methods: MOMO, STRIPE.");
         }
 
         $idempotencyKey = (string) ($payload['idempotencyKey'] ?? '');

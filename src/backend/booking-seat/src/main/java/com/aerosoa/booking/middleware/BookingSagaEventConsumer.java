@@ -32,12 +32,19 @@ public class BookingSagaEventConsumer {
         String eventType = envelope.path("eventType").asText();
         switch (eventType) {
             case "VoucherApplied" -> orchestrator.onVoucherApplied(envelope);
+            case "PaymentInitiated" -> orchestrator.onPaymentInitiated(envelope);
             case "PaymentCompleted" -> orchestrator.onPaymentCompleted(envelope);
             case "PaymentFailed" -> orchestrator.onPaymentFailed(envelope);
             case "PaymentExpired" -> orchestrator.onPaymentExpired(envelope);
+            case "PaymentRefunded", "RefundCompleted" -> orchestrator.onPaymentRefunded(envelope);
+            case "PaymentRefundFailed", "RefundFailed" -> orchestrator.onPaymentRefundFailed(envelope);
             case "VoucherApplyFailed" -> orchestrator.onVoucherApplyFailed(envelope);
             case "VoucherRestored" -> orchestrator.onVoucherRestored(envelope);
             case "VoucherRestoreFailed" -> orchestrator.onVoucherRestoreFailed(envelope);
+            case "FlightStatusChanged" -> orchestrator.onFlightStatusChanged(envelope);
+            case "FlightCreated" -> orchestrator.onFlightCreated(envelope);
+            case "FlightDeparted" -> orchestrator.onFlightDeparted(envelope);
+            case "FlightCompleted" -> orchestrator.onFlightCompleted(envelope);
             default -> {
                 log.error("Unsupported Booking Saga event eventType={} messageId={} sagaId={}",
                         eventType, message.getMessageProperties().getMessageId() != null

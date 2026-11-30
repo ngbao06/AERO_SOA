@@ -339,45 +339,118 @@ export default function BookingsPage() {
           </button>
         }
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div style={{ padding: '12px', backgroundColor: 'var(--bg-subtle)', borderRadius: 'var(--radius-sm)', fontSize: '13px' }}>
-            <div><strong>Saga ID:</strong> <code>{sagaStatusData?.sagaId || selectedBooking?.sagaId}</code></div>
-            <div><strong>Saga Status:</strong> <span style={{ fontWeight: 700, color: 'var(--primary)' }}>{sagaStatusData?.sagaStatus || 'IN_PROGRESS'}</span></div>
-            <div><strong>Bước hiện thời:</strong> <code>{sagaStatusData?.currentStep || 'PAYMENT_PROCESSING'}</code></div>
-          </div>
+        {(() => {
+          const effectiveStatus = sagaStatusData?.bookingStatus || selectedBooking?.status || 'UNKNOWN';
+          const effectiveSagaStatus = sagaStatusData?.sagaStatus || 'IN_PROGRESS';
+          const effectiveStep = sagaStatusData?.currentStep || effectiveSagaStatus || 'PAYMENT_PROCESSING';
+          const isConfirmed = effectiveStatus === 'CONFIRMED' || effectiveSagaStatus === 'CONFIRMED';
+          const isCompensated =
+            effectiveStatus === 'CANCELLED' ||
+            effectiveStatus === 'EXPIRED' ||
+            effectiveSagaStatus === 'COMPENSATED' ||
+            effectiveSagaStatus === 'REFUNDED';
+          const isRefundPending = effectiveSagaStatus === 'REFUND_PENDING';
+          const isManualReview = effectiveSagaStatus === 'MANUAL_REVIEW';
+          const hasVoucher = Boolean(selectedBooking?.voucherCode || Number(selectedBooking?.discountAmount) > 0);
+          const expiresDisplay = formatDateTime(sagaStatusData?.expiresAt || selectedBooking?.expiresAt);
 
-          <div>
-            <h4 style={{ fontSize: '14px', fontWeight: 700, marginBottom: '12px' }}>Tiến trình thực thi Saga (Forward & Compensating):</h4>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px' }}>
-                <CheckCircle size={18} color="var(--success)" />
-                <span><strong>Khóa ghế tạm thời (LockSeat):</strong> Redis TTL 300s + DB optimistic lock</span>
+          const renderStepIcon = (state) => {
+            if (state === 'done') return <CheckCircle size={18} color="var(--success)" />;
+            if (state === 'compensated') return <RotateCcw size={18} color="var(--accent)" />;
+            if (state === 'failed') return <XCircle size={18} color="var(--danger)" />;
+            if (state === 'pending') return <Clock size={18} color="var(--warning)" />;
+            return <AlertTriangle size={18} color="var(--text-light)" />;
+          };
+
+          const steps = [
+            {
+              key: 'LockSeat',
+              state: isCompensated ? 'compensated' : 'done',
+              title: 'Khóa ghế tạm thời (LockSeat / ReleaseSeatLock):',
+              desc: isCompensated
+                ? 'Đã giải phóng khóa ghế về AVAILABLE sau bồi hoàn Saga'
+                : 'Đã giữ ghế trong Redis (TTL 300s) + kiểm soát lạc quan trên CSDL',
+            },
+            {
+              key: 'ApplyVoucher',
+              state: !hasVoucher ? 'skipped' : isCompensated ? 'compensated' : 'done',
+              title: 'Áp dụng ưu đãi (ApplyVoucher / RestoreVoucher):',
+              desc: !hasVoucher
+                ? 'Không áp dụng mã giảm giá cho đơn đặt chỗ này'
+                : isCompensated
+                ? 'Đã hoàn trả trạng thái mã giảm giá tại Loyalty & Voucher Service'
+                : `Đã khóa / sử dụng mã ưu đãi (${formatCurrency(selectedBooking?.discountAmount || 0)})`,
+            },
+            {
+              key: 'ProcessPayment',
+              state: isConfirmed
+                ? 'done'
+                : isManualReview
+                ? 'failed'
+                : isRefundPending
+                ? 'pending'
+                : effectiveSagaStatus === 'REFUNDED'
+                ? 'compensated'
+                : isCompensated
+                ? 'failed'
+                : 'pending',
+              title: 'Thanh toán (ProcessPayment):',
+              desc: isConfirmed
+                ? 'Cổng MOMO / Stripe đã xác nhận thành công (Idempotency Key)'
+                : effectiveSagaStatus === 'REFUNDED'
+                ? 'Đã hoàn tiền qua cổng MOMO / Stripe (RefundPayment hoàn tất)'
+                : isRefundPending
+                ? 'Đang chờ xử lý yêu cầu hoàn tiền (REFUND_PENDING)'
+                : isManualReview
+                ? 'Bồi hoàn thất bại — Cần quản trị viên kiểm tra thủ công (MANUAL_REVIEW)'
+                : isCompensated
+                ? 'Giao dịch thanh toán không hoàn tất / đã hủy trước khi thu tiền'
+                : 'Đang chờ khách hàng hoàn tất thanh toán MOMO / Stripe',
+            },
+            {
+              key: 'IssueTicket',
+              state: isConfirmed ? 'done' : isCompensated || isManualReview ? 'failed' : 'skipped',
+              title: 'Xuất vé điện tử (IssueTicket):',
+              desc: isConfirmed
+                ? 'Đã cấp vé điện tử (PNR + QR ký số) và phát sự kiện Notification'
+                : isCompensated || isManualReview
+                ? 'Không phát hành vé do Saga đã chuyển sang bồi hoàn / hủy'
+                : 'Chờ bước thanh toán hoàn tất để cấp phát mã vé',
+            },
+          ];
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ padding: '12px', backgroundColor: 'var(--bg-subtle)', borderRadius: 'var(--radius-sm)', fontSize: '13px', display: 'grid', gap: '4px' }}>
+                <div><strong>Saga ID:</strong> <code>{sagaStatusData?.sagaId || selectedBooking?.sagaId || 'N/A'}</code></div>
+                <div><strong>Booking Status:</strong> <code>{effectiveStatus}</code></div>
+                <div><strong>Saga Status:</strong> <span style={{ fontWeight: 700, color: isManualReview ? 'var(--danger)' : 'var(--primary)' }}>{effectiveSagaStatus}</span></div>
+                <div><strong>Bước / Trạng thái hiện thời:</strong> <code>{effectiveStep}</code></div>
+                <div><strong>Hạn giữ chỗ:</strong> <span>{expiresDisplay}</span></div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px' }}>
-                <CheckCircle size={18} color="var(--success)" />
-                <span><strong>Áp dụng ưu đãi (ApplyVoucher):</strong> Đánh dấu USED tại Loyalty & Voucher Service</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px' }}>
-                {selectedBooking?.status === 'CONFIRMED' ? (
-                  <CheckCircle size={18} color="var(--success)" />
-                ) : selectedBooking?.status === 'CANCELLED' ? (
-                  <XCircle size={18} color="var(--danger)" />
-                ) : (
-                  <Clock size={18} color="var(--warning)" />
-                )}
-                <span><strong>Thanh toán (ProcessPayment):</strong> Cổng VNPAY/MOMO/Stripe (Idempotency Key)</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px' }}>
-                {selectedBooking?.status === 'CONFIRMED' ? (
-                  <CheckCircle size={18} color="var(--success)" />
-                ) : (
-                  <AlertTriangle size={18} color="var(--text-light)" />
-                )}
-                <span><strong>Xuất vé điện tử (IssueTicket):</strong> Sinh PNR và phát sự kiện Notification</span>
+
+              {isManualReview && (
+                <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', backgroundColor: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: '13px', fontWeight: 600 }}>
+                  Cảnh báo: Giao dịch đang ở trạng thái MANUAL_REVIEW. Vui lòng kiểm tra đối soát cổng thanh toán trước khi đóng sự cố.
+                </div>
+              )}
+
+              <div>
+                <h4 style={{ fontSize: '14px', fontWeight: 700, marginBottom: '12px' }}>Tiến trình thực thi Saga (Forward &amp; Compensating):</h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {steps.map((step) => (
+                    <div key={step.key} style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: '13px' }}>
+                      <div style={{ marginTop: '2px', flexShrink: 0 }}>{renderStepIcon(step.state)}</div>
+                      <span>
+                        <strong>{step.title}</strong> {step.desc}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
-        </div>
+          );
+        })()}
       </Modal>
 
       {/* Modal Hủy Đơn Booking */}

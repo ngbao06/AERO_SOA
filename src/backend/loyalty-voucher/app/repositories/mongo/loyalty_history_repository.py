@@ -18,6 +18,9 @@ class LoyaltyHistoryRepository:
     async def get_by_identity(self, identity):
         return await self.collection.find_one({"_id": identity})
 
+    async def find_by_identity(self, identity):
+        return await self.get_by_identity(identity)
+
     async def pending_flight_count(self):
         return await self._db()["loyalty_flight_events"].count_documents({"state": "AWAITING_TICKET_DATA"})
 

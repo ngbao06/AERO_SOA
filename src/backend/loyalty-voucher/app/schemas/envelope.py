@@ -37,6 +37,34 @@ class EventEnvelope(BaseModel):
         return value
 
 
+class DomainEventEnvelope(BaseModel):
+    """Non-Saga domain event envelope (e.g. UserRegistered v1 where sagaId is absent)."""
+
+    eventId: uuid.UUID
+    eventType: str = Field(min_length=1)
+    eventVersion: Literal[1]
+    occurredAt: AwareDatetime
+    producer: str = Field(min_length=1)
+    sagaId: Optional[uuid.UUID] = None
+    correlationId: uuid.UUID
+    causationId: Optional[uuid.UUID] = None
+    payload: dict[str, Any]
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def validate_identity(cls, value):
+        if isinstance(value, dict):
+            if "causationId" in value and value["causationId"] is None:
+                raise ValueError("causationId must be a UUID when supplied")
+            if type(value.get("eventVersion")) is not int:
+                raise ValueError("eventVersion must be an integer")
+            if not isinstance(value.get("occurredAt"), str):
+                raise ValueError("occurredAt must be an ISO-8601 string")
+        return value
+
+
 class APIErrorDetail(BaseModel):
     field: Optional[str] = None
     message: str

@@ -52,7 +52,7 @@ class PublishOutboxCommand extends Command
 
         $this->info("Found {$events->count()} pending outbox events.");
 
-        $exchange = config('payment.rabbitmq.events_exchange', config('payment.rabbitmq.exchange', 'aero.events'));
+        $exchange = config('payment.rabbitmq.events_exchange', config('payment.rabbitmq.exchange', 'aero.saga.events'));
         $publishedCount = 0;
 
         foreach ($events as $event) {

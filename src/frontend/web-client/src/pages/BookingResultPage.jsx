@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import QRCode from 'qrcode';
 import {
   CheckCircle,
   XCircle,
@@ -81,10 +82,87 @@ export default function BookingResultPage() {
   const [flightInfo, setFlightInfo] = useState(selectedFlight || null);
   const [ticketDetailsMap, setTicketDetailsMap] = useState({});
   const [copiedPnr, setCopiedPnr] = useState(false);
+  const [qrImageUrl, setQrImageUrl] = useState('');
+
+  const tickets = booking?.tickets || bookingResult?.tickets || [];
+  const firstIssuedTicket = tickets.find((t) => {
+    const detailed = t?.id ? ticketDetailsMap[t.id] : null;
+    return detailed?.qrCode || t?.qrCode;
+  });
+  const sampleQrPayload = firstIssuedTicket
+    ? ticketDetailsMap[firstIssuedTicket.id]?.qrCode || firstIssuedTicket.qrCode
+    : null;
+
+  const isStripeSuccessReturn =
+    String(query.provider || '').toLowerCase() === 'stripe' &&
+    normalizeQueryStatus(query.status) === 'SUCCESS';
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+
+  useEffect(() => {
+    if (!isStripeSuccessReturn || typeof window === 'undefined') return undefined;
+
+    showToast('Thanh toán Stripe đã thành công! Bạn có thể đóng trang này.', 'success', 7000);
+
+    const payload = {
+      type: 'STRIPE_PAYMENT_SUCCESS',
+      sessionId: query.session_id || null,
+      bookingId: targetBookingId || null,
+      timestamp: Date.now(),
+    };
+
+    try {
+      window.localStorage.setItem('aero_stripe_payment_success', JSON.stringify(payload));
+    } catch {
+      // Ignore storage errors
+    }
+
+    let channel = null;
+    try {
+      if (typeof window.BroadcastChannel === 'function') {
+        channel = new window.BroadcastChannel('aero_stripe_payment');
+        channel.postMessage(payload);
+      }
+    } catch {
+      // Ignore BroadcastChannel errors
+    }
+
+    try {
+      if (window.opener && !window.opener.closed) {
+        window.opener.location.reload();
+      }
+    } catch {
+      // Ignore cross-origin opener restrictions
+    }
+
+    return () => {
+      if (channel) channel.close();
+    };
+  }, [isStripeSuccessReturn, query.session_id, targetBookingId, showToast]);
+
+  useEffect(() => {
+    let active = true;
+    if (!sampleQrPayload) {
+      setQrImageUrl('');
+      return () => {
+        active = false;
+      };
+    }
+
+    QRCode.toDataURL(sampleQrPayload, { width: 160, margin: 1 })
+      .then((url) => {
+        if (active) setQrImageUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrImageUrl('');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [sampleQrPayload]);
 
   const loadBookingResult = useCallback(async () => {
     if (!targetBookingId) {
@@ -376,7 +454,6 @@ export default function BookingResultPage() {
     );
   }
 
-  const tickets = booking?.tickets || bookingResult?.tickets || [];
   const pnrList = Array.from(new Set(tickets.map((t) => t?.pnrCode).filter(Boolean)));
   const primaryPnr = pnrList.join(' • ') || '';
   const recipientEmail = contactInfo?.email || user?.email || '';
@@ -384,15 +461,11 @@ export default function BookingResultPage() {
   const resolvedAmount =
     booking?.totalAmount ?? paymentInfo?.amount ?? bookingResult?.totalAmount ?? 0;
   const resolvedDiscount = Number(booking?.discountAmount ?? bookingResult?.discountAmount ?? 0);
-  const resolvedMethod = PAYMENT_METHOD_LABELS[paymentMethod] || paymentMethod;
-
-  const firstIssuedTicket = tickets.find((t) => {
-    const detailed = t?.id ? ticketDetailsMap[t.id] : null;
-    return detailed?.qrCode || t?.qrCode;
-  });
-  const sampleQrPayload = firstIssuedTicket
-    ? ticketDetailsMap[firstIssuedTicket.id]?.qrCode || firstIssuedTicket.qrCode
-    : null;
+  const effectiveMethodCode =
+    paymentInfo?.method ||
+    (query.provider ? String(query.provider).toUpperCase() : null) ||
+    paymentMethod;
+  const resolvedMethod = PAYMENT_METHOD_LABELS[effectiveMethodCode] || effectiveMethodCode;
 
   return (
     <div className="booking-result-page-wrapper">
@@ -406,19 +479,40 @@ export default function BookingResultPage() {
               <div className="hero-icon-ring">
                 <CheckCircle size={48} className="hero-check-icon" />
               </div>
-              <h1>Đặt vé máy bay thành công!</h1>
+              <h1>{isStripeSuccessReturn ? 'Thanh toán Stripe thành công!' : 'Đặt vé máy bay thành công!'}</h1>
               <p className="hero-subtext">
-                Giao dịch thanh toán đã được xác thực. Vé điện tử (E-ticket) đã được phát hành
-                {recipientEmail ? (
+                {isStripeSuccessReturn ? (
                   <>
-                    {' '}
-                    và gửi tới email <strong>{recipientEmail}</strong>
+                    Giao dịch thanh toán qua Stripe đã thành công. <strong>Bạn có thể thoát/đóng trang này.</strong>{' '}
+                    Trang thanh toán trước đó đã được tự động tải lại để cập nhật trạng thái giao dịch và vé điện tử.
                   </>
                 ) : (
-                  ''
+                  <>
+                    Giao dịch thanh toán đã được xác thực. Vé điện tử (E-ticket) đã được phát hành
+                    {recipientEmail ? (
+                      <>
+                        {' '}
+                        và gửi tới email <strong>{recipientEmail}</strong>
+                      </>
+                    ) : (
+                      ''
+                    )}
+                    .
+                  </>
                 )}
-                .
               </p>
+
+              {isStripeSuccessReturn && (
+                <div style={{ marginTop: '14px' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => window.close()}
+                  >
+                    <span>Đóng trang này</span>
+                  </button>
+                </div>
+              )}
 
               {primaryPnr && (
                 <div className="pnr-highlight-box">
@@ -515,7 +609,15 @@ export default function BookingResultPage() {
 
               <div className="e-ticket-qr-footer">
                 <div className="qr-preview-box">
-                  <QrCode size={64} className="qr-symbol" />
+                  {qrImageUrl ? (
+                    <img
+                      src={qrImageUrl}
+                      alt={`Mã QR vé điện tử ${primaryPnr || 'AERO_SOA'}`}
+                      className="qr-preview-image"
+                    />
+                  ) : (
+                    <QrCode size={64} className="qr-symbol" />
+                  )}
                   <span>{sampleQrPayload ? 'Mã QR đã ký điện tử' : 'Quét mã tại quầy Check-in'}</span>
                 </div>
                 <div className="e-ticket-footer-text">

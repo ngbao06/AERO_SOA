@@ -1,0 +1,28 @@
+services:
+  analytics-reporting-integration-tests:
+    extends:
+      file: docker-compose.yml
+      service: analytics-reporting-service
+    build:
+      context: ./src/backend/analytics-reporting
+      dockerfile: Dockerfile
+      target: test
+    image: aero/analytics-test:phase7
+    environment:
+      ANALYTICS_TEST_MONGO_URI: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-mongo_dev_root_secret}@mongo-db:27017/reporting_mongo?authSource=admin
+    command: ["python", "-m", "pytest", "-q", "-m", "integration", "-p", "no:cacheprovider", "tests/test_reports.py::test_revenue_dimensions_from_flight_event_are_dated_and_refund_once"]
+  booking-unit-tests:
+    build:
+      context: ./src/backend/booking-seat
+      dockerfile: Dockerfile
+      target: builder
+      additional_contexts:
+        contracts: ./shared/contracts
+    command: ["./mvnw", "-B", "-ntp", "-Dtest=BookingMoneyContractTest", "test"]
+
+  loyalty-voucher-unit-tests:
+    build:
+      context: ./src/backend/loyalty-voucher
+      dockerfile: Dockerfile
+      target: test
+    command: ["python", "-m", "pytest", "-p", "no:cacheprovider", "-q", "tests/test_vouchers.py"]

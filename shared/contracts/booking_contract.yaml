@@ -4,8 +4,7 @@ info:
   version: 1.0.0
   description: >
     Public and administrative contract for Booking & Seat Service (Java/Spring Boot).
-    Covers seat maps, distributed Redis seat locking, Saga booking orchestration, e-tickets,
-    and gate agent check-in/upgrade operations.
+    Covers seat maps, distributed Redis seat locking, Saga booking orchestration, and e-tickets.
     Strictly synchronized with shared/docs/APIs.md (Section 5 and Section 12.2) and SRS.
 servers:
   - url: https://{gateway-host}/api/v1
@@ -18,8 +17,10 @@ tags:
     description: Flight seat map queries and atomic 5-minute Redis seat locks
   - name: Bookings & Saga
     description: Booking creation, Saga orchestration status, listing, and cancellation/compensation
-  - name: Tickets & Gate Operations
-    description: Passenger e-tickets, PNR lookup, QR verification, boarding use, and gate cabin upgrades
+  - name: Tickets
+    description: Passenger e-tickets and PNR lookup
+  - name: Internal Service API
+    description: Authenticated service-to-service queries; never exposed by API Gateway
 
 paths:
   /flights/{flightId}/seats:
@@ -245,7 +246,7 @@ paths:
             $ref: '#/components/schemas/BookingStatus'
         - name: userId
           in: query
-          description: Optional user filter (effective only for ADMIN / GATE_AGENT)
+          description: Optional user filter (effective only for ADMIN)
           schema:
             type: string
             format: uuid
@@ -456,7 +457,7 @@ paths:
 
   /tickets:
     get:
-      tags: [Tickets & Gate Operations]
+      tags: [Tickets]
       operationId: listMyTickets
       summary: List e-tickets belonging to the authenticated passenger
       security:
@@ -506,9 +507,9 @@ paths:
 
   /tickets/{ticketId}:
     get:
-      tags: [Tickets & Gate Operations]
+      tags: [Tickets]
       operationId: getTicketById
-      summary: Get e-ticket details (Owner, GATE_AGENT, or ADMIN)
+      summary: Get e-ticket details (Owner or ADMIN)
       security:
         - bearerAuth: []
       parameters:
@@ -540,9 +541,9 @@ paths:
 
   /tickets/pnr/{pnrCode}:
     get:
-      tags: [Tickets & Gate Operations]
+      tags: [Tickets]
       operationId: getTicketByPnr
-      summary: Lookup e-ticket by PNR code for gate check-in (GATE_AGENT or ADMIN)
+      summary: Lookup e-ticket by PNR code (Owner or ADMIN)
       security:
         - bearerAuth: []
       parameters:
@@ -566,7 +567,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
         '403':
-          description: Requires GATE_AGENT or ADMIN role
+          description: Requires ADMIN role
           content:
             application/json:
               schema:
@@ -578,157 +579,107 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
 
-  /tickets/verify:
-    post:
-      tags: [Tickets & Gate Operations]
-      operationId: verifyTicketAtGate
-      summary: Verify PNR code, signed QR payload, flight match, and boarding cutoff (GATE_AGENT or ADMIN)
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TicketVerifyRequest'
-      responses:
-        '200':
-          description: Ticket verification completed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeTicketVerified'
-        '400':
-          description: Validation error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '403':
-          description: Requires GATE_AGENT or ADMIN role
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '422':
-          description: Ticket not ISSUED, wrong flight, invalid QR signature, or past boarding cutoff
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-
-  /tickets/{ticketId}/upgrade:
-    post:
-      tags: [Tickets & Gate Operations]
-      operationId: upgradeTicketAtGate
-      summary: Upgrade ticket from Economy to Business at gate (GATE_AGENT or ADMIN)
-      description: Atomically locks an available BUSINESS seat and upgrades the ticket before flight departure.
-      security:
-        - bearerAuth: []
+  /internal/v1/flights/{flightId}/confirmed-bookings:
+    get:
+      tags: [Internal Service API]
+      operationId: getInternalFlightConfirmedBookings
+      summary: Check whether a flight has confirmed bookings
+      description: Used by Flight Catalog before destructive flight changes. Blocked by API Gateway.
+      servers:
+        - url: http://booking-seat-service:8082
       parameters:
-        - name: ticketId
+        - $ref: '#/components/parameters/InternalServiceHeader'
+        - $ref: '#/components/parameters/InternalSecretHeader'
+        - name: flightId
           in: path
           required: true
-          schema:
-            type: string
-            format: uuid
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TicketUpgradeRequest'
+          schema: { type: string, format: uuid }
       responses:
         '200':
-          description: Ticket upgraded successfully
+          description: Confirmed booking state returned
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/EnvelopeTicketUpgraded'
-        '400':
-          description: Validation error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '403':
-          description: Requires GATE_AGENT or ADMIN role
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '404':
-          description: Ticket not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '409':
-          description: No business seat available or seat lock conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '422':
-          description: Flight already departed or ticket not eligible for upgrade
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
+                $ref: '#/components/schemas/EnvelopeInternalConfirmedBookings'
+        '401': { $ref: '#/components/responses/InternalUnauthorized' }
+        '403': { $ref: '#/components/responses/InternalForbidden' }
 
-  /tickets/{ticketId}/use:
-    post:
-      tags: [Tickets & Gate Operations]
-      operationId: markTicketUsed
-      summary: Mark e-ticket as USED after passenger boards (GATE_AGENT or ADMIN)
-      security:
-        - bearerAuth: []
+  /internal/v1/flights/{flightId}/affected-passengers:
+    get:
+      tags: [Internal Service API]
+      operationId: getInternalAffectedPassengers
+      summary: List confirmed-booking owners affected by a flight event
+      description: Used by Identity & Notification to resolve recipients. Blocked by API Gateway.
+      servers:
+        - url: http://booking-seat-service:8082
       parameters:
-        - name: ticketId
+        - $ref: '#/components/parameters/InternalServiceHeader'
+        - $ref: '#/components/parameters/InternalSecretHeader'
+        - name: flightId
           in: path
           required: true
-          schema:
-            type: string
-            format: uuid
+          schema: { type: string, format: uuid }
       responses:
         '200':
-          description: Ticket marked as used
+          description: Distinct affected user IDs returned
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/EnvelopeTicketUsed'
-        '401':
-          description: Authentication required
+                $ref: '#/components/schemas/EnvelopeInternalAffectedPassengers'
+        '401': { $ref: '#/components/responses/InternalUnauthorized' }
+        '403': { $ref: '#/components/responses/InternalForbidden' }
+
+  /internal/v1/flights/{flightId}/used-tickets:
+    get:
+      tags: [Internal Service API]
+      operationId: getInternalUsedTickets
+      summary: List USED tickets for a flight for post-flight Loyalty awarding
+      description: Used by Loyalty & Voucher Service on FlightCompleted. Blocked by API Gateway.
+      servers:
+        - url: http://booking-seat-service:8082
+      parameters:
+        - $ref: '#/components/parameters/InternalServiceHeader'
+        - $ref: '#/components/parameters/InternalSecretHeader'
+        - name: flightId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Used tickets for flight returned
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '403':
-          description: Requires GATE_AGENT or ADMIN role
+                $ref: '#/components/schemas/EnvelopeInternalUsedTickets'
+        '401': { $ref: '#/components/responses/InternalUnauthorized' }
+        '403': { $ref: '#/components/responses/InternalForbidden' }
+
+  /internal/v1/bookings/{bookingId}:
+    get:
+      tags: [Internal Service API]
+      operationId: getInternalBooking
+      summary: Retrieve authoritative booking data for another service
+      description: Used for payment ownership and notification recipient resolution. Blocked by API Gateway.
+      servers:
+        - url: http://booking-seat-service:8082
+      parameters:
+        - $ref: '#/components/parameters/InternalServiceHeader'
+        - $ref: '#/components/parameters/InternalSecretHeader'
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Booking returned
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/EnvelopeError'
+                $ref: '#/components/schemas/EnvelopeInternalBooking'
+        '401': { $ref: '#/components/responses/InternalUnauthorized' }
+        '403': { $ref: '#/components/responses/InternalForbidden' }
         '404':
-          description: Ticket not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '409':
-          description: Ticket already used or voided
+          description: Booking not found
           content:
             application/json:
               schema:
@@ -740,6 +691,32 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+
+  parameters:
+    InternalServiceHeader:
+      name: X-Internal-Service
+      in: header
+      required: true
+      schema: { type: string, minLength: 1 }
+    InternalSecretHeader:
+      name: X-Internal-Secret
+      in: header
+      required: true
+      schema: { type: string, minLength: 1 }
+
+  responses:
+    InternalUnauthorized:
+      description: Missing internal service credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/EnvelopeError'
+    InternalForbidden:
+      description: Invalid internal service credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/EnvelopeError'
 
   schemas:
     CabinClass:
@@ -1139,108 +1116,37 @@ components:
         status:
           $ref: '#/components/schemas/TicketStatus'
 
-    TicketVerifyRequest:
+    InternalConfirmedBookingsData:
       type: object
-      required:
-        - pnrCode
-        - qrCode
-        - flightId
+      required: [flightId, hasConfirmedBookings, confirmedCount]
       properties:
-        pnrCode:
-          type: string
-          example: ABC123XYZ
-        qrCode:
-          type: string
-          example: signed-qr-payload
-        flightId:
-          type: string
-          format: uuid
+        flightId: { type: string, format: uuid }
+        hasConfirmedBookings: { type: boolean }
+        confirmedCount: { type: integer, format: int64, minimum: 0 }
 
-    TicketVerifiedData:
+    InternalAffectedPassengersData:
       type: object
-      required:
-        - valid
-        - ticketId
-        - pnrCode
-        - ticketStatus
-        - passengerName
-        - cabinClass
+      required: [flightId, userIds]
       properties:
-        valid:
-          type: boolean
-          example: true
-        ticketId:
-          type: string
-          format: uuid
-        pnrCode:
-          type: string
-          example: ABC123XYZ
-        ticketStatus:
-          $ref: '#/components/schemas/TicketStatus'
-        passengerName:
-          type: string
-          example: Nguyen Van A
-        cabinClass:
-          $ref: '#/components/schemas/CabinClass'
-        loyaltyTier:
-          type: string
-          example: GOLD
+        flightId: { type: string, format: uuid }
+        userIds:
+          type: array
+          uniqueItems: true
+          items: { type: string, format: uuid }
 
-    TicketUpgradeRequest:
+    InternalBookingData:
       type: object
-      required:
-        - targetCabinClass
-        - reason
+      required: [id, userId, flightId, status, totalAmount]
       properties:
-        targetCabinClass:
-          $ref: '#/components/schemas/CabinClass'
-        reason:
-          type: string
-          example: LOYALTY_BENEFIT
-        paymentReference:
-          type: string
-          nullable: true
-          example: provider-reference-or-null
-
-    TicketUpgradedData:
-      type: object
-      required:
-        - ticketId
-        - oldSeatNumber
-        - seatNumber
-        - cabinClass
-        - status
-      properties:
-        ticketId:
-          type: string
-          format: uuid
-        oldSeatNumber:
-          type: string
-          example: 12A
-        seatNumber:
-          type: string
-          example: 2A
-        cabinClass:
-          $ref: '#/components/schemas/CabinClass'
-        status:
-          $ref: '#/components/schemas/TicketStatus'
-
-    TicketUsedData:
-      type: object
-      required:
-        - ticketId
-        - status
-        - usedAt
-      properties:
-        ticketId:
-          type: string
-          format: uuid
-        status:
-          type: string
-          enum: [USED]
-        usedAt:
-          type: string
-          format: date-time
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        flightId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        subtotalAmount: { type: string, example: '1200000.00' }
+        discountAmount: { type: string, example: '100000.00' }
+        totalAmount: { type: string, example: '1100000.00' }
+        sagaId: { type: string, format: uuid, nullable: true }
+        expiresAt: { type: string, format: date-time, nullable: true }
 
     EnvelopeSeatMap:
       type: object
@@ -1482,65 +1388,68 @@ components:
           type: string
           format: uuid
 
-    EnvelopeTicketVerified:
+    EnvelopeInternalConfirmedBookings:
       type: object
       required: [success, message, data, error, timestamp, requestId]
       properties:
-        success:
-          type: boolean
-          enum: [true]
-        message:
-          type: string
-        data:
-          $ref: '#/components/schemas/TicketVerifiedData'
-        error:
-          nullable: true
-        timestamp:
-          type: string
-          format: date-time
-        requestId:
-          type: string
-          format: uuid
+        success: { type: boolean, enum: [true] }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/InternalConfirmedBookingsData' }
+        error: { nullable: true }
+        timestamp: { type: string, format: date-time }
+        requestId: { type: string, format: uuid }
 
-    EnvelopeTicketUpgraded:
+    EnvelopeInternalAffectedPassengers:
       type: object
       required: [success, message, data, error, timestamp, requestId]
       properties:
-        success:
-          type: boolean
-          enum: [true]
-        message:
-          type: string
-        data:
-          $ref: '#/components/schemas/TicketUpgradedData'
-        error:
-          nullable: true
-        timestamp:
-          type: string
-          format: date-time
-        requestId:
-          type: string
-          format: uuid
+        success: { type: boolean, enum: [true] }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/InternalAffectedPassengersData' }
+        error: { nullable: true }
+        timestamp: { type: string, format: date-time }
+        requestId: { type: string, format: uuid }
 
-    EnvelopeTicketUsed:
+    EnvelopeInternalUsedTickets:
       type: object
       required: [success, message, data, error, timestamp, requestId]
       properties:
-        success:
-          type: boolean
-          enum: [true]
-        message:
-          type: string
+        success: { type: boolean, enum: [true] }
+        message: { type: string }
         data:
-          $ref: '#/components/schemas/TicketUsedData'
-        error:
-          nullable: true
-        timestamp:
-          type: string
-          format: date-time
-        requestId:
-          type: string
-          format: uuid
+          type: object
+          required: [flightId, tickets]
+          properties:
+            flightId: { type: string, format: uuid }
+            tickets:
+              type: array
+              items:
+                type: object
+                required: [ticketId, bookingId, userId, seatId, pnrCode, cabinClass, status]
+                properties:
+                  ticketId: { type: string, format: uuid }
+                  bookingId: { type: string, format: uuid }
+                  userId: { type: string, format: uuid }
+                  seatId: { type: string, format: uuid }
+                  pnrCode: { type: string }
+                  cabinClass: { type: string, enum: [ECONOMY, BUSINESS] }
+                  status: { type: string, enum: [USED] }
+                  usedAt: { type: string, format: date-time, nullable: true }
+                  bookingTotalAmount: { type: string, nullable: true }
+        error: { nullable: true }
+        timestamp: { type: string, format: date-time }
+        requestId: { type: string, format: uuid }
+
+    EnvelopeInternalBooking:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success: { type: boolean, enum: [true] }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/InternalBookingData' }
+        error: { nullable: true }
+        timestamp: { type: string, format: date-time }
+        requestId: { type: string, format: uuid }
 
     EnvelopeError:
       type: object

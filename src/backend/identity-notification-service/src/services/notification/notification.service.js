@@ -73,6 +73,21 @@ export class NotificationService {
     };
   }
 
+  async listCampaigns({ page = 1, limit = 20, pageSize, status } = {}) {
+    const effectiveLimit = Number(pageSize || limit);
+    const result = await this.campaignRepository.findAll({
+      page: Number(page),
+      limit: effectiveLimit,
+      status
+    });
+    return {
+      campaigns: result.rows,
+      total: result.count,
+      page: Number(page),
+      limit: effectiveLimit
+    };
+  }
+
   /**
    * Admin: Tạo chiến dịch thông báo cá nhân hóa
    * @param {Object} campaignPayload
@@ -109,18 +124,22 @@ export class NotificationService {
       throw new AppError('Notification campaign not found', 404, 'RESOURCE_NOT_FOUND');
     }
 
-    if (existing.status !== 'SCHEDULED') {
+    if (['QUEUED', 'PROCESSING'].includes(existing.status)) {
       throw new AppError('Notification campaign is already queued', 409, 'RESOURCE_CONFLICT');
     }
+
+    const isResend = ['COMPLETED', 'FAILED'].includes(existing.status);
+    const runId = isResend ? crypto.randomUUID() : undefined;
 
     try {
       await this.publisher('notification.campaign.send', {
         eventType: 'CampaignSend',
         campaignId,
         template: existing.template,
-        status: 'QUEUED'
+        status: 'QUEUED',
+        ...(runId ? { runId } : {})
       });
-      const queued = await this.campaignRepository.markQueued(campaignId);
+      const queued = await this.campaignRepository.markQueued(campaignId, { allowResend: isResend });
       if (!queued) {
         throw new Error('Campaign state changed before queue confirmation was persisted');
       }

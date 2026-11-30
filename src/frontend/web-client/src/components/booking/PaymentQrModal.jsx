@@ -34,14 +34,12 @@ export default function PaymentQrModal({
   const [copiedField, setCopiedField] = useState(null);
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [statusMessage, setStatusMessage] = useState('Đang chờ xác nhận từ cổng thanh toán...');
-  const [qrImgError, setQrImgError] = useState(false);
 
   const resolvedRef = useRef(false);
 
   useEffect(() => {
     if (isOpen) {
       resolvedRef.current = false;
-      setQrImgError(false);
       setStatusMessage('Đang chờ xác nhận từ cổng thanh toán...');
     }
   }, [isOpen, paymentId, checkoutUrl]);
@@ -182,7 +180,7 @@ export default function PaymentQrModal({
       if (!detail) return;
       const matchesBooking = detail.bookingId && detail.bookingId === bookingId;
       const matchesPayment = detail.paymentId && paymentId && detail.paymentId === paymentId;
-      if (matchesBooking || matchesPayment || detail.type === 'TicketIssued') {
+      if (matchesBooking || matchesPayment) {
         checkStatusNow({ manual: false });
       }
     };
@@ -196,7 +194,6 @@ export default function PaymentQrModal({
   const minutes = Math.floor(secondsRemaining / 60);
   const seconds = secondsRemaining % 60;
   const isMoMo = paymentMethod === 'MOMO';
-  const isBankTransfer = paymentMethod === 'BANK_TRANSFER';
   const methodLabel = PAYMENT_METHOD_LABELS[paymentMethod] || paymentMethod;
 
   const handleCopy = (field, value, label) => {
@@ -211,13 +208,16 @@ export default function PaymentQrModal({
       showToast('Chưa có liên kết thanh toán từ cổng thanh toán.', 'error');
       return;
     }
-    window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
+    const popup = window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
+    if (!popup && typeof window.location?.assign === 'function') {
+      window.location.assign(checkoutUrl);
+    }
   };
 
   return (
     <div className="payment-qr-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
       <div className="payment-qr-modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className={`qr-modal-header ${isMoMo ? 'momo-header' : 'vnpay-header'}`}>
+        <div className={`qr-modal-header ${isMoMo ? 'momo-header' : 'stripe-header'}`}>
           <div className="qr-modal-title-col">
             <h1 className="qr-badge-provider">{methodLabel}</h1>
             <h3>Hoàn tất thanh toán phiên giao dịch</h3>
@@ -235,28 +235,19 @@ export default function PaymentQrModal({
         <div className="qr-modal-body">
           <div className="qr-code-frame-box">
             <div className="qr-svg-wrapper">
-              {isBankTransfer && checkoutUrl && !qrImgError ? (
-                <img
-                  src={checkoutUrl}
-                  alt="Mã VietQR thanh toán"
-                  className="qr-vietqr-image"
-                  onError={() => setQrImgError(true)}
-                />
-              ) : (
-                <div className="qr-sandbox-gateway-box">
-                  <QrCode size={68} className="qr-sandbox-icon" />
-                  <span className="qr-sandbox-title">{methodLabel}</span>
-                  <button
-                    type="button"
-                    className="btn-open-sandbox"
-                    onClick={handleOpenCheckoutUrl}
-                    disabled={!checkoutUrl}
-                  >
-                    <ExternalLink size={14} />
-                    <span>Mở trang Sandbox</span>
-                  </button>
-                </div>
-              )}
+              <div className="qr-sandbox-gateway-box">
+                <QrCode size={68} className="qr-sandbox-icon" />
+                <span className="qr-sandbox-title">{methodLabel}</span>
+                <button
+                  type="button"
+                  className="btn-open-sandbox"
+                  onClick={handleOpenCheckoutUrl}
+                  disabled={!checkoutUrl}
+                >
+                  <ExternalLink size={14} />
+                  <span>{isMoMo ? 'Mở cổng MoMo' : 'Mở Stripe Checkout'}</span>
+                </button>
+              </div>
             </div>
 
             <div className="qr-countdown-strip">
@@ -337,9 +328,9 @@ export default function PaymentQrModal({
               <div className="instruction-step">
                 <span className="step-num">1</span>
                 <span>
-                  {isBankTransfer
-                    ? 'Quét mã VietQR bằng ứng dụng ngân hàng của bạn'
-                    : 'Bấm "Mở trang Sandbox" để thực hiện thanh toán trên cổng thanh toán'}
+                  {isMoMo
+                    ? 'Bấm "Mở cổng MoMo" để thực hiện thanh toán trên cổng MoMo Sandbox'
+                    : 'Bấm "Mở Stripe Checkout" để thực hiện thanh toán trên cổng Stripe'}
                 </span>
               </div>
               <div className="instruction-step">

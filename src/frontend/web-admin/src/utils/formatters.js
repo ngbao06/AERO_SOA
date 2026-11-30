@@ -123,3 +123,29 @@ export function getUserStatusMeta(status) {
   }
 }
 
+/**
+ * Chuyển đổi ISO-8601 hoặc Date sang chuỗi YYYY-MM-DDTHH:mm theo giờ local cho input datetime-local
+ */
+export function toLocalDateTimeInputValue(value) {
+  if (!value) return '';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+/**
+ * Chuyển đổi giá trị từ input datetime-local (YYYY-MM-DDTHH:mm theo giờ local) sang ISO-8601 UTC
+ */
+export function fromLocalDateTimeInputValue(localValue) {
+  if (!localValue) return '';
+  const date = new Date(localValue);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toISOString();
+}
+

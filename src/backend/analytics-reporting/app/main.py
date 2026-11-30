@@ -11,11 +11,13 @@ import uuid
 from pymongo.errors import PyMongoError
 
 from app.core.config import settings
-from app.core.database import connect_to_mongo, close_mongo_connection
+from app.core.database import connect_to_mongo, close_mongo_connection, get_database
 from app.messaging.connection import rabbitmq
 from app.messaging.consumer import start_consumer
 from app.api.v1 import reports
 from app.middlewares.auth_middleware import AuthMiddleware
+from app.schemas.envelope import success_response
+from prometheus_fastapi_instrumentator import Instrumentator
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -46,13 +48,15 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
+
 # CORS configuration
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-Id", "X-CSRF-Token"],
 )
 
 app.add_middleware(AuthMiddleware)
@@ -124,5 +128,48 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 app.include_router(reports.router, prefix="/api/v1")
 
 @app.get("/health")
-async def health_check():
-    return {"status": "ok", "service": settings.PROJECT_NAME}
+async def health_check(request: Request):
+    request_id = getattr(request.state, "request_id", None) or request.headers.get("x-request-id") or str(uuid.uuid4())
+    return success_response(
+        data={"status": "UP", "service": settings.PROJECT_NAME},
+        message="Analytics & Reporting Service is healthy",
+        request_id=request_id,
+    )
+
+
+@app.get("/ready")
+async def readiness_check(request: Request):
+    request_id = getattr(request.state, "request_id", None) or request.headers.get("x-request-id") or str(uuid.uuid4())
+    checks = {"mongo": "DOWN", "rabbitmq": "DOWN"}
+    try:
+        db = get_database()
+        if db is not None:
+            await db.command("ping")
+            checks["mongo"] = "UP"
+    except Exception:
+        checks["mongo"] = "DOWN"
+
+    if (
+        getattr(rabbitmq, "connection", None) is not None
+        and not getattr(rabbitmq.connection, "is_closed", False)
+        and getattr(rabbitmq, "channel", None) is not None
+    ):
+        checks["rabbitmq"] = "UP"
+
+    if not all(val == "UP" for val in checks.values()):
+        return JSONResponse(
+            status_code=503,
+            content={
+                "success": False,
+                "message": "Analytics & Reporting Service is not ready",
+                "data": {"status": "DOWN", "checks": checks},
+                "error": {"code": "SERVICE_UNAVAILABLE", "details": []},
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "requestId": request_id,
+            },
+        )
+    return success_response(
+        data={"status": "READY", "service": settings.PROJECT_NAME, "checks": checks},
+        message="Analytics & Reporting Service is ready",
+        request_id=request_id,
+    )

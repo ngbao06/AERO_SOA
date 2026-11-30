@@ -253,8 +253,9 @@ export class AuthService {
         });
       }
     } else {
+      const newUserId = crypto.randomUUID();
       user = await this.userRepository.create({
-        id: crypto.randomUUID(),
+        id: newUserId,
         email,
         full_name: fullName,
         google_id: googleId,
@@ -262,6 +263,20 @@ export class AuthService {
         status: 'ACTIVE',
         email_verified_at: new Date().toISOString()
       });
+      try {
+        await this.userRegisteredPublisher(user.id, metadata);
+      } catch (error) {
+        console.error('[AuthService] Google UserRegistered publish failed:', error.message);
+        await Promise.allSettled([
+          this.userRepository.softDelete(user.id),
+          this.tokenRepository.revokeAllUserTokens(user.id)
+        ]);
+        throw new AppError(
+          'Registration is temporarily unavailable. Please try again later.',
+          503,
+          'SERVICE_UNAVAILABLE'
+        );
+      }
       await this.auditUserAction(user, 'USER_REGISTERED', {
         status: 'ACTIVE',
         registrationMethod: 'GOOGLE'
@@ -345,7 +360,8 @@ export class AuthService {
       userId: dbUser.id,
       email: dbUser.email,
       role: dbUser.role,
-      roles: [dbUser.role]
+      roles: [dbUser.role],
+      jti: user.jti || null
     };
   }
 }

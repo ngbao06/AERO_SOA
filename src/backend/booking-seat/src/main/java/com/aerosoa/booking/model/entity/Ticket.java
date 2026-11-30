@@ -44,6 +44,9 @@ public class Ticket {
     @Column(name = "passenger_identity_document", length = 2048)
     private String passengerIdentityDocument;
 
+    @Column(name = "upgrade_payment_reference", length = 120)
+    private String upgradePaymentReference;
+
     @Column(name = "issued_at")
     private OffsetDateTime issuedAt;
 

@@ -11,6 +11,7 @@ import (
 	"github.com/aero-soa/flight-catalog-service/internal/dto/response"
 	"github.com/aero-soa/flight-catalog-service/internal/middleware"
 	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 // Setup registers all routes on the provided Gin engine.
@@ -22,16 +23,20 @@ func Setup(
 	flights *flightCtrl.Controller,
 	health *healthCtrl.Controller,
 ) {
-	// [FLT-S5-006] Health & readiness endpoints (unauthenticated)
+	// Request tracing, metrics & panic recovery apply to all routes including health probes
+	r.Use(middleware.RequestID())
+	r.Use(middleware.RecoveryMiddleware())
+	r.Use(middleware.PrometheusHTTP())
+
+	// [FLT-S5-006] Health, readiness & Prometheus metrics endpoints (unauthenticated)
+	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
 	if health != nil {
 		r.GET("/healthz", health.Liveness)
 		r.GET("/readyz", health.Readiness)
 		r.GET("/health", health.Readiness)
 	}
 
-	// Global middlewares
-	r.Use(middleware.RequestID())
-	r.Use(middleware.RecoveryMiddleware())
+	// Auth middleware for business APIs
 	r.Use(middleware.Authenticate())
 
 	// Standardized JSON error envelopes for unmatched routes/methods (APIs.md Section 2)

@@ -156,7 +156,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+            enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, COMPLETED, CANCELLED]
         - name: from
           in: query
           schema:
@@ -409,7 +409,8 @@ paths:
       summary: Transition flight operational status (ADMIN only)
       description: >
         Allowed transitions: SCHEDULED -> DELAYED/BOARDING/CANCELLED,
-        DELAYED -> BOARDING/CANCELLED, BOARDING -> DEPARTED/CANCELLED.
+        DELAYED -> BOARDING/CANCELLED, BOARDING -> DEPARTED/CANCELLED,
+        DEPARTED -> COMPLETED.
       security:
         - bearerAuth: []
       parameters:
@@ -1724,7 +1725,7 @@ components:
           format: date-time
         status:
           type: string
-          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, COMPLETED, CANCELLED]
         basePriceEconomy:
           type: string
           example: '1200000.00'
@@ -1877,7 +1878,7 @@ components:
       properties:
         status:
           type: string
-          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, COMPLETED, CANCELLED]
           example: DELAYED
         reason:
           type: string
@@ -1902,7 +1903,7 @@ components:
           example: VN123
         status:
           type: string
-          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, COMPLETED, CANCELLED]
         totalSeats:
           type: integer
           example: 180
@@ -1942,7 +1943,7 @@ components:
           format: uuid
         status:
           type: string
-          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, CANCELLED]
+          enum: [SCHEDULED, DELAYED, BOARDING, DEPARTED, COMPLETED, CANCELLED]
         departureTime:
           type: string
           format: date-time

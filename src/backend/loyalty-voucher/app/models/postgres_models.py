@@ -1,5 +1,5 @@
 import enum
-from sqlalchemy import Column, String, Integer, DateTime, Numeric, Enum, ForeignKey, Index, JSON
+from sqlalchemy import Column, String, Integer, DateTime, Numeric, Enum, ForeignKey, Index, JSON, CheckConstraint
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from datetime import datetime, timezone
 import uuid
@@ -31,10 +31,13 @@ class LoyaltyMember(Base):
     user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
     tier = Column(Enum(LoyaltyTierEnum, name="loyalty_tier"), default=LoyaltyTierEnum.SILVER, nullable=False)
     points_balance = Column(Integer, default=0, nullable=False)
+    flight_miles = Column(Integer, default=0, nullable=False)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
     __table_args__ = (
+        CheckConstraint("points_balance >= 0", name="loyalty_members_points_balance_check"),
+        CheckConstraint("flight_miles >= 0", name="loyalty_members_flight_miles_check"),
         Index("uq_loyalty_members_user_active", "user_id", unique=True,
               postgresql_where="deleted_at IS NULL"),
     )
@@ -68,14 +71,29 @@ class TierRule(Base):
 
 class Voucher(Base):
     __tablename__ = 'vouchers'
-    
+
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code = Column(String(30), nullable=False, index=True)
+    discount_type = Column(Enum(DiscountTypeEnum, name="discount_type"), nullable=False)
+    discount_value = Column(Numeric(12, 2), nullable=False)
+    points_cost = Column(Integer, default=0, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class VoucherMember(Base):
+    __tablename__ = 'vouchers_members'
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    voucher_id = Column(UUID(as_uuid=True), ForeignKey('vouchers.id'), nullable=False, index=True)
     code = Column(String(30), nullable=False, index=True)
     discount_type = Column(Enum(DiscountTypeEnum, name="discount_type"), nullable=False)
     discount_value = Column(Numeric(12, 2), nullable=False)
     status = Column(Enum(VoucherStatusEnum, name="voucher_status"), default=VoucherStatusEnum.AVAILABLE, nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=False)
-    owner_user_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    owner_user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
     used_by_booking_id = Column(UUID(as_uuid=True), nullable=True)
     used_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)

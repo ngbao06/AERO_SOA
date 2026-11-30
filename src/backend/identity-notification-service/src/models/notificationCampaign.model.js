@@ -6,7 +6,7 @@ const notificationCampaignSchema = new Schema(
   {
     campaign_id: { type: String, required: true, unique: true },
     template: { type: String, required: true },
-    channels: [{ type: String, enum: ['EMAIL', 'SMS', 'PUSH'], required: true }],
+    channels: [{ type: String, enum: ['EMAIL'], required: true }],
     audience: { type: Schema.Types.Mixed, default: {} },
     title: String,
     data: Schema.Types.Mixed,

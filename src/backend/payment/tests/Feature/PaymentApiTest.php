@@ -64,9 +64,19 @@ class PaymentApiTest extends TestCase
         config([
             'services.booking.url' => 'http://booking-service:8081',
             'services.booking.internal_secret' => 'aero_internal_secret_key_2026',
+            'payment.stripe.secret_key' => 'sk_test_feature_suite_2026',
+            'payment.stripe.webhook_secret' => 'whsec_test_secret_key_2026',
+            'payment.stripe.currency' => 'vnd',
         ]);
 
         \Illuminate\Support\Facades\Http::fake([
+            '*/api/v1/auth/verify' => function ($request) {
+                $roles = $request->header('Authorization')[0] === $this->adminToken
+                    ? ['ADMIN', 'PASSENGER'] : ['PASSENGER'];
+                return Http::response(['success' => true, 'data' => [
+                    'userId' => '11111111-1111-1111-1111-111111111111', 'roles' => $roles,
+                ]], 200);
+            },
             '*/api/v1/bookings/*' => function ($request) {
                 $path = $request->url();
                 $bookingId = basename(parse_url($path, PHP_URL_PATH));
@@ -99,6 +109,14 @@ class PaymentApiTest extends TestCase
                 'message' => 'Refund success',
                 'transId' => 999888777,
             ], 200),
+            'https://api.stripe.com/v1/checkout/sessions*' => \Illuminate\Support\Facades\Http::response([
+                'id' => 'cs_test_feature_01',
+                'url' => 'https://checkout.stripe.com/c/pay/cs_test_feature_01',
+            ], 200),
+            'https://api.stripe.com/v1/refunds*' => \Illuminate\Support\Facades\Http::response([
+                'id' => 're_test_feature_01',
+                'status' => 'succeeded',
+            ], 200),
         ]);
     }
 
@@ -120,10 +138,37 @@ class PaymentApiTest extends TestCase
         return "$header.$payload.$signature";
     }
 
-    protected function btSig(string $txnRef, $amount): string
+    protected function stripeWebhookHeaders(string $rawBody, string $secret = 'whsec_test_api_secret'): array
     {
-        $secret = config('payment.bank_transfer.webhook_secret') ?: 'bank_transfer_secret_key_2026';
-        return hash_hmac('sha256', ((string) $txnRef) . '|' . ((string) $amount), $secret);
+        config([
+            'payment.stripe.webhook_secret' => $secret,
+            'payment.stripe.currency' => 'vnd',
+        ]);
+        $ts = time();
+        $sig = hash_hmac('sha256', "{$ts}.{$rawBody}", $secret);
+
+        return [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_STRIPE_SIGNATURE' => "t={$ts},v1={$sig}",
+        ];
+    }
+
+    protected function stripeEventJson(string $paymentId, string $txnRef, int $amount = 1200000, string $type = 'checkout.session.completed'): string
+    {
+        return (string) json_encode([
+            'id' => 'evt_' . Str::random(10),
+            'type' => $type,
+            'data' => [
+                'object' => [
+                    'id' => 'cs_test_' . Str::random(8),
+                    'payment_intent' => $txnRef,
+                    'payment_status' => $type === 'checkout.session.completed' ? 'paid' : 'unpaid',
+                    'currency' => 'vnd',
+                    'amount_total' => $amount,
+                    'metadata' => ['payment_id' => $paymentId],
+                ],
+            ],
+        ], JSON_UNESCAPED_SLASHES);
     }
 
     /**
@@ -151,7 +196,7 @@ class PaymentApiTest extends TestCase
     {
         $response = $this->postJson('/api/v1/payments', [
             'bookingId' => (string) Str::uuid(),
-            'method' => 'VNPAY',
+            'method' => 'STRIPE',
         ], [
             'Idempotency-Key' => 'idempotency-key-test-12345678',
         ]);
@@ -172,7 +217,7 @@ class PaymentApiTest extends TestCase
     {
         $response = $this->postJson('/api/v1/payments', [
             'bookingId' => (string) Str::uuid(),
-            'method' => 'VNPAY',
+            'method' => 'STRIPE',
         ], [
             'Authorization' => $this->validToken,
         ]);
@@ -193,7 +238,7 @@ class PaymentApiTest extends TestCase
     {
         $response = $this->postJson('/api/v1/payments', [
             'bookingId' => (string) Str::uuid(),
-            'method' => 'VNPAY',
+            'method' => 'STRIPE',
         ], [
             'Authorization' => $this->validToken,
             'Idempotency-Key' => 'short-key',
@@ -214,7 +259,7 @@ class PaymentApiTest extends TestCase
     public function test_create_payment_validates_required_fields(): void
     {
         $response = $this->postJson('/api/v1/payments', [
-            'method' => 'VNPAY',
+            'method' => 'STRIPE',
         ], [
             'Authorization' => $this->validToken,
             'Idempotency-Key' => 'idempotency-key-test-12345678',
@@ -258,7 +303,7 @@ class PaymentApiTest extends TestCase
     {
         $response = $this->postJson('/api/v1/payments', [
             'bookingId' => (string) Str::uuid(),
-            'paymentMethod' => 'VNPAY', // Invalid field name per APIs.md
+            'paymentMethod' => 'STRIPE', // Invalid field name per APIs.md
         ], [
             'Authorization' => $this->validToken,
             'Idempotency-Key' => 'idempotency-key-test-12345678',
@@ -283,7 +328,7 @@ class PaymentApiTest extends TestCase
 
         $response = $this->postJson('/api/v1/payments', [
             'bookingId' => $bookingId,
-            'method' => 'VNPAY',
+            'method' => 'STRIPE',
         ], [
             'Authorization' => $this->validToken,
             'Idempotency-Key' => $idempotencyKey,
@@ -310,7 +355,7 @@ class PaymentApiTest extends TestCase
                 'success' => true,
                 'data' => [
                     'bookingId' => $bookingId,
-                    'method' => 'VNPAY',
+                    'method' => 'STRIPE',
                     'status' => 'PROCESSING',
                 ],
             ]);
@@ -320,7 +365,7 @@ class PaymentApiTest extends TestCase
 
         $this->assertDatabaseHas('payments', [
             'booking_id' => $bookingId,
-            'method' => 'VNPAY',
+            'method' => 'STRIPE',
             'status' => 'PROCESSING',
         ]);
     }
@@ -335,7 +380,7 @@ class PaymentApiTest extends TestCase
 
         $res1 = $this->postJson('/api/v1/payments', [
             'bookingId' => $bookingId,
-            'method' => 'VNPAY',
+            'method' => 'STRIPE',
         ], [
             'Authorization' => $this->validToken,
             'Idempotency-Key' => $idempotencyKey,
@@ -346,7 +391,7 @@ class PaymentApiTest extends TestCase
 
         $res2 = $this->postJson('/api/v1/payments', [
             'bookingId' => $bookingId,
-            'method' => 'VNPAY',
+            'method' => 'STRIPE',
         ], [
             'Authorization' => $this->validToken,
             'Idempotency-Key' => $idempotencyKey,
@@ -368,7 +413,7 @@ class PaymentApiTest extends TestCase
 
         $this->postJson('/api/v1/payments', [
             'bookingId' => (string) Str::uuid(),
-            'method' => 'VNPAY',
+            'method' => 'STRIPE',
         ], [
             'Authorization' => $this->validToken,
             'Idempotency-Key' => $idempotencyKey,
@@ -400,9 +445,9 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-get-ok-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
-            'provider_transaction_id' => 'VNPAY_TXN_TEST_123',
+            'provider_transaction_id' => 'STRIPE_TXN_TEST_123',
             'expires_at' => now()->addMinutes(5),
         ]);
 
@@ -416,7 +461,7 @@ class PaymentApiTest extends TestCase
                 'data' => [
                     'paymentId' => $payment->id,
                     'status' => 'PROCESSING',
-                    'providerTransactionId' => 'VNPAY_TXN_TEST_123',
+                    'providerTransactionId' => 'STRIPE_TXN_TEST_123',
                 ],
             ]);
 
@@ -455,7 +500,7 @@ class PaymentApiTest extends TestCase
             'booking_id' => $bookingId,
             'idempotency_key' => 'idempotency-booking-ok-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(5),
         ]);
@@ -492,7 +537,7 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-cancel-ok-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(5),
         ]);
@@ -539,7 +584,7 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-cancel-fail-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::CANCELLED,
             'expires_at' => now()->addMinutes(5),
         ]);
@@ -558,26 +603,29 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test Webhook IPN Callback Success with Bank Transfer
+     * Test Webhook Callback Success with Stripe
      */
-    public function test_webhook_callback_bank_transfer_success(): void
+    public function test_webhook_callback_stripe_success(): void
     {
         $payment = Payment::create([
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-webhook-ok-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(5),
         ]);
 
-        $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', [
-            'paymentId' => $payment->id,
-            'status' => 'SUCCESS',
-            'amount' => 1200000.00,
-            'transactionReference' => 'BT_TXN_001',
-            'signature' => $this->btSig('BT_TXN_001', 1200000.00),
-        ]);
+        $rawBody = $this->stripeEventJson($payment->id, 'pi_txn_001', 1200000);
+        $response = $this->call(
+            'POST',
+            '/api/v1/payments/providers/stripe/callback',
+            [],
+            [],
+            [],
+            $this->stripeWebhookHeaders($rawBody),
+            $rawBody
+        );
 
         $response->assertStatus(200)
             ->assertJson([
@@ -603,18 +651,21 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-webhook-mismatch-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::MOMO,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(5),
         ]);
 
-        $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', [
-            'paymentId' => $payment->id,
-            'status' => 'SUCCESS',
-            'amount' => 1200000.00,
-            'transactionReference' => 'BT_TXN_MISMATCH',
-            'signature' => $this->btSig('BT_TXN_MISMATCH', 1200000.00),
-        ]);
+        $rawBody = $this->stripeEventJson($payment->id, 'pi_mismatch_001', 1200000);
+        $response = $this->call(
+            'POST',
+            '/api/v1/payments/providers/stripe/callback',
+            [],
+            [],
+            [],
+            $this->stripeWebhookHeaders($rawBody),
+            $rawBody
+        );
 
         $response->assertStatus(422)
             ->assertJson([
@@ -628,16 +679,25 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test Webhook IPN Callback with Invalid Signature returns 401
+     * Test Webhook Callback with Invalid Signature returns 401
      */
     public function test_webhook_callback_invalid_signature_returns_401(): void
     {
-        $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', [
-            'paymentId' => (string) Str::uuid(),
-            'status' => 'SUCCESS',
-            'amount' => 1200000.00,
-            'signature' => 'invalid_signature_here',
-        ]);
+        config(['payment.stripe.webhook_secret' => 'whsec_test_api_secret']);
+        $rawBody = $this->stripeEventJson((string) Str::uuid(), 'pi_bad_sig', 1200000);
+
+        $response = $this->call(
+            'POST',
+            '/api/v1/payments/providers/stripe/callback',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_STRIPE_SIGNATURE' => 't=12345,v1=invalid_signature_here',
+            ],
+            $rawBody
+        );
 
         $response->assertStatus(401)
             ->assertJson([
@@ -649,7 +709,7 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test Webhook IPN Callback Deduplication
+     * Test Webhook Callback Deduplication
      */
     public function test_webhook_callback_deduplication(): void
     {
@@ -657,24 +717,20 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-webhook-dedup-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(5),
         ]);
 
-        $payload = [
-            'paymentId' => $payment->id,
-            'status' => 'SUCCESS',
-            'amount' => 1200000.00,
-            'transactionReference' => 'BT_TXN_DEDUP',
-            'signature' => $this->btSig('BT_TXN_DEDUP', 1200000.00),
-        ];
+        $rawBody = $this->stripeEventJson($payment->id, 'pi_dedup_001', 1200000);
+        $headers = $this->stripeWebhookHeaders($rawBody);
 
         // 1st call
-        $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload)->assertStatus(200);
+        $this->call('POST', '/api/v1/payments/providers/stripe/callback', [], [], [], $headers, $rawBody)
+            ->assertStatus(200);
 
         // 2nd duplicate call
-        $res2 = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload);
+        $res2 = $this->call('POST', '/api/v1/payments/providers/stripe/callback', [], [], [], $headers, $rawBody);
         $res2->assertStatus(200);
         $this->assertStringContainsString('deduplicated', strtolower($res2->json('message')));
     }
@@ -688,28 +744,29 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-webhook-cancelled-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::CANCELLED,
             'expires_at' => now()->addMinutes(5),
         ]);
 
-        $payload = [
-            'paymentId' => $payment->id,
-            'status' => 'SUCCESS',
-            'amount' => 1200000.00,
-            'transactionReference' => 'BT_TXN_CANCELLED',
-            'signature' => $this->btSig('BT_TXN_CANCELLED', 1200000.00),
-        ];
-
-        $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload);
-        $response->assertStatus(200);
-        $response->assertJson([
-            'success' => true,
-            'data' => [
-                'duplicate' => true,
-                'status' => 'CANCELLED',
-            ],
-        ]);
+        $rawBody = $this->stripeEventJson($payment->id, 'pi_cancelled_001', 1200000);
+        $response = $this->call(
+            'POST',
+            '/api/v1/payments/providers/stripe/callback',
+            [],
+            [],
+            [],
+            $this->stripeWebhookHeaders($rawBody),
+            $rawBody
+        );
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'data' => [
+                    'duplicate' => true,
+                    'status' => 'CANCELLED',
+                ],
+            ]);
         $this->assertStringContainsString('deduplicated', strtolower($response->json('message')));
 
         // Payment status in DB must remain CANCELLED
@@ -725,28 +782,29 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-webhook-failed-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::FAILED,
             'expires_at' => now()->addMinutes(5),
         ]);
 
-        $payload = [
-            'paymentId' => $payment->id,
-            'status' => 'SUCCESS',
-            'amount' => 1200000.00,
-            'transactionReference' => 'BT_TXN_FAILED',
-            'signature' => $this->btSig('BT_TXN_FAILED', 1200000.00),
-        ];
-
-        $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload);
-        $response->assertStatus(200);
-        $response->assertJson([
-            'success' => true,
-            'data' => [
-                'duplicate' => true,
-                'status' => 'FAILED',
-            ],
-        ]);
+        $rawBody = $this->stripeEventJson($payment->id, 'pi_failed_001', 1200000);
+        $response = $this->call(
+            'POST',
+            '/api/v1/payments/providers/stripe/callback',
+            [],
+            [],
+            [],
+            $this->stripeWebhookHeaders($rawBody),
+            $rawBody
+        );
+        $response->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'data' => [
+                    'duplicate' => true,
+                    'status' => 'FAILED',
+                ],
+            ]);
         $this->assertStringContainsString('deduplicated', strtolower($response->json('message')));
 
         // Payment status in DB must remain FAILED
@@ -762,9 +820,9 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-webhook-tx1-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
-            'provider_transaction_id' => 'TXN_SHARED_123',
+            'provider_transaction_id' => 'pi_shared_123',
             'expires_at' => now()->addMinutes(5),
         ]);
 
@@ -772,27 +830,28 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-webhook-tx2-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(5),
         ]);
 
-        $payload = [
-            'paymentId' => $payment2->id,
-            'status' => 'SUCCESS',
-            'amount' => 1200000.00,
-            'transactionReference' => 'TXN_SHARED_123',
-            'signature' => $this->btSig('TXN_SHARED_123', 1200000.00),
-        ];
-
-        $response = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload);
-        $response->assertStatus(422);
-        $response->assertJson([
-            'success' => false,
-            'error' => [
-                'code' => 'BUSINESS_RULE_VIOLATION',
-            ],
-        ]);
+        $rawBody = $this->stripeEventJson($payment2->id, 'pi_shared_123', 1200000);
+        $response = $this->call(
+            'POST',
+            '/api/v1/payments/providers/stripe/callback',
+            [],
+            [],
+            [],
+            $this->stripeWebhookHeaders($rawBody),
+            $rawBody
+        );
+        $response->assertStatus(422)
+            ->assertJson([
+                'success' => false,
+                'error' => [
+                    'code' => 'BUSINESS_RULE_VIOLATION',
+                ],
+            ]);
     }
 
     /**
@@ -804,7 +863,7 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-refund-role-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
             'expires_at' => now()->addMinutes(5),
         ]);
@@ -834,8 +893,9 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-refund-ok-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
+            'provider_transaction_id' => 'pi_refund_ok_01',
             'expires_at' => now()->addMinutes(5),
         ]);
 
@@ -877,8 +937,9 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-refund-saga-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
+            'provider_transaction_id' => 'pi_refund_saga_01',
             'expires_at' => now()->addMinutes(5),
         ]);
 
@@ -921,8 +982,9 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-refund-twice-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
+            'provider_transaction_id' => 'pi_refund_twice_01',
             'expires_at' => now()->addMinutes(5),
         ]);
 
@@ -958,7 +1020,7 @@ class PaymentApiTest extends TestCase
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-refund-exceed-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
             'expires_at' => now()->addMinutes(5),
         ]);
@@ -984,20 +1046,20 @@ class PaymentApiTest extends TestCase
      */
     public function test_refund_provider_failure_marks_refund_failed_and_does_not_transition_payment(): void
     {
-        $mockGateway = \Mockery::mock(\App\Services\Payment\Gateways\VNPayGateway::class);
+        $mockGateway = \Mockery::mock(\App\Services\Payment\Gateways\StripeGateway::class);
         $mockGateway->shouldReceive('refund')->andReturn([
             'isSuccess' => false,
             'providerRefundId' => 'REF_FAIL_' . Str::uuid(),
             'message' => 'Insufficient balance on gateway merchant account',
         ]);
 
-        $this->app->instance(\App\Services\Payment\Gateways\VNPayGateway::class, $mockGateway);
+        $this->app->instance(\App\Services\Payment\Gateways\StripeGateway::class, $mockGateway);
 
         $payment = Payment::create([
             'booking_id' => (string) Str::uuid(),
             'idempotency_key' => 'idempotency-refund-fail-' . Str::random(16),
             'amount' => '1200000.00',
-            'method' => PaymentMethod::VNPAY,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::COMPLETED,
             'expires_at' => now()->addMinutes(5),
         ]);
@@ -1040,11 +1102,22 @@ class PaymentApiTest extends TestCase
         $response->assertStatus(404);
     }
 
+    private function fakeIdentityVerifyRejection(string $code, string $message): void
+    {
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(['*/api/v1/auth/verify' => Http::response([
+            'success' => false,
+            'message' => $message,
+            'error' => ['code' => $code],
+        ], 401)]);
+    }
+
     /**
-     * Test JWT HS256 Token Validation Success using env('JWT_SECRET')
+     * Test JWT HS256 Token Validation Rejected by Identity Service
      */
     public function test_jwt_valid_hs256_signature_success(): void
     {
+        $this->fakeIdentityVerifyRejection('TOKEN_INVALID', 'Invalid access token');
         $header = rtrim(strtr(base64_encode(json_encode(['alg' => 'HS256', 'typ' => 'JWT'])), '+/', '-_'), '=');
         $payload = rtrim(strtr(base64_encode(json_encode([
             'sub' => (string) Str::uuid(),
@@ -1063,8 +1136,7 @@ class PaymentApiTest extends TestCase
             'Authorization' => "Bearer $jwt",
         ]);
 
-        // Token is valid HS256, response is 404 because payment doesn't exist
-        $response->assertStatus(404);
+        $response->assertStatus(401)->assertJsonPath('error.code', 'TOKEN_INVALID');
     }
 
     /**
@@ -1072,6 +1144,7 @@ class PaymentApiTest extends TestCase
      */
     public function test_jwt_hs256_fails_when_secret_not_configured(): void
     {
+        $this->fakeIdentityVerifyRejection('TOKEN_INVALID', 'Invalid access token');
         putenv('JWT_SECRET=');
         unset($_ENV['JWT_SECRET']);
 
@@ -1110,6 +1183,7 @@ class PaymentApiTest extends TestCase
      */
     public function test_jwt_rejects_unsupported_algorithm(): void
     {
+        $this->fakeIdentityVerifyRejection('TOKEN_INVALID', 'Invalid access token');
         $header = rtrim(strtr(base64_encode(json_encode(['alg' => 'none', 'typ' => 'JWT'])), '+/', '-_'), '=');
         $payload = rtrim(strtr(base64_encode(json_encode([
             'sub' => (string) Str::uuid(),
@@ -1140,6 +1214,7 @@ class PaymentApiTest extends TestCase
      */
     public function test_jwt_expired_returns_401(): void
     {
+        $this->fakeIdentityVerifyRejection('TOKEN_EXPIRED', 'Access token has expired');
         $jwt = $this->createRs256Jwt([
             'exp' => time() - 3600, // Expired 1 hour ago
         ]);
@@ -1162,6 +1237,7 @@ class PaymentApiTest extends TestCase
      */
     public function test_jwt_blacklisted_by_jti_returns_401_revoked(): void
     {
+        $this->fakeIdentityVerifyRejection('TOKEN_REVOKED', 'Access token has been revoked');
         $jti = (string) Str::uuid();
         $jwt = $this->createRs256Jwt([
             'jti' => $jti,
@@ -1191,6 +1267,7 @@ class PaymentApiTest extends TestCase
      */
     public function test_jwt_blacklisted_by_raw_token_returns_401_revoked(): void
     {
+        $this->fakeIdentityVerifyRejection('TOKEN_REVOKED', 'Access token has been revoked');
         $jwt = $this->createRs256Jwt();
 
         Redis::setex("token:blacklist:{$jwt}", 900, '1');
@@ -1213,17 +1290,25 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test VNPay callback strictly requires HMAC-SHA512 checksum and rejects mock header bypass
+     * Test Stripe webhook strictly requires HMAC Stripe-Signature and rejects mock header bypass
      */
-    public function test_vnpay_callback_rejects_mock_signature_bypass_header(): void
+    public function test_stripe_callback_rejects_mock_signature_bypass_header(): void
     {
-        $response = $this->postJson('/api/v1/payments/providers/vnpay/callback', [
-            'paymentId' => (string) Str::uuid(),
-            'status' => 'SUCCESS',
-            'amount' => 1200000.00,
-        ], [
-            'X-Provider-Signature' => 'local-test-provider-signature',
-        ]);
+        config(['payment.stripe.webhook_secret' => 'whsec_test_api_secret']);
+        $rawBody = $this->stripeEventJson((string) Str::uuid(), 'pi_bypass', 1200000);
+
+        $response = $this->call(
+            'POST',
+            '/api/v1/payments/providers/stripe/callback',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_X_PROVIDER_SIGNATURE' => 'local-test-provider-signature',
+            ],
+            $rawBody
+        );
 
         $response->assertStatus(401)
             ->assertJson([
@@ -1235,18 +1320,17 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test VNPay IPN does not expose internal exception messages
+     * Test Stripe webhook does not expose internal exception messages
      */
-    public function test_vnpay_ipn_does_not_expose_internal_exception(): void
+    public function test_stripe_webhook_does_not_expose_internal_exception(): void
     {
-        // Malformed payload that triggers exception
-        $response = $this->postJson('/api/v1/payments/vnpay-ipn', [
-            'vnp_TxnRef' => 'invalid-uuid-format',
-            'vnp_SecureHash' => 'invalid-hash',
+        $response = $this->postJson('/api/v1/payments/stripe-webhook', [
+            'id' => 'evt_bad',
+            'type' => 'checkout.session.completed',
         ]);
 
-        $this->assertNotEquals('Unknown error: ', substr($response->json('Message') ?? '', 0, 15));
-        $this->assertStringNotContainsString('Exception', $response->json('Message') ?? '');
+        $response->assertStatus(400);
+        $this->assertStringNotContainsString('Exception', $response->json('message') ?? '');
     }
 
     /**
@@ -1291,7 +1375,7 @@ class PaymentApiTest extends TestCase
             'Idempotency-Key' => 'idem-alias-' . Str::random(10),
         ])->postJson('/api/v1/payments/create-url', [
             'bookingId' => 'b1b2c3d4-0000-0000-0000-000000000002',
-            'method' => 'BANK_TRANSFER',
+            'method' => 'STRIPE',
         ]);
 
         $response->assertStatus(201);
@@ -1300,13 +1384,13 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test GET /api/v1/payments/vnpay-ipn and GET /api/v1/payments/momo-ipn are not shadowed by GET /api/v1/payments/{paymentId}
+     * Test POST /api/v1/payments/stripe-webhook and GET /api/v1/payments/momo-ipn are not shadowed by GET /api/v1/payments/{paymentId}
      */
     public function test_get_ipn_webhooks_are_not_shadowed_by_show_payment_route(): void
     {
-        $vnpResponse = $this->getJson('/api/v1/payments/vnpay-ipn?vnp_TxnRef=invalid&vnp_SecureHash=invalid');
-        $vnpResponse->assertStatus(200)
-            ->assertJson(['RspCode' => '97', 'Message' => 'Invalid Checksum']);
+        $stripeResponse = $this->postJson('/api/v1/payments/stripe-webhook', ['id' => 'evt_invalid']);
+        $stripeResponse->assertStatus(400)
+            ->assertJson(['received' => false]);
 
         $momoResponse = $this->getJson('/api/v1/payments/momo-ipn?orderId=invalid&signature=invalid');
         $momoResponse->assertStatus(200)
@@ -1314,11 +1398,11 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test GET /api/v1/payments/providers/{provider}/callback supports HTTP GET browser redirect and MethodNotAllowed returns JSON envelope
+     * Test GET /api/v1/payments/providers/{provider}/callback supports HTTP GET/POST and MethodNotAllowed returns JSON envelope
      */
     public function test_provider_callback_supports_http_get_redirect_and_405_returns_json_envelope(): void
     {
-        $getCallback = $this->getJson('/api/v1/payments/providers/vnpay/callback?vnp_TxnRef=' . Str::uuid() . '&vnp_SecureHash=invalid');
+        $getCallback = $this->getJson('/api/v1/payments/providers/momo/callback?orderId=' . Str::uuid() . '&signature=invalid');
         $getCallback->assertStatus(401)
             ->assertJson([
                 'success' => false,
@@ -1372,7 +1456,7 @@ class PaymentApiTest extends TestCase
         try {
             $service->createPayment([
                 'bookingId' => $bookingId,
-                'method' => 'BANK_TRANSFER',
+                'method' => 'STRIPE',
             ], $idempotencyKey, '11111111-1111-1111-1111-111111111111');
             $this->fail('Expected ResourceNotFoundException on first attempt');
         } catch (\App\Exceptions\ResourceNotFoundException $e) {
@@ -1382,7 +1466,7 @@ class PaymentApiTest extends TestCase
         // 2nd attempt with the exact same Idempotency-Key must succeed without 409 IDEMPOTENCY_CONFLICT
         $result = $service->createPayment([
             'bookingId' => $bookingId,
-            'method' => 'BANK_TRANSFER',
+            'method' => 'STRIPE',
         ], $idempotencyKey, '11111111-1111-1111-1111-111111111111');
 
         $this->assertEquals($bookingId, $result['bookingId']);
@@ -1390,22 +1474,26 @@ class PaymentApiTest extends TestCase
     }
 
     /**
-     * Test [LỖI 11]: BankTransferGateway and MockGateway reject missing secrets / usage in production
+     * Test [LỖI 11]: StripeGateway and MockGateway reject missing secrets / usage in production
      */
-    public function test_bank_transfer_and_mock_gateways_enforce_production_secret_checks(): void
+    public function test_stripe_and_mock_gateways_enforce_production_secret_checks(): void
     {
         $originalEnv = $this->app['env'];
-        $originalSecret = config('payment.bank_transfer.webhook_secret');
+        $originalSecret = config('payment.stripe.secret_key');
+        $originalWebhookSecret = config('payment.stripe.webhook_secret');
 
         try {
             $this->app['env'] = 'production';
-            config(['payment.bank_transfer.webhook_secret' => '']);
+            config([
+                'payment.stripe.secret_key' => '',
+                'payment.stripe.webhook_secret' => '',
+            ]);
 
             try {
-                new \App\Services\Payment\Gateways\BankTransferGateway();
-                $this->fail('Expected RuntimeException when BANK_TRANSFER_WEBHOOK_SECRET is empty in production');
+                new \App\Services\Payment\Gateways\StripeGateway();
+                $this->fail('Expected RuntimeException when STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET are empty in production');
             } catch (\RuntimeException $e) {
-                $this->assertStringContainsString('BANK_TRANSFER_WEBHOOK_SECRET', $e->getMessage());
+                $this->assertStringContainsString('STRIPE_SECRET_KEY', $e->getMessage());
             }
 
             try {
@@ -1416,7 +1504,10 @@ class PaymentApiTest extends TestCase
             }
         } finally {
             $this->app['env'] = $originalEnv;
-            config(['payment.bank_transfer.webhook_secret' => $originalSecret]);
+            config([
+                'payment.stripe.secret_key' => $originalSecret,
+                'payment.stripe.webhook_secret' => $originalWebhookSecret,
+            ]);
         }
     }
 }

@@ -15,15 +15,9 @@ import { useToastStore } from '../../stores/useToastStore';
 import AirportSelectModal from './AirportSelectModal';
 import PassengerPopover from './PassengerPopover';
 import DatePickerPopover from './DatePickerPopover';
-import CabinClassPopover from './CabinClassPopover';
 import { loadAirports } from './airportLoader';
 import { navigate } from '../../utils/navigation';
 import './FlightSearchWidget.css';
-
-const CABIN_LABELS = {
-  ECONOMY: 'Phổ thông',
-  BUSINESS: 'Thương gia',
-};
 
 const formatDepartureDate = (value) => {
   if (!value) return { primary: 'Chọn ngày', secondary: 'Ngày khởi hành' };
@@ -44,8 +38,6 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
     departureDate,
     setDepartureDate,
     passengers,
-    cabinClass,
-    setCabinClass,
   } = useSearchStore();
   const showToast = useToastStore((state) => state.showToast);
 
@@ -116,7 +108,6 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
       to: toAirport.iataCode,
       departureDate,
       passengers: totalPassengers,
-      cabinClass,
     };
     if (onSearchSubmit) {
       onSearchSubmit(searchData);
@@ -125,27 +116,42 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
     }
   };
 
-  const renderAirportLabel = (airport, fallbackLabel) => {
+  const renderAirportLabel = (airport, fallbackLabel, fallbackMobileLabel) => {
     if (airport) {
       return (
         <>
-          <strong>{airport.city || airport.name} ({airport.iataCode})</strong>
-          <small>{airport.name}</small>
+          <span className="airport-label-desktop">
+            <strong>{airport.city || airport.name} ({airport.iataCode})</strong>
+            <small>{airport.name}</small>
+          </span>
+          <span className="airport-label-mobile">
+            <strong>{airport.iataCode}</strong>
+          </span>
         </>
       );
     }
     if (airportsLoading) {
       return (
         <>
-          <strong>Đang tải sân bay...</strong>
-          <small>Vui lòng chờ</small>
+          <span className="airport-label-desktop">
+            <strong>Đang tải sân bay...</strong>
+            <small>Vui lòng chờ</small>
+          </span>
+          <span className="airport-label-mobile">
+            <strong>...</strong>
+          </span>
         </>
       );
     }
     return (
       <>
-        <strong>{fallbackLabel}</strong>
-        <small>Nhấn để chọn sân bay</small>
+        <span className="airport-label-desktop">
+          <strong>{fallbackLabel}</strong>
+          <small>Nhấn để chọn sân bay</small>
+        </span>
+        <span className="airport-label-mobile">
+          <strong>{fallbackMobileLabel}</strong>
+        </span>
       </>
     );
   };
@@ -154,9 +160,9 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
     <div className="search-widget-container">
       <div className="search-widget-card">
         <form onSubmit={handleFormSubmit} className="search-widget-form">
-          {/* Hàng 1: Điểm đi, Điểm đến, Ngày khởi hành */}
+          {/* Hàng 1: Điểm đi, Điểm đến */}
           <div className="search-row-primary">
-            <div className="search-field-group airport-group">
+            <div className="search-field-group airport-group airport-from-group">
               <span className="field-label">Từ</span>
               <button
                 type="button"
@@ -164,7 +170,7 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
                 onClick={() => togglePopover('from')}
               >
                 <span className="field-content">
-                  {renderAirportLabel(fromAirport, 'Chọn điểm khởi hành')}
+                  {renderAirportLabel(fromAirport, 'Chọn điểm khởi hành', 'Chọn đi')}
                 </span>
               </button>
               <AirportSelectModal
@@ -185,7 +191,7 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
               <ArrowLeftRight size={18} style={{ transform: `rotate(${swapRotation}deg)` }} />
             </button>
 
-            <div className="search-field-group airport-group">
+            <div className="search-field-group airport-group airport-to-group">
               <span className="field-label">Đến</span>
               <button
                 type="button"
@@ -193,7 +199,7 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
                 onClick={() => togglePopover('to')}
               >
                 <span className="field-content">
-                  {renderAirportLabel(toAirport, 'Chọn điểm đến')}
+                  {renderAirportLabel(toAirport, 'Chọn điểm đến', 'Chọn đến')}
                 </span>
               </button>
               <AirportSelectModal
@@ -203,7 +209,10 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
                 title="Chọn điểm đến"
               />
             </div>
+          </div>
 
+          {/* Hàng 2: Ngày khởi hành, Số lượng hành khách, Nút Tìm chuyến bay */}
+          <div className="search-row-secondary">
             <div className="search-field-group date-popover-anchor">
               <span className="field-label">Ngày khởi hành</span>
               <button
@@ -224,10 +233,7 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
                 onChange={setDepartureDate}
               />
             </div>
-          </div>
 
-          {/* Hàng 2: Số lượng hành khách, Hạng ghế, Nút Tìm chuyến bay */}
-          <div className="search-row-secondary">
             <div className="search-field-group passenger-popover-anchor">
               <span className="field-label">Hành khách</span>
               <button
@@ -252,30 +258,6 @@ export default function FlightSearchWidget({ onSearchSubmit }) {
               <PassengerPopover
                 isOpen={activePopover === 'passengers'}
                 onClose={() => setActivePopover(null)}
-              />
-            </div>
-
-            <div className="search-field-group cabin-popover-anchor">
-              <span className="field-label">Hạng ghế</span>
-              <button
-                type="button"
-                className={`search-field cabin-class-trigger ${activePopover === 'cabin' ? 'active-field' : ''}`}
-                onClick={() => togglePopover('cabin')}
-              >
-                <span className="field-content">
-                  <strong>{CABIN_LABELS[cabinClass] || cabinClass}</strong>
-                  <small>{cabinClass === 'BUSINESS' ? 'Business' : 'Economy'}</small>
-                </span>
-                <ChevronDown
-                  size={15}
-                  className={activePopover === 'cabin' ? 'trigger-chevron open' : 'trigger-chevron'}
-                />
-              </button>
-              <CabinClassPopover
-                isOpen={activePopover === 'cabin'}
-                onClose={() => setActivePopover(null)}
-                value={cabinClass}
-                onChange={setCabinClass}
               />
             </div>
 

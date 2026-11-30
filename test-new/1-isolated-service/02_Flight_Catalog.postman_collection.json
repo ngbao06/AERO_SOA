@@ -1,0 +1,2262 @@
+{
+  "info": {
+    "name": "02. Isolated — Flight Catalog",
+    "description": "SRS 3.2; APIs.md section 4. Dynamic resources are cleaned up at the end.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"Response time is below 1500 ms\", function () {",
+          "  pm.expect(pm.response.responseTime).to.be.below(1500);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Bootstrap authentication",
+      "item": [
+        {
+          "name": "Login admin and save token",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.clear();",
+                  "const n = Date.now();",
+                  "pm.collectionVariables.set(\"runId\", String(n));",
+                  "pm.collectionVariables.set(\"runSuffix\", String(n).slice(-7));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const jsonData = pm.response.json();",
+                  "  const cookieHeaders = pm.response.headers.all().filter(h => h.key.toLowerCase() === \"set-cookie\").map(h => h.value);",
+                  "  const cookieValue = name => { const line = cookieHeaders.find(h => h.startsWith(name + \"=\")); return line && line.split(\";\")[0].slice(name.length + 1); };",
+                  "  pm.environment.set(\"adminToken\", cookieValue(\"aero_access_token\") || \"\");",
+                  "  pm.environment.set(\"adminTokenRefresh\", cookieValue(\"aero_refresh_token\") || \"\");",
+                  "  pm.environment.set(\"adminTokenCsrf\", cookieValue(\"aero_csrf_token\") || \"\");",
+                  "  pm.test(\"HttpOnly auth cookies and CSRF cookie are issued without tokens in JSON\", function () {",
+                  "    ",
+                  "    ",
+                  "    pm.expect(cookieHeaders.some(h => h.startsWith(\"aero_access_token=\") && /HttpOnly/i.test(h))).to.eql(true);",
+                  "    pm.expect(cookieHeaders.some(h => h.startsWith(\"aero_refresh_token=\") && /HttpOnly/i.test(h))).to.eql(true);",
+                  "    pm.expect(cookieValue(\"aero_csrf_token\")).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@aero.test\",\n  \"password\": \"{{seedPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        },
+        {
+          "name": "Login passenger and save token",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const jsonData = pm.response.json();",
+                  "  const cookieHeaders = pm.response.headers.all().filter(h => h.key.toLowerCase() === \"set-cookie\").map(h => h.value);",
+                  "  const cookieValue = name => { const line = cookieHeaders.find(h => h.startsWith(name + \"=\")); return line && line.split(\";\")[0].slice(name.length + 1); };",
+                  "  pm.environment.set(\"passengerToken\", cookieValue(\"aero_access_token\") || \"\");",
+                  "  pm.environment.set(\"passengerTokenRefresh\", cookieValue(\"aero_refresh_token\") || \"\");",
+                  "  pm.environment.set(\"passengerTokenCsrf\", cookieValue(\"aero_csrf_token\") || \"\");",
+                  "  pm.test(\"HttpOnly auth cookies and CSRF cookie are issued without tokens in JSON\", function () {",
+                  "    ",
+                  "    ",
+                  "    pm.expect(cookieHeaders.some(h => h.startsWith(\"aero_access_token=\") && /HttpOnly/i.test(h))).to.eql(true);",
+                  "    pm.expect(cookieHeaders.some(h => h.startsWith(\"aero_refresh_token=\") && /HttpOnly/i.test(h))).to.eql(true);",
+                  "    pm.expect(cookieValue(\"aero_csrf_token\")).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"passenger1@aero.test\",\n  \"password\": \"{{seedPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - Public search and detail",
+      "item": [
+        {
+          "name": "Search scheduled flights",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = new Date(Date.now() + 2 * 86400000); pm.collectionVariables.set(\"searchDate\", d.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "if (pm.response.code === 200) pm.test(\"Search returns items array\", () => pm.expect(pm.response.json().data.items).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/search?departureAirport=HAN&arrivalAirport=SGN&departureDate={{searchDate}}&passengers=1&cabinClass=ECONOMY",
+            "description": ""
+          }
+        },
+        {
+          "name": "Reject search without departure date",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented error envelope and code\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(false);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.eql(null);",
+                  "  pm.expect(payload.error).to.be.an(\"object\");",
+                  "  pm.expect(payload.error).to.have.all.keys(\"code\", \"details\");",
+                  "  pm.expect(payload.error.code).to.be.oneOf([\"VALIDATION_ERROR\"]);",
+                  "  pm.expect(payload.error.details).to.be.an(\"array\");",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/search?departureAirport=HAN&arrivalAirport=SGN",
+            "description": ""
+          }
+        },
+        {
+          "name": "Get seeded flight detail",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/f1b2c3d4-0000-0000-0000-000000000123",
+            "description": ""
+          }
+        },
+        {
+          "name": "Get unknown flight",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented error envelope and code\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(false);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.eql(null);",
+                  "  pm.expect(payload.error).to.be.an(\"object\");",
+                  "  pm.expect(payload.error).to.have.all.keys(\"code\", \"details\");",
+                  "  pm.expect(payload.error.code).to.be.oneOf([\"RESOURCE_NOT_FOUND\"]);",
+                  "  pm.expect(payload.error.details).to.be.an(\"array\");",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/ffffffff-ffff-4fff-8fff-ffffffffffff",
+            "description": ""
+          }
+        },
+        {
+          "name": "Get flight availability aggregate",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/f1b2c3d4-0000-0000-0000-000000000123/availability",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Airport CRUD and RBAC",
+      "item": [
+        {
+          "name": "Admin lists airports",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airports?page=1&pageSize=20",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin gets seeded airport",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airports/b0000000-0000-0000-0000-000000000002",
+            "description": ""
+          }
+        },
+        {
+          "name": "Passenger cannot create airport",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 403\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented error envelope and code\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(false);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.eql(null);",
+                  "  pm.expect(payload.error).to.be.an(\"object\");",
+                  "  pm.expect(payload.error).to.have.all.keys(\"code\", \"details\");",
+                  "  pm.expect(payload.error.code).to.be.oneOf([\"FORBIDDEN\",\"ROLE_REQUIRED\"]);",
+                  "  pm.expect(payload.error.details).to.be.an(\"array\");",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{passengerToken}}; aero_csrf_token={{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"iataCode\": \"ZZZ\",\n  \"icaoCode\": \"VVZZ\",\n  \"name\": \"Forbidden Airport\",\n  \"city\": \"Test\",\n  \"country\": \"Vietnam\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin creates dynamic airport",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const chars = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\"; const pick = n => Array.from({length:n}, () => chars[Math.floor(Math.random()*chars.length)]).join(\"\"); pm.collectionVariables.set(\"dynamicIata\", pick(3)); pm.collectionVariables.set(\"dynamicIcao\", pick(4));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "if (pm.response.code === 201) pm.environment.set(\"createdAirportId\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"iataCode\": \"{{dynamicIata}}\",\n  \"icaoCode\": \"{{dynamicIcao}}\",\n  \"name\": \"Automation Airport\",\n  \"city\": \"Automation City\",\n  \"country\": \"Vietnam\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports",
+            "description": ""
+          }
+        },
+        {
+          "name": "Reject duplicate airport code",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented error envelope and code\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(false);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.eql(null);",
+                  "  pm.expect(payload.error).to.be.an(\"object\");",
+                  "  pm.expect(payload.error).to.have.all.keys(\"code\", \"details\");",
+                  "  pm.expect(payload.error.code).to.be.oneOf([\"RESOURCE_CONFLICT\"]);",
+                  "  pm.expect(payload.error.details).to.be.an(\"array\");",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"iataCode\": \"{{dynamicIata}}\",\n  \"icaoCode\": \"{{dynamicIcao}}\",\n  \"name\": \"Duplicate Airport\",\n  \"city\": \"Automation City\",\n  \"country\": \"Vietnam\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin updates dynamic airport",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Automation Airport Updated\",\n  \"city\": \"Automation City\",\n  \"country\": \"Vietnam\",\n  \"timezone\": \"Asia/Ho_Chi_Minh\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports/{{createdAirportId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin puts dynamic airport under maintenance",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"UNDER_MAINTENANCE\",\n  \"reason\": \"Automation status test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports/{{createdAirportId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin reactivates dynamic airport",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"reason\": \"Automation status restore\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airports/{{createdAirportId}}/status",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Airline, plane and flight lifecycle",
+      "item": [
+        {
+          "name": "Admin creates dynamic airline",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"dynamicAirlineCode\", `T${String(Date.now()).slice(-6)}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "if (pm.response.code === 201) pm.environment.set(\"createdAirlineId\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{dynamicAirlineCode}}\",\n  \"name\": \"Automation Airline\",\n  \"country\": \"Vietnam\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airlines",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin lists airlines",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airlines?page=1&pageSize=20",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin gets dynamic airline",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airlines/{{createdAirlineId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin updates dynamic airline",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Automation Airline Updated\",\n  \"country\": \"Vietnam\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airlines/{{createdAirlineId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin inactivates dynamic airline",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"INACTIVE\",\n  \"reason\": \"Automation status test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airlines/{{createdAirlineId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin reactivates dynamic airline",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"reason\": \"Automation status restore\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/airlines/{{createdAirlineId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin creates dynamic plane",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"dynamicRegistration\", `TST-${String(Date.now()).slice(-6)}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "if (pm.response.code === 201) pm.environment.set(\"createdPlaneId\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"registrationCode\": \"{{dynamicRegistration}}\",\n  \"maxSeats\": 1,\n  \"cabinLayout\": {\n    \"rows\": [\n      {\n        \"row\": 1,\n        \"seats\": [\n          {\n            \"number\": \"1A\",\n            \"cabinClass\": \"ECONOMY\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin lists planes",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/planes?page=1&pageSize=20",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin gets dynamic plane",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/planes/{{createdPlaneId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin updates dynamic plane",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"registrationCode\": \"{{dynamicRegistration}}\",\n  \"maxSeats\": 1,\n  \"cabinLayout\": {\n    \"rows\": [\n      {\n        \"row\": 1,\n        \"seats\": [\n          {\n            \"number\": \"1A\",\n            \"cabinClass\": \"ECONOMY\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes/{{createdPlaneId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin puts dynamic plane in maintenance",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"MAINTENANCE\",\n  \"reason\": \"Automation status test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes/{{createdPlaneId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin reactivates dynamic plane",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"reason\": \"Automation status restore\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes/{{createdPlaneId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "Reject plane with nonexistent airline",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented error envelope and code\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(false);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.eql(null);",
+                  "  pm.expect(payload.error).to.be.an(\"object\");",
+                  "  pm.expect(payload.error).to.have.all.keys(\"code\", \"details\");",
+                  "  pm.expect(payload.error.code).to.be.oneOf([\"BUSINESS_RULE_VIOLATION\"]);",
+                  "  pm.expect(payload.error.details).to.be.an(\"array\");",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"airlineId\": \"ffffffff-ffff-4fff-8fff-ffffffffffff\",\n  \"registrationCode\": \"BAD-FK-{{$randomInt}}\",\n  \"maxSeats\": 1,\n  \"cabinLayout\": {\n    \"rows\": [\n      {\n        \"row\": 1,\n        \"seats\": [\n          {\n            \"number\": \"1A\",\n            \"cabinClass\": \"ECONOMY\"\n          }\n        ]\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/planes",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin creates dynamic flight",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const dep = new Date(Date.now() + 7*86400000); const arr = new Date(dep.getTime()+7200000); pm.collectionVariables.set(\"departureTime\", dep.toISOString()); pm.collectionVariables.set(\"arrivalTime\", arr.toISOString()); pm.collectionVariables.set(\"dynamicFlightNumber\", `AT${String(Date.now()).slice(-6)}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "if (pm.response.code === 201) pm.environment.set(\"createdFlightId\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightNumber\": \"{{dynamicFlightNumber}}\",\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"planeId\": \"{{createdPlaneId}}\",\n  \"departureAirportId\": \"b0000000-0000-0000-0000-000000000002\",\n  \"arrivalAirportId\": \"b0000000-0000-0000-0000-000000000001\",\n  \"departureTime\": \"{{departureTime}}\",\n  \"arrivalTime\": \"{{arrivalTime}}\",\n  \"basePriceEconomy\": \"1000000.00\",\n  \"basePriceBusiness\": \"2500000.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin lists flights",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights?page=1&pageSize=20",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin updates dynamic flight schedule and prices",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const dep = new Date(Date.now() + 8*86400000); const arr = new Date(dep.getTime()+7200000); pm.collectionVariables.set(\"updatedDepartureTime\", dep.toISOString()); pm.collectionVariables.set(\"updatedArrivalTime\", arr.toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"departureTime\": \"{{updatedDepartureTime}}\",\n  \"arrivalTime\": \"{{updatedArrivalTime}}\",\n  \"basePriceEconomy\": \"1100000.00\",\n  \"basePriceBusiness\": \"2600000.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights/{{createdFlightId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "Reject same departure and arrival airport",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented error envelope and code\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(false);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.eql(null);",
+                  "  pm.expect(payload.error).to.be.an(\"object\");",
+                  "  pm.expect(payload.error).to.have.all.keys(\"code\", \"details\");",
+                  "  pm.expect(payload.error.code).to.be.oneOf([\"BUSINESS_RULE_VIOLATION\"]);",
+                  "  pm.expect(payload.error.details).to.be.an(\"array\");",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightNumber\": \"BAD{{$randomInt}}\",\n  \"airlineId\": \"{{createdAirlineId}}\",\n  \"planeId\": \"{{createdPlaneId}}\",\n  \"departureAirportId\": \"b0000000-0000-0000-0000-000000000002\",\n  \"arrivalAirportId\": \"b0000000-0000-0000-0000-000000000002\",\n  \"departureTime\": \"{{departureTime}}\",\n  \"arrivalTime\": \"{{arrivalTime}}\",\n  \"basePriceEconomy\": \"1000000.00\",\n  \"basePriceBusiness\": \"2500000.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin delays dynamic flight",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DELAYED\",\n  \"reason\": \"Automated status transition\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights/{{createdFlightId}}/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "Reject invalid departed-to-scheduled transition",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented error envelope and code\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(false);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.eql(null);",
+                  "  pm.expect(payload.error).to.be.an(\"object\");",
+                  "  pm.expect(payload.error).to.have.all.keys(\"code\", \"details\");",
+                  "  pm.expect(payload.error.code).to.be.oneOf([\"INVALID_STATUS_TRANSITION\"]);",
+                  "  pm.expect(payload.error.details).to.be.an(\"array\");",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SCHEDULED\",\n  \"reason\": \"Negative transition test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/flights/f1b2c3d4-0000-0000-0000-000000000125/status",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin deletes dynamic flight",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 204\", function () { pm.response.to.have.status(204); });",
+                  "pm.test(\"204 response has no body\", function () { pm.expect(pm.response.text()).to.eql(\"\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/{{createdFlightId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin deletes dynamic plane",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 204\", function () { pm.response.to.have.status(204); });",
+                  "pm.test(\"204 response has no body\", function () { pm.expect(pm.response.text()).to.eql(\"\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/planes/{{createdPlaneId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin deletes dynamic airline",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 204\", function () { pm.response.to.have.status(204); });",
+                  "pm.test(\"204 response has no body\", function () { pm.expect(pm.response.text()).to.eql(\"\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airlines/{{createdAirlineId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin deletes dynamic airport",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 204\", function () { pm.response.to.have.status(204); });",
+                  "pm.test(\"204 response has no body\", function () { pm.expect(pm.response.text()).to.eql(\"\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/airports/{{createdAirportId}}",
+            "description": ""
+          }
+        }
+      ]
+    }
+  ]
+}

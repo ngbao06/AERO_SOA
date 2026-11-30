@@ -33,4 +33,20 @@ class BookingListControllerTest {
                 .andExpect(status().isBadRequest());
         verifyNoMoreInteractions(service);
     }
+
+    @Test
+    void passengerCannotFilterAcrossUsers() throws Exception {
+        BookingService service = mock(BookingService.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new BookingController(service, mock(BookingPaymentService.class))).build();
+        UUID caller = UUID.randomUUID();
+        UUID targetUser = UUID.randomUUID();
+        when(service.list(caller, BookingStatus.CONFIRMED, 1, 20)).thenReturn(Page.empty());
+
+        mvc.perform(get("/api/v1/bookings").header("X-User-Id", caller).header("X-User-Roles", "PASSENGER")
+                .param("userId", targetUser.toString()).param("status", "CONFIRMED"))
+                .andExpect(status().isOk());
+
+        verify(service).list(caller, BookingStatus.CONFIRMED, 1, 20);
+        verifyNoMoreInteractions(service);
+    }
 }

@@ -4,6 +4,10 @@ export const getVouchers = async (params = {}) => {
   return axiosClient.get('/vouchers', { params });
 };
 
+export const getMyVouchers = async (params = {}) => {
+  return axiosClient.get('/vouchers/me', { params });
+};
+
 export const getTierRules = async () => {
   return axiosClient.get('/tier-rules');
 };
@@ -32,11 +36,13 @@ export const applyVoucher = async ({ code, bookingId }) => {
 };
 
 export const redeemVoucher = async (voucherId, points) => {
-  return axiosClient.post(`/vouchers/${voucherId}/redeem`, { points });
+  const payload = points !== undefined && points !== null ? { points } : {};
+  return axiosClient.post(`/vouchers/${voucherId}/redeem`, payload);
 };
 
 export const loyaltyApi = {
   getVouchers,
+  getMyVouchers,
   getTierRules,
   getMyLoyaltyProfile,
   getMyLoyaltyHistory,

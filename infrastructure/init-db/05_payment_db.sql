@@ -1,6 +1,6 @@
 \c payment_db;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE TYPE payment_method AS ENUM ('BANK_TRANSFER', 'VNPAY', 'MOMO');
+CREATE TYPE payment_method AS ENUM ('MOMO', 'STRIPE');
 CREATE TYPE payment_status AS ENUM (
     'PROCESSING',
     'COMPLETED',

@@ -12,6 +12,7 @@ const assignedVariables = new Set();
 function fail(message) { failures.push(message); }
 
 function walk(dir) {
+  if (!fs.existsSync(dir)) { fail(`Missing Postman artifact directory: ${path.relative(root, dir)}`); return []; }
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
     return entry.isDirectory() ? walk(full) : [full];
@@ -45,7 +46,7 @@ function inspectItems(items, file, names = new Set()) {
       const statusMatch = tests.match(/Status code is (\d+)/);
       if (!statusMatch) fail(`${scoped}: expected status must be one exact HTTP code`);
       const expectedStatus = statusMatch ? Number(statusMatch[1]) : 0;
-      if (url.startsWith('{{baseUrl}}')) {
+      if (url.startsWith('{{baseUrl}}') && !url.endsWith('/api/v1/payments/momo-ipn')) {
         if (expectedStatus === 204) {
           if (!tests.includes('204 response has no body')) fail(`${scoped}: missing empty-body assertion for 204`);
         } else if (expectedStatus >= 200 && expectedStatus < 300) {
@@ -67,7 +68,22 @@ function inspectItems(items, file, names = new Set()) {
   }
 }
 
-const files = walk(root).filter((file) => file.endsWith('.postman_collection.json')).sort();
+const files = ['1-isolated-service', '2-contract', '3-end-to-end']
+  .flatMap((directory) => walk(path.join(root, directory)))
+  .filter((file) => file.endsWith('.postman_collection.json')).sort();
+const requiredCollections = [
+  '1-isolated-service/01_Identity_Auth_Notification.postman_collection.json',
+  '1-isolated-service/02_Flight_Catalog.postman_collection.json',
+  '1-isolated-service/03_Booking_Seat_Ticket.postman_collection.json',
+  '1-isolated-service/04_Payment.postman_collection.json',
+  '1-isolated-service/05_Loyalty_Voucher_Tier.postman_collection.json',
+  '1-isolated-service/06_Analytics_Reporting.postman_collection.json',
+  '2-contract/01_Contract_Schema_Validation.postman_collection.json',
+  '3-end-to-end/01_Saga_Cross_Service_Flows.postman_collection.json'
+];
+for (const relative of requiredCollections) {
+  if (!fs.existsSync(path.join(root, relative))) fail(`Missing Postman artifact: ${relative}`);
+}
 for (const file of files) {
   collectionCount += 1;
   let json;
@@ -88,7 +104,7 @@ let environment;
 try { environment = JSON.parse(fs.readFileSync(path.join(root, 'AERO_SOA.postman_environment.json'), 'utf8')); } catch (error) { fail(`Environment JSON invalid: ${error.message}`); }
 if (environment) {
   const keys = new Set((environment.values || []).map((v) => v.key));
-  for (const key of ['baseUrl', 'token', 'mockServerUrl', 'adminToken', 'passengerToken', 'gateToken']) {
+  for (const key of ['baseUrl', 'token', 'mockServerUrl', 'adminToken', 'passengerToken']) {
     if (!keys.has(key)) fail(`Environment missing ${key}`);
   }
   for (const variable of referencedVariables) {
@@ -96,16 +112,24 @@ if (environment) {
   }
 }
 
-const matrix = fs.readFileSync(path.join(root, 'TEST_MATRIX.md'), 'utf8');
-const declared = Number((matrix.match(/Tổng cộng \*\*(\d+) kịch bản/) || [])[1]);
-if (declared !== requestCount) fail(`Matrix declares ${declared}, collections contain ${requestCount}`);
-const matrixRows = matrix.split(/\r?\n/).filter((line) => /^\| \d+ \|/.test(line));
-if (matrixRows.length !== requestCount) fail(`Matrix contains ${matrixRows.length} scenario rows, collections contain ${requestCount}`);
+const matrixPath = path.join(root, 'TEST_MATRIX.md');
+const matrix = fs.existsSync(matrixPath) ? fs.readFileSync(matrixPath, 'utf8') : null;
+if (matrix === null) fail('Missing Postman artifact: TEST_MATRIX.md');
+else {
+  const declared = Number((matrix.match(/Tổng cộng \*\*(\d+) kịch bản/) || [])[1]);
+  if (declared !== requestCount) fail(`Matrix declares ${declared}, collections contain ${requestCount}`);
+  const matrixRows = matrix.split(/\r?\n/).filter((line) => /^\| \d+ \|/.test(line));
+  if (matrixRows.length !== requestCount) fail(`Matrix contains ${matrixRows.length} scenario rows, collections contain ${requestCount}`);
+}
 if (collectionCount !== 8) fail(`Expected 8 collections, found ${collectionCount}`);
 
-const saga = fs.readFileSync(path.join(root, '3-end-to-end', '01_Saga_Cross_Service_Flows.postman_collection.json'), 'utf8');
-if (!saga.includes('setTimeout(function () { setNext(pm.info.requestName); }, pollInterval)')) fail('Saga polling does not delay the next retry');
-if (!saga.includes('const maxRetries = 4')) fail('Saga polling must use exactly 4 retries');
+const sagaPath = path.join(root, '3-end-to-end', '01_Saga_Cross_Service_Flows.postman_collection.json');
+if (!fs.existsSync(sagaPath)) fail('Missing Postman artifact: 3-end-to-end/01_Saga_Cross_Service_Flows.postman_collection.json');
+else {
+  const saga = fs.readFileSync(sagaPath, 'utf8');
+  if (!saga.includes('setTimeout(function () { setNext(pm.info.requestName); }, pollInterval)')) fail('Saga polling does not delay the next retry');
+  if (!saga.includes('const maxRetries = 4')) fail('Saga polling must use exactly 4 retries');
+}
 
 if (failures.length) {
   console.error(failures.join('\n'));

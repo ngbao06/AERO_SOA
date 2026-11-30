@@ -1,0 +1,1054 @@
+{
+  "info": {
+    "name": "04. Isolated — Payment",
+    "description": "SRS 3.4; APIs.md sections 6 and 12.3. Provider callback negative test only; no client-side success forgery.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"Response time is below 1500 ms\", function () {",
+          "  pm.expect(pm.response.responseTime).to.be.below(1500);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Bootstrap authentication",
+      "item": [
+        {
+          "name": "Login admin and save token",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.clear();",
+                  "const n = Date.now();",
+                  "pm.collectionVariables.set(\"runId\", String(n));",
+                  "pm.collectionVariables.set(\"runSuffix\", String(n).slice(-7));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const jsonData = pm.response.json();",
+                  "  const cookieHeaders = pm.response.headers.all().filter(h => h.key.toLowerCase() === \"set-cookie\").map(h => h.value);",
+                  "  const cookieValue = name => { const line = cookieHeaders.find(h => h.startsWith(name + \"=\")); return line && line.split(\";\")[0].slice(name.length + 1); };",
+                  "  pm.environment.set(\"adminToken\", cookieValue(\"aero_access_token\") || \"\");",
+                  "  pm.environment.set(\"adminTokenRefresh\", cookieValue(\"aero_refresh_token\") || \"\");",
+                  "  pm.environment.set(\"adminTokenCsrf\", cookieValue(\"aero_csrf_token\") || \"\");",
+                  "  pm.test(\"HttpOnly auth cookies and CSRF cookie are issued without tokens in JSON\", function () {",
+                  "    ",
+                  "    ",
+                  "    pm.expect(cookieHeaders.some(h => h.startsWith(\"aero_access_token=\") && /HttpOnly/i.test(h))).to.eql(true);",
+                  "    pm.expect(cookieHeaders.some(h => h.startsWith(\"aero_refresh_token=\") && /HttpOnly/i.test(h))).to.eql(true);",
+                  "    pm.expect(cookieValue(\"aero_csrf_token\")).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@aero.test\",\n  \"password\": \"{{seedPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        },
+        {
+          "name": "Login passenger and save token",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const jsonData = pm.response.json();",
+                  "  const cookieHeaders = pm.response.headers.all().filter(h => h.key.toLowerCase() === \"set-cookie\").map(h => h.value);",
+                  "  const cookieValue = name => { const line = cookieHeaders.find(h => h.startsWith(name + \"=\")); return line && line.split(\";\")[0].slice(name.length + 1); };",
+                  "  pm.environment.set(\"passengerToken\", cookieValue(\"aero_access_token\") || \"\");",
+                  "  pm.environment.set(\"passengerTokenRefresh\", cookieValue(\"aero_refresh_token\") || \"\");",
+                  "  pm.environment.set(\"passengerTokenCsrf\", cookieValue(\"aero_csrf_token\") || \"\");",
+                  "  pm.test(\"HttpOnly auth cookies and CSRF cookie are issued without tokens in JSON\", function () {",
+                  "    ",
+                  "    ",
+                  "    pm.expect(cookieHeaders.some(h => h.startsWith(\"aero_access_token=\") && /HttpOnly/i.test(h))).to.eql(true);",
+                  "    pm.expect(cookieHeaders.some(h => h.startsWith(\"aero_refresh_token=\") && /HttpOnly/i.test(h))).to.eql(true);",
+                  "    pm.expect(cookieValue(\"aero_csrf_token\")).to.be.a(\"string\").and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"passenger1@aero.test\",\n  \"password\": \"{{seedPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - Payment lifecycle, idempotency and RBAC",
+      "item": [
+        {
+          "name": "Discover seat for fresh payment booking",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "const available = pm.response.json().data.items.filter(s => s.status === \"AVAILABLE\" && !s.temporarilyLocked); pm.test(\"Payment fixture seat exists\", () => pm.expect(available.length).to.be.above(0)); if (available.length) pm.environment.set(\"paymentSeat\", available[0].seatNumber);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/flights/f1b2c3d4-0000-0000-0000-000000000123/seats?includeTemporaryLocks=true",
+            "description": ""
+          }
+        },
+        {
+          "name": "Lock seat for payment fixture",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "pm.environment.set(\"paymentLockId\", pm.response.json().data.lockId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{passengerToken}}; aero_csrf_token={{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"f1b2c3d4-0000-0000-0000-000000000123\",\n  \"seatNumbers\": [\n    \"{{paymentSeat}}\"\n  ],\n  \"sessionId\": \"{{$randomUUID}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/seats/locks",
+            "description": ""
+          }
+        },
+        {
+          "name": "Create fresh payment fixture booking",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"paymentCitizenId\", `079${String(Date.now()).slice(-9)}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "if (pm.response.code === 201) pm.environment.set(\"paymentBookingId\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{passengerToken}}; aero_csrf_token={{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flightId\": \"f1b2c3d4-0000-0000-0000-000000000123\",\n  \"seatLockId\": \"{{paymentLockId}}\",\n  \"passengers\": [\n    {\n      \"fullName\": \"Payment Test Passenger\",\n      \"identityDocument\": \"{{paymentCitizenId}}\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/bookings",
+            "description": ""
+          }
+        },
+        {
+          "name": "Create Stripe payment with idempotency key",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"paymentIdempotencyKey\", pm.variables.replaceIn(\"{{$randomUUID}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "if (pm.response.code === 201) pm.environment.set(\"createdPaymentId\", pm.response.json().data.paymentId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{passengerToken}}; aero_csrf_token={{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{paymentIdempotencyKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": \"{{paymentBookingId}}\",\n  \"method\": \"STRIPE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/payments",
+            "description": ""
+          }
+        },
+        {
+          "name": "Replay identical Stripe payment request idempotently",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});",
+                  "if (pm.response.code === 201) pm.test(\"Idempotent replay returns the original payment\", function () { pm.expect(pm.response.json().data.paymentId).to.eql(pm.environment.get(\"createdPaymentId\")); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{passengerToken}}; aero_csrf_token={{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{paymentIdempotencyKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": \"{{paymentBookingId}}\",\n  \"method\": \"STRIPE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/payments",
+            "description": ""
+          }
+        },
+        {
+          "name": "Reject same key with different fingerprint",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented error envelope and code\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(false);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.eql(null);",
+                  "  pm.expect(payload.error).to.be.an(\"object\");",
+                  "  pm.expect(payload.error).to.have.all.keys(\"code\", \"details\");",
+                  "  pm.expect(payload.error.code).to.be.oneOf([\"IDEMPOTENCY_CONFLICT\"]);",
+                  "  pm.expect(payload.error.details).to.be.an(\"array\");",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{passengerToken}}; aero_csrf_token={{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{paymentIdempotencyKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": \"{{paymentBookingId}}\",\n  \"method\": \"MOMO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/payments",
+            "description": ""
+          }
+        },
+        {
+          "name": "Reject payment without idempotency key",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented error envelope and code\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(false);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.eql(null);",
+                  "  pm.expect(payload.error).to.be.an(\"object\");",
+                  "  pm.expect(payload.error).to.have.all.keys(\"code\", \"details\");",
+                  "  pm.expect(payload.error.code).to.be.oneOf([\"VALIDATION_ERROR\"]);",
+                  "  pm.expect(payload.error.details).to.be.an(\"array\");",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{passengerToken}}; aero_csrf_token={{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": \"{{paymentBookingId}}\",\n  \"method\": \"MOMO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/payments",
+            "description": ""
+          }
+        },
+        {
+          "name": "Payment creation without token",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented error envelope and code\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(false);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.eql(null);",
+                  "  pm.expect(payload.error).to.be.an(\"object\");",
+                  "  pm.expect(payload.error).to.have.all.keys(\"code\", \"details\");",
+                  "  pm.expect(payload.error.code).to.be.oneOf([\"AUTHENTICATION_REQUIRED\",\"TOKEN_EXPIRED\",\"TOKEN_REVOKED\"]);",
+                  "  pm.expect(payload.error.details).to.be.an(\"array\");",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$randomUUID}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": \"b1b2c3d4-0000-0000-0000-000000000002\",\n  \"method\": \"MOMO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/payments",
+            "description": ""
+          }
+        },
+        {
+          "name": "Get completed seeded payment",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{passengerToken}}; aero_csrf_token={{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{passengerTokenCsrf}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/ce1b2c3d-0000-0000-0000-000000000001",
+            "description": ""
+          }
+        },
+        {
+          "name": "Get payment by booking",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{passengerToken}}; aero_csrf_token={{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{passengerTokenCsrf}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/bookings/b1b2c3d4-0000-0000-0000-000000000001/payment",
+            "description": ""
+          }
+        },
+        {
+          "name": "Cancel freshly created processing payment",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented success envelope\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(true);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.not.eql(null);",
+                  "  pm.expect(payload.error).to.eql(null);",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{passengerToken}}; aero_csrf_token={{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Automated cancellation test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/payments/{{createdPaymentId}}/cancel",
+            "description": ""
+          }
+        },
+        {
+          "name": "Admin refund of unknown payment returns not found",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented error envelope and code\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(false);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.eql(null);",
+                  "  pm.expect(payload.error).to.be.an(\"object\");",
+                  "  pm.expect(payload.error).to.have.all.keys(\"code\", \"details\");",
+                  "  pm.expect(payload.error.code).to.be.oneOf([\"RESOURCE_NOT_FOUND\"]);",
+                  "  pm.expect(payload.error.details).to.be.an(\"array\");",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{adminToken}}; aero_csrf_token={{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{adminTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"TICKET_ISSUANCE_FAILED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/payments/ffffffff-ffff-4fff-8fff-ffffffffffff/refund",
+            "description": ""
+          }
+        },
+        {
+          "name": "Passenger cannot refund payment",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 403\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"Content-Type is JSON\", function () { pm.expect(pm.response.headers.get(\"Content-Type\") || \"\").to.match(/^application\\/json(?:;|$)/i); });",
+                  "pm.test(\"Response matches the documented error envelope and code\", function () {",
+                  "  const payload = pm.response.json();",
+                  "  pm.expect(payload).to.have.all.keys(\"success\", \"message\", \"data\", \"error\", \"timestamp\", \"requestId\");",
+                  "  pm.expect(payload.success).to.eql(false);",
+                  "  pm.expect(payload.message).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(payload.data).to.eql(null);",
+                  "  pm.expect(payload.error).to.be.an(\"object\");",
+                  "  pm.expect(payload.error).to.have.all.keys(\"code\", \"details\");",
+                  "  pm.expect(payload.error.code).to.be.oneOf([\"FORBIDDEN\",\"ROLE_REQUIRED\"]);",
+                  "  pm.expect(payload.error.details).to.be.an(\"array\");",
+                  "  pm.expect(Number.isNaN(Date.parse(payload.timestamp))).to.eql(false);",
+                  "  pm.expect(payload.requestId).to.match(/^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "aero_access_token={{passengerToken}}; aero_csrf_token={{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{passengerTokenCsrf}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Unauthorized refund attempt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/payments/ce1b2c3d-0000-0000-0000-000000000001/refund",
+            "description": ""
+          }
+        },
+        {
+          "name": "MoMo IPN acknowledges invalid signature without accepting payment",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Invalid signature is rejected in MoMo acknowledgment\", () => pm.expect(pm.response.json().resultCode).to.eql(99));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"ce1b2c3d-0000-0000-0000-000000000002\",\n  \"transId\": \"{{$randomUUID}}\",\n  \"resultCode\": 0,\n  \"responseTime\": \"{{$timestamp}}000\",\n  \"signature\": \"invalid-signature\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/payments/momo-ipn",
+            "description": ""
+          }
+        }
+      ]
+    }
+  ]
+}

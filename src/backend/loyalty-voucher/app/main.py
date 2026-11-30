@@ -7,14 +7,17 @@ from contextlib import suppress
 from datetime import datetime, timezone
 import uuid
 
-from app.core.database import connect_to_mongo, close_mongo_connection
+from app.core.database import connect_to_mongo, close_mongo_connection, AsyncSessionLocal, get_mongo_db
 from app.messaging.connection import rabbitmq_manager
+from sqlalchemy import text
 from app.messaging.consumer import start_consumers
 from app.api.v1.tier_rules import router as tier_rules_router
 from app.api.v1.vouchers import router as vouchers_router
 from app.api.v1.loyalty import router as loyalty_router
 from app.schemas.envelope import APIResponse
 from app.middlewares.auth_middleware import AuthMiddleware
+from app.core.config import settings
+from prometheus_fastapi_instrumentator import Instrumentator
 import asyncio
 
 @asynccontextmanager
@@ -44,13 +47,15 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
+
 # CORS Middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-Id", "X-CSRF-Token", "Idempotency-Key"],
 )
 
 app.add_middleware(AuthMiddleware)
@@ -117,9 +122,55 @@ app.include_router(loyalty_router)
 
 @app.get("/health", tags=["Health"])
 async def health_check(request: Request):
-    request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
+    request_id = getattr(request.state, "request_id", None) or request.headers.get("x-request-id") or str(uuid.uuid4())
     return APIResponse.ok(
         data={"status": "UP"},
         message="Loyalty & Voucher Service is healthy",
         request_id=request_id
+    )
+
+
+@app.get("/ready", tags=["Health"])
+async def readiness_check(request: Request):
+    request_id = getattr(request.state, "request_id", None) or request.headers.get("x-request-id") or str(uuid.uuid4())
+    checks = {"postgres": "DOWN", "mongo": "DOWN", "rabbitmq": "DOWN"}
+    try:
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("SELECT 1"))
+        checks["postgres"] = "UP"
+    except Exception:
+        checks["postgres"] = "DOWN"
+
+    try:
+        mongo_db = get_mongo_db()
+        if mongo_db is not None:
+            await mongo_db.command("ping")
+            checks["mongo"] = "UP"
+    except Exception:
+        checks["mongo"] = "DOWN"
+
+    if (
+        rabbitmq_manager._is_connected
+        and rabbitmq_manager.connection is not None
+        and not getattr(rabbitmq_manager.connection, "is_closed", False)
+    ):
+        checks["rabbitmq"] = "UP"
+
+    all_up = all(state == "UP" for state in checks.values())
+    if not all_up:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "success": False,
+                "message": "Loyalty & Voucher Service is not ready",
+                "data": {"status": "DOWN", "checks": checks},
+                "error": {"code": "SERVICE_UNAVAILABLE", "details": []},
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "requestId": request_id,
+            },
+        )
+    return APIResponse.ok(
+        data={"status": "READY", "checks": checks},
+        message="Loyalty & Voucher Service is ready",
+        request_id=request_id,
     )

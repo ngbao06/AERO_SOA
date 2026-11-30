@@ -12,18 +12,15 @@ export const authApi = {
   },
 
   // Refresh token - POST /api/v1/auth/refresh
-  refreshToken: async (token) => {
-    return axiosClient.post('/auth/refresh', { refreshToken: token });
+  refreshToken: async () => {
+    return axiosClient.post('/auth/refresh', {});
   },
 
   // Đăng xuất - POST /api/v1/auth/logout
   logout: async () => {
-    const refreshToken = localStorage.getItem('aero_admin_refresh_token');
     try {
-      await axiosClient.post('/auth/logout', refreshToken ? { refreshToken } : {});
+      await axiosClient.post('/auth/logout', {});
     } finally {
-      localStorage.removeItem('aero_admin_token');
-      localStorage.removeItem('aero_admin_refresh_token');
       localStorage.removeItem('aero_admin_user');
     }
   },

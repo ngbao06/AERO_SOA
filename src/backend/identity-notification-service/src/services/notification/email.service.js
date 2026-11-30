@@ -100,6 +100,68 @@ export class EmailService {
     });
     return { messageId: result?.messageId || null, response: result?.response || null };
   }
+
+  async sendPaymentFailedNotice({ to, fullName, bookingId, paymentId, code, reason }) {
+    const safeName = escapeHtml(fullName || 'Passenger');
+    const safeBooking = escapeHtml(bookingId);
+    const safePayment = escapeHtml(paymentId);
+    const safeCode = escapeHtml(code);
+    const safeReason = escapeHtml(reason);
+    const result = await this.mailer({
+      to,
+      subject: `AERO Payment Failed - Booking ${bookingId}`,
+      text: `Hello ${fullName || 'Passenger'}, payment ${paymentId} for booking ${bookingId} failed (${code}): ${reason}.`,
+      html: `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#172033"><h1>Payment Failed</h1><p>Hello ${safeName},</p><p>Your payment <strong>${safePayment}</strong> for booking <strong>${safeBooking}</strong> could not be completed.</p><p>Code: ${safeCode}<br>Reason: ${safeReason}</p><p>Your seat lock has been released cleanly. Please create a new booking if you wish to retry.</p></body></html>`
+    });
+    return { messageId: result?.messageId || null, response: result?.response || null };
+  }
+
+  async sendFlightStatusNotice({ to, fullName, flightId, oldStatus, newStatus, estimatedDepartureTime, reason }) {
+    const safeName = escapeHtml(fullName || 'Passenger');
+    const safeFlight = escapeHtml(flightId);
+    const safeOld = escapeHtml(oldStatus || 'SCHEDULED');
+    const safeNew = escapeHtml(newStatus);
+    const safeReason = escapeHtml(reason || '');
+    const safeEst = escapeHtml(estimatedDepartureTime || '');
+    const result = await this.mailer({
+      to,
+      subject: `AERO Flight Update - ${flightId} (${newStatus})`,
+      text: `Hello ${fullName || 'Passenger'}, flight ${flightId} status changed from ${oldStatus || 'SCHEDULED'} to ${newStatus}.${reason ? ` Reason: ${reason}` : ''}`,
+      html: `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#172033"><h1>Flight Status Update</h1><p>Hello ${safeName},</p><p>Flight <strong>${safeFlight}</strong> status changed from <strong>${safeOld}</strong> to <strong>${safeNew}</strong>.</p>${safeEst ? `<p>Estimated departure: ${safeEst}</p>` : ''}${safeReason ? `<p>Note: ${safeReason}</p>` : ''}</body></html>`
+    });
+    return { messageId: result?.messageId || null, response: result?.response || null };
+  }
+
+  async sendVoucherAssigned({ to, fullName, code, discountType, discountValue, expiresAt }) {
+    const safeName = escapeHtml(fullName || 'Quý khách');
+    const safeCode = escapeHtml(code);
+    const formattedDiscount = discountType === 'PERCENT'
+      ? `Giảm ${Number(discountValue)}%`
+      : `Giảm ${Number(discountValue).toLocaleString('vi-VN')} ₫`;
+    const formattedExpiry = expiresAt
+      ? new Date(expiresAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+      : '';
+    const result = await this.mailer({
+      to,
+      subject: `Bạn nhận được mã ưu đãi AERO: ${code}`,
+      text: `Xin chào ${fullName || 'Quý khách'},\n\nBạn vừa được tặng mã giảm giá ${code} (${formattedDiscount}).${formattedExpiry ? ` Hạn sử dụng: ${formattedExpiry}.` : ''}\nHãy sử dụng mã này khi đặt vé trên AERO.`,
+      html: `<!doctype html>
+<html><body style="font-family:Arial,sans-serif;color:#172033;line-height:1.6">
+  <div style="max-width:560px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px">
+    <h2 style="color:#07509e;margin-top:0">Quà tặng mã ưu đãi từ AERO</h2>
+    <p>Xin chào <strong>${safeName}</strong>,</p>
+    <p>Tài khoản của bạn vừa được gán một mã giảm giá mới:</p>
+    <div style="background:#ebf7ff;border:1px dashed #0194f3;border-radius:10px;padding:16px;text-align:center;margin:16px 0">
+      <div style="font-size:22px;font-weight:800;letter-spacing:2px;color:#07509e">${safeCode}</div>
+      <div style="font-size:15px;font-weight:700;color:#ff5e1f;margin-top:6px">${escapeHtml(formattedDiscount)}</div>
+      ${formattedExpiry ? `<div style="font-size:12.5px;color:#64748b;margin-top:4px">Hạn sử dụng: ${escapeHtml(formattedExpiry)}</div>` : ''}
+    </div>
+    <p>Hãy áp dụng mã này ở bước thanh toán khi đặt chuyến bay tiếp theo cùng AERO.</p>
+  </div>
+</body></html>`
+    });
+    return { messageId: result?.messageId || null, response: result?.response || null };
+  }
 }
 
 export const emailService = new EmailService();

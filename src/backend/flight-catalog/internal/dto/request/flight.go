@@ -1,28 +1,9 @@
 package request
 
-import (
-	"strconv"
-	"strings"
-)
+import "github.com/aero-soa/flight-catalog-service/internal/model"
 
-// Price represents monetary value that can unmarshal from both JSON number and string.
-type Price float64
-
-// UnmarshalJSON unmarshals a number or quoted string decimal into Price.
-func (p *Price) UnmarshalJSON(b []byte) error {
-	s := strings.Trim(string(b), "\"")
-	f, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return err
-	}
-	*p = Price(f)
-	return nil
-}
-
-// Float64 converts Price to standard float64.
-func (p Price) Float64() float64 {
-	return float64(p)
-}
+// Price represents exact monetary decimal input without float64 rounding.
+type Price = model.Money
 
 // CreateFlightRequest represents the body for creating a new flight (Admin).
 type CreateFlightRequest struct {
@@ -47,7 +28,7 @@ type UpdateFlightRequest struct {
 
 // UpdateFlightStatusRequest represents the body for changing a flight's operational status.
 type UpdateFlightStatusRequest struct {
-	Status string `json:"status" binding:"required,oneof=SCHEDULED DELAYED BOARDING DEPARTED CANCELLED"`
+	Status string `json:"status" binding:"required,oneof=SCHEDULED DELAYED BOARDING DEPARTED COMPLETED CANCELLED"`
 	Reason string `json:"reason,omitempty"`
 }
 

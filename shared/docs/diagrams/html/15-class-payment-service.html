@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
@@ -114,7 +114,7 @@
     <div>
       <div class="eyebrow">AERO_SOA · PHASE 5 · UML CLASS DIAGRAM (PAYMENT SERVICE)</div>
       <h1>15 — Class Diagram: Payment Service (PHP / Laravel &amp; Gateway Strategy)</h1>
-      <p class="subtitle">Đối chiếu từ mã nguồn <code>src/backend/payment/app/</code>: trình bày mẫu thiết kế Strategy + Factory với <code>PaymentGatewayInterface</code> (triển khai bởi <code>VNPayGateway</code>, <code>MoMoGateway</code>), kết hợp cùng <code>PaymentService</code>, <code>OutboxService</code>, <code>IdempotencyRepository</code> và Eloquent Model <code>Payment</code>.</p>
+      <p class="subtitle">Đối chiếu từ mã nguồn <code>src/backend/payment/app/</code>: trình bày mẫu thiết kế Strategy + Factory với <code>PaymentGatewayInterface</code> (triển khai bởi <code>StripeGateway</code>, <code>MoMoGateway</code>), kết hợp cùng <code>PaymentService</code>, <code>OutboxService</code>, <code>IdempotencyRepository</code> và Eloquent Model <code>Payment</code>.</p>
     </div>
     <div class="meta">
       <div>Classes: 7 · Relationships: 7</div>
@@ -126,7 +126,7 @@
   <div class="diagram-container">
     <svg viewBox="0 0 1320 820" role="img" aria-labelledby="cls15-title cls15-desc">
       <title id="cls15-title">UML Class Diagram — Payment Service (PHP Laravel)</title>
-      <desc id="cls15-desc">Sơ đồ lớp UML cho Payment Service gồm 7 lớp/interface: PaymentController, PaymentService, PaymentGatewayInterface, VNPayGateway, MoMoGateway, OutboxService, và Payment Model.</desc>
+      <desc id="cls15-desc">Sơ đồ lớp UML cho Payment Service gồm 7 lớp/interface: PaymentController, PaymentService, PaymentGatewayInterface, StripeGateway, MoMoGateway, OutboxService, và Payment Model.</desc>
       <defs>
         <marker id="uml-inherit" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto">
           <polygon points="0 0, 11 5, 0 10" fill="#f7f9fa" stroke="#1c2430" stroke-width="1.3"/>
@@ -159,7 +159,7 @@
       <rect x="850" y="98" width="70" height="15" rx="2" fill="#ffffff"/>
       <text x="885" y="109" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">«resolves»</text>
 
-      <!-- 3. VNPayGateway (top x=1015, y=340) - - |> PaymentGatewayInterface (bottom x=1040, y=224) [Realization — Accent Group] -->
+      <!-- 3. StripeGateway (top x=1015, y=340) - - |> PaymentGatewayInterface (bottom x=1040, y=224) [Realization — Accent Group] -->
       <path d="M 1015 340 V 286 Q 1015 278 1023 278 H 1032 Q 1040 278 1040 270 V 224" fill="none" stroke="#c8430e" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#uml-realize-accent)"/>
 
       <!-- 4. MoMoGateway (top x=1195, y=540) - - |> PaymentGatewayInterface (bottom x=1195, y=224) [Realization — Accent Group] -->
@@ -225,10 +225,10 @@
       <text x="944" y="166" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">+ parseWebhookPayload(payload): array</text>
       <text x="944" y="186" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">+ processRefund(Payment, amount, reason): array</text>
 
-      <!-- CLASS 4: VNPayGateway (Middle Right: x=880, y=340, w=270, h=172) -->
+      <!-- CLASS 4: StripeGateway (Middle Right: x=880, y=340, w=270, h=172) -->
       <rect x="880" y="340" width="270" height="172" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
       <text x="1015" y="358" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">&laquo;strategy implementation&raquo;</text>
-      <text x="1015" y="376" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">VNPayGateway</text>
+      <text x="1015" y="376" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">StripeGateway</text>
       <line x1="880" y1="386" x2="1150" y2="386" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
       <text x="892" y="404" font-family="'JetBrains Mono', monospace" font-size="9" fill="#52606d">- tmnCode: string · hashSecret: string</text>
       <line x1="880" y1="416" x2="1150" y2="416" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
@@ -267,7 +267,7 @@
       <line x1="470" y1="456" x2="840" y2="456" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
       <text x="484" y="474" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ id: uuid {PK} · booking_id: uuid</text>
       <text x="484" y="491" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ user_id: uuid · amount: decimal(12,2)</text>
-      <text x="484" y="508" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ gateway_provider: string (VNPAY|MOMO|...)</text>
+      <text x="484" y="508" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ gateway_provider: string (MOMO|STRIPE)</text>
       <text x="484" y="525" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ idempotency_key: string {UK}</text>
       <text x="484" y="542" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ status: string (PENDING|SUCCESS|FAILED|REFUNDED)</text>
       <line x1="470" y1="554" x2="840" y2="554" stroke="rgba(28, 36, 48, 0.18)" stroke-width="1"/>
@@ -301,7 +301,7 @@
   <div class="footer-notes">
     <div class="note-card">
       <h3>1. Strategy Pattern cho Cổng Thanh toán</h3>
-      <p><code>PaymentGatewayInterface</code> định nghĩa hợp đồng chung cho <code>VNPayGateway</code>, <code>MoMoGateway</code>, <code>BankTransferGateway</code> và <code>MockGateway</code>, được khởi tạo qua <code>GatewayFactory</code>.</p>
+      <p><code>PaymentGatewayInterface</code> định nghĩa hợp đồng chung cho <code>StripeGateway</code>, <code>MoMoGateway</code>, <code>MockGateway</code> và <code>MockGateway</code>, được khởi tạo qua <code>GatewayFactory</code>.</p>
     </div>
     <div class="note-card">
       <h3>2. Bảo toàn Idempotency 24 Giờ</h3>
@@ -313,7 +313,7 @@
     </div>
     <div class="note-card">
       <h3>4. Xác thực Chữ ký HMAC</h3>
-      <p><code>VNPayGateway</code> dùng HMAC-SHA512 và <code>MoMoGateway</code> dùng HMAC-SHA256 trong <code>verifyWebhookSignature()</code> trước khi cho phép đổi trạng thái đơn.</p>
+      <p><code>StripeGateway</code> dùng Stripe-Signature HMAC-SHA256 và <code>MoMoGateway</code> dùng HMAC-SHA256 trong <code>verifyWebhookSignature()</code> trước khi cho phép đổi trạng thái đơn.</p>
     </div>
   </div>
 </div>

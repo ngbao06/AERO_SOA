@@ -9,6 +9,19 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt /tmp/requirements.txt
 RUN --mount=type=cache,target=/root/.cache/pip \
+    tr -d '\r' < /tmp/requirements.txt \
+    | sed 's/^fastapi\[all\]==0\.110\.0$/fastapi==0.110.0/' \
+    | grep -Ev '^(pytest|pytest-asyncio|pytest-mock|black|ruff)([=<>~!\[[:space:]]|$)' > /tmp/requirements.runtime.txt \
+    && pip install -r /tmp/requirements.runtime.txt
+
+FROM builder AS runtime-venv
+RUN /opt/venv/bin/python -m pip uninstall -y pip setuptools wheel \
+    && rm -rf /opt/venv/bin/pip* /opt/venv/bin/wheel* \
+    && find /opt/venv -name '__pycache__' -type d -prune -exec rm -rf {} + \
+    && find /opt/venv -name '*.pyc' -delete
+
+FROM builder AS test-builder
+RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r /tmp/requirements.txt
 
 FROM python:3.11-slim AS runtime
@@ -24,7 +37,7 @@ ENV PATH="/opt/venv/bin:$PATH" \
     UVICORN_WORKERS=1
 
 WORKDIR /app
-COPY --from=builder /opt/venv /opt/venv
+COPY --from=runtime-venv /opt/venv /opt/venv
 COPY --chown=10001:10001 app ./app
 
 EXPOSE 8086
@@ -35,6 +48,10 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8086 --workers ${UVICORN_WORKERS:-1}"]
 
 FROM runtime AS test
+USER root
+COPY --from=test-builder /opt/venv /opt/venv
+USER 10001:10001
+COPY --chown=10001:10001 pytest.ini ./pytest.ini
 COPY --chown=10001:10001 tests ./tests
 CMD ["python", "-m", "pytest", "-p", "no:cacheprovider", "tests"]
 

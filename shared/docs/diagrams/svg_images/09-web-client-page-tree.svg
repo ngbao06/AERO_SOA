@@ -199,7 +199,7 @@
       <rect x="636" y="424" width="248" height="106" rx="6" fill="#f7f9fa" stroke="#1c2430" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.22"/>
       <text x="650" y="444" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600" fill="#334e68">SOURCE SCAN NOTE · WEB-ADMIN</text>
       <text x="650" y="462" font-size="10.5" font-weight="600" fill="#1c2430">src/frontend/web-admin/</text>
-      <text x="650" y="479" font-size="10" fill="#52606d">Hiện chỉ chứa <code>.gitkeep</code> (chưa có</text>
+      <text x="650" y="479" font-size="10" fill="#52606d">Quản trị 12 màn hình (Dashboard, Gate, Flights,</text>
       <text x="650" y="494" font-size="10" fill="#52606d">mã nguồn UI). Các API Admin đã</text>
       <text x="650" y="509" font-size="10" fill="#52606d">sẵn sàng ở tầng Backend Services.</text>
 

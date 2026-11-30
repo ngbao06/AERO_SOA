@@ -4,7 +4,8 @@ from typing import List
 from uuid import UUID
 
 from app.core.database import get_db_session
-from app.core.dependencies import require_auth, require_admin, get_request_id, AuthUser
+from app.core.dependencies import require_auth, require_admin, require_internal, get_request_id, AuthUser
+from app.models.postgres_models import LoyaltyTierEnum
 from app.repositories.postgres.loyalty_member_repository import LoyaltyMemberRepository
 from app.repositories.postgres.tier_rule_repository import TierRuleRepository
 from app.repositories.postgres.voucher_repository import VoucherRepository
@@ -66,3 +67,13 @@ async def adjust_user_loyalty(
     request_id: str = Depends(get_request_id)
 ):
     return await controller.adjust_user_loyalty(user_id, dto, request_id)
+
+
+@router.get("/internal/members/by-tiers", response_model=APIResponse[dict])
+async def get_members_by_tiers_internal(
+    tiers: List[LoyaltyTierEnum] = Query(..., min_length=1, description="Target loyalty tiers"),
+    internal_guard: bool = Depends(require_internal),
+    controller: LoyaltyController = Depends(get_loyalty_controller),
+    request_id: str = Depends(get_request_id),
+):
+    return await controller.get_members_by_tiers(tiers, request_id)

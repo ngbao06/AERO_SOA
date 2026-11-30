@@ -53,6 +53,7 @@ enum FlightStatus {
   BOARDING = 3;
   DEPARTED = 4;
   CANCELLED = 5;
+  COMPLETED = 6;
 }
 
 message Money {

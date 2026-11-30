@@ -30,7 +30,6 @@ Tài liệu này đặc tả đầy đủ các yêu cầu chức năng và phi c
 AERO_SOA là một nền tảng thương mại điện tử chuyên biệt cho ngành hàng không, được xây dựng dưới dạng ứng dụng web đáp ứng đa thiết bị (Responsive Web — Desktop, Tablet, Mobile Web), cho phép:
 
 - Hành khách tìm kiếm chuyến bay, đặt vé, thanh toán trực tuyến, quản lý vé điện tử và tích lũy/sử dụng điểm thưởng trong chương trình khách hàng thân thiết.
-- Nhân viên cổng khởi hành (Gate Agent) thực hiện quét vé, xác minh hành khách và xử lý nâng hạng vé tại quầy trước giờ bay.
 - Quản trị viên hệ thống quản lý toàn bộ danh mục hạ tầng hàng không (sân bay, hãng bay, máy bay, chuyến bay), cấu hình chương trình khách hàng thân thiết, phát hành voucher và theo dõi các báo cáo vận hành/kinh doanh theo thời gian thực.
 
 Hệ thống được thiết kế theo kiến trúc **Microservices kết hợp Domain-Driven Design (DDD)**, đảm bảo khả năng mở rộng độc lập theo từng miền nghiệp vụ (bounded context), toàn vẹn dữ liệu trong các giao dịch phân tán thông qua **Saga Pattern**, và tối ưu hiệu năng đọc/ghi thông qua **CQRS** cùng chiến lược **Polyglot Persistence** (PostgreSQL, MongoDB, Redis).
@@ -63,13 +62,9 @@ Phần còn lại của tài liệu được tổ chức như sau: **Mục 2** t
 
 Là người dùng cuối, sử dụng hệ thống để tìm kiếm và đặt vé máy bay. Hành khách có thể đăng ký tài khoản qua email/mật khẩu hoặc Google OAuth2, tìm kiếm chuyến bay theo tiêu chí (điểm đi, điểm đến, ngày bay), chọn ghế ngồi, thanh toán, nhận vé điện tử, quản lý hồ sơ cá nhân và theo dõi điểm thưởng/hạng thành viên trong chương trình khách hàng thân thiết. Hành khách chỉ có quyền thao tác trên dữ liệu thuộc sở hữu của chính mình.
 
-#### 1.5.2 Nhân viên cổng khởi hành (Gate Agent)
+#### 1.5.2 Quản trị viên hệ thống (Admin)
 
-Là nhân viên vận hành tại sân bay, có trách nhiệm xác minh vé hành khách trước giờ khởi hành thông qua việc quét mã QR/PNR trên vé điện tử. Gate Agent có thẩm quyền xử lý yêu cầu nâng hạng ghế (từ Phổ thông lên Thương gia) khi hành khách đủ điều kiện (hạng thành viên Gold/Diamond hoặc trả phụ phí tại quầy). Gate Agent không có quyền chỉnh sửa thông tin chuyến bay, giá vé hay dữ liệu tài chính.
-
-#### 1.5.3 Quản trị viên hệ thống (Admin)
-
-Có thẩm quyền cao nhất trong hệ thống, chịu trách nhiệm quản lý toàn bộ danh mục hạ tầng hàng không (sân bay, hãng bay, máy bay, chuyến bay), cấu hình quy tắc thăng hạng thành viên, tạo và phát hành voucher, quản lý tài khoản người dùng (bao gồm Gate Agent), và truy cập các báo cáo/dashboard phân tích kinh doanh. Admin thao tác thông qua giao diện quản trị riêng biệt với các quyền hạn được kiểm soát chặt chẽ theo RBAC.
+Có thẩm quyền cao nhất trong hệ thống, chịu trách nhiệm quản lý toàn bộ danh mục hạ tầng hàng không (sân bay, hãng bay, máy bay, chuyến bay), cấu hình quy tắc thăng hạng thành viên, tạo và phát hành voucher, quản lý tài khoản người dùng và truy cập các báo cáo/dashboard phân tích kinh doanh. Admin thao tác thông qua giao diện quản trị riêng biệt với các quyền hạn được kiểm soát chặt chẽ theo RBAC.
 
 ---
 
@@ -93,7 +88,7 @@ Kiến trúc tổng thể gồm các tầng:
 | --- | --- | --- |
 | **Identity & Notification Service** | Xác thực, quản lý tài khoản, phân quyền RBAC, gửi email/OTP/thông báo | User, Role, NotificationTemplate |
 | **Flight & Catalog Service** | Quản lý sân bay, hãng bay, máy bay, chuyến bay và trạng thái vận hành | Airport, Airline, Plane, Flight |
-| **Booking & Seat Service** | Quản lý ghế, khóa ghế tạm thời, tạo booking, xuất vé, xử lý nâng hạng tại cổng | Booking, Seat, Ticket |
+| **Booking & Seat Service** | Quản lý ghế, khóa ghế tạm thời, tạo booking, xuất vé | Booking, Seat, Ticket |
 | **Payment Service** | Xử lý thanh toán, xác thực OTP giao dịch, hoàn tiền | Payment, Transaction |
 | **Loyalty & Voucher Service** | Quản lý điểm thưởng, hạng thành viên, voucher | LoyaltyMember, Voucher |
 | **Analytics & Reporting Service** | Tổng hợp dữ liệu vận hành/kinh doanh phục vụ dashboard Admin | ReportSnapshot |
@@ -167,7 +162,7 @@ Mỗi yêu cầu chức năng được đánh mã theo định dạng `FR-<Modul
 
 **FR-AUTH-05 — Phân quyền RBAC**
 
-- *Business Rules:* Hệ thống định nghĩa ba vai trò cố định (PASSENGER, GATE_AGENT, ADMIN) với tập quyền (permission) riêng biệt; mỗi request đến API Gateway được kiểm tra vai trò trước khi định tuyến đến service đích; Admin có thể gán/thu hồi vai trò Gate Agent cho tài khoản nhân viên.
+- *Business Rules:* Hệ thống định nghĩa hai vai trò cố định (PASSENGER, ADMIN) với tập quyền (permission) riêng biệt; mỗi request đến API Gateway được kiểm tra vai trò trước khi định tuyến đến service đích.
 
 ### 3.2 Module Flight & Hạ tầng hàng không (Catalog)
 
@@ -196,7 +191,7 @@ Mỗi yêu cầu chức năng được đánh mã theo định dạng `FR-<Modul
 
 **FR-CAT-05 — Quy tắc khóa dữ liệu khi chuyến bay khởi hành**
 
-- *Business Rules:* Khi trạng thái chuyến bay chuyển sang `DEPARTED` (do hệ thống tự động theo giờ khởi hành thực tế hoặc do Gate Agent xác nhận), hệ thống **tự động khóa toàn bộ ghế và vé còn ở trạng thái chưa sử dụng** của chuyến bay đó — không cho phép đặt mới, hủy, hoặc nâng hạng sau thời điểm này. Đây là một domain event (`FlightDeparted`) được phát ra để Booking & Seat Service lắng nghe và thực thi khóa.
+- *Business Rules:* Khi trạng thái chuyến bay chuyển sang `DEPARTED` (do hệ thống tự động theo giờ khởi hành thực tế hoặc do Admin xác nhận), hệ thống **tự động khóa toàn bộ ghế và vé còn ở trạng thái chưa sử dụng** của chuyến bay đó — không cho phép đặt mới, hủy, hoặc nâng hạng sau thời điểm này. Đây là một domain event (`FlightDeparted`) được phát ra để Booking & Seat Service lắng nghe và thực thi khóa.
 
 ### 3.3 Module Booking, Seats & Tickets (Chống Overbooking)
 
@@ -276,27 +271,13 @@ Mỗi yêu cầu chức năng được đánh mã theo định dạng `FR-<Modul
 
 **FR-LOY-06 — Tích điểm sau chuyến bay**
 
-- *Business Rules:* Hệ thống chỉ tự động cộng điểm Loyalty sau khi nhận sự kiện `FlightCompleted`, tức chuyến bay đã thực sự hoàn thành theo nghiệp vụ vận hành. Trạng thái `DEPARTED` chỉ khóa các mutation sau giờ khởi hành và không tự kích hoạt cộng điểm. Mỗi hành khách đã sử dụng vé chỉ được cộng điểm một lần theo cơ chế idempotency.
+- *Business Rules:* Hệ thống chỉ tự động cộng điểm Loyalty sau khi nhận sự kiện `FlightCompleted`, tức chuyến bay đã thực sự hoàn thành theo nghiệp vụ vận hành. Khi nhận `FlightCompleted`, Booking & Seat Service tự động chuyển các vé `ISSUED` thuộc chuyến bay đó sang `USED` và Loyalty & Voucher Service cộng điểm một lần cho từng hành khách theo cơ chế idempotency. Trạng thái `DEPARTED` chỉ khóa các mutation sau giờ khởi hành và không tự kích hoạt cộng điểm.
 
 **FR-LOY-07 — Ràng buộc điểm không âm và hoàn điểm**
 
 - *Business Rules:* Điểm dặm bay **không được phép âm** trong bất kỳ trường hợp nào — mọi thao tác trừ điểm phải kiểm tra số dư trước khi thực hiện trong cùng một giao dịch cục bộ. Nếu giao dịch đặt vé thất bại sau khi điểm đã bị trừ (ví dụ dùng điểm đổi voucher rồi thanh toán thất bại), hệ thống thực hiện **Loyalty Refund** như một hành động bồi hoàn (compensating transaction) trong Saga.
 
-### 3.6 Module Gate Agent (Upgrade Vé tại cửa)
-
-**FR-GATE-01 — Quét vé xác minh**
-
-- *Input:* Mã PNR hoặc QR code quét từ vé điện tử/vật lý.
-- *Business Rules:* Hệ thống xác minh vé còn hiệu lực (`ISSUED`), thuộc đúng chuyến bay đang làm thủ tục, và chưa quá giờ đóng cổng (boarding cutoff).
-- *Output:* Hiển thị thông tin hành khách, hạng ghế hiện tại, hạng thành viên Loyalty.
-
-**FR-GATE-02 — Nâng hạng vé tại quầy**
-
-- *Input:* Yêu cầu nâng hạng từ Phổ thông lên Thương gia.
-- *Business Rules:* Điều kiện nâng hạng: (a) hành khách thuộc hạng thành viên `GOLD` hoặc `DIAMOND` được nâng hạng miễn phí hoặc ưu đãi theo cấu hình, **hoặc** (b) hành khách trả phụ phí nâng hạng tại quầy; hệ thống kiểm tra còn ghế Thương gia trống trên chuyến bay trước khi cho phép; sau khi nâng hạng, ghế Phổ thông cũ được trả lại `AVAILABLE` (nếu chuyến bay chưa `DEPARTED`) và vé được cập nhật hạng mới.
-- *Exception Flow:* Không còn ghế Thương gia trống → từ chối yêu cầu; hành khách không đủ điều kiện và từ chối trả phụ phí → giữ nguyên hạng vé.
-
-### 3.7 Module Notification
+### 3.6 Module Notification
 
 **FR-NOTI-01 — Email kích hoạt tài khoản** — Gửi ngay sau khi đăng ký Local thành công, chứa liên kết xác thực có hiệu lực giới hạn thời gian.
 
@@ -308,7 +289,7 @@ Mỗi yêu cầu chức năng được đánh mã theo định dạng `FR-<Modul
 
 - *Business Rules chung của module:* Mọi thông báo được xử lý bất đồng bộ qua Message Broker (Notification Service là consumer của các domain event liên quan), đảm bảo việc gửi mail chậm hoặc lỗi tạm thời không làm ảnh hưởng đến luồng nghiệp vụ chính.
 
-### 3.8 Module Reports
+### 3.7 Module Reports
 
 **FR-REP-01 — Dashboard tổng quan cho Admin**
 
@@ -358,6 +339,17 @@ Mỗi lần thực thi Saga được gắn một `saga_id` duy nhất, trạng t
 ---
 
 ## 5. ĐẶC TẢ CHI TIẾT CƠ SỞ DỮ LIỆU (POLYGLOT PERSISTENCE)
+
+Hệ thống áp dụng nguyên tắc **Database-per-Service** và **Polyglot Persistence**; mỗi microservice sở hữu hoàn toàn schema/database riêng và không truy vấn chéo database của service khác (chi tiết DDL và index xem tại [Database_Design.md](Database_Design.md)).
+
+| Service | PostgreSQL (ACID / Giao dịch) | MongoDB (Tài liệu / Read Model / Audit) | Redis (Lock / Cache / Idempotency) |
+| --- | --- | --- | --- |
+| **Identity & Notification** | `identity_db`: `users`, `refresh_tokens` | `identity_mongo`: `notification_logs`, `campaigns` | Blacklist JWT (`token:blacklist:{jti}`), OTP hash, OAuth PKCE state |
+| **Flight Catalog** | `flight_db`: `airports`, `airlines`, `planes`, `flights`, `flight_outbox_events` | `flight_mongo`: `flight_status_updates` | Flight search cache-aside (`90s` TTL) |
+| **Booking & Seat** | `booking_db`: `bookings`, `seats`, `tickets`, `booking_outbox_messages`, `booking_inbox_messages` | `booking_mongo`: `saga_instance_states` | Atomic multi-seat Redlock/Lua (`lock:seat:{flightId}:{seatNumber}`, `300s` TTL) |
+| **Payment** | `payment_db`: `payments`, `payment_transactions`, `refunds`, `outbox_events` | — | Atomic idempotency (`SET NX EX 86400`), saga mapping (`payment:saga:{id}`) |
+| **Loyalty & Voucher** | `loyalty_db`: `loyalty_accounts`, `tier_rules`, `vouchers`, `vouchers_members`, `loyalty_command_receipts` | `loyalty_mongo`: `loyalty_point_transactions` (immutable ledger) | — |
+| **Analytics & Reporting** | — | `reporting_mongo`: `daily_revenue_stats`, `flight_occupancy`, `processed_analytics_events` | — |
 
 ---
 

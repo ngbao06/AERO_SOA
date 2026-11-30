@@ -7,7 +7,7 @@ import httpx
 from fastapi import HTTPException
 from aio_pika.exceptions import AMQPException
 from app.messaging.connection import rabbitmq
-from app.repositories.mongo.report_repository import ReportRepository, ReportDimensionUnavailable, utc_datetime, money_string
+from app.repositories.mongo.report_repository import ReportRepository, utc_datetime, money_string
 from app.schemas.envelope import APIResponse, PaginationMeta, success_response
 from app.schemas.report import RebuildSnapshotRequest
 from app.core.config import settings
@@ -26,9 +26,14 @@ class ReportService:
         if not flight_id:
             await self.repo.defer_route_event(event["_id"])
             return False
-        metadata = await self.repo.flight_metadata(flight_id)
+        metadata = await self.repo.flight_dimensions(flight_id)
         route_key = metadata.get("route_key") if metadata else None
-        if not route_key:
+        airline_code = metadata.get("airline_code") if metadata else None
+        if not route_key or not airline_code:
+            occupancy = await self.repo.flight_metadata(flight_id)
+            route_key = route_key or (occupancy.get("route_key") if occupancy else None)
+            airline_code = airline_code or (occupancy.get("airline_code") if occupancy else None)
+        if not route_key or not airline_code:
             try:
                 async with httpx.AsyncClient(timeout=3) as client:
                     response = await client.get(f"{settings.FLIGHT_CATALOG_URL}/api/v1/flights/{flight_id}")
@@ -36,11 +41,42 @@ class ReportService:
                     data = response.json()["data"]
                 departure = data["departureAirport"]["iataCode"]
                 arrival = data["arrivalAirport"]["iataCode"]
+                airline_code = data["airline"]["code"]
                 if not all(isinstance(code, str) and len(code) == 3 and code.isascii()
                            and code.isalpha() and code.isupper() for code in (departure, arrival)):
                     raise ValueError("Flight route requires valid IATA codes")
+                if not isinstance(airline_code, str) or not 2 <= len(airline_code) <= 3 or not airline_code.isalnum() or not airline_code.isupper():
+                    raise ValueError("Flight airline requires a valid code")
                 route_key = f"{departure}-{arrival}"
-                if metadata is None:
+                occupancy = await self.repo.flight_metadata(flight_id)
+                if occupancy is None:
+                    from app.schemas.report import FlightOccupancy
+                    from datetime import timezone
+                    occupancy = FlightOccupancy(
+                        id=flight_id, flight_id=flight_id, departure_time=data["departureTime"],
+                        total_seats=data["plane"]["maxSeats"], status=data["status"],
+                        updated_at=datetime.now(timezone.utc),
+                    ).model_dump()
+                    await self.repo.project_occupancy(
+                        flight_id, occupancy, await self.repo.next_projection_version())
+                await self.repo.save_flight_dimensions(flight_id, route_key, airline_code)
+            except (httpx.HTTPError, KeyError, ValueError, TypeError):
+                await self.repo.defer_route_event(event["_id"])
+                return False
+        await self.repo.attach_flight_route(flight_id, route_key)
+        await self.repo.attach_payment_dimensions(event["_id"], route_key, airline_code)
+        await self.repo.project_route(route_key, await self.repo.next_projection_version())
+        await self.repo.complete_route_event(event["_id"])
+        return True
+
+    async def _ensure_flight_metadata(self, flight_id: str, event_id: str):
+        metadata = await self.repo.flight_metadata(flight_id)
+        if metadata is None:
+            try:
+                async with httpx.AsyncClient(timeout=3) as client:
+                    response = await client.get(f"{settings.FLIGHT_CATALOG_URL}/api/v1/flights/{flight_id}")
+                    response.raise_for_status()
+                    data = response.json()["data"]
                     from app.schemas.report import FlightOccupancy
                     from datetime import timezone
                     metadata = FlightOccupancy(
@@ -48,54 +84,49 @@ class ReportService:
                         total_seats=data["plane"]["maxSeats"], status=data["status"],
                         updated_at=datetime.now(timezone.utc),
                     ).model_dump()
-                    await self.repo.project_occupancy(
-                        flight_id, metadata, await self.repo.next_projection_version())
-                await self.repo.attach_flight_route(flight_id, route_key)
-            except (httpx.HTTPError, KeyError, ValueError, TypeError):
-                await self.repo.defer_route_event(event["_id"])
-                return False
-        await self.repo.project_route(route_key, await self.repo.next_projection_version())
-        await self.repo.complete_route_event(event["_id"])
-        return True
+            except (httpx.HTTPError, KeyError, ValueError, TypeError) as error:
+                await self.repo.defer_event(event_id)
+                raise ProjectionPending("Flight metadata is unavailable") from error
+        return metadata
 
     async def ingest_event(self, envelope):
         event = await self.repo.store_event(envelope)
         if event["state"] == "done":
             return True
+        if event["event_type"] == "FlightCreated":
+            payload = event["payload"]
+            if all(payload.get(key) for key in ("airlineCode", "departureIata", "arrivalIata")):
+                route_key = f"{payload['departureIata']}-{payload['arrivalIata']}"
+                await self.repo.save_flight_dimensions(event["flight_id"], route_key, payload["airlineCode"])
+                await self.repo.attach_flight_route(event["flight_id"], route_key)
+            await self.repo.complete_event(event["_id"])
+            return True
         version = await self.repo.next_projection_version()
-        if event["event_type"] == "PaymentCompleted":
+        if event["event_type"] in ("PaymentCompleted", "PaymentRefunded"):
             await self.repo.project_revenue(event["date"], version)
+            await self.project_payment_route(event)
+            if event["event_type"] == "PaymentRefunded" and event.get("booking_id"):
+                flight_id = await self.repo.booking_flight(event["booking_id"])
+                if not flight_id:
+                    await self.repo.defer_event(event["_id"])
+                    raise ProjectionPending("BookingCreated has not arrived yet for occupancy reversal")
+                metadata = await self._ensure_flight_metadata(flight_id, event["_id"])
+                await self.repo.project_occupancy(flight_id, metadata, await self.repo.next_projection_version())
         else:
             flight_id = event["flight_id"]
-            if event["event_type"] == "TicketIssued":
+            if event["event_type"] in ("TicketIssued", "BookingCancelled", "BookingExpired") and not flight_id:
                 flight_id = await self.repo.booking_flight(event["booking_id"])
             if not flight_id:
                 await self.repo.defer_event(event["_id"])
                 raise ProjectionPending("BookingCreated has not arrived yet")
-            metadata = await self.repo.flight_metadata(flight_id)
-            if metadata is None:
-                try:
-                    async with httpx.AsyncClient(timeout=3) as client:
-                        response = await client.get(f"{settings.FLIGHT_CATALOG_URL}/api/v1/flights/{flight_id}")
-                        response.raise_for_status()
-                        data = response.json()["data"]
-                        from app.schemas.report import FlightOccupancy
-                        from datetime import timezone
-                        metadata = FlightOccupancy(
-                            id=flight_id, flight_id=flight_id, departure_time=data["departureTime"],
-                            total_seats=data["plane"]["maxSeats"], status=data["status"],
-                            updated_at=datetime.now(timezone.utc),
-                        ).model_dump()
-                except (httpx.HTTPError, KeyError, ValueError, TypeError) as error:
-                    await self.repo.defer_event(event["_id"])
-                    raise ProjectionPending("Flight metadata is unavailable") from error
+            metadata = await self._ensure_flight_metadata(flight_id, event["_id"])
             await self.repo.project_occupancy(flight_id, metadata, version)
             if event["event_type"] == "BookingCreated":
                 await self.repo.wake_booking_events(event["booking_id"])
         await self.repo.complete_event(event["_id"])
         return True
 
-    async def get_dashboard(self, from_date: datetime, to_date: datetime) -> APIResponse:
+    async def get_dashboard(self, from_date: datetime, to_date: datetime, request_id: Optional[str] = None) -> APIResponse:
         metrics = await self.repo.get_dashboard_metrics(from_date, to_date)
         return success_response(
             data={
@@ -104,14 +135,12 @@ class ReportService:
                     "to": to_date.isoformat()
                 },
                 "metrics": metrics
-            }
+            },
+            request_id=request_id,
         )
 
-    async def get_revenue(self, from_date: datetime, to_date: datetime, group_by: Optional[str] = "day", page=1, page_size=50) -> APIResponse:
-        try:
-            revenue_data, total = await self.repo.get_revenue_by_date(from_date, to_date, group_by, page, page_size)
-        except ReportDimensionUnavailable as error:
-            raise HTTPException(status_code=503, detail=str(error)) from error
+    async def get_revenue(self, from_date: datetime, to_date: datetime, group_by: Optional[str] = "day", page=1, page_size=50, request_id: Optional[str] = None) -> APIResponse:
+        revenue_data, total = await self.repo.get_revenue_by_date(from_date, to_date, group_by, page, page_size)
         return success_response(
             message="Revenue report retrieved successfully",
             data={
@@ -121,10 +150,11 @@ class ReportService:
                                              totalPages=(total + page_size - 1) // page_size),
                 "from": from_date.isoformat(),
                 "to": to_date.isoformat()
-            }
+            },
+            request_id=request_id,
         )
 
-    async def get_load_factor(self, from_date: datetime, to_date: datetime, flight_id: Optional[str] = None) -> APIResponse:
+    async def get_load_factor(self, from_date: datetime, to_date: datetime, flight_id: Optional[str] = None, request_id: Optional[str] = None) -> APIResponse:
         # Get load factors for flights
         sold_seats, total_seats = await self.repo.get_load_factor(from_date, to_date, flight_id)
         
@@ -144,10 +174,11 @@ class ReportService:
             
         return success_response(
             message="Load factor report retrieved successfully",
-            data=data
+            data=data,
+            request_id=request_id,
         )
         
-    async def get_snapshots(self, snapshot_type: str, from_date: datetime, to_date: datetime, page=1, page_size=50) -> APIResponse:
+    async def get_snapshots(self, snapshot_type: str, from_date: datetime, to_date: datetime, page=1, page_size=50, request_id: Optional[str] = None) -> APIResponse:
         snapshots, total = await self.repo.get_snapshots(snapshot_type, from_date, to_date, page, page_size)
         formatted_snapshots = []
         for s in snapshots:
@@ -162,10 +193,11 @@ class ReportService:
             message="Report snapshots retrieved successfully",
             data={"items": formatted_snapshots,
                   "pagination": PaginationMeta(page=page, pageSize=page_size, total=total,
-                                               totalPages=(total + page_size - 1) // page_size)}
+                                               totalPages=(total + page_size - 1) // page_size)},
+            request_id=request_id,
         )
         
-    async def rebuild_snapshots(self, request: RebuildSnapshotRequest) -> APIResponse:
+    async def rebuild_snapshots(self, request: RebuildSnapshotRequest, request_id: Optional[str] = None) -> APIResponse:
         try:
             job_id = await rabbitmq.enqueue_snapshot_rebuild(request.model_dump(mode="json", by_alias=True))
         except (AMQPException, ConnectionError, OSError, TimeoutError) as error:
@@ -176,7 +208,8 @@ class ReportService:
             data={
                 "jobId": job_id,
                 "status": "QUEUED"
-            }
+            },
+            request_id=request_id,
         )
 
     async def rebuild_snapshot_periods(self, request: RebuildSnapshotRequest) -> int:
@@ -213,21 +246,28 @@ async def verify_read_models(db):
     revenue = defaultdict(lambda: [Decimal(0), 0])
     routes = defaultdict(lambda: [Decimal(0), 0])
     tickets = defaultdict(set)
-    bookings, payments, issued = {}, [], []
+    bookings, payments, issued, reversed_bookings = {}, [], [], set()
     pending = 0
     for event in events:
         pending += event.get("state") != "done"
         if event["event_type"] == "BookingCreated":
             bookings[event["booking_id"]] = event["flight_id"]
-        elif event["event_type"] == "PaymentCompleted":
+        elif event["event_type"] in ("PaymentCompleted", "PaymentRefunded"):
             payments.append(event)
-            revenue[event["date"]][0] += Decimal(event["payload"]["amount"])
-            revenue[event["date"]][1] += 1
+            sign = -1 if event["event_type"] == "PaymentRefunded" else 1
+            revenue[event["date"]][0] += sign * Decimal(event["payload"]["amount"])
+            revenue[event["date"]][1] += sign
+            if event["event_type"] == "PaymentRefunded" and event.get("booking_id"):
+                reversed_bookings.add(event["booking_id"])
+        elif event["event_type"] in ("BookingCancelled", "BookingExpired") and event.get("booking_id"):
+            reversed_bookings.add(event["booking_id"])
         elif event["event_type"] == "TicketIssued":
             issued.append(event)
     flights = {row["flight_id"]: row for row in models["flight_occupancy"]}
     unresolved_tickets = 0
     for event in issued:
+        if event["booking_id"] in reversed_bookings:
+            continue
         flight_id = bookings.get(event["booking_id"])
         if not flight_id:
             unresolved_tickets += 1
@@ -239,8 +279,9 @@ async def verify_read_models(db):
         if not route:
             unresolved_routes += 1
             continue
-        routes[route][0] += Decimal(event["payload"]["amount"])
-        routes[route][1] += 1
+        sign = -1 if event["event_type"] == "PaymentRefunded" else 1
+        routes[route][0] += sign * Decimal(event["payload"]["amount"])
+        routes[route][1] += sign
     differences = []
     for name, key, actual, expected in _audit_comparisons(models, revenue, routes, tickets, flights):
         if actual != expected:
@@ -281,7 +322,7 @@ async def repair_read_models(db):
     repo, service = ReportRepository(db), ReportService()
     service.repo = repo
     events, models = await repo.projection_audit_data()
-    payments = [event for event in events if event["event_type"] == "PaymentCompleted"]
+    payments = [event for event in events if event["event_type"] in ("PaymentCompleted", "PaymentRefunded")]
     for day in {event["date"] for event in payments}:
         await repo.project_revenue(day, await repo.next_projection_version())
     for metadata in models["flight_occupancy"]:

@@ -34,7 +34,11 @@ const formatVoucherMeta = (voucher) => {
     ? new Date(voucher.expiresAt).toLocaleDateString('vi-VN')
     : 'Theo thời hạn chương trình';
 
-  const ownerNote = voucher.ownerUserId ? 'Ưu đãi riêng của bạn' : 'Ưu đãi công khai';
+  const ownerNote = voucher.ownerUserId
+    ? 'Ưu đãi riêng của bạn'
+    : Number(voucher.pointsCost || 0) > 0
+      ? `Đổi với ${Number(voucher.pointsCost).toLocaleString('vi-VN')} điểm`
+      : 'Quà tặng thành viên mới';
 
   return { discountPill, title, expiry, ownerNote, isPercent, rawVal };
 };
@@ -54,11 +58,13 @@ export default function WelcomeVoucher() {
     setLoading(true);
     setError(null);
     try {
-      const response = await loyaltyApi.getVouchers({ page: 1, pageSize: 10 });
+      const response = isAuthenticated
+        ? await loyaltyApi.getMyVouchers({ page: 1, pageSize: 20 })
+        : await loyaltyApi.getVouchers({ page: 1, pageSize: 10 });
       const items = Array.isArray(response) ? response : response?.items || [];
       const now = Date.now();
       const active = items.filter((item) => {
-        if (item.status !== 'AVAILABLE') return false;
+        if (item.status && item.status !== 'AVAILABLE') return false;
         if (!item.expiresAt) return true;
         return new Date(item.expiresAt).getTime() > now;
       });
@@ -75,7 +81,7 @@ export default function WelcomeVoucher() {
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [isAuthenticated, showToast]);
 
   useEffect(() => {
     loadVouchers();
@@ -267,7 +273,9 @@ export default function WelcomeVoucher() {
 
               <div className="voucher-perks-row">
                 <span className="voucher-perk-chip">{meta.ownerNote}</span>
-                <span className="voucher-perk-chip">Trạng thái: {featuredVoucher.status}</span>
+                {featuredVoucher.status && (
+                  <span className="voucher-perk-chip">Trạng thái: {featuredVoucher.status}</span>
+                )}
                 {vouchers.length > 1 && (
                   <span className="voucher-perk-chip">+{vouchers.length - 1} mã khác đang mở</span>
                 )}

@@ -57,8 +57,8 @@ export default function DashboardPage() {
   const [bookings, setBookings] = useState([]);
   const [dashboardMetrics, setDashboardMetrics] = useState(null);
   const [revenueByDay, setRevenueByDay] = useState([]);
-  const [revenueByRoute, setRevenueByRoute] = useState([]);
   const [loadFactorReport, setLoadFactorReport] = useState(null);
+  const [flightLoadMap, setFlightLoadMap] = useState({});
   const { showToast } = useToastStore();
 
   const loadData = useCallback(async () => {
@@ -71,7 +71,6 @@ export default function DashboardPage() {
       const [
         dashRes,
         revDayRes,
-        revRouteRes,
         lfRes,
         flightsRes,
         airportsRes,
@@ -79,7 +78,6 @@ export default function DashboardPage() {
       ] = await Promise.allSettled([
         reportApi.getDashboard({ from: from30d, to: toNow }),
         reportApi.getRevenue({ from: from30d, to: toNow, groupBy: 'day' }),
-        reportApi.getRevenue({ from: from30d, to: toNow, groupBy: 'route' }),
         reportApi.getLoadFactor({ from: from30d, to: toNow }),
         catalogApi.getFlights({ page: 1, pageSize: 50 }),
         catalogApi.getAirports({ page: 1, pageSize: 100 }),
@@ -92,19 +90,34 @@ export default function DashboardPage() {
       if (revDayRes.status === 'fulfilled' && Array.isArray(revDayRes.value?.items)) {
         setRevenueByDay(revDayRes.value.items);
       }
-      if (revRouteRes.status === 'fulfilled' && Array.isArray(revRouteRes.value?.items)) {
-        setRevenueByRoute(revRouteRes.value.items);
-      }
       if (lfRes.status === 'fulfilled' && lfRes.value) {
         setLoadFactorReport(lfRes.value);
       }
+
+      let nextFlights = [];
       if (flightsRes.status === 'fulfilled' && flightsRes.value) {
-        const flItems = Array.isArray(flightsRes.value.items)
+        nextFlights = Array.isArray(flightsRes.value.items)
           ? flightsRes.value.items
           : Array.isArray(flightsRes.value)
           ? flightsRes.value
           : [];
-        setFlights(flItems);
+        setFlights(nextFlights);
+      }
+
+      if (nextFlights.length > 0) {
+        const topFlightIds = nextFlights.slice(0, 5).map((f) => f.id).filter(Boolean);
+        const perFlightLf = await Promise.allSettled(
+          topFlightIds.map((id) => reportApi.getLoadFactor({ flightId: id, from: from30d, to: toNow }))
+        );
+        const nextLoadMap = {};
+        topFlightIds.forEach((id, idx) => {
+          if (perFlightLf[idx]?.status === 'fulfilled' && perFlightLf[idx].value) {
+            nextLoadMap[id] = perFlightLf[idx].value;
+          }
+        });
+        setFlightLoadMap(nextLoadMap);
+      } else {
+        setFlightLoadMap({});
       }
       if (airportsRes.status === 'fulfilled' && airportsRes.value) {
         const apItems = Array.isArray(airportsRes.value.items)
@@ -163,46 +176,39 @@ export default function DashboardPage() {
       (b) => b.status === 'CANCELLED' || b.status === 'EXPIRED'
     ).length;
 
-    const grossFromBookings = bookings.reduce(
-      (sum, b) => sum + (b.status !== 'CANCELLED' && b.status !== 'EXPIRED' ? Number(b.subtotalAmount || b.totalAmount || 0) : 0),
-      0
-    );
     const netFromBookings = confirmedBookingsList.reduce(
       (sum, b) => sum + Number(b.totalAmount || 0),
       0
     );
 
-    const apiRevenue = Number(dashboardMetrics?.totalRevenue || 0);
-    const netRevenue = apiRevenue > 0 ? apiRevenue : netFromBookings;
-    const grossRevenue = grossFromBookings >= netRevenue ? grossFromBookings : netRevenue;
-
-    const totalBookingsCount = bookings.length || Number(dashboardMetrics?.successfulBookings || 0);
-    const confirmedBookingsCount =
-      Number(dashboardMetrics?.successfulBookings || 0) || confirmedBookingsList.length;
-
-    const activeFlights = flights.filter((f) => f.status !== 'CANCELLED');
-    const fallbackTotalSeats = activeFlights.reduce(
-      (acc, f) => acc + (Number(f.plane?.maxSeats || f.totalSeats) || 180),
-      0
-    );
-    const fallbackSoldSeats = confirmedBookingsList.reduce(
-      (acc, b) => acc + (Array.isArray(b.tickets) ? b.tickets.length : 1),
-      0
+    const hasDashMetrics = dashboardMetrics && typeof dashboardMetrics.totalRevenue === 'number';
+    const netRevenue = hasDashMetrics ? Number(dashboardMetrics.totalRevenue || 0) : netFromBookings;
+    const confirmedBookingsCount = hasDashMetrics
+      ? Number(dashboardMetrics.successfulBookings || 0)
+      : confirmedBookingsList.length;
+    const totalBookingsCount = Math.max(
+      bookings.length,
+      confirmedBookingsCount + pendingBookingsCount + cancelledBookingsCount
     );
 
-    const soldSeats =
-      Number(loadFactorReport?.soldSeats || dashboardMetrics?.soldSeats || 0) || fallbackSoldSeats;
-    const totalSeats =
-      Number(loadFactorReport?.totalSeats || dashboardMetrics?.totalSeats || 0) || fallbackTotalSeats;
+    const hasLfMetrics =
+      Boolean(loadFactorReport && typeof loadFactorReport.totalSeats === 'number') ||
+      Boolean(dashboardMetrics && typeof dashboardMetrics.totalSeats === 'number');
+    const soldSeats = hasLfMetrics
+      ? Number(loadFactorReport?.soldSeats ?? dashboardMetrics?.soldSeats ?? 0)
+      : 0;
+    const totalSeats = hasLfMetrics
+      ? Number(loadFactorReport?.totalSeats ?? dashboardMetrics?.totalSeats ?? 0)
+      : 0;
     const lfRatio =
       totalSeats > 0
         ? (soldSeats / totalSeats) * 100
-        : Number(loadFactorReport?.loadFactor || dashboardMetrics?.loadFactor || 0) * 100;
+        : Number(loadFactorReport?.loadFactor ?? dashboardMetrics?.loadFactor ?? 0) * 100;
     const lf = lfRatio.toFixed(1).replace('.', ',');
 
     return {
-      grossRevenue,
       netRevenue,
+      confirmedBookingsRevenue: netFromBookings,
       totalBookings: totalBookingsCount,
       confirmedBookings: confirmedBookingsCount,
       pendingBookings: pendingBookingsCount,
@@ -217,47 +223,59 @@ export default function DashboardPage() {
     };
   }, [flights, bookings, dashboardMetrics, loadFactorReport]);
 
-  // 1. Cấu hình Biểu đồ đường (Line Chart): Doanh thu theo Ngày / Tuần / Tháng từ API
+  // 1. Cấu hình Biểu đồ đường (Line Chart): Doanh thu thuần theo Ngày / Tuần / Tháng từ API
   const lineChartData = useMemo(() => {
     let labels = [];
     let netSeries = [];
-    let grossSeries = [];
 
     if (revenueByDay.length > 0) {
       const sorted = [...revenueByDay].sort((a, b) => String(a.key).localeCompare(String(b.key)));
-      const sliced =
-        timeRange === 'DAY' ? sorted.slice(-14) : timeRange === 'WEEK' ? sorted.slice(-7) : sorted;
-      labels = sliced.map((item) => {
-        const parts = String(item.key).split('-');
-        return parts.length === 3 ? `${parts[2]}/${parts[1]}` : item.key;
-      });
-      netSeries = sliced.map((item) => Math.round((Number(item.revenue) || 0) / 1000000));
-      grossSeries = netSeries.map((val) => Math.round(val * 1.058));
-    } else if (bookings.length > 0) {
-      const grouped = {};
-      bookings.forEach((b) => {
-        const dateKey = b.createdAt
-          ? new Date(b.createdAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })
-          : 'Hôm nay';
-        if (!grouped[dateKey]) {
-          grouped[dateKey] = { gross: 0, net: 0 };
-        }
-        grouped[dateKey].gross += Number(b.subtotalAmount || b.totalAmount || 0) / 1000000;
-        if (b.status === 'CONFIRMED') {
-          grouped[dateKey].net += Number(b.totalAmount || 0) / 1000000;
-        }
-      });
-      labels = Object.keys(grouped);
-      grossSeries = labels.map((k) => Number(grouped[k].gross.toFixed(2)));
-      netSeries = labels.map((k) => Number(grouped[k].net.toFixed(2)));
+
+      if (timeRange === 'DAY') {
+        const sliced = sorted.slice(-14);
+        labels = sliced.map((item) => {
+          const parts = String(item.key).split('-');
+          return parts.length === 3 ? `${parts[2]}/${parts[1]}` : item.key;
+        });
+        netSeries = sliced.map((item) => Number(((Number(item.revenue) || 0) / 1000000).toFixed(2)));
+      } else if (timeRange === 'WEEK') {
+        const weeklyBuckets = {};
+        sorted.forEach((item) => {
+          const dt = new Date(`${item.key}T00:00:00Z`);
+          if (Number.isNaN(dt.getTime())) return;
+          const dayOfWeek = (dt.getUTCDay() + 6) % 7; // Monday = 0
+          const weekStart = new Date(dt.getTime() - dayOfWeek * 86400000);
+          const weekKey = weekStart.toISOString().slice(0, 10);
+          weeklyBuckets[weekKey] = (weeklyBuckets[weekKey] || 0) + (Number(item.revenue) || 0);
+        });
+        const weekKeys = Object.keys(weeklyBuckets).sort().slice(-8);
+        labels = weekKeys.map((wk) => {
+          const [, m, d] = wk.split('-');
+          return `Tuần ${d}/${m}`;
+        });
+        netSeries = weekKeys.map((wk) => Number((weeklyBuckets[wk] / 1000000).toFixed(2)));
+      } else {
+        const monthlyBuckets = {};
+        sorted.forEach((item) => {
+          const monthKey = String(item.key).slice(0, 7);
+          if (!monthKey) return;
+          monthlyBuckets[monthKey] = (monthlyBuckets[monthKey] || 0) + (Number(item.revenue) || 0);
+        });
+        const monthKeys = Object.keys(monthlyBuckets).sort();
+        labels = monthKeys.map((mk) => {
+          const [y, m] = mk.split('-');
+          return m && y ? `T${m}/${y}` : mk;
+        });
+        netSeries = monthKeys.map((mk) => Number((monthlyBuckets[mk] / 1000000).toFixed(2)));
+      }
     }
 
     return {
       labels,
       datasets: [
         {
-          label: 'Doanh thu thực tế (Gross)',
-          data: grossSeries,
+          label: 'Doanh thu thuần (Net Revenue)',
+          data: netSeries,
           borderColor: '#0194F3',
           backgroundColor: 'rgba(1, 148, 243, 0.08)',
           borderWidth: 2.5,
@@ -266,19 +284,6 @@ export default function DashboardPage() {
           pointBackgroundColor: '#0194F3',
           tension: 0.32,
           fill: true,
-        },
-        {
-          label: 'Doanh thu sau hoàn (Net)',
-          data: netSeries,
-          borderColor: '#FF5E1F',
-          backgroundColor: 'transparent',
-          borderWidth: 2,
-          borderDash: [6, 4],
-          pointRadius: 3,
-          pointHoverRadius: 5,
-          pointBackgroundColor: '#FF5E1F',
-          tension: 0.32,
-          fill: false,
         },
       ],
     };
@@ -411,16 +416,8 @@ export default function DashboardPage() {
     [bookingBreakdown]
   );
 
-  // 3. Cấu hình Biểu đồ cột ngang (Bar Chart): Top chặng bay từ API
+  // 3. Cấu hình Biểu đồ cột ngang (Bar Chart): Phân bổ chuyến bay khai thác theo chặng từ Catalog Service
   const topRoutes = useMemo(() => {
-    if (revenueByRoute.length > 0) {
-      return revenueByRoute.slice(0, 6).map((r) => ({
-        route: r.key,
-        bookings: Number(r.bookingCount) || 0,
-        revenueMillion: Math.round((Number(r.revenue) || 0) / 1000000),
-      }));
-    }
-
     const airportMap = {};
     airports.forEach((ap) => {
       airportMap[ap.id] = ap.iataCode;
@@ -438,15 +435,15 @@ export default function DashboardPage() {
       routeMap[key].revenueMillion += Math.round((Number(fl.basePriceEconomy) || 0) / 1000000);
     });
 
-    return Object.values(routeMap).slice(0, 6);
-  }, [revenueByRoute, flights, airports]);
+    return Object.values(routeMap).sort((a, b) => b.bookings - a.bookings).slice(0, 6);
+  }, [flights, airports]);
 
   const barChartData = useMemo(() => {
     return {
       labels: topRoutes.map((r) => r.route),
       datasets: [
         {
-          label: revenueByRoute.length > 0 ? 'Số đơn đặt chỗ' : 'Số chuyến khai thác',
+          label: 'Số chuyến khai thác',
           data: topRoutes.map((r) => r.bookings),
           backgroundColor: ['#0194F3', '#0194F3', '#0194F3', '#0C2340', '#0C2340', '#FF5E1F'],
           borderRadius: 6,
@@ -454,7 +451,7 @@ export default function DashboardPage() {
         },
       ],
     };
-  }, [topRoutes, revenueByRoute.length]);
+  }, [topRoutes]);
 
   const barChartOptions = useMemo(
     () => ({
@@ -498,7 +495,7 @@ export default function DashboardPage() {
     [topRoutes]
   );
 
-  // Danh sách chuyến bay cần chú ý cho Ô 5
+  // Danh sách chuyến bay cần chú ý cho Ô 5 (dữ liệu lấp đầy từ Analytics Load Factor Read Model)
   const highlightedFlights = useMemo(() => {
     const airportMap = {};
     airports.forEach((ap) => {
@@ -508,16 +505,26 @@ export default function DashboardPage() {
     return flights.slice(0, 5).map((f) => {
       const dep = f.departureAirport?.iataCode || airportMap[f.departureAirportId] || f.departureAirportId;
       const arr = f.arrivalAirport?.iataCode || airportMap[f.arrivalAirportId] || f.arrivalAirportId;
-      const total = Number(f.plane?.maxSeats || f.totalSeats) || 180;
-      const sold = Number(f.soldSeats) || 0;
-      const pct = f.status === 'CANCELLED' || total === 0 ? 0 : Math.round((sold / total) * 100);
+      const lfMetrics = flightLoadMap[f.id];
+      const total = Number(lfMetrics?.totalSeats || f.plane?.maxSeats || f.totalSeats || 0);
+      const sold = Number(lfMetrics?.soldSeats || 0);
+      const pct = total > 0 ? Math.round((sold / total) * 100) : 0;
       return {
         ...f,
         routeText: `${dep} → ${arr}`,
-        loadText: f.status === 'CANCELLED' ? `0/${total} (Hủy)` : `${sold}/${total} (${pct}%)`,
+        loadText:
+          f.status === 'CANCELLED'
+            ? total > 0
+              ? `0/${total} (Hủy)`
+              : 'Đã hủy'
+            : lfMetrics && total > 0
+            ? `${sold}/${total} (${pct}%)`
+            : total > 0
+            ? `—/${total}`
+            : 'Chưa có dữ liệu',
       };
     });
-  }, [flights, airports]);
+  }, [flights, airports, flightLoadMap]);
 
   return (
     <div className="page-container">
@@ -526,7 +533,7 @@ export default function DashboardPage() {
         <div className="page-header-text">
           <h2 className="page-main-title">Tổng quan Điều hành &amp; Doanh thu</h2>
           <p className="page-description">
-            Theo dõi chỉ số doanh thu Gross/Net, tình trạng giữ chỗ Saga, hệ số lấp đầy ghế (Load Factor) và OTP
+            Theo dõi doanh thu thuần (sau hoàn tiền), tình trạng giữ chỗ Saga, hệ số lấp đầy ghế (Load Factor) và OTP
           </p>
         </div>
         <div className="page-actions">
@@ -556,15 +563,15 @@ export default function DashboardPage() {
 
       {/* ==================== Ô 1: DẢI 4 THẺ CHỈ SỐ NHANH (KPI STRIP) ==================== */}
       <div className="dash-kpi-strip">
-        {/* KPI 1: Gross Revenue & Net Revenue */}
+        {/* KPI 1: Net Revenue */}
         <div className="dash-kpi-cell">
           <div className="dash-kpi-top">
-            <span className="dash-kpi-label">Doanh thu sau hoàn (Net)</span>
+            <span className="dash-kpi-label">Doanh thu thuần (Net)</span>
             <span className="dash-pill dash-pill-success">Live API</span>
           </div>
           <div className="dash-kpi-value">{formatBillionVND(kpi.netRevenue)}</div>
           <div className="dash-kpi-foot">
-            Thực tế (Gross): <strong style={{ color: 'var(--navy)' }}>{formatBillionVND(kpi.grossRevenue)}</strong>
+            Ghi nhận thực tế từ <strong style={{ color: 'var(--navy)' }}>{kpi.confirmedBookings}</strong> đơn hoàn tất (30 ngày)
           </div>
         </div>
 
@@ -614,9 +621,9 @@ export default function DashboardPage() {
           <div>
             <div className="dash-card-head">
               <div>
-                <h3 className="dash-card-title">Doanh thu theo Thời gian (Gross &amp; Net Revenue)</h3>
+                <h3 className="dash-card-title">Doanh thu thuần theo Thời gian (Net Revenue)</h3>
                 <span className="dash-card-subtitle">
-                  Đơn vị: Triệu VNĐ · Dữ liệu từ Analytics &amp; Booking Service
+                  Đơn vị: Triệu VNĐ · Dữ liệu thực tế từ Analytics &amp; Booking Service
                 </span>
               </div>
               <div className="dash-period-tabs" role="tablist" aria-label="Chọn chu kỳ thời gian">
@@ -648,11 +655,7 @@ export default function DashboardPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '20px', fontSize: '12.5px', marginBottom: '12px' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: '#0C2340' }}>
                 <span style={{ width: '12px', height: '3px', backgroundColor: '#0194F3', borderRadius: '2px', display: 'inline-block' }} />
-                Doanh thu thực tế (Gross)
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: '#0C2340' }}>
-                <span style={{ width: '12px', height: '0px', borderBottom: '2.5px dashed #FF5E1F', display: 'inline-block' }} />
-                Doanh thu sau hoàn (Net)
+                Doanh thu thuần sau hoàn tiền (Net Revenue)
               </span>
             </div>
           </div>
@@ -711,8 +714,8 @@ export default function DashboardPage() {
         <div className="dash-card">
           <div className="dash-card-head">
             <div>
-              <h3 className="dash-card-title">Top Chặng bay Bận rộn (Top Routes)</h3>
-              <span className="dash-card-subtitle">Thống kê theo dữ liệu khai thác &amp; báo cáo tuyến bay</span>
+              <h3 className="dash-card-title">Top Chặng bay Bận rộn (Catalog Schedule)</h3>
+              <span className="dash-card-subtitle">Số chuyến khai thác &amp; tổng giá vé cơ sở tham chiếu theo chặng</span>
             </div>
             <span className="dash-pill dash-pill-info">Top {topRoutes.length} chặng</span>
           </div>

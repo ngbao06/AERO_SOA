@@ -134,7 +134,7 @@ export class UserController {
   };
 
   /**
-   * Phân quyền Role người dùng (PASSENGER hoặc GATE_AGENT)
+   * Phân quyền Role người dùng (PASSENGER)
    * PATCH /api/v1/users/:userId/role (Admin)
    */
   updateUserRole = async (req, res, next) => {

@@ -18,9 +18,12 @@ import (
 	flightCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/flight"
 	healthCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/health"
 	planeCtrl "github.com/aero-soa/flight-catalog-service/internal/controller/plane"
+	"github.com/aero-soa/flight-catalog-service/internal/events/consumer"
 	"github.com/aero-soa/flight-catalog-service/internal/events/publisher"
 	"github.com/aero-soa/flight-catalog-service/internal/grpc/pb"
 	grpcServer "github.com/aero-soa/flight-catalog-service/internal/grpc/server"
+	grpcAuth "github.com/aero-soa/flight-catalog-service/internal/grpc/auth"
+	"github.com/aero-soa/flight-catalog-service/internal/middleware"
 	"github.com/aero-soa/flight-catalog-service/internal/repository/postgres"
 	redisRepo "github.com/aero-soa/flight-catalog-service/internal/repository/redis"
 	"github.com/aero-soa/flight-catalog-service/internal/router"
@@ -52,6 +55,7 @@ func main() {
 	planeRepo := postgres.NewPlaneRepo(db)
 	flightRepo := postgres.NewFlightRepo(db)
 	outboxRepo := postgres.NewOutboxRepo(db)
+	inboxRepo := postgres.NewInboxRepo(db)
 
 	redisClient, _ := config.InitRedis()
 	flightCache := redisRepo.NewFlightCache(redisClient, 90*time.Second)
@@ -63,11 +67,22 @@ func main() {
 	}
 	eventPublisher := publisher.NewPublisher(rabbitURL)
 	defer eventPublisher.Close()
+	eventConsumer := consumer.NewConsumer(rabbitURL)
+	eventConsumer.SetInbox(inboxRepo)
+	defer eventConsumer.Close()
+	go func() {
+		if err := eventConsumer.Start(ctx); err != nil && !errors.Is(err, context.Canceled) {
+			log.Printf("[RabbitMQ-Consumer] stopped with error: %v", err)
+		}
+	}()
 
 	// 2. Services
 	airports := airportSvc.NewService(airportRepo)
+	airports.SetCacheInvalidator(flightCache)
 	airlines := airlineSvc.NewService(airlineRepo)
+	airlines.SetCacheInvalidator(flightCache)
 	planes := planeSvc.NewService(planeRepo, airlineRepo)
+	planes.SetCacheInvalidator(flightCache)
 	flights := flightSvc.NewService(flightRepo, airportRepo, airlineRepo, planeRepo, flightCache)
 	flights.SetPublisher(eventPublisher)
 	flights.SetOutboxRepo(outboxRepo)
@@ -87,7 +102,7 @@ func main() {
 	airlineC := airlineCtrl.NewController(airlines)
 	planeC := planeCtrl.NewController(planes)
 	flightC := flightCtrl.NewController(flights)
-	healthC := healthCtrl.NewController(eventPublisher)
+	healthC := healthCtrl.NewController(eventPublisher, eventConsumer)
 
 	// 4. Gin Engine & Routing
 	r := gin.New()
@@ -114,7 +129,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("[gRPC] failed to listen on :%s: %v", grpcPort, err)
 	}
-	grpcSrv := grpc.NewServer()
+	grpcSrv := grpc.NewServer(grpc.ChainUnaryInterceptor(
+		middleware.UnaryMetricsInterceptor(),
+		grpcAuth.UnaryServerInterceptor(os.Getenv("INTERNAL_SERVICE_SECRET")),
+	))
 	pb.RegisterFlightCatalogServiceServer(grpcSrv, grpcServer.NewFlightServer(flights))
 
 	httpSrv := &http.Server{Addr: ":" + port, Handler: r}

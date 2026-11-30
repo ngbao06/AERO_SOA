@@ -53,6 +53,39 @@
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.3);
 }
 
+.system-status-indicator.degraded {
+  color: #B45309;
+  background-color: #FEF3C7;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.system-status-indicator.degraded .status-dot-pulse {
+  background-color: #F59E0B;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.3);
+}
+
+.system-status-indicator.offline {
+  color: var(--danger);
+  background-color: var(--danger-light);
+  border-color: rgba(239, 68, 68, 0.25);
+}
+
+.system-status-indicator.offline .status-dot-pulse {
+  background-color: var(--danger);
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.3);
+}
+
+.system-status-indicator.checking {
+  color: var(--text-muted);
+  background-color: var(--bg-subtle);
+  border-color: var(--border);
+}
+
+.system-status-indicator.checking .status-dot-pulse {
+  background-color: var(--text-muted);
+  box-shadow: none;
+}
+
 .topbar-divider {
   width: 1px;
   height: 24px;

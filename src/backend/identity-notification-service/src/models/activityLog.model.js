@@ -7,7 +7,7 @@ const activityLogSchema = new Schema(
     actor_id: { type: String, required: true },
     actor_role: {
       type: String,
-      enum: ['ADMIN', 'GATE_AGENT', 'PASSENGER', 'SYSTEM'],
+      enum: ['ADMIN', 'PASSENGER', 'SYSTEM'],
       required: true
     },
     action: { type: String, required: true },

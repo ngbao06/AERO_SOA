@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 820" role="img" aria-labelledby="cls15-title cls15-desc" id="d-15-class-payment-service-root">
       <title id="cls15-title">UML Class Diagram — Payment Service (PHP Laravel)</title>
-      <desc id="cls15-desc">Sơ đồ lớp UML cho Payment Service gồm 7 lớp/interface: PaymentController, PaymentService, PaymentGatewayInterface, VNPayGateway, MoMoGateway, OutboxService, và Payment Model.</desc>
+      <desc id="cls15-desc">Sơ đồ lớp UML cho Payment Service gồm 7 lớp/interface: PaymentController, PaymentService, PaymentGatewayInterface, StripeGateway, MoMoGateway, OutboxService, và Payment Model.</desc>
       <defs>
       <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
       #d-15-class-payment-service-root { --paper: #f7f9fa;
@@ -79,7 +79,7 @@
       <rect x="850" y="98" width="70" height="15" rx="2" fill="#ffffff"/>
       <text x="885" y="109" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="#52606d">«resolves»</text>
 
-      <!-- 3. VNPayGateway (top x=1015, y=340) - - |> PaymentGatewayInterface (bottom x=1040, y=224) [Realization — Accent Group] -->
+      <!-- 3. StripeGateway (top x=1015, y=340) - - |> PaymentGatewayInterface (bottom x=1040, y=224) [Realization — Accent Group] -->
       <path d="M 1015 340 V 286 Q 1015 278 1023 278 H 1032 Q 1040 278 1040 270 V 224" fill="none" stroke="#c8430e" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#d-15-class-payment-service-uml-realize-accent)"/>
 
       <!-- 4. MoMoGateway (top x=1195, y=540) - - |> PaymentGatewayInterface (bottom x=1195, y=224) [Realization — Accent Group] -->
@@ -145,10 +145,10 @@
       <text x="944" y="166" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">+ parseWebhookPayload(payload): array</text>
       <text x="944" y="186" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#c8430e">+ processRefund(Payment, amount, reason): array</text>
 
-      <!-- CLASS 4: VNPayGateway (Middle Right: x=880, y=340, w=270, h=172) -->
+      <!-- CLASS 4: StripeGateway (Middle Right: x=880, y=340, w=270, h=172) -->
       <rect x="880" y="340" width="270" height="172" rx="6" fill="#ffffff" stroke="#1c2430" stroke-width="1.4"/>
       <text x="1015" y="358" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.1em" fill="#52606d">«strategy implementation»</text>
-      <text x="1015" y="376" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">VNPayGateway</text>
+      <text x="1015" y="376" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">StripeGateway</text>
       <line x1="880" y1="386" x2="1150" y2="386" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
       <text x="892" y="404" font-family="'JetBrains Mono', monospace" font-size="9" fill="#52606d">- tmnCode: string · hashSecret: string</text>
       <line x1="880" y1="416" x2="1150" y2="416" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
@@ -187,7 +187,7 @@
       <line x1="470" y1="456" x2="840" y2="456" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
       <text x="484" y="474" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ id: uuid {PK} · booking_id: uuid</text>
       <text x="484" y="491" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ user_id: uuid · amount: decimal(12,2)</text>
-      <text x="484" y="508" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ gateway_provider: string (VNPAY|MOMO|...)</text>
+      <text x="484" y="508" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ gateway_provider: string (MOMO|STRIPE)</text>
       <text x="484" y="525" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ idempotency_key: string {UK}</text>
       <text x="484" y="542" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ status: string (PENDING|SUCCESS|FAILED|REFUNDED)</text>
       <line x1="470" y1="554" x2="840" y2="554" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>

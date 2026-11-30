@@ -97,7 +97,7 @@ if (!allScripts.includes('pm.execution.skipRequest()')) failures.push('Missing n
 if (!allScripts.includes('pm.variables.replaceIn')) failures.push('Dynamic run data must use pm.variables.replaceIn');
 
 const environmentKeys = new Set((environment.values || []).map((entry) => entry.key));
-for (const key of ['baseUrl', 'seedPassword', 'seedPasswordPlaintext', 'adminToken', 'passengerToken', 'passenger2Token', 'gateToken', 'adminUserId', 'passengerUserId', 'passenger2UserId', 'gateUserId', 'flightId', 'departedFlightId', 'e2eFlightId', 'bookingId', 'ticketId', 'paymentId', 'seedPnrCode', 'lockedTicketId']) {
+for (const key of ['baseUrl', 'seedPassword', 'seedPasswordPlaintext', 'adminToken', 'passengerToken', 'passenger2Token', 'adminUserId', 'passengerUserId', 'passenger2UserId', 'flightId', 'departedFlightId', 'e2eFlightId', 'bookingId', 'ticketId', 'paymentId', 'seedPnrCode', 'lockedTicketId', 'upgradePaymentReference']) {
   if (!environmentKeys.has(key)) failures.push(`Environment is missing ${key}`);
 }
 const collectionKeys = new Set((collection.variable || []).map((entry) => entry.key));

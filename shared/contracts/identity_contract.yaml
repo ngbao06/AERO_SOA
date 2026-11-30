@@ -93,7 +93,7 @@ paths:
     post:
       tags: [Authentication]
       operationId: loginUser
-      summary: Authenticate with email/password and obtain JWT tokens
+      summary: Authenticate and establish an HttpOnly cookie session
       requestBody:
         required: true
         content:
@@ -102,7 +102,11 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          description: Authentication successful
+          description: Authentication successful; access, refresh, and CSRF cookies are set
+          headers:
+            Set-Cookie:
+              description: HttpOnly access/refresh cookies plus a readable CSRF cookie
+              schema: { type: string }
           content:
             application/json:
               schema:
@@ -181,7 +185,7 @@ paths:
             type: string
       responses:
         '302':
-          description: Redirect back to client application with token parameters
+          description: Set authentication cookies and redirect to the fixed client URL with auth=success
         '400':
           description: Invalid callback query parameters
     post:
@@ -212,16 +216,22 @@ paths:
     post:
       tags: [Authentication]
       operationId: refreshAccessToken
-      summary: Obtain a new token pair using a valid refresh token (APIs.md Section 3.5 & 12.1)
+      summary: Rotate the HttpOnly refresh cookie and renew the cookie session
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/RefreshTokenRequest'
       responses:
         '200':
-          description: Tokens refreshed successfully
+          description: Session cookies refreshed successfully
+          headers:
+            Set-Cookie:
+              description: Rotated HttpOnly access/refresh cookies and CSRF cookie
+              schema: { type: string }
           content:
             application/json:
               schema:
@@ -237,9 +247,11 @@ paths:
     post:
       tags: [Authentication]
       operationId: refreshToken
-      summary: Obtain a new access token using a valid refresh token (Compatibility alias)
+      summary: Compatibility alias for cookie-session refresh
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -520,7 +532,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [PASSENGER, GATE_AGENT, ADMIN]
+            enum: [PASSENGER, ADMIN]
         - name: status
           in: query
           schema:
@@ -629,7 +641,7 @@ paths:
     patch:
       tags: [Admin User Management]
       operationId: updateUserRole
-      summary: Assign PASSENGER or GATE_AGENT role to user (ADMIN only)
+      summary: Assign PASSENGER role to user (ADMIN only)
       security:
         - bearerAuth: []
       parameters:
@@ -820,6 +832,50 @@ paths:
                 $ref: '#/components/schemas/EnvelopeError'
 
   /notifications/campaigns:
+    get:
+      tags: [Notifications]
+      operationId: listNotificationCampaigns
+      summary: List notification campaigns with pagination (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [SCHEDULED, QUEUED, PROCESSING, COMPLETED, FAILED]
+      responses:
+        '200':
+          description: Notification campaigns retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeCampaignListResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
     post:
       tags: [Notifications]
       operationId: createNotificationCampaign
@@ -917,6 +973,18 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: aero_access_token
+
+  parameters:
+    CsrfHeader:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string }
+      description: Must equal the aero_csrf_token cookie for cookie-authenticated mutations
 
   schemas:
     RegisterRequest:
@@ -1021,12 +1089,12 @@ components:
 
     RefreshTokenRequest:
       type: object
-      required:
-        - refreshToken
       additionalProperties: false
       properties:
         refreshToken:
           type: string
+          deprecated: true
+          description: Non-browser compatibility only; browsers use the HttpOnly refresh cookie
 
     LogoutRequest:
       type: object
@@ -1129,8 +1197,8 @@ components:
       properties:
         role:
           type: string
-          enum: [PASSENGER, GATE_AGENT]
-          example: GATE_AGENT
+          enum: [PASSENGER]
+          example: PASSENGER
         reason:
           type: string
           example: Assign gate duty
@@ -1147,7 +1215,7 @@ components:
           format: uuid
         role:
           type: string
-          enum: [PASSENGER, GATE_AGENT]
+          enum: [PASSENGER]
         updatedAt:
           type: string
           format: date-time
@@ -1208,7 +1276,7 @@ components:
           nullable: true
         role:
           type: string
-          enum: [PASSENGER, GATE_AGENT, ADMIN]
+          enum: [PASSENGER, ADMIN]
         status:
           type: string
           enum: [PENDING_VERIFICATION, ACTIVE, INACTIVE, SUSPENDED]
@@ -1264,7 +1332,7 @@ components:
           format: email
         role:
           type: string
-          enum: [PASSENGER, GATE_AGENT, ADMIN]
+          enum: [PASSENGER, ADMIN]
         iss:
           type: string
           example: aero-identity-service
@@ -1278,48 +1346,27 @@ components:
     AuthData:
       type: object
       required:
-        - accessToken
-        - refreshToken
         - expiresIn
+        - user
       properties:
-        accessToken:
-          type: string
-          description: Signed JWT access token
-        tokenType:
-          type: string
-          example: Bearer
         expiresIn:
           type: integer
           description: Access token time-to-live in seconds (900s / 15m)
           example: 900
-        refreshToken:
-          type: string
-          description: Cryptographic refresh token
         refreshExpiresIn:
           type: integer
           example: 604800
         user:
           $ref: '#/components/schemas/UserProfile'
-        userProfile:
-          $ref: '#/components/schemas/UserProfile'
 
     RefreshTokenData:
       type: object
       required:
-        - accessToken
-        - refreshToken
         - expiresIn
       properties:
-        accessToken:
-          type: string
-        tokenType:
-          type: string
-          example: Bearer
         expiresIn:
           type: integer
           example: 900
-        refreshToken:
-          type: string
         refreshExpiresIn:
           type: integer
           example: 604800
@@ -1405,7 +1452,7 @@ components:
           type: array
           items:
             type: string
-            enum: [EMAIL, SMS, PUSH]
+            enum: [EMAIL]
           example: [EMAIL]
         audience:
           type: object
@@ -1420,7 +1467,7 @@ components:
               type: array
               items:
                 type: string
-                enum: [PASSENGER, GATE_AGENT, ADMIN]
+                enum: [PASSENGER, ADMIN]
             userIds:
               type: array
               items:
@@ -1566,7 +1613,7 @@ components:
               format: email
             role:
               type: string
-              enum: [PASSENGER, GATE_AGENT, ADMIN]
+              enum: [PASSENGER, ADMIN]
         error:
           nullable: true
         timestamp:
@@ -1767,6 +1814,47 @@ components:
           type: string
         data:
           $ref: '#/components/schemas/CampaignQueuedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+
+    EnvelopeCampaignListResponse:
+      type: object
+      required: [success, message, data, error, timestamp, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        data:
+          type: object
+          required: [items, page, pageSize, totalItems, totalPages]
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                required: [campaignId, template, channels, status, scheduledAt]
+                properties:
+                  campaignId: { type: string, format: uuid }
+                  template: { type: string }
+                  channels:
+                    type: array
+                    items: { type: string, enum: [EMAIL] }
+                  audience: { type: object, additionalProperties: true }
+                  title: { type: string, nullable: true }
+                  status: { type: string, enum: [SCHEDULED, QUEUED, PROCESSING, COMPLETED, FAILED] }
+                  scheduledAt: { type: string, format: date-time }
+            page: { type: integer }
+            pageSize: { type: integer }
+            totalItems: { type: integer }
+            totalPages: { type: integer }
         error:
           nullable: true
         timestamp:

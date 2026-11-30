@@ -50,11 +50,10 @@ AERO_SOA/
 │       └── services/                   # Một tài liệu cho mỗi backend service
 ├── infrastructure/
 │   ├── docker-compose.yml             # Gateway, PostgreSQL, MongoDB, Redis, RabbitMQ
-│   ├── nginx/default.conf             # Cấu hình gateway được Compose hạ tầng mount
 │   ├── message-broker/                # rabbitmq.conf, definitions.json
 │   ├── init-db/                       # Schema, roles, quyền và runner seed
 │   └── seed-data/                     # Dữ liệu mẫu PostgreSQL/MongoDB
-└── test/                              # Bộ kiểm thử API xuyên hệ thống
+└── test-new/                          # Bộ kiểm thử API xuyên hệ thống
     ├── 1-isolated-service/            # Postman collections cho từng service
     ├── 2-contract/                    # Kiểm tra schema/hợp đồng
     ├── 3-end-to-end/                  # Luồng Saga liên service
@@ -75,9 +74,9 @@ AERO_SOA/
 | `shared/contracts/` | Hợp đồng API/event/gRPC dùng chung; không chứa business logic riêng của service. |
 | `shared/docs/` | Đặc tả nghiệp vụ, API, dữ liệu, Saga và tài liệu cấu trúc. |
 | `infrastructure/` | Hạ tầng local, cấu hình broker/gateway, khởi tạo database và dữ liệu mẫu. |
-| `test/` | Kiểm thử API theo ba cấp; unit/integration tests nội bộ vẫn nằm trong từng service. |
+| `test-new/` | Kiểm thử API theo ba cấp; unit/integration tests nội bộ vẫn nằm trong từng service. |
 
-Repository hiện có hai file Compose: [tại gốc](../../docker-compose.yml) và [trong infrastructure](../../infrastructure/docker-compose.yml). File trong `infrastructure/` cấu hình hạ tầng và mount `infrastructure/nginx/default.conf`; `src/gateway/api-gateway/nginx.conf` là một file cấu hình riêng. Khi chạy local, cần xác định file Compose đang dùng vì các đường dẫn mount được viết tương đối.
+Repository hiện có hai file Compose: [tại gốc](../../docker-compose.yml) và [trong infrastructure](../../infrastructure/docker-compose.yml). Gateway dùng cấu hình tại `src/gateway/api-gateway/nginx.conf`; file `infrastructure/nginx/default.conf` cũ đã được loại bỏ. Khi chạy local, cần xác định file Compose đang dùng vì các đường dẫn mount được viết tương đối.
 
 ## Tài liệu cấu trúc backend
 

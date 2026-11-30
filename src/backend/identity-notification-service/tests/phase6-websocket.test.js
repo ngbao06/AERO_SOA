@@ -21,8 +21,10 @@ const connect = (url, token, origin = 'http://allowed.example') => new Promise((
     transports: ['websocket'],
     forceNew: true,
     reconnection: false,
-    auth: { token },
-    extraHeaders: { Origin: origin }
+    extraHeaders: {
+      Origin: origin,
+      ...(token ? { Cookie: `aero_access_token=${encodeURIComponent(token)}` } : {})
+    }
   });
   socket.once('connect', () => resolve(socket));
   socket.once('connect_error', reject);
@@ -35,8 +37,10 @@ const rejectConnection = (url, token, expectedCode, origin = 'http://allowed.exa
       transports: ['websocket'],
       forceNew: true,
       reconnection: false,
-      auth: { token },
-      extraHeaders: { Origin: origin }
+      extraHeaders: {
+        Origin: origin,
+        ...(token ? { Cookie: `aero_access_token=${encodeURIComponent(token)}` } : {})
+      }
     });
     socket.once('connect', () => {
       socket.close();
@@ -109,6 +113,30 @@ test('Socket.IO authenticates signed JWT, checks revocation/status and isolates 
 
   const forged = `${firstToken.slice(0, -1)}${firstToken.endsWith('a') ? 'b' : 'a'}`;
   await rejectConnection(url, forged, 'AUTHENTICATION_REQUIRED');
+  // Query/handshake auth token without HttpOnly cookie must be rejected
+  await new Promise((resolve, reject) => {
+    const legacySocket = createClient(url, {
+      path: '/socket.io/',
+      transports: ['websocket'],
+      forceNew: true,
+      reconnection: false,
+      auth: { token: firstToken },
+      extraHeaders: { Origin: 'http://allowed.example' }
+    });
+    legacySocket.once('connect', () => {
+      legacySocket.close();
+      reject(new Error('Legacy auth.token unexpectedly succeeded without cookie'));
+    });
+    legacySocket.once('connect_error', (err) => {
+      legacySocket.close();
+      try {
+        assert.equal(err.data?.code, 'AUTHENTICATION_REQUIRED');
+        resolve();
+      } catch (assertionError) {
+        reject(assertionError);
+      }
+    });
+  });
   revoked.add(firstJti);
   await rejectConnection(url, firstToken, 'TOKEN_REVOKED');
   const pendingToken = signAccessToken({

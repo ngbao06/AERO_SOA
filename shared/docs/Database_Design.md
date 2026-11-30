@@ -21,25 +21,25 @@
 | `flight_db` | `airports`, `airlines`, `planes`, `flights` | `flight_status_updates` | flight search cache |
 | `booking_db` | `seats`, `bookings`, `tickets` | `saga_instance_states`, `activity_logs` | seat locks |
 | `payment_db` | `payments`, `payment_transactions`, `refunds` | - | payment idempotency |
-| `loyalty_db` | `loyalty_members`, `vouchers`, `tier_rules`, `loyalty_command_receipts` | `loyalty_transaction_history`, `processed_commands`, `voucher_audit_trail`, `loyalty_flight_events` | - |
-| `reporting_db` | - | `report_snapshots` | - |
+| `loyalty_db` | `loyalty_members`, `vouchers`, `vouchers_members`, `tier_rules`, `loyalty_command_receipts` | `loyalty_transaction_history`, `processed_commands`, `voucher_audit_trail`, `loyalty_flight_events` | - |
+| `reporting_db` | - | `daily_revenue`, `flight_occupancy`, `flight_dimensions`, `route_popularity`, `processed_events`, `report_snapshots` | - |
 
 ## 3. PostgreSQL enum catalog
 
 Các enum dưới đây là toàn bộ enum được dùng trong DDL. Không dùng giá trị ngoài danh sách.
 
 ```sql
-CREATE TYPE user_role AS ENUM ('PASSENGER', 'GATE_AGENT', 'ADMIN');
+CREATE TYPE user_role AS ENUM ('PASSENGER', 'ADMIN');
 CREATE TYPE user_status AS ENUM ('PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED', 'INACTIVE');
 CREATE TYPE airport_status AS ENUM ('ACTIVE', 'UNDER_MAINTENANCE', 'INACTIVE');
 CREATE TYPE airline_status AS ENUM ('ACTIVE', 'INACTIVE');
 CREATE TYPE plane_status AS ENUM ('ACTIVE', 'MAINTENANCE', 'RETIRED', 'INACTIVE');
-CREATE TYPE flight_status AS ENUM ('SCHEDULED', 'DELAYED', 'BOARDING', 'DEPARTED', 'CANCELLED');
+CREATE TYPE flight_status AS ENUM ('SCHEDULED', 'DELAYED', 'BOARDING', 'DEPARTED', 'COMPLETED', 'CANCELLED');
 CREATE TYPE cabin_class AS ENUM ('ECONOMY', 'BUSINESS');
 CREATE TYPE seat_status AS ENUM ('AVAILABLE', 'LOCKED', 'SOLD', 'BLOCKED');
 CREATE TYPE booking_status AS ENUM ('PENDING_PAYMENT', 'CONFIRMED', 'PAYMENT_FAILED', 'EXPIRED', 'CANCELLED');
 CREATE TYPE ticket_status AS ENUM ('LOCKED', 'ISSUED', 'VOIDED', 'USED');
-CREATE TYPE payment_method AS ENUM ('BANK_TRANSFER', 'VNPAY', 'MOMO');
+CREATE TYPE payment_method AS ENUM ('MOMO', 'STRIPE');
 CREATE TYPE payment_status AS ENUM ('PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED', 'REFUNDED');
 CREATE TYPE transaction_type AS ENUM ('PAYMENT', 'REFUND');
 CREATE TYPE transaction_status AS ENUM ('PENDING', 'SUCCESS', 'FAILED');
@@ -175,6 +175,9 @@ PostgreSQL lưu trữ dữ liệu nghiệp vụ lõi, đòi hỏi tính toàn v�
 | pnr_code | VARCHAR(10) | UNIQUE, NOT NULL |
 | status | `ticket_status` | NOT NULL, DEFAULT 'LOCKED' |
 | cabin_class | `cabin_class` | NOT NULL |
+| passenger_full_name | VARCHAR(255) | NOT NULL; tên hành khách tại thời điểm đặt vé |
+| passenger_identity_document | VARCHAR(2048) | NULL; giấy tờ tại thời điểm đặt vé |
+| upgrade_payment_reference | VARCHAR(120) | NULL; idempotency reference cho nâng hạng, unique khi có giá trị |
 | deleted_at | TIMESTAMPTZ | NULL — soft delete |
 | **Index:** | | `idx_tickets_pnr` (UNIQUE), `idx_tickets_booking_id` |
 
@@ -188,7 +191,7 @@ PostgreSQL lưu trữ dữ liệu nghiệp vụ lõi, đòi hỏi tính toàn v�
 | amount | NUMERIC(12,2) | NOT NULL, CHECK (amount >= 0) |
 | method | `payment_method` | NOT NULL |
 | status | `payment_status` | NOT NULL, DEFAULT 'PROCESSING' |
-| provider_transaction_id | VARCHAR(255) | Mã giao dịch từ cổng thanh toán (VNPay/MoMo) |
+| provider_transaction_id | VARCHAR(255) | Mã giao dịch từ cổng thanh toán (MoMo/Stripe) |
 | expires_at | TIMESTAMPTZ | NOT NULL |
 | created_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
 | updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
@@ -224,17 +227,32 @@ PostgreSQL lưu trữ dữ liệu nghiệp vụ lõi, đòi hỏi tính toàn v�
 | deleted_at | TIMESTAMPTZ | NULL — soft delete |
 | **Index:** | | `uq_refunds_payment_id_active` (UNIQUE), `idx_refunds_status` |
 
-**Bảng `vouchers`**
+**Bảng `vouchers`** (Catalog voucher & số điểm cần để đổi — không lưu trạng thái sử dụng hay người sở hữu)
 
 | Cột | Kiểu dữ liệu | Ràng buộc |
 | --- | --- | --- |
 | id | UUID | PK |
-| code | VARCHAR(30) | UNIQUE, NOT NULL |
+| code | VARCHAR(30) | UNIQUE (active), NOT NULL |
+| discount_type | `discount_type` | NOT NULL |
+| discount_value | NUMERIC(12,2) | NOT NULL |
+| points_cost | INTEGER | NOT NULL, DEFAULT 0, CHECK (points_cost >= 0) |
+| expires_at | TIMESTAMPTZ | NOT NULL |
+| deleted_at | TIMESTAMPTZ | NULL — soft delete |
+
+**Bảng `vouchers_members`** (Ví voucher sở hữu riêng của từng hội viên)
+
+| Cột | Kiểu dữ liệu | Ràng buộc |
+| --- | --- | --- |
+| id | UUID | PK |
+| voucher_id | UUID | FK → `vouchers(id)`, NOT NULL |
+| code | VARCHAR(30) | NOT NULL |
 | discount_type | `discount_type` | NOT NULL |
 | discount_value | NUMERIC(12,2) | NOT NULL |
 | status | `voucher_status` | NOT NULL, DEFAULT 'AVAILABLE' |
 | expires_at | TIMESTAMPTZ | NOT NULL |
-| owner_user_id | UUID | External reference tới `identity_db.users(id)`, NULL (NULL = voucher công khai) |
+| owner_user_id | UUID | External reference tới `identity_db.users(id)`, NOT NULL |
+| used_by_booking_id | UUID | External reference tới `booking_db.bookings(id)`, NULL |
+| used_at | TIMESTAMPTZ | NULL |
 | deleted_at | TIMESTAMPTZ | NULL — soft delete |
 
 **Bảng `loyalty_members`**
@@ -245,6 +263,7 @@ PostgreSQL lưu trữ dữ liệu nghiệp vụ lõi, đòi hỏi tính toàn v�
 | user_id | UUID | External reference tới `identity_db.users(id)`, UNIQUE, NOT NULL |
 | tier | `loyalty_tier` | NOT NULL, DEFAULT 'SILVER' |
 | points_balance | INTEGER | NOT NULL, DEFAULT 0, CHECK (points_balance >= 0) — ràng buộc điểm không âm ngay ở tầng DB |
+| flight_miles | INTEGER | NOT NULL, DEFAULT 0, CHECK (flight_miles >= 0) — tổng dặm bay tích lũy để xét hạng |
 | updated_at | TIMESTAMPTZ | NOT NULL, DEFAULT now() |
 | deleted_at | TIMESTAMPTZ | NULL — soft delete |
 
@@ -254,7 +273,7 @@ Các block sau chạy trong database tương ứng. `CREATE EXTENSION` cần quy
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE TYPE user_role AS ENUM ('PASSENGER', 'GATE_AGENT', 'ADMIN');
+CREATE TYPE user_role AS ENUM ('PASSENGER', 'ADMIN');
 CREATE TYPE user_status AS ENUM ('PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED', 'INACTIVE');
 
 CREATE TABLE users (
@@ -286,7 +305,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE TYPE airport_status AS ENUM ('ACTIVE', 'UNDER_MAINTENANCE', 'INACTIVE');
 CREATE TYPE airline_status AS ENUM ('ACTIVE', 'INACTIVE');
 CREATE TYPE plane_status AS ENUM ('ACTIVE', 'MAINTENANCE', 'RETIRED', 'INACTIVE');
-CREATE TYPE flight_status AS ENUM ('SCHEDULED', 'DELAYED', 'BOARDING', 'DEPARTED', 'CANCELLED');
+CREATE TYPE flight_status AS ENUM ('SCHEDULED', 'DELAYED', 'BOARDING', 'DEPARTED', 'COMPLETED', 'CANCELLED');
 
 CREATE TABLE airports (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -361,11 +380,16 @@ CREATE TABLE flight_outbox_events (
   payload JSONB NOT NULL,
   status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
   retry_count INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  claim_token UUID,
+  claimed_by VARCHAR(100),
+  lease_expires_at TIMESTAMPTZ,
   last_error TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   published_at TIMESTAMPTZ
 );
-CREATE INDEX idx_flight_outbox_status_created ON flight_outbox_events (status, created_at);
+CREATE INDEX idx_flight_outbox_status_created ON flight_outbox_events (status, next_attempt_at, created_at);
+CREATE INDEX idx_flight_outbox_lease ON flight_outbox_events (status, lease_expires_at);
 
 CREATE TABLE flight_inbox_events (
   message_id UUID PRIMARY KEY,
@@ -428,6 +452,9 @@ CREATE TABLE tickets (
   pnr_code VARCHAR(10) NOT NULL,
   status ticket_status NOT NULL DEFAULT 'LOCKED',
   cabin_class cabin_class NOT NULL,
+  passenger_full_name VARCHAR(255) NOT NULL,
+  passenger_identity_document VARCHAR(2048),
+  upgrade_payment_reference VARCHAR(120),
   issued_at TIMESTAMPTZ,
   used_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -437,6 +464,38 @@ CREATE TABLE tickets (
 CREATE UNIQUE INDEX uq_tickets_seat_active ON tickets (seat_id) WHERE deleted_at IS NULL AND status <> 'VOIDED';
 CREATE UNIQUE INDEX uq_tickets_pnr_active ON tickets (pnr_code) WHERE deleted_at IS NULL;
 CREATE INDEX idx_tickets_booking_status ON tickets (booking_id, status) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_tickets_upgrade_payment_ref ON tickets (upgrade_payment_reference)
+  WHERE upgrade_payment_reference IS NOT NULL AND deleted_at IS NULL;
+
+CREATE TABLE booking_outbox_messages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  message_id UUID NOT NULL UNIQUE,
+  saga_id UUID NOT NULL,
+  event_type VARCHAR(80) NOT NULL,
+  exchange_name VARCHAR(120) NOT NULL,
+  routing_key VARCHAR(120) NOT NULL,
+  payload TEXT NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'PROCESSING', 'PUBLISHED', 'DEAD')),
+  attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+  next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  claim_token UUID,
+  claimed_by VARCHAR(100),
+  lease_expires_at TIMESTAMPTZ,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  published_at TIMESTAMPTZ
+);
+CREATE INDEX idx_booking_outbox_pending ON booking_outbox_messages (status, next_attempt_at, created_at);
+CREATE INDEX idx_booking_outbox_lease ON booking_outbox_messages (status, lease_expires_at);
+CREATE INDEX idx_booking_outbox_saga ON booking_outbox_messages (saga_id, created_at);
+
+CREATE TABLE booking_inbox_messages (
+  event_id UUID PRIMARY KEY,
+  saga_id UUID NOT NULL,
+  event_type VARCHAR(80) NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_booking_inbox_saga ON booking_inbox_messages (saga_id, received_at);
 ```
 
 ### 4.4 `payment_db`
@@ -445,7 +504,7 @@ CREATE INDEX idx_tickets_booking_status ON tickets (booking_id, status) WHERE de
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE TYPE payment_method AS ENUM ('BANK_TRANSFER', 'VNPAY', 'MOMO');
+CREATE TYPE payment_method AS ENUM ('MOMO', 'STRIPE');
 CREATE TYPE payment_status AS ENUM ('PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED', 'REFUNDED');
 CREATE TYPE transaction_type AS ENUM ('PAYMENT', 'REFUND');
 CREATE TYPE transaction_status AS ENUM ('PENDING', 'SUCCESS', 'FAILED');
@@ -492,6 +551,21 @@ CREATE TABLE refunds (
   deleted_at TIMESTAMPTZ
 );
 CREATE UNIQUE INDEX uq_refunds_payment_id_active ON refunds (payment_id) WHERE deleted_at IS NULL;
+
+CREATE TABLE outbox_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  aggregate_type VARCHAR(100) NOT NULL,
+  aggregate_id UUID NOT NULL,
+  event_type VARCHAR(100) NOT NULL,
+  event_version INT NOT NULL DEFAULT 1,
+  payload JSONB NOT NULL,
+  status VARCHAR(50) NOT NULL DEFAULT 'PENDING',
+  retry_count INT NOT NULL DEFAULT 0,
+  error_message TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  published_at TIMESTAMPTZ
+);
+CREATE INDEX idx_outbox_events_status ON outbox_events (status, created_at);
 CREATE INDEX idx_refunds_status ON refunds (status) WHERE deleted_at IS NULL;
 ```
 
@@ -511,6 +585,7 @@ CREATE TABLE loyalty_members (
   user_id UUID NOT NULL,
   tier loyalty_tier NOT NULL DEFAULT 'SILVER',
   points_balance INTEGER NOT NULL DEFAULT 0 CHECK (points_balance >= 0),
+  flight_miles INTEGER NOT NULL DEFAULT 0 CHECK (flight_miles >= 0),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   deleted_at TIMESTAMPTZ
@@ -534,21 +609,46 @@ CREATE TABLE vouchers (
   code VARCHAR(30) NOT NULL,
   discount_type discount_type NOT NULL,
   discount_value NUMERIC(12,2) NOT NULL CHECK (discount_value > 0),
+  points_cost INTEGER NOT NULL DEFAULT 0 CHECK (points_cost >= 0),
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at TIMESTAMPTZ,
+  CONSTRAINT vouchers_percent_chk CHECK (discount_type <> 'PERCENT' OR discount_value <= 100)
+);
+CREATE UNIQUE INDEX uq_vouchers_code_active ON vouchers (code) WHERE deleted_at IS NULL;
+
+CREATE TABLE vouchers_members (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  voucher_id UUID NOT NULL REFERENCES vouchers(id),
+  code VARCHAR(30) NOT NULL,
+  discount_type discount_type NOT NULL,
+  discount_value NUMERIC(12,2) NOT NULL CHECK (discount_value > 0),
   status voucher_status NOT NULL DEFAULT 'AVAILABLE',
   expires_at TIMESTAMPTZ NOT NULL,
-  owner_user_id UUID,
+  owner_user_id UUID NOT NULL,
   used_by_booking_id UUID,
   used_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   deleted_at TIMESTAMPTZ,
-    CONSTRAINT vouchers_percent_chk CHECK (discount_type <> 'PERCENT' OR discount_value <= 100)
+  CONSTRAINT vouchers_members_percent_chk CHECK (discount_type <> 'PERCENT' OR discount_value <= 100)
 );
-CREATE UNIQUE INDEX uq_vouchers_code_active ON vouchers (code) WHERE deleted_at IS NULL;
-CREATE INDEX idx_vouchers_owner_status ON vouchers (owner_user_id, status) WHERE deleted_at IS NULL;
+CREATE INDEX idx_vouchers_members_owner_status ON vouchers_members (owner_user_id, status) WHERE deleted_at IS NULL;
+CREATE INDEX idx_vouchers_members_code_owner ON vouchers_members (code, owner_user_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_vouchers_members_welcome_once ON vouchers_members (owner_user_id, code) WHERE code = 'WELCOME10' AND deleted_at IS NULL;
+
+CREATE TABLE loyalty_command_receipts (
+  command_id UUID PRIMARY KEY,
+  operation_key VARCHAR(100) NOT NULL UNIQUE,
+  request_hash VARCHAR(64) NOT NULL,
+  result_event JSONB NOT NULL,
+  audit_payload JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 ```
 
-## 5. MongoDB schemas (Mongoose)
+## 5. MongoDB schemas
 
 MongoDB lưu trữ dữ liệu có lược đồ linh hoạt, tần suất ghi cao, hoặc mang tính lịch sử/audit — không đòi hỏi ràng buộc quan hệ chặt như PostgreSQL.
 
@@ -576,7 +676,7 @@ Chỉ mục: `{flight_id: 1, timestamp: -1}` phục vụ truy vấn lịch sử 
 {
   "_id": "ObjectId",
   "actor_id": "UUID",
-  "actor_role": "ADMIN | GATE_AGENT | PASSENGER",
+  "actor_role": "ADMIN | PASSENGER",
   "action": "string (ví dụ: SEAT_UPGRADE, VOUCHER_ISSUED)",
   "target_entity": "string",
   "target_id": "UUID",
@@ -747,7 +847,7 @@ const activityLogSchema = new Schema({
   },
   actor_role: {
     type: String,
-    enum: ['ADMIN', 'GATE_AGENT', 'PASSENGER', 'SYSTEM'],
+    enum: ['ADMIN', 'PASSENGER', 'SYSTEM'],
     required: true
   },
   action: {
@@ -777,50 +877,8 @@ activityLogSchema.index({ target_entity: 1, target_id: 1, timestamp: -1 });
 
 ### 5.3 `saga_instance_states`
 
-``` javascript
-const sagaSchema = new Schema({
-  _id: {
-    type: String
-  },
-  booking_id: {
-    type: String,
-    required: true,
-    index: true
-  },
-  current_step: {
-    type: String,
-    enum: ['SEAT_LOCKED', 'VOUCHER_APPLIED', 'PAYMENT_PROCESSING', 'TICKET_ISSUED', 'POINTS_CREDITED', 'NOTIFIED'],
-    required: true
-  },
-  status: {
-    type: String,
-    enum: ['IN_PROGRESS', 'COMPLETED', 'COMPENSATING', 'FAILED'],
-    required: true,
-    index: true
-  },
-  step_history: {
-    type: [stepSchema],
-    default: []
-  },
-  compensation_log: {
-    type: [Schema.Types.Mixed],
-    default: []
-  },
-  created_at: {
-    type: Date,
-    default: Date.now,
-    immutable: true
-  },
-  updated_at: {
-    type: Date,
-    default: Date.now
-  }
-}, {
-  collection: 'saga_instance_states',
-  versionKey: false
-});
-sagaSchema.index({ status: 1, updated_at: 1 });
-```
+Booking lưu collection này bằng Spring Data MongoDB, model `SagaInstanceState` (không dùng Mongoose). `_id` là `sagaId` kiểu UUID; các trường chính gồm `bookingId`, `userId`, `flightId`, `state`, `completedSteps`, `compensationState`, `compensationReason`, `seatLockOwner`, `paymentId`, `voucherId`, `voucherCode`, `amountSnapshot` (decimal), `paymentMethod`, `lastCommandId`, `lastEventId`, `stepHistory`, `attempts`, `nextRetryAt`, `version`, `createdAt`, `updatedAt`. `version` dùng optimistic locking. Init Mongo tạo index trên `bookingId` và `(state, updatedAt)`; dữ liệu Mongo đã khởi tạo trước thay đổi này cần tạo thêm hai index tương ứng, không xóa index legacy khi chưa kiểm tra truy vấn vận hành.
+Booking lưu collection này bằng Spring Data MongoDB, model `SagaInstanceState` (không dùng Mongoose). `_id` là `sagaId` kiểu UUID; các trường chính gồm `bookingId`, `userId`, `flightId`, `state`, `completedSteps`, `compensationState`, `compensationReason`, `seatLockOwner`, `paymentId`, `voucherId`, `voucherCode`, `amountSnapshot` (decimal), `paymentMethod`, `lastCommandId`, `lastEventId`, `stepHistory`, `attempts`, `nextRetryAt`, `version`, `createdAt`, `updatedAt`. `version` dùng optimistic locking. Init Mongo tạo index trên `bookingId` và `(state, updatedAt)`; volume Mongo cũ áp dụng migration cộng dồn `infrastructure/init-db/migrations/004_booking_saga_mongo_indexes.js` bằng `mongosh` với quyền admin, không xóa index legacy hoặc dữ liệu runtime.
 
 ### 5.4 `loyalty_transaction_history`
 
@@ -905,16 +963,11 @@ notificationLogSchema.index(
 );
 ```
 
-``` javascript
-module.exports = {
-  FlightStatusUpdate: model('FlightStatusUpdate', flightStatusUpdateSchema),
-  ActivityLog: model('ActivityLog', activityLogSchema),
-  SagaInstanceState: model('SagaInstanceState', sagaSchema),
-  LoyaltyTransactionHistory: model('LoyaltyTransactionHistory', loyaltyHistorySchema),
-  NotificationLog: model('NotificationLog', notificationLogSchema),
-  ReportSnapshot: model('ReportSnapshot', reportSnapshotSchema)
-};
-```
+### 5.5a `report_snapshots` (Analytics)
+
+Collection `report_snapshots` thuộc MongoDB của Analytics, không export chung model với MongoDB Flight/Booking/Identity/Loyalty. Mỗi document có `snapshot_type`, `period_start`, `period_end`, `data`, `created_at`. Analytics upsert theo bộ `(snapshot_type, period_start, period_end)`; index tương ứng được tạo khi service khởi động. Đây là read model, không phải nguồn sự thật cho booking hoặc payment.
+
+Analytics lưu thêm `flight_dimensions` (unique `flight_id`, `route_key` dạng `SGN-HAN`, `airline_code`) từ `FlightCreated`; chuyến cũ được bổ sung qua REST Flight. `processed_events` là journal có unique `event_id` và `business_key`; payment/refund giữ `date` UTC, `route_key`, `airline_code` và `route_state`. Reconciler nhận lại cả payment/refund cũ đã `route_state=done` nhưng thiếu chiều; không xóa journal hoặc sửa tổng tiền cũ. Index `(event_type,date,route_key)` và `(event_type,date,airline_code)` phục vụ báo cáo doanh thu theo ba chiều, có bộ lọc ngày và tính refund âm. `daily_revenue` có unique `date`; `route_popularity` có unique `route_key`; `flight_occupancy` có unique `flight_id`. Các read model này không thay thế dữ liệu giao dịch của Booking/Payment.
 
 ### 5.6 Loyalty Saga: `processed_commands` và `voucher_audit_trail`
 
@@ -1012,7 +1065,6 @@ Redis key/value conventions are part of the service contract. UUIDs, token IDs a
 | `cache:flight_search:{query_hash}` | String JSON `{schema_version,data,cached_at}` | 60–120s | Flight; invalidate on relevant catalog change |
 | `lock:seat:{flight_id}:{seat_number}` | String: random ownership token | **300s** | Booking; acquire with `SET ... NX PX 300000` |
 | `idempotency:payment:{idempotency_key}` | String JSON `{status,payment_id,response}` | 86400s | Payment; same key returns original result |
-| `session:gate_agent:{agent_id}` | Hash: `airport_id`, `shift_id`, `last_seen_at` | 28800s | Identity/Booking; refresh during active shift |
 
 ### Seat lock commands
 
@@ -1154,6 +1206,17 @@ erDiagram
     TIMESTAMPTZ deleted_at
   }
 
+  FLIGHT_OUTBOX_EVENTS {
+    UUID id PK
+    UUID event_id
+    VARCHAR event_type
+    VARCHAR routing_key
+    VARCHAR status
+    INTEGER retry_count
+    UUID claim_token
+    TIMESTAMPTZ lease_expires_at
+  }
+
   SEATS {
     UUID id PK
     UUID flight_id
@@ -1187,6 +1250,9 @@ erDiagram
     VARCHAR pnr_code UK
     ticket_status status
     cabin_class cabin_class
+    VARCHAR passenger_full_name
+    VARCHAR passenger_identity_document
+    VARCHAR upgrade_payment_reference UK
     TIMESTAMPTZ issued_at
     TIMESTAMPTZ used_at
     TIMESTAMPTZ deleted_at
@@ -1227,11 +1293,39 @@ erDiagram
     TIMESTAMPTZ deleted_at
   }
 
+  BOOKING_OUTBOX_MESSAGES {
+    UUID id PK
+    UUID message_id UK
+    UUID saga_id
+    VARCHAR event_type
+    VARCHAR status
+    INTEGER attempt_count
+    UUID claim_token
+    TIMESTAMPTZ lease_expires_at
+  }
+
+  BOOKING_INBOX_MESSAGES {
+    UUID event_id PK
+    UUID saga_id
+    VARCHAR event_type
+    TIMESTAMPTZ received_at
+  }
+
+  PAYMENT_OUTBOX_EVENTS {
+    UUID id PK
+    UUID aggregate_id
+    VARCHAR aggregate_type
+    VARCHAR event_type
+    VARCHAR status
+    INTEGER retry_count
+  }
+
   LOYALTY_MEMBERS {
     UUID id PK
     UUID user_id
     loyalty_tier tier
     INTEGER points_balance
+    INTEGER flight_miles
     TIMESTAMPTZ updated_at
     TIMESTAMPTZ deleted_at
   }
@@ -1250,15 +1344,34 @@ erDiagram
     VARCHAR code UK
     discount_type discount_type
     NUMERIC discount_value
-    voucher_status status
+    INTEGER points_cost
     TIMESTAMPTZ expires_at
+    TIMESTAMPTZ deleted_at
+  }
+
+  VOUCHERS_MEMBERS {
+    UUID id PK
+    UUID voucher_id FK
+    VARCHAR code
+    voucher_status status
     UUID owner_user_id
     UUID used_by_booking_id
+    TIMESTAMPTZ used_at
     TIMESTAMPTZ deleted_at
+  }
+
+  LOYALTY_COMMAND_RECEIPTS {
+    UUID command_id PK
+    VARCHAR operation_key UK
+    VARCHAR request_hash
+    JSONB result_event
+    JSONB audit_payload
+    TIMESTAMPTZ created_at
   }
 
   AIRLINES ||--o{ PLANES : owns
   AIRLINES ||--o{ FLIGHTS : operates
+  FLIGHTS ||--o{ FLIGHT_OUTBOX_EVENTS : "catalog events"
   PLANES ||--o{ FLIGHTS : assigned_to
   AIRPORTS ||--o{ FLIGHTS : departure
   AIRPORTS ||--o{ FLIGHTS : arrival
@@ -1268,13 +1381,17 @@ erDiagram
 
   PAYMENTS ||--o{ PAYMENT_TRANSACTIONS : logs
   PAYMENTS ||--o| REFUNDS : "refunds (1-1)"
+  BOOKINGS ||--o{ BOOKING_OUTBOX_MESSAGES : "saga messages"
+  BOOKINGS ||--o{ BOOKING_INBOX_MESSAGES : "event receipts"
+  PAYMENTS ||--o{ PAYMENT_OUTBOX_EVENTS : "payment events"
+  VOUCHERS ||--o{ VOUCHERS_MEMBERS : "wallet copies"
 
   USERS ||..o{ BOOKINGS : "external user_id"
   FLIGHTS ||..o{ BOOKINGS : "external flight_id"
-  VOUCHERS ||..o{ BOOKINGS : "external voucher_id"
+  VOUCHERS_MEMBERS ||..o{ BOOKINGS : "external voucher_id"
   BOOKINGS ||..o{ PAYMENTS : "external booking_id"
   USERS ||..o| LOYALTY_MEMBERS : "external user_id"
-  USERS ||..o{ VOUCHERS : "external owner_user_id"
+  USERS ||..o{ VOUCHERS_MEMBERS : "external owner_user_id"
 ```
 
 Quan hệ nét đứt biểu diễn `external reference` giữa các service, không phải foreign key giữa các database.
@@ -1310,21 +1427,22 @@ classDiagram
 
   class saga_instance_states {
     +UUID _id
-    +UUID booking_id
-    +UUID user_id
-    +UUID flight_id
-    +String current_step
-    +String status
-    +Array step_history
-    +Array compensation_log
-    +UUID seat_lock_owner
-    +UUID payment_id
-    +UUID voucher_id
-    +Decimal amount_snapshot
+    +UUID bookingId
+    +UUID userId
+    +UUID flightId
+    +String state
+    +Array completedSteps
+    +Array stepHistory
+    +String compensationState
+    +String compensationReason
+    +UUID seatLockOwner
+    +UUID paymentId
+    +UUID voucherId
+    +Decimal amountSnapshot
     +Integer attempts
     +Integer version
-    +Date created_at
-    +Date updated_at
+    +Date createdAt
+    +Date updatedAt
   }
 
   class loyalty_transaction_history {
@@ -1359,8 +1477,56 @@ classDiagram
     <<read-model>>
   }
 
+  class flight_dimensions {
+    +ObjectId _id
+    +UUID flight_id
+    +String route_key
+    +String airline_code
+    +Date updated_at
+    <<read-model>>
+  }
+
+  class processed_events {
+    +UUID event_id
+    +String business_key
+    +String event_type
+    +String date
+    +String route_key
+    +String airline_code
+    +String route_state
+    +Object payload
+    <<journal>>
+  }
+
+  class daily_revenue {
+    +String date
+    +Decimal total_revenue
+    +Integer successful_bookings
+    <<read-model>>
+  }
+
+  class route_popularity {
+    +String route_key
+    +Decimal total_revenue
+    +Integer bookings_count
+    <<read-model>>
+  }
+
+  class flight_occupancy {
+    +UUID flight_id
+    +Date departure_time
+    +Integer total_seats
+    +Integer sold_seats
+    +String route_key
+    <<read-model>>
+  }
+
   saga_instance_states ..> flight_status_updates : "recovery reference"
   saga_instance_states ..> activity_logs : "audit reference"
+  processed_events ..> flight_dimensions : "flight_id (external reference)"
+  processed_events ..> daily_revenue : "UTC business date"
+  processed_events ..> route_popularity : "route_key"
+  processed_events ..> flight_occupancy : "booking flight_id"
 ```
 
 Các UUID trong collection là external reference tới service sở hữu dữ liệu; MongoDB không tạo foreign key tới PostgreSQL.

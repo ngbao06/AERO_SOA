@@ -9,8 +9,8 @@ class VoucherBase(BaseModel):
     code: str = Field(min_length=1, max_length=30)
     discount_type: DiscountTypeEnum = Field(serialization_alias="discountType", validation_alias="discountType")
     discount_value: Decimal = Field(gt=0, serialization_alias="discountValue", validation_alias="discountValue")
+    points_cost: int = Field(default=0, ge=0, serialization_alias="pointsCost", validation_alias="pointsCost")
     expires_at: datetime = Field(serialization_alias="expiresAt", validation_alias="expiresAt")
-    owner_user_id: Optional[UUID] = Field(default=None, serialization_alias="ownerUserId", validation_alias="ownerUserId")
 
     model_config = ConfigDict(populate_by_name=True, from_attributes=True)
 
@@ -21,6 +21,8 @@ class VoucherBase(BaseModel):
         return self
 
 class VoucherCreate(VoucherBase):
+    owner_user_id: Optional[UUID] = Field(default=None, validation_alias="ownerUserId")
+
     @model_validator(mode="after")
     def validate_expiry(self):
         if self.expires_at.tzinfo is None:
@@ -34,7 +36,7 @@ class VoucherBulkCreate(BaseModel):
     prefix: str
     discount_type: DiscountTypeEnum = Field(validation_alias="discountType")
     discount_value: Decimal = Field(gt=0, validation_alias="discountValue")
-    owner_user_id: Optional[UUID] = Field(default=None, validation_alias="ownerUserId")
+    points_cost: int = Field(default=0, ge=0, validation_alias="pointsCost")
     expires_at: datetime = Field(validation_alias="expiresAt")
 
     model_config = ConfigDict(populate_by_name=True)
@@ -66,6 +68,11 @@ class VoucherStatusUpdate(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
+class AssignVoucherRequest(BaseModel):
+    user_id: UUID = Field(validation_alias="userId")
+
+    model_config = ConfigDict(populate_by_name=True)
+
 class VoucherStatusUpdateResponse(BaseModel):
     voucher_id: UUID = Field(serialization_alias="voucherId")
     status: str
@@ -78,14 +85,34 @@ class VoucherCreateResponse(BaseModel):
     code: str
     discount_type: str = Field(serialization_alias="discountType")
     discount_value: Decimal = Field(serialization_alias="discountValue")
-    status: str
+    points_cost: int = Field(default=0, serialization_alias="pointsCost")
+    status: str = "AVAILABLE"
+    owner_user_id: Optional[UUID] = Field(default=None, serialization_alias="ownerUserId")
     expires_at: datetime = Field(serialization_alias="expiresAt")
 
     model_config = ConfigDict(populate_by_name=True)
 
 class VoucherResponse(VoucherBase):
     id: UUID
+    status: VoucherStatusEnum = VoucherStatusEnum.AVAILABLE
+    owner_user_id: Optional[UUID] = Field(default=None, serialization_alias="ownerUserId")
+    used_by_booking_id: Optional[UUID] = Field(default=None, serialization_alias="usedByBookingId")
+    used_at: Optional[datetime] = Field(default=None, serialization_alias="usedAt")
+    created_at: Optional[datetime] = Field(default=None, serialization_alias="createdAt")
+    updated_at: Optional[datetime] = Field(default=None, serialization_alias="updatedAt")
+
+    model_config = ConfigDict(populate_by_name=True, from_attributes=True)
+
+
+class VoucherMemberResponse(BaseModel):
+    id: UUID
+    voucher_id: UUID = Field(serialization_alias="voucherId")
+    code: str
+    discount_type: DiscountTypeEnum = Field(serialization_alias="discountType")
+    discount_value: Decimal = Field(serialization_alias="discountValue")
     status: VoucherStatusEnum
+    expires_at: datetime = Field(serialization_alias="expiresAt")
+    owner_user_id: UUID = Field(serialization_alias="ownerUserId")
     used_by_booking_id: Optional[UUID] = Field(default=None, serialization_alias="usedByBookingId")
     used_at: Optional[datetime] = Field(default=None, serialization_alias="usedAt")
     created_at: datetime = Field(serialization_alias="createdAt")
@@ -96,7 +123,7 @@ class VoucherResponse(VoucherBase):
 class ValidateVoucherRequest(BaseModel):
     code: str = Field(min_length=1, max_length=30)
     booking_id: UUID = Field(validation_alias="bookingId")
-    order_amount: Optional[Decimal] = Field(default=None, validation_alias="orderAmount")
+    order_amount: Optional[Decimal] = Field(default=None, gt=0, validation_alias="orderAmount")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -105,12 +132,14 @@ class VoucherValidationData(BaseModel):
     code: str
     discount_type: str = Field(serialization_alias="discountType")
     discount_value: Decimal = Field(serialization_alias="discountValue")
+    discount_amount: Optional[Decimal] = Field(default=None, serialization_alias="discountAmount")
+    final_estimated_amount: Optional[Decimal] = Field(default=None, serialization_alias="finalEstimatedAmount")
     expires_at: datetime = Field(serialization_alias="expiresAt")
 
     model_config = ConfigDict(populate_by_name=True)
 
 class RedeemVoucherRequest(BaseModel):
-    points: int = Field(gt=0)
+    points: Optional[int] = Field(default=None, gt=0)
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -128,6 +157,7 @@ class RedeemVoucherResponse(BaseModel):
 class ApplyVoucherRequest(BaseModel):
     code: str = Field(min_length=1, max_length=30)
     booking_id: UUID = Field(validation_alias="bookingId")
+    user_id: Optional[UUID] = Field(default=None, validation_alias="userId")
 
     model_config = ConfigDict(populate_by_name=True)
 

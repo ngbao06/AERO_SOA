@@ -217,7 +217,7 @@
         <div>
           <div class="card-num">DIAGRAM 02 · DFD LEVEL 1</div>
           <h3>DFD Mức 1 — Tổng quan Luồng Dữ liệu Hệ thống</h3>
-          <p>Phân rã hệ thống thành 6 tiến trình chính (P1.0–P6.0), 4 tác nhân ngoài (Passenger, Gate Agent, Admin, External Gateways) và 6 kho dữ liệu (D1–D6).</p>
+          <p>Phân rã hệ thống thành 6 tiến trình chính (P1.0–P6.0), các tác nhân Passenger, Operations Admin, External Gateways và 6 kho dữ liệu (D1–D6).</p>
         </div>
         <div class="actions">
           <a class="btn btn-html" href="./html/02-dfd-level-1-overview.html">Xem bản .HTML</a>
@@ -303,7 +303,7 @@
         <div>
           <div class="card-num">DIAGRAM 08 · SYSTEM USE CASE</div>
           <h3>Use Case Diagram — Actor &amp; Chức năng Nghiệp vụ</h3>
-          <p>Mô tả 4 Actor (Passenger/Guest, Gate Agent, System Admin, External Gateways) tương tác với 6 cụm Use Case phân theo Bounded Context, kèm quan hệ «include» và «extend».</p>
+          <p>Mô tả các Actor (Passenger/Guest, Operations Admin, System Admin, External Gateways) tương tác với 6 cụm Use Case phân theo Bounded Context, kèm quan hệ «include» và «extend».</p>
         </div>
         <div class="actions">
           <a class="btn btn-html" href="./html/08-use-case-diagram.html">Xem bản .HTML</a>
@@ -357,7 +357,7 @@
         <div>
           <div class="card-num">DIAGRAM 12 · SEQUENCE GATE CHECK &amp; UPGRADE</div>
           <h3>Sequence Diagram — Xác thực Vé PNR/QR &amp; Nâng hạng Ghế</h3>
-          <p>Luồng nghiệp vụ của Gate Agent tại sân bay: giải mã AES-GCM CCCD, xác thực chữ ký QR và nâng hạng ghế sang khoang Thương gia với khoá Redis + @Version.</p>
+          <p>Luồng nghiệp vụ của Operations Admin tại sân bay: giải mã AES-GCM CCCD, xác thực chữ ký QR và nâng hạng ghế sang khoang Thương gia với khoá Redis + @Version.</p>
         </div>
         <div class="actions">
           <a class="btn btn-html" href="./html/12-seq-gate-check-upgrade.html">Xem bản .HTML</a>

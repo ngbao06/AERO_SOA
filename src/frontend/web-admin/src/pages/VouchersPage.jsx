@@ -1,16 +1,25 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, RefreshCw, Layers, Trash2, Power } from 'lucide-react';
+import { Plus, RefreshCw, Layers, Trash2, UserPlus } from 'lucide-react';
 import loyaltyApi from '../api/loyaltyApi';
+import userApi from '../api/userApi';
 import DataTable from '../components/common/DataTable';
 import Badge from '../components/common/Badge';
 import Modal from '../components/common/Modal';
 import ConfirmModal from '../components/common/ConfirmModal';
 import { useToastStore } from '../stores/useToastStore';
-import { formatCurrency, formatDateTime } from '../utils/formatters';
+import {
+  formatCurrency,
+  formatDateTime,
+  toLocalDateTimeInputValue,
+  fromLocalDateTimeInputValue,
+} from '../utils/formatters';
 import './CommonPage.css';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function VouchersPage() {
   const [vouchers, setVouchers] = useState([]);
+  const [users, setUsers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -19,15 +28,18 @@ export default function VouchersPage() {
   // Modals state
   const [isSingleModalOpen, setIsSingleModalOpen] = useState(false);
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [selectedVoucher, setSelectedVoucher] = useState(null);
+  const [assignUserId, setAssignUserId] = useState('');
 
   const [singleForm, setSingleForm] = useState({
     code: '',
     discountType: 'PERCENT',
     discountValue: '10',
-    ownerUserId: '',
+    pointsCost: '500',
     expiresAt: '',
+    ownerUserId: '',
   });
 
   const [bulkForm, setBulkForm] = useState({
@@ -35,6 +47,7 @@ export default function VouchersPage() {
     prefix: 'AERO',
     discountType: 'FIXED',
     discountValue: '100000',
+    pointsCost: '1000',
     expiresAt: '',
   });
 
@@ -63,39 +76,53 @@ export default function VouchersPage() {
     loadVouchers();
   }, [loadVouchers]);
 
+  useEffect(() => {
+    let active = true;
+    userApi
+      .getUsers({ page: 1, pageSize: 100, status: 'ACTIVE' })
+      .then((res) => {
+        if (!active) return;
+        const items = res && Array.isArray(res.items) ? res.items : Array.isArray(res) ? res : [];
+        setUsers(items);
+      })
+      .catch(() => {
+        // Non-fatal: admin can still enter UID manually
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleOpenSingle = () => {
-    const nextMonth = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 16);
+    const nextMonth = toLocalDateTimeInputValue(new Date(Date.now() + 30 * 86400000));
     setSingleForm({
       code: '',
       discountType: 'PERCENT',
       discountValue: '10',
-      ownerUserId: '',
+      pointsCost: '500',
       expiresAt: nextMonth,
+      ownerUserId: '',
     });
     setIsSingleModalOpen(true);
   };
 
+  const handleOpenAssign = (voucher) => {
+    setSelectedVoucher(voucher);
+    setAssignUserId('');
+    setIsAssignModalOpen(true);
+  };
+
   const handleOpenBulk = () => {
-    const nextMonth = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 16);
+    const nextMonth = toLocalDateTimeInputValue(new Date(Date.now() + 30 * 86400000));
     setBulkForm({
       quantity: 50,
       prefix: 'SEASON',
       discountType: 'FIXED',
       discountValue: '100000',
+      pointsCost: '1000',
       expiresAt: nextMonth,
     });
     setIsBulkModalOpen(true);
-  };
-
-  const handleToggleStatus = async (voucher) => {
-    const newStatus = voucher.status === 'AVAILABLE' ? 'CANCELLED' : 'AVAILABLE';
-    try {
-      await loyaltyApi.updateVoucherStatus(voucher.id, newStatus, 'Admin status update');
-      showToast(`Đã chuyển voucher ${voucher.code} sang ${newStatus}!`, 'success');
-      loadVouchers();
-    } catch (err) {
-      showToast(err.message || 'Không thể cập nhật trạng thái voucher.', 'error');
-    }
   };
 
   const handleOpenDelete = (voucher) => {
@@ -105,20 +132,53 @@ export default function VouchersPage() {
 
   const handleSingleSubmit = async (e) => {
     e.preventDefault();
+    const trimmedOwnerId = singleForm.ownerUserId.trim();
+    if (trimmedOwnerId && !UUID_REGEX.test(trimmedOwnerId)) {
+      showToast('UID người dùng không đúng định dạng UUID.', 'warning');
+      return;
+    }
     setIsSubmitting(true);
     try {
       await loyaltyApi.createVoucher({
         code: singleForm.code.toUpperCase(),
         discountType: singleForm.discountType,
         discountValue: singleForm.discountValue,
-        ownerUserId: singleForm.ownerUserId || null,
-        expiresAt: new Date(singleForm.expiresAt).toISOString(),
+        pointsCost: Number(singleForm.pointsCost || 0),
+        expiresAt: fromLocalDateTimeInputValue(singleForm.expiresAt),
+        ...(trimmedOwnerId ? { ownerUserId: trimmedOwnerId } : {}),
       });
-      showToast('Đã phát hành voucher thành công!', 'success');
+      showToast(
+        trimmedOwnerId
+          ? 'Đã tạo voucher, gán cho người dùng và gửi email thông báo qua SMTP!'
+          : 'Đã phát hành voucher thành công!',
+        'success'
+      );
       setIsSingleModalOpen(false);
       loadVouchers();
     } catch (err) {
       showToast(err.message || 'Không thể phát hành voucher.', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleAssignSubmit = async (e) => {
+    e.preventDefault();
+    const trimmedUserId = assignUserId.trim();
+    if (!UUID_REGEX.test(trimmedUserId)) {
+      showToast('Vui lòng chọn người dùng hoặc nhập UID đúng định dạng UUID.', 'warning');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await loyaltyApi.assignVoucher(selectedVoucher.id, trimmedUserId);
+      showToast(
+        `Đã gán voucher ${selectedVoucher.code} cho người dùng và gửi email thông báo qua SMTP!`,
+        'success'
+      );
+      setIsAssignModalOpen(false);
+    } catch (err) {
+      showToast(err.message || 'Không thể gán voucher cho người dùng.', 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -133,7 +193,8 @@ export default function VouchersPage() {
         prefix: bulkForm.prefix.toUpperCase(),
         discountType: bulkForm.discountType,
         discountValue: bulkForm.discountValue,
-        expiresAt: new Date(bulkForm.expiresAt).toISOString(),
+        pointsCost: Number(bulkForm.pointsCost || 0),
+        expiresAt: fromLocalDateTimeInputValue(bulkForm.expiresAt),
       });
       showToast(`Đã xếp hàng đợi phát hành hàng loạt ${bulkForm.quantity} voucher!`, 'success');
       setIsBulkModalOpen(false);
@@ -177,15 +238,26 @@ export default function VouchersPage() {
       ),
     },
     {
-      header: 'Hạn sử dụng',
-      render: (item) => formatDateTime(item.expiresAt),
+      header: 'Điểm cần đổi',
+      render: (item) => {
+        const pts = Number(item.pointsCost || 0);
+        return pts > 0 ? (
+          <strong>{pts.toLocaleString('vi-VN')} điểm</strong>
+        ) : (
+          <Badge variant="info">Quà tặng (0 điểm)</Badge>
+        );
+      },
     },
     {
-      header: 'Trạng thái',
+      header: 'Hạn sử dụng',
       render: (item) => {
-        const variant = item.status === 'AVAILABLE' ? 'success' : item.status === 'USED' ? 'info' : 'danger';
-        const label = item.status === 'AVAILABLE' ? 'Khả dụng' : item.status === 'USED' ? 'Đã sử dụng' : 'Đã hủy';
-        return <Badge variant={variant} withDot>{label}</Badge>;
+        const isExpired = item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now();
+        return (
+          <span>
+            {formatDateTime(item.expiresAt)}{' '}
+            {isExpired && <Badge variant="danger">Hết hạn</Badge>}
+          </span>
+        );
       },
     },
     {
@@ -193,16 +265,14 @@ export default function VouchersPage() {
       align: 'right',
       render: (item) => (
         <div className="table-actions">
-          {item.status !== 'USED' && (
-            <button
-              type="button"
-              className="action-btn"
-              onClick={() => handleToggleStatus(item)}
-              title={item.status === 'AVAILABLE' ? 'Hủy hiệu lực voucher' : 'Kích hoạt lại'}
-            >
-              <Power size={15} color={item.status === 'AVAILABLE' ? 'var(--warning)' : 'var(--success)'} />
-            </button>
-          )}
+          <button
+            type="button"
+            className="action-btn action-primary"
+            onClick={() => handleOpenAssign(item)}
+            title="Gán voucher cho người dùng & gửi mail"
+          >
+            <UserPlus size={15} />
+          </button>
           <button
             type="button"
             className="action-btn action-danger"
@@ -299,12 +369,15 @@ export default function VouchersPage() {
             </div>
           </div>
           <div className="form-group">
-            <label className="form-label">Gán riêng cho User ID (Tùy chọn)</label>
+            <label className="form-label">Số điểm cần để đổi <span className="required-mark">*</span></label>
             <input
-              type="text"
-              placeholder="Để trống nếu là voucher công khai"
-              value={singleForm.ownerUserId}
-              onChange={(e) => setSingleForm({ ...singleForm, ownerUserId: e.target.value })}
+              type="number"
+              min={0}
+              step={1}
+              placeholder="0 nếu là quà tặng, >0 nếu đổi bằng điểm"
+              value={singleForm.pointsCost}
+              onChange={(e) => setSingleForm({ ...singleForm, pointsCost: e.target.value })}
+              required
             />
           </div>
           <div className="form-group">
@@ -315,6 +388,77 @@ export default function VouchersPage() {
               onChange={(e) => setSingleForm({ ...singleForm, expiresAt: e.target.value })}
               required
             />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Gán trực tiếp cho người dùng (tùy chọn)</label>
+            {users.length > 0 && (
+              <select
+                value={users.some((u) => u.id === singleForm.ownerUserId) ? singleForm.ownerUserId : ''}
+                onChange={(e) => setSingleForm({ ...singleForm, ownerUserId: e.target.value })}
+                style={{ marginBottom: '8px' }}
+              >
+                <option value="">-- Không gán ngay (chỉ tạo trong kho voucher) --</option>
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.fullName || u.email} ({u.email}) — {u.id.slice(0, 8)}…
+                  </option>
+                ))}
+              </select>
+            )}
+            <input
+              type="text"
+              placeholder="Hoặc dán UID người dùng (UUID)..."
+              value={singleForm.ownerUserId}
+              onChange={(e) => setSingleForm({ ...singleForm, ownerUserId: e.target.value })}
+            />
+            <span className="form-hint">
+              * Nếu chọn người dùng, hệ thống sẽ gán voucher vào ví của họ và gửi email thông báo qua SMTP.
+            </span>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal Gán Voucher Cho Người Dùng */}
+      <Modal
+        isOpen={isAssignModalOpen}
+        onClose={() => setIsAssignModalOpen(false)}
+        title={`Gán Voucher ${selectedVoucher?.code || ''} Cho Người Dùng`}
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setIsAssignModalOpen(false)}>Hủy</button>
+            <button type="button" className="btn btn-primary" onClick={handleAssignSubmit} disabled={isSubmitting}>
+              {isSubmitting ? 'Đang gán...' : 'Gán & Gửi email'}
+            </button>
+          </>
+        }
+      >
+        <form onSubmit={handleAssignSubmit}>
+          <div className="form-group">
+            <label className="form-label">Chọn người dùng nhận voucher <span className="required-mark">*</span></label>
+            {users.length > 0 && (
+              <select
+                value={users.some((u) => u.id === assignUserId) ? assignUserId : ''}
+                onChange={(e) => setAssignUserId(e.target.value)}
+                style={{ marginBottom: '8px' }}
+              >
+                <option value="">-- Chọn tài khoản đang hoạt động --</option>
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.fullName || u.email} ({u.email}) — {u.id.slice(0, 8)}…
+                  </option>
+                ))}
+              </select>
+            )}
+            <input
+              type="text"
+              placeholder="Hoặc nhập UID người dùng (UUID)..."
+              value={assignUserId}
+              onChange={(e) => setAssignUserId(e.target.value)}
+              required
+            />
+            <span className="form-hint">
+              * Sau khi gán thành công, hệ thống tự động phát sự kiện qua RabbitMQ để gửi email thông báo mã ưu đãi qua SMTP.
+            </span>
           </div>
         </form>
       </Modal>
@@ -377,6 +521,17 @@ export default function VouchersPage() {
                 required
               />
             </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Số điểm cần để đổi <span className="required-mark">*</span></label>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={bulkForm.pointsCost}
+              onChange={(e) => setBulkForm({ ...bulkForm, pointsCost: e.target.value })}
+              required
+            />
           </div>
           <div className="form-group">
             <label className="form-label">Hạn sử dụng chung</label>

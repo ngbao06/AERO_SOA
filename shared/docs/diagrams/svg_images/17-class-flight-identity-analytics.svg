@@ -67,7 +67,7 @@
 
       <!-- PACKAGE CONTAINERS (Visual Grouping for 3 Bounded Contexts) -->
       <rect x="24" y="20" width="416" height="726" rx="8" fill="#c8430e" stroke="#c8430e" stroke-width="1.2" stroke-dasharray="5,4" fill-opacity="0.03" stroke-opacity="0.28"/>
-      <text x="40" y="42" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#c8430e">PACKAGE 1 · FLIGHT CATALOG SERVICE (GO :8081/:9090)</text>
+      <text x="40" y="42" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#c8430e">PACKAGE 1 · FLIGHT CATALOG SERVICE (GO :8081/:50051)</text>
 
       <rect x="456" y="20" width="416" height="726" rx="8" fill="#07509e" stroke="#07509e" stroke-width="1.2" stroke-dasharray="5,4" fill-opacity="0.025" stroke-opacity="0.24"/>
       <text x="472" y="42" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" letter-spacing="0.08em" fill="#07509e">PACKAGE 2 · IDENTITY &amp; NOTIFICATION (NODE :8085)</text>
@@ -107,7 +107,7 @@
       <text x="232" y="98" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-size="13" font-weight="700" fill="#1c2430">FlightGrpcServer</text>
       <line x1="48" y1="108" x2="416" y2="108" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
       <text x="60" y="126" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- flightService: *FlightService</text>
-      <text x="60" y="143" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- listenPort: string = ":9090"</text>
+      <text x="60" y="143" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#52606d">- listenPort: string = ":50051"</text>
       <line x1="48" y1="155" x2="416" y2="155" stroke="#1c2430" stroke-width="1" stroke-opacity="0.18"/>
       <text x="60" y="175" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ VerifyFlightStatus(ctx, req): (*FlightStatusResp, error)</text>
       <text x="60" y="193" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">+ StartGrpcServer(port, svc): error</text>
@@ -210,7 +210,7 @@
       <text x="928" y="448" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">• booking.confirmed / cancelled / expired</text>
       <text x="928" y="466" font-size="10.5" fill="#52606d">  → Cập nhật SAGA_OUTCOME &amp; BOOKINGS_SUMMARY</text>
       <text x="928" y="494" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">• payment.succeeded / failed / refunded</text>
-      <text x="928" y="512" font-size="10.5" fill="#52606d">  → Cộng dồn REVENUE_SUMMARY theo cổng VNPAY/MoMo</text>
+      <text x="928" y="512" font-size="10.5" fill="#52606d">  → Cộng dồn REVENUE_SUMMARY theo cổng MOMO/STRIPE</text>
       <text x="928" y="540" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">• flight.completed &amp; seat.status.updated</text>
       <text x="928" y="558" font-size="10.5" fill="#52606d">  → Tính hệ số lấp đầy ghế (FLIGHT_LOAD_FACTOR)</text>
       <text x="928" y="586" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#1c2430">• loyalty.points.earned / redeemed / tier.upgraded</text>

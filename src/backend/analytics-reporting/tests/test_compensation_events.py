@@ -44,3 +44,48 @@ async def test_compensation_events_do_not_enter_reporting_projections(monkeypatc
     else:
         assert message.ack.await_count == 2
         message.reject.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("event_type,route,wrong_route", [
+    ("PaymentRefunded", "payment.refunded", False),
+    ("PaymentRefunded", "payment.completed", True),
+    ("RefundCompleted", "payment.refunded", False),
+    ("RefundCompleted", "refund.completed", False),
+    ("RefundCompleted", "payment.completed", True),
+])
+async def test_refund_events_validate_and_route_to_ingestion(monkeypatch, event_type, route, wrong_route):
+    body = {
+        "eventId": str(uuid4()),
+        "eventType": event_type,
+        "eventVersion": 1,
+        "occurredAt": datetime.now(timezone.utc).isoformat(),
+        "producer": "payment-service",
+        "sagaId": str(uuid4()),
+        "correlationId": str(uuid4()),
+        "causationId": str(uuid4()),
+        "payload": {
+            "paymentId": str(uuid4()),
+            "bookingId": str(uuid4()),
+            "refundId": str(uuid4()),
+            "amount": "125.50",
+            "reason": "BOOKING_CANCELLED",
+            "providerRefundId": "RF-123",
+            "refundReference": "RF-123",
+            "status": "REFUNDED",
+        },
+    }
+    message = SimpleNamespace(body=json.dumps(body).encode(), routing_key=route, ack=AsyncMock(), reject=AsyncMock())
+    ingest = AsyncMock()
+    monkeypatch.setattr(consumer, "process_event", ingest)
+
+    await consumer.process_event_message(message)
+
+    if wrong_route:
+        ingest.assert_not_awaited()
+        message.ack.assert_not_awaited()
+        message.reject.assert_awaited_once_with(requeue=False)
+    else:
+        ingest.assert_awaited_once()
+        message.ack.assert_awaited_once()
+        message.reject.assert_not_awaited()

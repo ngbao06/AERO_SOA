@@ -7,11 +7,15 @@ ARG TARGETARCH
 WORKDIR /src
 
 COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod \
-    go mod download
+RUN --mount=type=cache,id=aero-flight-go-mod-v2,target=/go/pkg/mod \
+    find /go/pkg/mod/cache -type f -empty -delete 2>/dev/null || true \
+    && go mod download
 
 COPY . .
-RUN --mount=type=cache,target=/go/pkg/mod \
+RUN --mount=type=cache,id=aero-flight-go-mod-v2,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go test ./...
+RUN --mount=type=cache,id=aero-flight-go-mod-v2,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w" -o /out/flight-catalog ./cmd/server

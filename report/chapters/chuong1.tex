@@ -1,0 +1,166 @@
+%=====================================================================
+% CHƯƠNG 1: TỔNG QUAN ĐỀ TÀI
+%=====================================================================
+\chapter{TỔNG QUAN ĐỀ TÀI}
+
+
+\section{Bối cảnh và lý do chọn đề tài}
+
+Hoạt động bán vé hàng không trực tuyến đòi hỏi xử lý đồng thời nhiều đặc thù kỹ thuật khác với thương mại điện tử thông thường: ghế ngồi gắn chặt với lịch bay cố định, tỷ lệ truy vấn tìm kiếm cao hơn nhiều lần so với giao dịch thanh toán, và một phiên đặt vé liên quan đến nhiều bước kế tiếp gồm khóa chỗ, kiểm tra voucher, thanh toán, cộng dặm bay và phát hành vé điện tử.
+
+Khi triển khai theo kiến trúc Monolithic, các phân hệ tìm kiếm, giữ ghế, xử lý webhook thanh toán và xuất báo cáo dùng chung một tiến trình ứng dụng và một cơ sở dữ liệu quan hệ. Mô hình này dễ gặp nghẽn tài nguyên khi lưu lượng tìm kiếm tăng cao làm chiếm dụng kết nối cơ sở dữ liệu của luồng thanh toán, lỗi ở tác vụ nền như gửi email hoặc xuất báo cáo có thể làm gián đoạn dịch vụ đặt vé, đồng thời toàn bộ nhóm bị bó buộc vào một ngăn xếp công nghệ duy nhất.
+
+Vì vậy, nhóm chọn đề tài \textbf{``Hệ thống Đặt vé Máy bay và Khách hàng Thân thiết''} áp dụng kiến trúc \textbf{Microservices} và \textbf{Domain-Driven Design (DDD)}. Việc tách hệ thống thành các \textit{Polyglot Microservices} tự trị cho phép nhóm cài đặt và kiểm chứng các kỹ thuật trọng tâm của môn Kiến trúc Hướng dịch vụ, gồm \textit{Saga Orchestration}, kiểm soát tranh chấp ghế ở mức đồng thời cao, \textit{CQRS}, xác thực tập trung tại \textit{API Gateway} và \textit{Observability}.
+
+
+\section{Vấn đề cần giải quyết}
+
+Thông qua khảo sát bài toán thương mại điện tử hàng không và đặc tả yêu cầu hệ thống, nhóm tập trung giải quyết năm vấn đề kỹ thuật trọng tâm sau:
+
+\begin{enumerate}
+  \item \textbf{Zero Overbooking trong môi trường đồng thời cao:} Khi nhiều hành khách cùng chọn một ghế cuối cùng trên chuyến bay trong cùng một thời điểm, việc kiểm tra rồi cập nhật truyền thống trên ứng dụng có thể tạo ra \textit{race condition}. Hệ thống kết hợp khóa phân tán tốc độ cao trên Redis với TTL 300 giây và cơ chế \textit{Optimistic Locking} ở tầng PostgreSQL qua cột \code{version} và mốc \code{locked\_\allowbreak{}until}, ngăn tình trạng hai hành khách cùng được xác nhận một ghế.
+  \item \textbf{Quản lý giao dịch phân tán không dùng Two-Phase Commit (2PC):} Một đơn đặt vé hợp lệ đi qua nhiều dịch vụ độc lập theo chuỗi: Booking giữ ghế $\rightarrow$ Loyalty trừ/\allowbreak{}đánh dấu voucher $\rightarrow$ Payment thu tiền qua MoMo/\allowbreak{}Stripe $\rightarrow$ Booking xuất vé PNR/\allowbreak{}QR $\rightarrow$ Notification gửi email $\rightarrow$ Analytics cập nhật báo cáo. Sử dụng 2PC sẽ gây khóa tài nguyên kéo dài và tạo điểm lỗi đơn. Hệ thống sử dụng \textbf{Saga Orchestration} có khả năng chạy \textit{Compensating Transactions} khi bất kỳ bước nào thất bại hoặc quá hạn 5 phút.
+  \item \textbf{Tính bất biến tài chính và Idempotency:} Cổng thanh toán MoMo/\allowbreak{}Stripe có thể gửi lặp lại Webhook/\allowbreak{}IPN nhiều lần hoặc người dùng bấm thanh toán trùng lặp do mạng chậm. Hệ thống không chấp nhận số tiền từ phía client, áp dụng \code{Idempotency-\allowbreak{}Key} 24 giờ, xác thực chữ ký HMAC và đối chiếu số tiền khóa cứng phía máy chủ.
+  \item \textbf{Tách tải truy vấn tìm kiếm và báo cáo khỏi giao dịch lõi:} Các truy vấn tìm chuyến bay của hành khách và truy vấn tổng hợp doanh thu, \textit{Load Factor} của quản trị viên không được làm chậm luồng ghi giao dịch đặt vé. Giải pháp áp dụng Redis Cache-Aside cho danh mục chuyến bay và mô hình \textbf{CQRS} đồng bộ sự kiện qua RabbitMQ sang MongoDB cho phân hệ báo cáo.
+  \item \textbf{Xác thực, phân quyền tập trung và cô lập dữ liệu liên dịch vụ:} Mọi dịch vụ tuân thủ nguyên tắc \textit{Database-per-Service}, giao tiếp qua hợp đồng chuẩn hóa REST, gRPC, RabbitMQ Envelope và bảo vệ danh tính người dùng bằng JWT ký số RS256 cùng cookie \code{Http\allowbreak{}Only} chống XSS/\allowbreak{}CSRF.
+\end{enumerate}
+
+
+\section{Mục tiêu tổng quát và mục tiêu cụ thể}
+
+\textbf{Mục tiêu tổng quát:} Thiết kế, cài đặt, đóng gói và kiểm thử hệ thống đặt vé máy bay và khách hàng thân thiết phân tán \textbf{AERO\_SOA} theo các nguyên lý kiến trúc Microservices/\allowbreak{}SOA, vận hành đồng bộ thông qua Docker Compose kèm hệ thống giám sát đi kèm.
+
+\textbf{Mục tiêu cụ thể:}
+
+\begin{itemize}
+  \item Xây dựng bộ đặc tả yêu cầu phần mềm SRS, thiết kế cơ sở dữ liệu đa mô hình, hợp đồng giao tiếp API/\allowbreak{}Protobuf/\allowbreak{}Event và đặc tả luồng giao dịch phân tán Saga.
+  \item Triển khai \textbf{6 microservice backend} hoạt động độc lập theo Bounded Context, \textbf{1 API Gateway} trên Nginx, \textbf{2 ứng dụng Web} React/\allowbreak{}Vite gồm \textit{Web Client} và \textit{Web Admin} cùng hạ tầng dữ liệu và giám sát đi kèm.
+  \item Cài đặt thành công \textbf{Saga Orchestration} tại \code{booking-\allowbreak{}seat-\allowbreak{}service} điều phối các lệnh thuận và lệnh bồi hoàn qua RabbitMQ cùng mẫu \textit{Transactional Outbox/\allowbreak{}Inbox}, cơ chế thử lại và \textit{Dead Letter Queue} (DLQ).
+  \item Tích hợp khóa ghế phân tán Redis + Lua script nguyên tử kết hợp \textit{Optimistic Locking} PostgreSQL, tích hợp thanh toán Sandbox thực tế qua MoMo v2 và Stripe Checkout có xác thực chữ ký HMAC, sinh vé điện tử PDF hỗ trợ Unicode tiếng Việt kèm mã QR ký số HMAC-SHA256 và thông báo thời gian thực qua Socket.IO.
+  \item Đóng gói toàn bộ thành các \textit{multi-stage Docker images}, tự động hóa khởi tạo cơ sở dữ liệu/\allowbreak{}seed data và tích hợp bộ giám sát Prometheus, Grafana và Alertmanager.
+\end{itemize}
+
+
+\section{Đối tượng, phạm vi và giới hạn của hệ thống}
+
+\textbf{Đối tượng nghiên cứu:}
+
+\begin{itemize}
+  \item Kiến trúc \textbf{Polyglot Microservices} thiết kế theo \textbf{Bounded Context} của DDD và nguyên tắc \textit{Database-per-Service}.
+  \item Cơ chế \textbf{Saga Orchestration} kết hợp mẫu \textit{Transactional Outbox/\allowbreak{}Inbox}, \textbf{Redis Distributed Lock} dùng Lua script + \textbf{Optimistic Locking} PostgreSQL, mô hình \textbf{Polyglot Persistence} và \textbf{CQRS} trong bài toán đặt vé máy bay trực tuyến.
+\end{itemize}
+
+\textbf{Đối tượng sử dụng:}
+
+\begin{itemize}
+  \item \textbf{Passenger:} Người dùng cuối đăng ký tài khoản Local hoặc Google OAuth2, tìm kiếm chuyến bay, chọn ghế, áp dụng voucher, thanh toán trực tuyến, theo dõi vé điện tử QR/\allowbreak{}PNR và tích lũy điểm thưởng/\allowbreak{}hạng thành viên.
+  \item \textbf{Admin:} Nhân sự quản trị hạ tầng hàng không như sân bay, hãng bay, máy bay, chuyến bay, quản lý tài khoản người dùng, cấu hình \code{tier\_\allowbreak{}rules}, phát hành voucher, khởi chạy chiến dịch email và theo dõi dashboard phân tích doanh thu/\allowbreak{}tỷ lệ lấp đầy.
+\end{itemize}
+
+Phạm vi chức năng và cơ chế triển khai chính của hệ thống được tóm tắt tại Bảng 1.1.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{C{0.9cm} L{3.1cm} L{4.9cm} L{5.3cm}}
+\caption{Tổng quan phạm vi chức năng hệ thống AERO\_SOA} \label{tbl:1-1} \\
+\toprule
+\textbf{STT} & \textbf{Phân hệ nghiệp vụ} & \textbf{Phạm vi nghiệp vụ} & \textbf{Cơ chế triển khai chính trong hệ thống} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{c}{\tablename\ \thetable\ \textit{(tiếp theo)}} \\
+\toprule
+\textbf{STT} & \textbf{Phân hệ nghiệp vụ} & \textbf{Phạm vi nghiệp vụ} & \textbf{Cơ chế triển khai chính trong hệ thống} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+1 & Xác thực, Hồ sơ \& RBAC & Đăng ký Local, Google OAuth2, JWT RS256, đổi mật khẩu/\allowbreak{}email OTP, RBAC 2 vai trò & JWT RS256 qua \code{Http\allowbreak{}Only} cookie + CSRF token, Google OAuth2 PKCE, mã hóa AES-256-GCM hồ sơ \\
+\addlinespace[3pt]
+2 & Danh mục Hàng không & CRUD \& vòng đời trạng thái Sân bay, Hãng bay, Máy bay, Chuyến bay, tìm kiếm có cache, sự kiện \code{Flight\allowbreak{}Departed}/\allowbreak{}\code{Flight\allowbreak{}Completed} & API REST Go/\allowbreak{}Gin, gRPC \code{Verify\allowbreak{}Flight\allowbreak{}Status}, Redis Cache-Aside \code{90s}, Outbox \& Worker lịch bay \\
+\addlinespace[3pt]
+3 & Đặt chỗ, Giữ ghế \& Xuất vé & Sơ đồ ghế thời gian thực, khóa ghế Redis 5 phút, tạo booking, xuất vé 1-1 PNR/\allowbreak{}QR, tự động nhả ghế quá hạn & Saga Orchestrator, Redis Lua Lock (\code{300s}), PostgreSQL Optimistic Lock, \code{Booking\allowbreak{}Expiry\allowbreak{}Scheduler} \\
+\addlinespace[3pt]
+4 & Thanh toán \& Hoàn tiền & Khóa cứng giá phía server, TTL 5 phút, Idempotency Redis 24h, Webhook HMAC, hoàn tiền tự động/\allowbreak{}thủ công & Tích hợp MoMo v2 \& Stripe Checkout, \code{Idempotency-\allowbreak{}Key}, Webhook HMAC, Outbox \& đối soát \\
+\addlinespace[3pt]
+5 & Khách hàng thân thiết \& Voucher & Hạng \code{SILVER}/\allowbreak{}\code{GOLD}/\allowbreak{}\code{DIAMOND}, voucher chào mừng, đổi điểm lấy voucher, áp dụng/\allowbreak{}hoàn voucher, tích điểm sau \code{Flight\allowbreak{}Completed} & Bảng \code{tier\_\allowbreak{}rules} động, ví \code{vouchers\_\allowbreak{}members}, sổ cái bất biến MongoDB, \code{loyalty\_\allowbreak{}command\_\allowbreak{}receipts} \\
+\addlinespace[3pt]
+6 & Thông báo & Email kích hoạt, OTP thanh toán, vé điện tử PNR/\allowbreak{}QR, chiến dịch phân khúc khách hàng & RabbitMQ consumer bất đồng bộ, Retry 3 tầng (\code{5s/\allowbreak{}30s/\allowbreak{}120s}) + DLQ, PDF Unicode + QR, Socket.IO \\
+\addlinespace[3pt]
+7 & Báo cáo \& Thống kê CQRS & Dashboard tổng quan (doanh thu, booking thành công, Load Factor) đọc từ Read Model denormalized & Đồng bộ event qua RabbitMQ sang \code{reporting\_\allowbreak{}mongo}, API báo cáo \code{/\allowbreak{}api/\allowbreak{}v1/\allowbreak{}reports/\allowbreak{}*} \& Web Admin \\
+\end{longtable}
+\endgroup
+
+\textbf{Giới hạn của hệ thống:} Đồ án triển khai ở mức độ mô phỏng hoàn chỉnh trên hạ tầng Docker cục bộ và môi trường thanh toán Sandbox (MoMo Test Gateway, Stripe Test Mode) cùng hộp thư kiểm thử Mailpit. Hệ thống chưa tích hợp hệ thống phân phối toàn cầu (GDS) thương mại thực tế của hãng hàng không.
+
+
+\section{Phương pháp nghiên cứu và thực hiện}
+
+Đề tài kết hợp các phương pháp nghiên cứu và triển khai sau:
+
+\begin{itemize}
+  \item \textbf{Nghiên cứu tài liệu và chuẩn kỹ thuật:} Hệ thống hóa lý thuyết SOA/\allowbreak{}Microservices, DDD, Saga Pattern, CQRS, chuẩn OAuth 2.0 PKCE, JWT RS256 và tài liệu kỹ thuật của các cổng thanh toán MoMo/\allowbreak{}Stripe.
+  \item \textbf{Phân tích và mô hình hóa:} Đặc tả 47 yêu cầu chức năng và phi chức năng, 12 quy tắc nghiệp vụ, 8 Use Case cùng hệ thống sơ đồ Use Case, DFD, Activity, Sequence, Class và ERD.
+  \item \textbf{Hiện thực và kiểm chứng theo vòng lặp Sprint:} Áp dụng phương pháp \textit{Contract-First}, \textit{Infrastructure-First} và xây dựng bộ kiểm thử đơn vị, hợp đồng Postman kèm giám sát trên Docker.
+\end{itemize}
+
+Cụ thể, nhóm áp dụng quy trình phát triển lặp tăng trưởng theo từng Sprint, kết hợp hai nguyên tắc kỹ thuật sau:
+
+\begin{enumerate}
+  \item \textbf{Contract-First:} Trước khi lập trình các service đa ngôn ngữ, toàn bộ hợp đồng giao tiếp REST qua OpenAPI YAML, gRPC Protobuf và JSON Schema sự kiện RabbitMQ được định nghĩa và kiểm chứng tính nhất quán trước.
+  \item \textbf{Infrastructure-First:} Toàn bộ hệ cơ sở dữ liệu gồm 5 database PostgreSQL tách biệt, MongoDB, Redis, RabbitMQ topology và bộ script khởi tạo CSDL được dựng từ giai đoạn đầu thông qua Docker Compose.
+\end{enumerate}
+
+\clearpage
+Lộ trình thực hiện gồm 9 Sprint (từ tháng 09/\allowbreak{}2026 đến 12/\allowbreak{}2026) cùng phân công vai trò các thành viên được trình bày tại Bảng 1.2.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{L{2.8cm} L{3.6cm} L{3.1cm} L{4.7cm}}
+\caption{Phân công vai trò thành viên và lộ trình 9 Sprint thực hiện} \label{tbl:1-2} \\
+\toprule
+\textbf{Thành viên} & \textbf{Vai trò \& Service phụ trách} & \textbf{Tech Stack triển khai} & \textbf{Lộ trình 9 Sprint} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{c}{\tablename\ \thetable\ \textit{(tiếp theo)}} \\
+\toprule
+\textbf{Thành viên} & \textbf{Vai trò \& Service phụ trách} & \textbf{Tech Stack triển khai} & \textbf{Lộ trình 9 Sprint} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Nguyễn Gia Bảo (\code{52400101}) & Leader, Architect, DevOps, \code{identity-\allowbreak{}notification-\allowbreak{}service}, \code{api-\allowbreak{}gateway}, \code{web-\allowbreak{}client}, \code{web-\allowbreak{}admin} & Node.js/\allowbreak{}Express, Socket.IO, Nginx, React 18/\allowbreak{}Vite, Docker, Prometheus/\allowbreak{}Grafana & S0: Đặc tả thiết kế; S1: Contracts \& Init-DB; S2: Seeder \& Skeleton; S3: CRUD \& Home FE; S4: gRPC \& Sandbox; S5: Saga Forward; S6: Compensation \& Gateway; S7: CQRS, Docker \& FE; S8: Test \& Freeze; S9: Báo cáo \& Demo \\
+\addlinespace[3pt]
+Trịnh Tấn Dương (\code{52400111}) & Loyalty \& BI Engineer, \code{loyalty-\allowbreak{}voucher-\allowbreak{}service}, \code{analytics-\allowbreak{}reporting-\allowbreak{}service} & Python 3.11 / FastAPI, SQLAlchemy, Motor & Tương ứng theo 9 Sprint, tập trung Tier Rules, Voucher Saga, tích điểm sau \code{Flight\allowbreak{}Completed} và Read-model CQRS \\
+\addlinespace[3pt]
+Nguyễn Nhật Duy (\code{52400113}) & Financial Engineer, \code{payment-\allowbreak{}service} & PHP 8.2 / Laravel 12, PostgreSQL, Redis, MoMo v2 \& Stripe & Tương ứng theo 9 Sprint, tập trung Idempotency, Webhook HMAC, RabbitMQ Worker, Refund \& Reconciliation \\
+\addlinespace[3pt]
+Đinh Nhật Minh (\code{52400139}) & Core Backend, \code{booking-\allowbreak{}seat-\allowbreak{}service} (Saga Orchestrator) & Java 21 / Spring Boot 3.3, Redisson Lua, PostgreSQL, MongoDB & Tương ứng theo 9 Sprint, tập trung từ S3--S8 vào Redlock, gRPC client, Saga Orchestrator, Scheduler \& Stress test \\
+\addlinespace[3pt]
+Trần Ngọc Tấn (\code{52400158}) & High-Performance Backend, \code{flight-\allowbreak{}catalog-\allowbreak{}service} & Go 1.27 / Gin, GORM, gRPC Server, Redis Cache & Tương ứng theo 9 Sprint, tập trung CRUD danh mục, Redis cache, gRPC server, Outbox \& Scheduler boarding/\allowbreak{}completion \\
+\end{longtable}
+\endgroup
+
+
+\section{Ý nghĩa khoa học, thực tiễn và Sản phẩm của đề tài}
+
+\begin{itemize}
+  \item \textbf{Ý nghĩa khoa học:} Hệ thống minh họa bằng thực nghiệm cách phối hợp các mẫu kiến trúc phân tán (Saga Orchestration, Outbox/\allowbreak{}Inbox, Distributed Lock hai lớp, CQRS, RBAC/\allowbreak{}RS256 và Defense-in-Depth) trên 6 dịch vụ viết bằng 5 ngôn ngữ lập trình khác nhau nhưng giao tiếp nhất quán qua hợp đồng REST, gRPC và AMQP.
+  \item \textbf{Ý nghĩa thực tiễn:} Cung cấp một mô hình tham chiếu có thể dựng nhanh bằng Docker Compose để khảo sát bài toán tranh chấp ghế ngồi, chống trùng lặp webhook thanh toán và quan sát chỉ số vận hành cho các nền tảng đặt chỗ trực tuyến.
+  \item \textbf{Sản phẩm của đề tài và hiện trạng:} Bao gồm mã nguồn 6 microservice backend, Nginx API Gateway, 2 ứng dụng Web React/\allowbreak{}Vite, cấu hình hạ tầng khởi tạo 5 DB PostgreSQL + 5 DB MongoDB + Redis + RabbitMQ + Prometheus/\allowbreak{}Grafana, bộ đặc tả thiết kế và 8 bộ kiểm thử Postman (168 kịch bản). Toàn bộ hình chụp giao diện và kết quả kiểm thử thực tế trên cụm Docker (\code{Hình 5.\allowbreak{}1}--\code{Hình 6.\allowbreak{}8}) được ghi nhận trực tiếp từ hệ thống đang vận hành.
+\end{itemize}
+
+
+\section{Bố cục báo cáo}
+
+Phần còn lại của báo cáo được tổ chức thành sáu chương chính cùng phần tài liệu tham khảo:
+
+\begin{itemize}
+  \item \textbf{Chương 2 --- Cơ sở lý thuyết và công nghệ:} Trình bày nền tảng lý thuyết về SOA/\allowbreak{}Microservices, DDD, giao tiếp đồng bộ/\allowbreak{}bất đồng bộ, quản lý giao dịch phân tán (Saga, Redis Lock, CQRS), bảo mật, observability và lựa chọn công nghệ của dự án.
+  \item \textbf{Chương 3 --- Phân tích yêu cầu hệ thống:} Trình bày các tác nhân, 32 yêu cầu chức năng (FR), 15 yêu cầu phi chức năng (NFR), các quy tắc nghiệp vụ (BR), biểu đồ Use Case, DFD, Activity, Sequence và ma trận truy vết yêu cầu.
+  \item \textbf{Chương 4 --- Thiết kế hệ thống:} Mô tả chi tiết kiến trúc tổng thể, sơ đồ lớp, máy trạng thái Saga Orchestration, thiết kế cơ sở dữ liệu Polyglot, đặc tả API/\allowbreak{}hợp đồng, cây giao diện và các quyết định thiết kế kiến trúc.
+  \item \textbf{Chương 5 --- Triển khai và hiện thực:} Trình bày cấu trúc mã nguồn monorepo, đóng gói Docker, cấu hình API Gateway, hiện thực 6 microservice, 2 frontend, hệ thống giám sát, giao diện minh họa và giải pháp kỹ thuật.
+  \item \textbf{Chương 6 --- Kiểm thử và đánh giá:} Tổng hợp chiến lược kiểm thử, bộ kịch bản kiểm thử, kết quả xác minh và mức độ đáp ứng yêu cầu hệ thống.
+  \item \textbf{Chương 7 --- Kết luận và hướng phát triển:} Tổng kết kết quả đạt được so với mục tiêu và đề xuất các định hướng cải tiến, mở rộng trong tương lai.
+\end{itemize}

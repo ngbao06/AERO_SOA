@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 import uuid
 
-from app.core.dependencies import require_admin
+from app.core.dependencies import require_admin, get_request_id
 from app.services.report_service import ReportService
 from app.controllers.report_controller import ReportController
 from app.schemas.envelope import APIResponse
@@ -29,6 +29,7 @@ async def get_dashboard(
     to_date: Optional[datetime] = Query(None, alias="to"),
     preset: Optional[str] = Query(None),
     admin=Depends(require_admin),
+    request_id: str = Depends(get_request_id),
     controller: ReportController = Depends(get_report_controller)
 ):
     now = datetime.now(timezone.utc)
@@ -47,7 +48,7 @@ async def get_dashboard(
     elif not from_date or not to_date:
         raise HTTPException(status_code=400, detail="Either 'from' and 'to' or 'preset' must be provided")
     from_date, to_date = report_range(from_date, to_date)
-    return await controller.get_dashboard(from_date, to_date)
+    return await controller.get_dashboard(from_date, to_date, request_id=request_id)
 
 @router.get("/revenue", response_model=APIResponse[RevenueResponse])
 async def get_revenue(
@@ -57,12 +58,13 @@ async def get_revenue(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, alias="pageSize", ge=1, le=100),
     admin=Depends(require_admin),
+    request_id: str = Depends(get_request_id),
     controller: ReportController = Depends(get_report_controller)
 ):
     if group_by not in ["airline", "route", "day"]:
         raise HTTPException(status_code=400, detail="Invalid groupBy. Allowed values: airline, route, day")
     from_date, to_date = report_range(from_date, to_date)
-    return await controller.get_revenue(from_date, to_date, group_by, page, page_size)
+    return await controller.get_revenue(from_date, to_date, group_by, page, page_size, request_id=request_id)
 
 @router.get("/load-factor", response_model=APIResponse[LoadFactorResponse])
 async def get_load_factor(
@@ -70,6 +72,7 @@ async def get_load_factor(
     to_date: datetime = Query(..., alias="to"),
     flight_id: Optional[str] = Query(None, alias="flightId"),
     admin=Depends(require_admin),
+    request_id: str = Depends(get_request_id),
     controller: ReportController = Depends(get_report_controller)
 ):
     from_date, to_date = report_range(from_date, to_date)
@@ -78,7 +81,7 @@ async def get_load_factor(
             uuid.UUID(flight_id)
         except ValueError:
             raise HTTPException(status_code=400, detail="Invalid flightId: must be a valid UUID")
-    return await controller.get_load_factor(from_date, to_date, flight_id)
+    return await controller.get_load_factor(from_date, to_date, flight_id, request_id=request_id)
 
 @router.get("/snapshots", response_model=APIResponse[SnapshotListResponse])
 async def get_snapshots(
@@ -88,18 +91,20 @@ async def get_snapshots(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, alias="pageSize", ge=1, le=100),
     admin=Depends(require_admin),
+    request_id: str = Depends(get_request_id),
     controller: ReportController = Depends(get_report_controller)
 ):
     if snapshot_type not in ["DAILY", "WEEKLY", "MONTHLY"]:
         raise HTTPException(status_code=400, detail="Invalid snapshotType. Allowed values: DAILY, WEEKLY, MONTHLY")
     from_date, to_date = report_range(from_date, to_date)
-    return await controller.get_snapshots(snapshot_type, from_date, to_date, page, page_size)
+    return await controller.get_snapshots(snapshot_type, from_date, to_date, page, page_size, request_id=request_id)
 
 @router.post("/snapshots/rebuild", response_model=APIResponse[RebuildSnapshotResponse], status_code=status.HTTP_202_ACCEPTED)
 async def rebuild_snapshots(
     request: RebuildSnapshotRequest,
     admin=Depends(require_admin),
+    request_id: str = Depends(get_request_id),
     controller: ReportController = Depends(get_report_controller)
 ):
-    return await controller.rebuild_snapshots(request)
+    return await controller.rebuild_snapshots(request, request_id=request_id)
 

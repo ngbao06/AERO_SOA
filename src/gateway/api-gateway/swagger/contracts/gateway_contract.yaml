@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: AERO SOA ? Unified API Gateway Contract (All 6 Microservices)
+  title: AERO SOA - Unified API Gateway Contract (All 6 Microservices)
   version: 1.0.0
   description: >-
     Complete OpenAPI 3.0.3 specification aggregating all 6 AERO_SOA microservices (Identity & Notification, Flight
@@ -26,6 +26,8 @@ tags:
     description: Service health and token verification probes
   - name: Public Flights
     description: 'Public flight search, flight details, and seat availability'
+  - name: Public Airports
+    description: Public airport discovery for flight search and booking
   - name: Admin Flights
     description: 'Administrative flight scheduling, updates, operational status transitions, and soft delete'
   - name: Admin Airports
@@ -40,12 +42,12 @@ tags:
     description: Flight seat map queries and atomic 5-minute Redis seat locks
   - name: Bookings & Saga
     description: 'Booking creation, Saga orchestration status, listing, and cancellation/compensation'
-  - name: Tickets & Gate Operations
-    description: 'Passenger e-tickets, PNR lookup, QR verification, boarding use, and gate cabin upgrades'
+  - name: Tickets
+    description: 'Passenger e-tickets and PNR lookup'
   - name: Payments
     description: 'Payment session creation (with Idempotency-Key), status queries, cancellation, and refund'
   - name: Provider Webhooks & IPN
-    description: 'Third-party payment gateway IPN/webhook callbacks (VNPay, MoMo, Bank Transfer, Mock)'
+    description: 'Third-party payment gateway IPN/webhook callbacks (MoMo, Stripe, Mock)'
   - name: Loyalty Member
     description: 'Member tier status, points balance, append-only ledger history, and admin adjustments'
   - name: Vouchers
@@ -199,96 +201,96 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
-  /auth/google:
-    get:
-      tags:
-        - Authentication
-      operationId: startGoogleOAuthRedirect
-      summary: Initiate Google OAuth2 browser redirect flow
-      responses:
-        '302':
-          description: Redirect to Google OAuth2 authorization consent screen
-    post:
-      tags:
-        - Authentication
-      operationId: loginWithGoogle
-      summary: Authenticate via Google OAuth2 authorizationCode or idToken
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GoogleLoginRequest'
-      responses:
-        '200':
-          description: Google authentication successful
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeLoginResponse'
-        '400':
-          description: Validation error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '401':
-          description: Invalid Google credential
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-  /auth/google/callback:
-    get:
-      tags:
-        - Authentication
-      operationId: handleGoogleCallbackGet
-      summary: Handle Google OAuth2 redirect callback (GET)
-      parameters:
-        - name: code
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: state
-          in: query
-          required: true
-          schema:
-            type: string
-        - name: error
-          in: query
-          required: false
-          schema:
-            type: string
-      responses:
-        '302':
-          description: Redirect back to client application with token parameters
-        '400':
-          description: Invalid callback query parameters
-    post:
-      tags:
-        - Authentication
-      operationId: handleGoogleCallbackPost
-      summary: Handle Google OAuth2 callback (POST)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GoogleCallbackRequest'
-      responses:
-        '200':
-          description: Google authentication successful
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeLoginResponse'
-        '401':
-          description: Google OAuth verification failed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
+  # /auth/google:
+  #   get:
+  #     tags:
+  #       - Authentication
+  #     operationId: startGoogleOAuthRedirect
+  #     summary: Initiate Google OAuth2 browser redirect flow
+  #     responses:
+  #       '302':
+  #         description: Redirect to Google OAuth2 authorization consent screen
+  #   post:
+  #     tags:
+  #       - Authentication
+  #     operationId: loginWithGoogle
+  #     summary: Authenticate via Google OAuth2 authorizationCode or idToken
+  #     requestBody:
+  #       required: true
+  #       content:
+  #         application/json:
+  #           schema:
+  #             $ref: '#/components/schemas/GoogleLoginRequest'
+  #     responses:
+  #       '200':
+  #         description: Google authentication successful
+  #         content:
+  #           application/json:
+  #             schema:
+  #               $ref: '#/components/schemas/EnvelopeLoginResponse'
+  #       '400':
+  #         description: Validation error
+  #         content:
+  #           application/json:
+  #             schema:
+  #               $ref: '#/components/schemas/EnvelopeError'
+  #       '401':
+  #         description: Invalid Google credential
+  #         content:
+  #           application/json:
+  #             schema:
+  #               $ref: '#/components/schemas/EnvelopeError'
+  # /auth/google/callback:
+    # get:
+    #   tags:
+    #     - Authentication
+    #   operationId: handleGoogleCallbackGet
+    #   summary: Handle Google OAuth2 redirect callback (GET)
+    #   parameters:
+    #     - name: code
+    #       in: query
+    #       required: false
+    #       schema:
+    #         type: string
+    #     - name: state
+    #       in: query
+    #       required: true
+    #       schema:
+    #         type: string
+    #     - name: error
+    #       in: query
+    #       required: false
+    #       schema:
+    #         type: string
+    #   responses:
+    #     '302':
+    #       description: Redirect back to client application with token parameters
+    #     '400':
+    #       description: Invalid callback query parameters
+    # post:
+    #   tags:
+    #     - Authentication
+    #   operationId: handleGoogleCallbackPost
+    #   summary: Handle Google OAuth2 callback (POST)
+    #   requestBody:
+    #     required: true
+    #     content:
+    #       application/json:
+    #         schema:
+    #           $ref: '#/components/schemas/GoogleCallbackRequest'
+    #   responses:
+    #     '200':
+    #       description: Google authentication successful
+    #       content:
+    #         application/json:
+    #           schema:
+    #             $ref: '#/components/schemas/EnvelopeLoginResponse'
+    #     '401':
+    #       description: Google OAuth verification failed
+    #       content:
+    #         application/json:
+    #           schema:
+    #             $ref: '#/components/schemas/EnvelopeError'
   /auth/refresh:
     post:
       tags:
@@ -604,7 +606,6 @@ paths:
             type: string
             enum:
               - PASSENGER
-              - GATE_AGENT
               - ADMIN
         - name: status
           in: query
@@ -719,7 +720,7 @@ paths:
       tags:
         - Admin User Management
       operationId: updateUserRole
-      summary: Assign PASSENGER or GATE_AGENT role to user (ADMIN only)
+      summary: Assign PASSENGER role to user (ADMIN only)
       security:
         - bearerAuth: []
       parameters:
@@ -915,6 +916,56 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
   /notifications/campaigns:
+    get:
+      tags:
+        - Notifications
+      operationId: listNotificationCampaigns
+      summary: List notification campaigns with pagination (ADMIN only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - SCHEDULED
+              - QUEUED
+              - PROCESSING
+              - COMPLETED
+              - FAILED
+      responses:
+        '200':
+          description: Notification campaigns retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeCampaignListResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
+        '403':
+          description: Requires ADMIN role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
     post:
       tags:
         - Notifications
@@ -1128,6 +1179,7 @@ paths:
               - DELAYED
               - BOARDING
               - DEPARTED
+              - COMPLETED
               - CANCELLED
         - name: from
           in: query
@@ -1384,7 +1436,7 @@ paths:
       summary: Transition flight operational status (ADMIN only)
       description: >
         Allowed transitions: SCHEDULED -> DELAYED/BOARDING/CANCELLED, DELAYED -> BOARDING/CANCELLED, BOARDING ->
-        DEPARTED/CANCELLED.
+        DEPARTED/CANCELLED, DEPARTED -> COMPLETED.
       security:
         - bearerAuth: []
       parameters:
@@ -1440,10 +1492,11 @@ paths:
   /airports:
     get:
       tags:
-        - Admin Airports
+        - Public Airports
       operationId: listAirports
-      summary: List and filter airports with pagination (ADMIN only)
+      summary: List and filter airports with pagination
       security:
+        - {}
         - bearerAuth: []
       parameters:
         - name: page
@@ -1481,6 +1534,7 @@ paths:
               - INACTIVE
         - name: includeDeleted
           in: query
+          description: 'Honored only for an authenticated ADMIN; otherwise treated as false.'
           schema:
             type: boolean
             default: false
@@ -1491,18 +1545,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnvelopeAirportList'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '403':
-          description: Requires ADMIN role
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
     post:
       tags:
         - Admin Airports
@@ -2607,7 +2649,7 @@ paths:
             $ref: '#/components/schemas/BookingStatus'
         - name: userId
           in: query
-          description: Optional user filter (effective only for ADMIN / GATE_AGENT)
+          description: Optional user filter (effective only for ADMIN)
           schema:
             type: string
             format: uuid
@@ -2818,7 +2860,7 @@ paths:
   /tickets:
     get:
       tags:
-        - Tickets & Gate Operations
+        - Tickets
       operationId: listMyTickets
       summary: List e-tickets belonging to the authenticated passenger
       security:
@@ -2868,9 +2910,9 @@ paths:
   '/tickets/{ticketId}':
     get:
       tags:
-        - Tickets & Gate Operations
+        - Tickets
       operationId: getTicketById
-      summary: 'Get e-ticket details (Owner, GATE_AGENT, or ADMIN)'
+      summary: 'Get e-ticket details (Owner or ADMIN)'
       security:
         - bearerAuth: []
       parameters:
@@ -2902,9 +2944,9 @@ paths:
   '/tickets/pnr/{pnrCode}':
     get:
       tags:
-        - Tickets & Gate Operations
+        - Tickets
       operationId: getTicketByPnr
-      summary: Lookup e-ticket by PNR code for gate check-in (GATE_AGENT or ADMIN)
+      summary: Lookup e-ticket by PNR code for check-in (Owner or ADMIN)
       security:
         - bearerAuth: []
       parameters:
@@ -2928,169 +2970,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
         '403':
-          description: Requires GATE_AGENT or ADMIN role
+          description: Requires ADMIN role
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
         '404':
           description: Ticket not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-  /tickets/verify:
-    post:
-      tags:
-        - Tickets & Gate Operations
-      operationId: verifyTicketAtGate
-      summary: 'Verify PNR code, signed QR payload, flight match, and boarding cutoff (GATE_AGENT or ADMIN)'
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TicketVerifyRequest'
-      responses:
-        '200':
-          description: Ticket verification completed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeTicketVerified'
-        '400':
-          description: Validation error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '403':
-          description: Requires GATE_AGENT or ADMIN role
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '422':
-          description: 'Ticket not ISSUED, wrong flight, invalid QR signature, or past boarding cutoff'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-  '/tickets/{ticketId}/upgrade':
-    post:
-      tags:
-        - Tickets & Gate Operations
-      operationId: upgradeTicketAtGate
-      summary: Upgrade ticket from Economy to Business at gate (GATE_AGENT or ADMIN)
-      description: Atomically locks an available BUSINESS seat and upgrades the ticket before flight departure.
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: ticketId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TicketUpgradeRequest'
-      responses:
-        '200':
-          description: Ticket upgraded successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeTicketUpgraded'
-        '400':
-          description: Validation error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '403':
-          description: Requires GATE_AGENT or ADMIN role
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '404':
-          description: Ticket not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '409':
-          description: No business seat available or seat lock conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '422':
-          description: Flight already departed or ticket not eligible for upgrade
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-  '/tickets/{ticketId}/use':
-    post:
-      tags:
-        - Tickets & Gate Operations
-      operationId: markTicketUsed
-      summary: Mark e-ticket as USED after passenger boards (GATE_AGENT or ADMIN)
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: ticketId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Ticket marked as used
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeTicketUsed'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '403':
-          description: Requires GATE_AGENT or ADMIN role
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '404':
-          description: Ticket not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '409':
-          description: Ticket already used or voided
           content:
             application/json:
               schema:
@@ -3420,7 +3306,7 @@ paths:
       operationId: handleProviderCallback
       summary: Handle provider webhook / IPN callback
       description: >
-        Receives webhook notification from third-party gateway (VNPay, MoMo, Bank Transfer, Mock). Verifies
+        Receives webhook notification from third-party gateway (MoMo, Stripe, Mock). Verifies
         cryptographic signature, deduplicates callback, and transitions payment status.
       parameters:
         - name: provider
@@ -3429,9 +3315,8 @@ paths:
           schema:
             type: string
             enum:
-              - vnpay
               - momo
-              - bank_transfer
+              - stripe
               - mock
       requestBody:
         required: true
@@ -3463,33 +3348,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
-  /payments/vnpay-ipn:
-    get:
-      tags:
-        - Provider Webhooks & IPN
-      operationId: handleVNPayIpnGet
-      summary: VNPay IPN Webhook (GET)
-      description: 'Returns raw VNPay acknowledgment { RspCode, Message }'
-      responses:
-        '200':
-          description: VNPay IPN Acknowledgment
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/VNPayIpnAck'
+  /payments/stripe-webhook:
     post:
       tags:
         - Provider Webhooks & IPN
-      operationId: handleVNPayIpnPost
-      summary: VNPay IPN Webhook (POST)
-      description: 'Returns raw VNPay acknowledgment { RspCode, Message }'
+      operationId: handleStripeWebhook
+      summary: Stripe Checkout Webhook (POST)
+      description: 'Verifies Stripe-Signature HMAC header and returns { received, duplicate, paymentId, status }'
       responses:
         '200':
-          description: VNPay IPN Acknowledgment
+          description: Stripe Webhook Acknowledgment
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VNPayIpnAck'
+                $ref: '#/components/schemas/StripeWebhookAck'
+        '400':
+          description: Invalid Stripe signature or malformed webhook payload
   /payments/momo-ipn:
     get:
       tags:
@@ -3529,7 +3403,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VNPayIpnAck'
+                $ref: '#/components/schemas/StripeWebhookAck'
   /loyalty/me:
     get:
       tags:
@@ -3835,7 +3709,8 @@ paths:
       tags:
         - Vouchers
       operationId: applyVoucher
-      summary: Apply voucher to a booking and transition voucher status to USED
+      summary: Apply voucher to a booking (Internal Saga only)
+      description: Restricted to internal Saga callers; public callers receive `403 FORBIDDEN`.
       security:
         - bearerAuth: []
       requestBody:
@@ -3851,6 +3726,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnvelopeVoucherApplied'
+        '403':
+          description: External callers forbidden; Saga internal service only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvelopeError'
         '404':
           description: Voucher not found
           content:
@@ -4741,16 +4622,16 @@ components:
         password:
           type: string
           example: StrongPassword!123
-    GoogleLoginRequest:
-      type: object
-      properties:
-        authorizationCode:
-          type: string
-          example: google-authorization-code
-        idToken:
-          type: string
-          example: google-id-token
-    GoogleCallbackRequest:
+    # GoogleLoginRequest:
+    #   type: object
+    #   properties:
+    #     authorizationCode:
+    #       type: string
+    #       example: google-authorization-code
+    #     idToken:
+    #       type: string
+    #       example: google-id-token
+    # GoogleCallbackRequest:
       type: object
       required:
         - state
@@ -4865,8 +4746,7 @@ components:
           type: string
           enum:
             - PASSENGER
-            - GATE_AGENT
-          example: GATE_AGENT
+          example: PASSENGER
         reason:
           type: string
           example: Assign gate duty
@@ -4884,7 +4764,6 @@ components:
           type: string
           enum:
             - PASSENGER
-            - GATE_AGENT
         updatedAt:
           type: string
           format: date-time
@@ -4952,7 +4831,6 @@ components:
           type: string
           enum:
             - PASSENGER
-            - GATE_AGENT
             - ADMIN
         status:
           type: string
@@ -5013,7 +4891,6 @@ components:
           type: string
           enum:
             - PASSENGER
-            - GATE_AGENT
             - ADMIN
         iss:
           type: string
@@ -5048,8 +4925,6 @@ components:
           type: integer
           example: 604800
         user:
-          $ref: '#/components/schemas/UserProfile'
-        userProfile:
           $ref: '#/components/schemas/UserProfile'
     RefreshTokenData:
       type: object
@@ -5159,8 +5034,6 @@ components:
             type: string
             enum:
               - EMAIL
-              - SMS
-              - PUSH
           example:
             - EMAIL
         audience:
@@ -5183,7 +5056,6 @@ components:
                 type: string
                 enum:
                   - PASSENGER
-                  - GATE_AGENT
                   - ADMIN
             userIds:
               type: array
@@ -5363,7 +5235,6 @@ components:
               type: string
               enum:
                 - PASSENGER
-                - GATE_AGENT
                 - ADMIN
         error:
           nullable: true
@@ -5625,6 +5496,86 @@ components:
           type: string
         data:
           $ref: '#/components/schemas/CampaignQueuedData'
+        error:
+          nullable: true
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+    EnvelopeCampaignListResponse:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - error
+        - timestamp
+        - requestId
+      properties:
+        success:
+          type: boolean
+          enum:
+            - true
+        message:
+          type: string
+        data:
+          type: object
+          required:
+            - items
+            - page
+            - pageSize
+            - totalItems
+            - totalPages
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                required:
+                  - campaignId
+                  - template
+                  - channels
+                  - status
+                  - scheduledAt
+                properties:
+                  campaignId:
+                    type: string
+                    format: uuid
+                  template:
+                    type: string
+                  channels:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                        - EMAIL
+                  audience:
+                    type: object
+                    additionalProperties: true
+                  title:
+                    type: string
+                    nullable: true
+                  status:
+                    type: string
+                    enum:
+                      - SCHEDULED
+                      - QUEUED
+                      - PROCESSING
+                      - COMPLETED
+                      - FAILED
+                  scheduledAt:
+                    type: string
+                    format: date-time
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            totalItems:
+              type: integer
+            totalPages:
+              type: integer
         error:
           nullable: true
         timestamp:
@@ -6050,6 +6001,7 @@ components:
             - DELAYED
             - BOARDING
             - DEPARTED
+            - COMPLETED
             - CANCELLED
         basePriceEconomy:
           type: string
@@ -6206,6 +6158,7 @@ components:
             - DELAYED
             - BOARDING
             - DEPARTED
+            - COMPLETED
             - CANCELLED
           example: DELAYED
         reason:
@@ -6235,6 +6188,7 @@ components:
             - DELAYED
             - BOARDING
             - DEPARTED
+            - COMPLETED
             - CANCELLED
         totalSeats:
           type: integer
@@ -6279,6 +6233,7 @@ components:
             - DELAYED
             - BOARDING
             - DEPARTED
+            - COMPLETED
             - CANCELLED
         departureTime:
           type: string
@@ -7174,60 +7129,6 @@ components:
         loyaltyTier:
           type: string
           example: GOLD
-    TicketUpgradeRequest:
-      type: object
-      required:
-        - targetCabinClass
-        - reason
-      properties:
-        targetCabinClass:
-          $ref: '#/components/schemas/CabinClass'
-        reason:
-          type: string
-          example: LOYALTY_BENEFIT
-        paymentReference:
-          type: string
-          nullable: true
-          example: provider-reference-or-null
-    TicketUpgradedData:
-      type: object
-      required:
-        - ticketId
-        - oldSeatNumber
-        - seatNumber
-        - cabinClass
-        - status
-      properties:
-        ticketId:
-          type: string
-          format: uuid
-        oldSeatNumber:
-          type: string
-          example: 12A
-        seatNumber:
-          type: string
-          example: 2A
-        cabinClass:
-          $ref: '#/components/schemas/CabinClass'
-        status:
-          $ref: '#/components/schemas/TicketStatus'
-    TicketUsedData:
-      type: object
-      required:
-        - ticketId
-        - status
-        - usedAt
-      properties:
-        ticketId:
-          type: string
-          format: uuid
-        status:
-          type: string
-          enum:
-            - USED
-        usedAt:
-          type: string
-          format: date-time
     EnvelopeSeatMap:
       type: object
       required:
@@ -7526,91 +7427,11 @@ components:
         requestId:
           type: string
           format: uuid
-    EnvelopeTicketVerified:
-      type: object
-      required:
-        - success
-        - message
-        - data
-        - error
-        - timestamp
-        - requestId
-      properties:
-        success:
-          type: boolean
-          enum:
-            - true
-        message:
-          type: string
-        data:
-          $ref: '#/components/schemas/TicketVerifiedData'
-        error:
-          nullable: true
-        timestamp:
-          type: string
-          format: date-time
-        requestId:
-          type: string
-          format: uuid
-    EnvelopeTicketUpgraded:
-      type: object
-      required:
-        - success
-        - message
-        - data
-        - error
-        - timestamp
-        - requestId
-      properties:
-        success:
-          type: boolean
-          enum:
-            - true
-        message:
-          type: string
-        data:
-          $ref: '#/components/schemas/TicketUpgradedData'
-        error:
-          nullable: true
-        timestamp:
-          type: string
-          format: date-time
-        requestId:
-          type: string
-          format: uuid
-    EnvelopeTicketUsed:
-      type: object
-      required:
-        - success
-        - message
-        - data
-        - error
-        - timestamp
-        - requestId
-      properties:
-        success:
-          type: boolean
-          enum:
-            - true
-        message:
-          type: string
-        data:
-          $ref: '#/components/schemas/TicketUsedData'
-        error:
-          nullable: true
-        timestamp:
-          type: string
-          format: date-time
-        requestId:
-          type: string
-          format: uuid
     PaymentMethod:
       type: string
       enum:
-        - VNPAY
         - MOMO
-        - BANK_TRANSFER
-        - MOCK
+        - STRIPE
     PaymentStatus:
       type: string
       enum:
@@ -7689,7 +7510,7 @@ components:
         providerTransactionId:
           type: string
           nullable: true
-          example: VNPAY-TX-100001
+          example: pi_3Q9x123456
         expiresAt:
           type: string
           format: date-time
@@ -7774,18 +7595,22 @@ components:
         duplicate:
           type: boolean
           example: false
-    VNPayIpnAck:
+    StripeWebhookAck:
       type: object
       required:
-        - RspCode
-        - Message
+        - received
       properties:
-        RspCode:
+        received:
+          type: boolean
+          example: true
+        duplicate:
+          type: boolean
+          example: false
+        paymentId:
           type: string
-          example: '00'
-        Message:
-          type: string
-          example: Confirm Success
+          format: uuid
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
     MoMoIpnAck:
       type: object
       required:
@@ -8152,6 +7977,11 @@ components:
         discountValue:
           type: string
           example: '10.00'
+        pointsCost:
+          type: integer
+          minimum: 0
+          default: 0
+          example: 0
         ownerUserId:
           type: string
           format: uuid
@@ -8281,9 +8111,11 @@ components:
           example: '10.00'
         discountAmount:
           type: string
+          nullable: true
           pattern: '^[0-9]+(\.[0-9]{1,2})?$'
         finalEstimatedAmount:
           type: string
+          nullable: true
           pattern: '^[0-9]+(\.[0-9]{1,2})?$'
         expiresAt:
           type: string
@@ -8862,6 +8694,26 @@ components:
         requestId:
           type: string
           format: uuid
+    AnalyticsPaginationMeta:
+      type: object
+      required:
+        - page
+        - pageSize
+        - total
+        - totalPages
+      properties:
+        page:
+          type: integer
+          example: 1
+        pageSize:
+          type: integer
+          example: 50
+        total:
+          type: integer
+          example: 120
+        totalPages:
+          type: integer
+          example: 3
     DashboardMetricsData:
       type: object
       required:
@@ -8948,6 +8800,8 @@ components:
         to:
           type: string
           format: date-time
+        pagination:
+          $ref: '#/components/schemas/AnalyticsPaginationMeta'
     LoadFactorReportData:
       type: object
       required:
@@ -9144,6 +8998,8 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/ReportSnapshotItem'
+            pagination:
+              $ref: '#/components/schemas/AnalyticsPaginationMeta'
         error:
           nullable: true
         timestamp:

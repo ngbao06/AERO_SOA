@@ -7,9 +7,10 @@ from pymongo.errors import PyMongoError
 from app.messaging.connection import rabbitmq
 from app.schemas.envelope import EventEnvelope
 from app.schemas.report import (
-    BookingCreatedPayload, FlightCompletedPayload, FlightDepartedPayload,
-    FlightStatusChangedPayload, PaymentCompletedPayload, TicketIssuedPayload,
-    RebuildSnapshotRequest,
+    BookingCancelledPayload, BookingCreatedPayload, BookingExpiredPayload,
+    FlightCompletedPayload, FlightDepartedPayload,
+    FlightStatusChangedPayload, FlightCreatedPayload, PaymentCompletedPayload, PaymentRefundedPayload,
+    TicketIssuedPayload, RebuildSnapshotRequest,
 )
 from app.services.report_service import ReportService, ProjectionPending
 from app.repositories.mongo.report_repository import ReportRepository
@@ -17,13 +18,20 @@ from app.repositories.mongo.report_repository import ReportRepository
 logger = logging.getLogger(__name__)
 
 EVENTS = {
-    "BookingCreated": ("booking.created", BookingCreatedPayload),
-    "PaymentCompleted": ("payment.completed", PaymentCompletedPayload),
-    "TicketIssued": ("ticket.issued", TicketIssuedPayload),
-    "FlightStatusChanged": ("flight.status.changed", FlightStatusChangedPayload),
-    "FlightDeparted": ("flight.departed", FlightDepartedPayload),
-    "FlightCompleted": ("flight.completed", FlightCompletedPayload),
+    "FlightCreated": (("flight.created",), FlightCreatedPayload),
+    "BookingCreated": (("booking.created",), BookingCreatedPayload),
+    "BookingCancelled": (("booking.cancelled",), BookingCancelledPayload),
+    "BookingExpired": (("booking.expired",), BookingExpiredPayload),
+    "PaymentCompleted": (("payment.completed",), PaymentCompletedPayload),
+    "PaymentRefunded": (("payment.refunded",), PaymentRefundedPayload),
+    "RefundCompleted": (("payment.refunded", "refund.completed"), PaymentRefundedPayload),
+    "TicketIssued": (("ticket.issued",), TicketIssuedPayload),
+    "FlightStatusChanged": (("flight.status.changed",), FlightStatusChangedPayload),
+    "FlightDeparted": (("flight.departed",), FlightDepartedPayload),
+    "FlightCompleted": (("flight.completed",), FlightCompletedPayload),
 }
+
+ALL_EVENT_ROUTES = {route for routes, _ in EVENTS.values() for route in routes}
 
 
 async def process_event(envelope: EventEnvelope):
@@ -36,15 +44,15 @@ async def process_event_message(message):
         if not isinstance(body, dict) or not isinstance(body.get("eventType"), str):
             raise ValueError("Expected an event envelope")
         if body["eventType"] not in EVENTS:
-            if message.routing_key in {route for route, _ in EVENTS.values()}:
+            if message.routing_key in ALL_EVENT_ROUTES:
                 raise ValueError("Reporting routing key has an unexpected eventType")
             # The configured '#' binding also delivers unrelated domain events.
             logger.info("Ignoring event outside reporting scope: %s", body["eventType"])
             await message.ack()
             return
         envelope = EventEnvelope.model_validate(body)
-        route, payload_schema = EVENTS[envelope.eventType]
-        if message.routing_key != route:
+        routes, payload_schema = EVENTS[envelope.eventType]
+        if message.routing_key not in routes:
             raise ValueError("Routing key does not match eventType")
         payload_schema.model_validate(envelope.payload)
         await process_event(envelope)

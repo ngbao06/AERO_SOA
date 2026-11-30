@@ -30,23 +30,15 @@ def require_admin(request: Request) -> AuthUser:
 def require_internal(request: Request) -> bool:
     """
     Authenticate inter-service internal calls (e.g. Saga Orchestrator or Booking Service).
-    Requires valid internal credentials:
-    1. Configured internal secret (X-Internal-Key), OR
-    2. Authenticated ADMIN / SYSTEM token WITH X-Internal-Service: true marker.
-    Never allows internal access solely based on X-Internal-Service: true, X-Service-Name, or User-Agent.
+    Requires a named service and the configured X-Internal-Secret.
     """
-    internal_header = (request.headers.get("x-internal-service") or "").strip().lower()
-    internal_key = (request.headers.get("x-internal-key") or request.headers.get("x-service-key") or "").strip()
-    user = getattr(request.state, "user", None)
+    internal_service = (request.headers.get("x-internal-service") or "").strip()
+    internal_secret = (request.headers.get("x-internal-secret") or "").strip()
 
     # 1. Valid shared internal secret
     configured_secret = settings.INTERNAL_SERVICE_SECRET
-    if (internal_key and configured_secret and
-            compare_digest(internal_key.encode(), configured_secret.get_secret_value().encode())):
-        return True
-
-    # 2. Authenticated Admin / System user accompanied by internal marker
-    if internal_header == "true" and user and (user.is_admin() or "SYSTEM" in user.roles):
+    if (internal_service and internal_secret and configured_secret and
+            compare_digest(internal_secret.encode(), configured_secret.get_secret_value().encode())):
         return True
 
     raise HTTPException(

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
@@ -106,7 +106,7 @@
     <div class="header">
       <p class="header-eyebrow">Phase 1 · Diagram 02 · Data Flow Diagram (Level 1)</p>
       <h1>DFD Mức 1 — Luồng Dữ liệu Tổng quan Hệ thống AERO_SOA</h1>
-      <p class="subtitle">Phân rã hệ thống thành 6 tiến trình nghiệp vụ chính (P1–P6), 4 tác nhân ngoài (Passenger, Gate Agent, Admin, External Providers) và 6 kho dữ liệu (D1–D6) theo đúng ranh giới Bounded Context.</p>
+      <p class="subtitle">Phân rã hệ thống thành 6 tiến trình nghiệp vụ chính (P1–P6), các tác nhân Passenger, Operations Admin, External Providers và 6 kho dữ liệu (D1–D6) theo đúng ranh giới Bounded Context.</p>
     </div>
 
     <div class="diagram-container">
@@ -159,7 +159,7 @@
         <!-- Passenger -> P5 (Redeem Points) -->
         <path d="M 244 152 H 264 Q 272 152 272 160 V 496 Q 272 504 280 504 H 368" fill="none" stroke="#07509e" stroke-width="1.1" marker-end="url(#arrow-link)"/>
 
-        <!-- Gate Agent -> P3 (Verify PNR / Upgrade) -->
+        <!-- Operations Admin -> P3 (Verify PNR / Upgrade) -->
         <line x1="244" y1="324" x2="368" y2="324" stroke="#07509e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
         <rect x="272" y="330" width="84" height="14" rx="2" fill="#f7f9fa"/>
         <text x="314" y="340" fill="#07509e" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">PNR / UPGRADE</text>
@@ -210,21 +210,21 @@
         <text x="134" y="128" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Search · Lock Seat · Pay</text>
         <text x="134" y="144" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Redeem Points · E-Ticket</text>
 
-        <!-- E2: Gate Agent -->
+        <!-- E2: Operations Admin -->
         <rect x="24" y="280" width="220" height="76" rx="6" fill="#f7f9fa"/>
         <rect x="24" y="280" width="220" height="76" rx="6" fill="rgba(82,96,109,0.10)" stroke="#334e68" stroke-width="1"/>
         <rect x="32" y="288" width="40" height="12" rx="2" fill="transparent" stroke="rgba(51,78,104,0.45)" stroke-width="0.8"/>
         <text x="52" y="297" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STAFF</text>
-        <text x="134" y="314" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Gate Agent</text>
+        <text x="134" y="314" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Operations Admin</text>
         <text x="134" y="330" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Scan PNR/QR · Gate Upgrade</text>
-        <text x="134" y="344" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">ROLE: GATE_AGENT</text>
+        <text x="134" y="344" fill="#334e68" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">ROLE: ADMIN</text>
 
         <!-- E3: External Payment & OAuth -->
         <rect x="24" y="384" width="220" height="76" rx="6" fill="#f7f9fa"/>
         <rect x="24" y="384" width="220" height="76" rx="6" fill="rgba(28,36,48,0.03)" stroke="rgba(28,36,48,0.35)" stroke-width="1"/>
         <rect x="32" y="392" width="32" height="12" rx="2" fill="transparent" stroke="rgba(28,36,48,0.35)" stroke-width="0.8"/>
         <text x="48" y="401" fill="#334e68" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
-        <text x="134" y="418" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">VNPAY / MoMo / Google</text>
+        <text x="134" y="418" fill="#1c2430" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">MoMo / Stripe / Google</text>
         <text x="134" y="434" fill="#52606d" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Payment IPN · OAuth2 Code</text>
         <text x="134" y="448" fill="#52606d" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle">SMTP Mail Delivery</text>
 
@@ -367,7 +367,7 @@
         </div>
         <ul>
           <li>Nhận yêu cầu chọn ghế và danh sách hành khách từ Passenger, kiểm tra chuyến bay từ P2, ghi khóa vào D3 và điều phối P4/P5.</li>
-          <li>Cung cấp luồng xác minh mã vé PNR/QR và nâng hạng ghế tại quầy cho nhân viên Gate Agent.</li>
+          <li>Cung cấp luồng xác minh mã vé PNR/QR và nâng hạng ghế tại quầy cho nhân viên được phân quyền ADMIN.</li>
         </ul>
       </div>
       <div class="card">

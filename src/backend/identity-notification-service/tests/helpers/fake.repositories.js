@@ -205,6 +205,16 @@ export class FakeNotificationCampaignRepository {
     return clone(record);
   }
   async findByCampaignId(id) { return clone(this.campaigns.get(id) || null); }
+  async findAll({ page = 1, limit = 20, status } = {}) {
+    const all = [...this.campaigns.values()].filter((c) => !status || c.status === status).reverse();
+    const safePage = Math.max(1, Number(page));
+    const safeLimit = Math.min(100, Math.max(1, Number(limit)));
+    const start = (safePage - 1) * safeLimit;
+    return {
+      rows: clone(all.slice(start, start + safeLimit)),
+      count: all.length
+    };
+  }
   async markQueued(id) {
     const current = this.campaigns.get(id);
     if (!current) return null;
@@ -219,6 +229,27 @@ export class FakeNotificationCampaignRepository {
       message: error?.message || 'RabbitMQ publish failed',
       occurredAt: new Date().toISOString()
     };
+    return clone(current);
+  }
+  async markProcessing(id, targetCount) {
+    const current = this.campaigns.get(id);
+    if (!current || current.status !== 'QUEUED') return null;
+    current.status = 'PROCESSING';
+    current.delivery = { target_count: targetCount, sent_count: 0, failed_count: 0 };
+    return clone(current);
+  }
+  async markCompleted(id, { targetCount, sentCount }) {
+    const current = this.campaigns.get(id);
+    if (!current) return null;
+    current.status = 'COMPLETED';
+    current.delivery = { target_count: targetCount, sent_count: sentCount, failed_count: 0 };
+    return clone(current);
+  }
+  async markFailed(id, error) {
+    const current = this.campaigns.get(id);
+    if (!current) return null;
+    current.status = 'FAILED';
+    current.delivery = { error: error?.message || 'Campaign failed' };
     return clone(current);
   }
 }

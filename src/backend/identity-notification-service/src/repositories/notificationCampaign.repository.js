@@ -34,9 +34,26 @@ export class NotificationCampaignRepository {
     return toDomain(document);
   }
 
-  async markQueued(campaignId) {
+  async findAll({ page = 1, limit = 20, status } = {}) {
+    const filter = {};
+    if (status) filter.status = status;
+    const safePage = Math.max(1, Number(page));
+    const safeLimit = Math.min(100, Math.max(1, Number(limit)));
+    const skip = (safePage - 1) * safeLimit;
+    const [docs, count] = await Promise.all([
+      this.model.find(filter).sort({ created_at: -1 }).skip(skip).limit(safeLimit).lean(),
+      this.model.countDocuments(filter)
+    ]);
+    return {
+      rows: docs.map(toDomain),
+      count
+    };
+  }
+
+  async markQueued(campaignId, { allowResend = false } = {}) {
+    const allowedStatuses = allowResend ? { $in: ['SCHEDULED', 'COMPLETED', 'FAILED'] } : 'SCHEDULED';
     const document = await this.model.findOneAndUpdate(
-      { campaign_id: campaignId, status: 'SCHEDULED' },
+      { campaign_id: campaignId, status: allowedStatuses },
       { $set: { status: 'QUEUED' }, $unset: { last_enqueue_error: 1 } },
       { returnDocument: 'after' }
     ).lean();

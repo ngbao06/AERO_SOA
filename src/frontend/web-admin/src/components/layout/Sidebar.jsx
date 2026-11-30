@@ -9,7 +9,11 @@ import {
   TicketPercent,
   Award,
   Users,
+  Megaphone,
   BarChart3,
+  Activity,
+  Gauge,
+  ExternalLink,
 } from 'lucide-react';
 import { navigate, useCurrentRoute } from '../../utils/navigation';
 import { useAuthStore } from '../../stores/useAuthStore';
@@ -48,6 +52,7 @@ export default function Sidebar() {
         { label: 'Mã giảm giá Voucher', path: '/vouchers', icon: TicketPercent },
         { label: 'Quy tắc thăng hạng', path: '/tier-rules', icon: Award },
         { label: 'Quản lý người dùng', path: '/users', icon: Users },
+        { label: 'Chiến dịch thông báo', path: '/campaigns', icon: Megaphone },
       ],
     },
     {
@@ -56,11 +61,30 @@ export default function Sidebar() {
         { label: 'Báo cáo doanh thu & tải', path: '/reports', icon: BarChart3 },
       ],
     },
+    {
+      title: 'GIÁM SÁT HỆ THỐNG',
+      items: [
+        { label: 'Grafana Dashboard', path: '/grafana/', icon: Activity, external: true },
+        { label: 'Prometheus Metrics', path: '/prometheus/', icon: Gauge, external: true },
+      ],
+    },
   ];
 
-  const handleNav = (e, path) => {
+  const getExternalMonitoringUrl = (targetPath) => {
+    const gatewayOrigin =
+      import.meta.env.VITE_GATEWAY_URL ||
+      (typeof window !== 'undefined'
+        ? `${window.location.protocol}//${window.location.hostname}`
+        : 'http://localhost');
+    return `${gatewayOrigin.replace(/\/+$/, '')}${targetPath}`;
+  };
+
+  const handleNav = (e, item) => {
+    if (item.external) {
+      return;
+    }
     e.preventDefault();
-    navigate(path);
+    navigate(item.path);
   };
 
   return (
@@ -80,16 +104,22 @@ export default function Sidebar() {
             <ul className="nav-list">
               {group.items.map((item, iIdx) => {
                 const Icon = item.icon;
-                const isActive = pathname === item.path || (item.path !== '/dashboard' && pathname.startsWith(item.path));
+                const isActive =
+                  !item.external &&
+                  (pathname === item.path || (item.path !== '/dashboard' && pathname.startsWith(item.path)));
+                const href = item.external ? getExternalMonitoringUrl(item.path) : item.path;
                 return (
                   <li key={iIdx}>
                     <a
-                      href={item.path}
+                      href={href}
+                      target={item.external ? '_blank' : undefined}
+                      rel={item.external ? 'noopener noreferrer' : undefined}
                       className={`nav-item-link ${isActive ? 'active' : ''}`}
-                      onClick={(e) => handleNav(e, item.path)}
+                      onClick={(e) => handleNav(e, item)}
                     >
                       <Icon size={18} />
-                      <span>{item.label}</span>
+                      <span className="nav-item-label">{item.label}</span>
+                      {item.external && <ExternalLink size={14} className="nav-item-external-icon" />}
                     </a>
                   </li>
                 );

@@ -1,0 +1,14 @@
+%=====================================================================
+% TÓM TẮT ĐỀ TÀI (Tiếng Việt)
+%=====================================================================
+\chapter*{TÓM TẮT ĐỀ TÀI}
+\phantomsection
+\addcontentsline{toc}{chapter}{TÓM TẮT ĐỀ TÀI}
+
+Hệ thống đặt vé máy bay trực tuyến có ba yêu cầu kỹ thuật đặc thù: chênh lệch lớn giữa lượng truy vấn tìm kiếm và giao dịch thanh toán, tranh chấp đồng thời trên tài nguyên ghế ngồi dẫn đến nguy cơ bán quá chỗ (\textit{overbooking}), và nhu cầu giữ tính nhất quán dữ liệu xuyên suốt nhiều phân hệ mà không phụ thuộc khóa hai pha (2PC).
+
+Đề tài \textbf{AERO\_SOA} thiết kế và cài đặt hệ thống đặt vé máy bay kết hợp chăm sóc khách hàng thân thiết theo kiến trúc \textbf{Microservices đa ngôn ngữ (Polyglot Microservices)} và \textbf{Thiết kế hướng miền (DDD)}. Hệ thống tách thành 6 bounded context, mỗi dịch vụ sở hữu cơ sở dữ liệu riêng theo mô hình \textbf{Database-per-Service}: \textit{Flight Catalog Service} (Go/Gin + gRPC), \textit{Booking \& Seat Service} (Java 21/Spring Boot 3), \textit{Payment Service} (PHP 8.2/Laravel 12), \textit{Loyalty \& Voucher Service} (Python/FastAPI), \textit{Identity \& Notification Service} (Node.js/Express + Socket.IO) và \textit{Analytics \& Reporting Service} (Python/FastAPI). Hai giao diện React 18/Vite (\textit{Web Client} và \textit{Web Admin}) giao tiếp với backend thông qua \textit{Nginx API Gateway}, áp dụng JWT RS256 qua \code{HttpOnly} cookies, xác thực CSRF và giới hạn tần suất truy cập.
+
+Về mặt xử lý giao dịch phân tán, \textit{Booking \& Seat Service} điều phối chuỗi đặt vé (giữ ghế --- áp dụng voucher --- khởi tạo thanh toán MoMo v2 Sandbox / Stripe Checkout --- xuất vé PNR/QR) và các bước bồi hoàn ngược theo mẫu \textbf{Saga Orchestration}. Các sự kiện qua RabbitMQ đi kèm \textit{Transactional Outbox/Inbox}, cơ chế thử lại theo hàm mũ và \textit{Dead Letter Queue} (DLQ). Quy trình giữ ghế sử dụng khóa hai lớp gồm \textit{Redis Distributed Lock} (Lua script TTL 300 giây) và \textit{Optimistic Locking} (\code{version}, \code{locked\_until}) tại PostgreSQL. Dữ liệu được lưu trữ theo mô hình \textbf{Polyglot Persistence} (PostgreSQL cho dữ liệu giao dịch ACID, MongoDB cho trạng thái Saga, nhật ký kiểm toán và read model CQRS, Redis cho khóa phân tán, cache tìm kiếm và khóa idempotency), đồng thời tích hợp giám sát qua Prometheus, Grafana và Alertmanager trên Docker Compose cho cả 7 phân hệ nghiệp vụ.
+
+\clearpage

@@ -3,10 +3,12 @@
 namespace Tests\Unit;
 
 use Tests\TestCase;
+use App\Exceptions\BusinessRuleViolationException;
 use App\Models\Payment;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Services\Payment\Gateways\MoMoGateway;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 class MoMoGatewayTest extends TestCase
@@ -85,5 +87,80 @@ class MoMoGatewayTest extends TestCase
         $payload['signature'] = hash_hmac('sha256', $rawHash, $secret);
 
         $this->assertFalse($gateway->verifyWebhookSignature($payload));
+    }
+
+    public function test_momo_fails_fast_when_ipn_url_is_missing_or_localhost(): void
+    {
+        $payment = new Payment([
+            'booking_id' => (string) Str::uuid(),
+            'amount' => 1200000.00,
+            'method' => PaymentMethod::MOMO,
+            'status' => PaymentStatus::PROCESSING,
+            'expires_at' => now()->addMinutes(5),
+        ]);
+        $payment->id = (string) Str::uuid();
+
+        // Register Http::fake so MoMoGateway exits offline simulation mode and runs live validation
+        Http::fake([
+            'https://test-payment.momo.vn/*' => Http::response([
+                'resultCode' => 0,
+                'payUrl' => 'https://test-payment.momo.vn/v2/gateway/pay?t=ok',
+            ], 200),
+        ]);
+
+        // 1. Empty IPN URL -> fail fast
+        config(['payment.momo.ipn_url' => '', 'payment.momo.allow_local_ipn' => false]);
+        try {
+            (new MoMoGateway())->generatePaymentUrl($payment);
+            $this->fail('Expected BusinessRuleViolationException for empty MOMO_IPN_URL');
+        } catch (BusinessRuleViolationException $e) {
+            $this->assertStringContainsString('MOMO_IPN_URL', $e->getMessage());
+        }
+
+        // 2. Localhost IPN URL -> fail fast
+        config(['payment.momo.ipn_url' => 'http://localhost/api/v1/payments/momo-ipn', 'payment.momo.allow_local_ipn' => false]);
+        try {
+            (new MoMoGateway())->generatePaymentUrl($payment);
+            $this->fail('Expected BusinessRuleViolationException for localhost MOMO_IPN_URL');
+        } catch (BusinessRuleViolationException $e) {
+            $this->assertStringContainsString('public HTTPS URL', $e->getMessage());
+        }
+
+        // 3. Valid public HTTPS IPN URL -> succeeds
+        config(['payment.momo.ipn_url' => 'https://aero-demo.ngrok-free.dev/api/v1/payments/momo-ipn', 'payment.momo.allow_local_ipn' => false]);
+        $payUrl = (new MoMoGateway())->generatePaymentUrl($payment);
+        $this->assertSame('https://test-payment.momo.vn/v2/gateway/pay?t=ok', $payUrl);
+    }
+
+    public function test_gateways_enforce_tls_verification_and_momo_fails_closed_on_tls_error(): void
+    {
+        $momoSource = (string) file_get_contents(app_path('Services/Payment/Gateways/MoMoGateway.php'));
+        $stripeSource = (string) file_get_contents(app_path('Services/Payment/Gateways/StripeGateway.php'));
+        $this->assertStringNotContainsString('withoutVerifying', $momoSource);
+        $this->assertStringNotContainsString('withoutVerifying', $stripeSource);
+
+        $payment = new Payment([
+            'booking_id' => (string) Str::uuid(),
+            'amount' => 1200000.00,
+            'method' => PaymentMethod::MOMO,
+            'status' => PaymentStatus::PROCESSING,
+            'expires_at' => now()->addMinutes(5),
+        ]);
+        $payment->id = (string) Str::uuid();
+
+        config([
+            'payment.momo.ipn_url' => 'https://aero-demo.ngrok-free.dev/api/v1/payments/momo-ipn',
+            'payment.momo.allow_local_ipn' => false,
+        ]);
+
+        Http::fake([
+            'https://test-payment.momo.vn/*' => function () {
+                throw new \Illuminate\Http\Client\ConnectionException('cURL error 60: SSL certificate problem: self-signed certificate');
+            },
+        ]);
+
+        $this->expectException(BusinessRuleViolationException::class);
+        $this->expectExceptionMessage('SSL certificate problem');
+        (new MoMoGateway())->generatePaymentUrl($payment);
     }
 }

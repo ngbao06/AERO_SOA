@@ -57,6 +57,7 @@ CREATE TABLE tickets (
     cabin_class cabin_class NOT NULL,
     passenger_full_name VARCHAR(255) NOT NULL,
     passenger_identity_document VARCHAR(2048),
+    upgrade_payment_reference VARCHAR(120),
     issued_at TIMESTAMPTZ,
     used_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -67,10 +68,12 @@ CREATE UNIQUE INDEX uq_tickets_seat_active ON tickets (seat_id)
 WHERE deleted_at IS NULL AND status <> 'VOIDED';
 CREATE UNIQUE INDEX uq_tickets_pnr_active ON tickets (pnr_code)
 WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_tickets_upgrade_payment_ref ON tickets (upgrade_payment_reference)
+WHERE upgrade_payment_reference IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX idx_tickets_booking_status ON tickets (booking_id, status)
 WHERE deleted_at IS NULL;
 
--- Saga persistence: schema snapshot includes Flyway V2.
+-- Saga persistence: schema snapshot includes Flyway V3.
 CREATE TABLE booking_outbox_messages (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     message_id UUID NOT NULL UNIQUE,
@@ -80,15 +83,20 @@ CREATE TABLE booking_outbox_messages (
     routing_key VARCHAR(120) NOT NULL,
     payload TEXT NOT NULL,
     status VARCHAR(16) NOT NULL DEFAULT 'PENDING'
-        CHECK (status IN ('PENDING', 'PUBLISHED', 'DEAD')),
+        CHECK (status IN ('PENDING', 'PROCESSING', 'PUBLISHED', 'DEAD')),
     attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
     next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    claim_token UUID,
+    claimed_by VARCHAR(100),
+    lease_expires_at TIMESTAMPTZ,
     last_error TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     published_at TIMESTAMPTZ
 );
 CREATE INDEX idx_booking_outbox_pending
     ON booking_outbox_messages (status, next_attempt_at, created_at);
+CREATE INDEX idx_booking_outbox_lease
+    ON booking_outbox_messages (status, lease_expires_at);
 CREATE INDEX idx_booking_outbox_saga
     ON booking_outbox_messages (saga_id, created_at);
 

@@ -14,6 +14,8 @@ use App\Services\RabbitMQ\RabbitMQServiceInterface;
 use App\Services\Security\SensitiveDataMasker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Monolog\Level;
@@ -24,18 +26,19 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_dockerfile_and_opcache_and_supervisor_configs_meet_sprint7_deliverables(): void
+    public function test_dockerfile_opcache_and_worker_restart_configs_meet_sprint7_deliverables(): void
     {
         $basePath = base_path();
         $dockerfile = (string) file_get_contents($basePath . '/Dockerfile');
         $opcacheIni = (string) file_get_contents($basePath . '/docker/opcache.ini');
-        $supervisordConf = (string) file_get_contents($basePath . '/docker/supervisord.conf');
         $entrypointSh = (string) file_get_contents($basePath . '/docker/entrypoint.sh');
 
         // 1. Dockerfile installs opcache & pcntl and caches Laravel config/routes
         $this->assertStringContainsString('opcache', $dockerfile);
         $this->assertStringContainsString('pcntl', $dockerfile);
-        $this->assertStringContainsString('supervisor', $dockerfile);
+        $this->assertStringContainsString('FROM payment-fpm AS payment-worker', $dockerfile);
+        $this->assertStringContainsString('USER www-data', $dockerfile);
+        $this->assertStringContainsString('payments:consume-commands', $dockerfile);
         $this->assertStringContainsString('php artisan config:cache', $dockerfile);
         $this->assertStringContainsString('php artisan route:cache', $dockerfile);
 
@@ -45,10 +48,8 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
         $this->assertStringContainsString('expose_php=Off', $opcacheIni);
         $this->assertStringContainsString('display_errors=Off', $opcacheIni);
 
-        // 3. Supervisor and entrypoint configure automatic worker restart on failure
-        $this->assertStringContainsString('[program:payment-commands-worker]', $supervisordConf);
-        $this->assertStringContainsString('payments:consume-commands', $supervisordConf);
-        $this->assertStringContainsString('autorestart=true', $supervisordConf);
+        // 3. Entrypoint configures automatic worker restart on failure
+        $this->assertStringContainsString('payments:consume-commands', $entrypointSh);
         $this->assertStringContainsString('php artisan config:cache', $entrypointSh);
         $this->assertStringContainsString('php artisan route:cache', $entrypointSh);
         $this->assertStringContainsString('Restarting in 2 seconds', $entrypointSh);
@@ -160,38 +161,95 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
         $this->assertEquals('098****321', $sanitized->context['phone']);
     }
 
+    public function test_log_channels_register_sanitizer_through_laravel_tap_only(): void
+    {
+        foreach (['single', 'daily', 'slack', 'papertrail', 'stderr', 'syslog', 'errorlog'] as $channel) {
+            $this->assertContains(
+                SanitizeLogProcessor::class,
+                config("logging.channels.{$channel}.tap", []),
+                "{$channel} must attach the sanitizer through Laravel's tap API"
+            );
+
+            $this->assertNotContains(
+                SanitizeLogProcessor::class,
+                config("logging.channels.{$channel}.processors", []),
+                "{$channel} must not ask Laravel to instantiate the tap as a Monolog ProcessorInterface"
+            );
+        }
+    }
+
+    public function test_rotated_logs_are_compressed_before_source_is_removed(): void
+    {
+        $directory = storage_path('framework/testing-log-archive-' . Str::uuid());
+        $source = $directory . '/laravel-2020-01-01.log';
+        File::ensureDirectoryExists($directory);
+        File::put($source, "payment archive evidence\n");
+        touch($source, now()->subDays(2)->getTimestamp());
+
+        try {
+            $this->assertSame(0, Artisan::call('payments:archive-logs', [
+                '--path' => $directory,
+                '--retention-days' => 90,
+            ]));
+            $this->assertFileDoesNotExist($source);
+            $this->assertFileExists($source . '.gz');
+            $this->assertSame("payment archive evidence\n", gzdecode((string) File::get($source . '.gz')));
+        } finally {
+            File::deleteDirectory($directory);
+        }
+    }
+
     public function test_webhook_transaction_audit_log_redacts_sensitive_gateway_and_customer_fields_in_database(): void
     {
+        $secret = 'whsec_test_audit_mask_' . Str::random(12);
+        config([
+            'payment.stripe.webhook_secret' => $secret,
+            'payment.stripe.currency' => 'vnd',
+        ]);
+
         $bookingId = (string) Str::uuid();
         $payment = Payment::create([
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_audit_mask_' . Str::random(16),
             'amount' => '1500000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(10),
         ]);
 
-        $secret = (string) config('payment.bank_transfer.webhook_secret', 'bank_transfer_secret_key_2026');
-        $txnRef = 'BT_TX_MASK_' . Str::random(8);
-        $signature = hash_hmac('sha256', "{$txnRef}|1500000.00", $secret);
-
-        $payload = [
-            'paymentId' => (string) $payment->id,
-            'status' => 'SUCCESS',
-            'amount' => '1500000.00',
-            'transactionReference' => $txnRef,
-            'signature' => $signature,
+        $txnRef = 'pi_mask_' . Str::random(8);
+        $event = [
+            'id' => 'evt_mask_' . Str::random(8),
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_test_mask',
+                    'payment_intent' => $txnRef,
+                    'payment_status' => 'paid',
+                    'currency' => 'vnd',
+                    'amount_total' => 1500000,
+                    'metadata' => ['payment_id' => (string) $payment->id],
+                ],
+            ],
+            'signature' => 'secret_hmac_sig',
             'cardNumber' => '9704198526191432198',
             'accountNumber' => '19034567890011',
             'email' => 'khachhang@vietjet.com',
             'phone' => '0912345678',
             'identityDocument' => '001095009988',
         ];
+        $rawBody = json_encode($event, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $ts = time();
+        $sig = hash_hmac('sha256', "{$ts}.{$rawBody}", $secret);
+
+        $payload = array_merge($event, [
+            '_rawBody' => $rawBody,
+            '_stripeSignature' => "t={$ts},v1={$sig}",
+        ]);
 
         /** @var PaymentService $paymentService */
         $paymentService = app(PaymentService::class);
-        $result = $paymentService->processWebhook('bank_transfer', $payload);
+        $result = $paymentService->processWebhook('stripe', $payload);
 
         $this->assertTrue($result['isSuccess']);
 
@@ -202,7 +260,7 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
 
         $this->assertNotNull($tx);
         $this->assertEquals('[REDACTED]', $tx->raw_response['signature']);
-        $this->assertNotEquals($signature, $tx->raw_response['signature']);
+        $this->assertNotEquals($sig, $tx->raw_response['signature']);
         $this->assertEquals('9704***********2198', $tx->raw_response['cardNumber']);
         $this->assertEquals('1903******0011', $tx->raw_response['accountNumber']);
         $this->assertEquals('kh***g@vietjet.com', $tx->raw_response['email']);
@@ -230,7 +288,7 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
             'payload' => [
                 'bookingId' => $bookingId,
                 'amountSnapshot' => '1450000.00',
-                'method' => 'VNPAY',
+                'method' => 'STRIPE',
                 'idempotencyKey' => 'idem_worker_recover_' . Str::random(16),
                 'expiresAt' => now()->addMinutes(15)->toIso8601ZuluString(),
             ],
@@ -266,31 +324,54 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
 
     public function test_edge_case_duplicate_webhook_storm_and_aero_clients_jwt_audience(): void
     {
+        $secret = 'whsec_test_storm_' . Str::random(12);
+        config([
+            'payment.stripe.webhook_secret' => $secret,
+            'payment.stripe.currency' => 'vnd',
+        ]);
+
         $bookingId = (string) Str::uuid();
         $payment = Payment::create([
             'booking_id' => $bookingId,
             'idempotency_key' => 'idem_storm_' . Str::random(16),
             'amount' => '1800000.00',
-            'method' => PaymentMethod::BANK_TRANSFER,
+            'method' => PaymentMethod::STRIPE,
             'status' => PaymentStatus::PROCESSING,
             'expires_at' => now()->addMinutes(10),
         ]);
 
-        $secret = (string) config('payment.bank_transfer.webhook_secret', 'bank_transfer_secret_key_2026');
-        $txnRef = 'BT_TX_STORM_' . Str::random(8);
-        $signature = hash_hmac('sha256', "{$txnRef}|1800000.00", $secret);
-
-        $payload = [
-            'paymentId' => (string) $payment->id,
-            'status' => 'SUCCESS',
-            'amount' => '1800000.00',
-            'transactionReference' => $txnRef,
-            'signature' => $signature,
-        ];
+        $txnRef = 'pi_storm_' . Str::random(8);
+        $rawBody = json_encode([
+            'id' => 'evt_storm_' . Str::random(8),
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'id' => 'cs_test_storm',
+                    'payment_intent' => $txnRef,
+                    'payment_status' => 'paid',
+                    'currency' => 'vnd',
+                    'amount_total' => 1800000,
+                    'metadata' => ['payment_id' => (string) $payment->id],
+                ],
+            ],
+        ], JSON_UNESCAPED_SLASHES);
+        $ts = time();
+        $sig = hash_hmac('sha256', "{$ts}.{$rawBody}", $secret);
 
         // Fire 5 consecutive identical webhooks (simulating gateway retry storm)
         for ($i = 0; $i < 5; $i++) {
-            $res = $this->postJson('/api/v1/payments/providers/bank_transfer/callback', $payload);
+            $res = $this->call(
+                'POST',
+                '/api/v1/payments/stripe-webhook',
+                [],
+                [],
+                [],
+                [
+                    'CONTENT_TYPE' => 'application/json',
+                    'HTTP_STRIPE_SIGNATURE' => "t={$ts},v1={$sig}",
+                ],
+                $rawBody
+            );
             $res->assertStatus(200);
         }
 
@@ -317,6 +398,14 @@ class Sprint7SecurityAndOptimizationTest extends TestCase
         ])), '+/', '-_'), '=');
         $sig = rtrim(strtr(base64_encode(hash_hmac('sha256', "{$header}.{$claims}", $jwtSecret, true)), '+/', '-_'), '=');
         $token = "{$header}.{$claims}.{$sig}";
+
+        Http::fake(['*/api/v1/auth/verify' => Http::response([
+            'success' => true,
+            'data' => [
+                'userId' => '11111111-1111-1111-1111-111111111111',
+                'roles' => ['ADMIN'],
+            ],
+        ], 200)]);
 
         $statusResponse = $this->withHeaders([
             'Authorization' => "Bearer {$token}",

@@ -7,10 +7,6 @@ from app.core.database import get_database
 from app.core.config import settings
 
 
-class ReportDimensionUnavailable(RuntimeError):
-    """The existing read model cannot answer this dimension and date range."""
-
-
 def utc_datetime(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
@@ -94,12 +90,33 @@ class ReportRepository:
         }
 
     async def get_revenue_by_date(self, from_date: datetime, to_date: datetime, group_by: str = "day", page=1, page_size=50) -> tuple:
-        if group_by == "airline":
-            raise ReportDimensionUnavailable("The current reporting schema has no airline revenue dimension.")
-        if group_by == "route":
-            raise ReportDimensionUnavailable("Route totals have no business date; a date-filtered route report is unavailable.")
-        if group_by != "day":
+        if group_by not in ("day", "route", "airline"):
             raise ValueError("Unsupported revenue grouping")
+        if group_by != "day":
+            field = "route_key" if group_by == "route" else "airline_code"
+            pipeline = [
+                {"$match": {"event_type": {"$in": ["PaymentCompleted", "PaymentRefunded"]},
+                            "date": {"$gte": utc_datetime(from_date).date().isoformat(),
+                                     "$lte": utc_datetime(to_date).date().isoformat()},
+                            "route_state": "done", field: {"$type": "string"}}},
+                {"$group": {"_id": "$" + field,
+                            "revenue": {"$sum": {"$cond": [
+                                {"$eq": ["$event_type", "PaymentCompleted"]},
+                                {"$toDecimal": "$payload.amount"},
+                                {"$multiply": [{"$toDecimal": "$payload.amount"}, -1]},
+                            ]}},
+                            "bookingCount": {"$sum": {"$cond": [
+                                {"$eq": ["$event_type", "PaymentCompleted"]}, 1, -1,
+                            ]}}}},
+                {"$sort": {"_id": 1}},
+                {"$facet": {"items": [{"$skip": (page - 1) * page_size}, {"$limit": page_size}],
+                            "metadata": [{"$count": "total"}]}},
+            ]
+            result = (await self.db["processed_events"].aggregate(
+                pipeline, maxTimeMS=settings.QUERY_TIMEOUT_MS).to_list(length=1))[0]
+            total = result["metadata"][0]["total"] if result["metadata"] else 0
+            return ([{"key": row["_id"], "revenue": money_string(row["revenue"]),
+                      "bookingCount": row["bookingCount"]} for row in result["items"]], total)
         pipeline = [
             {"$match": {"date": {"$gte": utc_datetime(from_date).date().isoformat(),
                                   "$lte": utc_datetime(to_date).date().isoformat()}}},
@@ -163,18 +180,29 @@ class ReportRepository:
         if envelope.eventId is None:
             raise ValueError("Domain events require eventId")
         payload = envelope.payload
-        logical_fields = {"BookingCreated": "bookingId", "PaymentCompleted": "paymentId", "TicketIssued": "bookingId"}
+        event_type = "PaymentRefunded" if envelope.eventType == "RefundCompleted" else envelope.eventType
+        logical_fields = {
+            "BookingCreated": "bookingId",
+            "FlightCreated": "flightId",
+            "BookingCancelled": "bookingId",
+            "BookingExpired": "bookingId",
+            "PaymentCompleted": "paymentId",
+            "PaymentRefunded": "paymentId",
+            "TicketIssued": "bookingId",
+        }
         identity = str(envelope.eventId)
-        logical_id = payload.get(logical_fields.get(envelope.eventType, ""), identity)
+        logical_id = payload.get(logical_fields.get(event_type, ""), identity)
         doc = {
-            "_id": identity, "event_id": identity, "event_type": envelope.eventType,
-            "business_key": f"{envelope.eventType}:{logical_id}", "payload": payload,
+            "_id": identity, "event_id": identity, "event_type": event_type,
+            "business_key": f"{event_type}:{logical_id}", "payload": payload,
             "envelope": envelope.model_dump(mode="json", exclude_none=True),
             "occurred_at": utc_datetime(envelope.occurredAt),
             "date": utc_datetime(envelope.occurredAt).date().isoformat(),
             "booking_id": payload.get("bookingId"), "flight_id": payload.get("flightId"),
             "state": "pending", "received_at": datetime.now(timezone.utc),
         }
+        if event_type in ("PaymentCompleted", "PaymentRefunded"):
+            doc["route_state"] = "pending"
         try:
             await self.db["processed_events"].insert_one(doc)
             return doc
@@ -215,14 +243,30 @@ class ReportRepository:
 
     async def wake_booking_events(self, booking_id):
         await self.db["processed_events"].update_many({
-            "event_type": "TicketIssued", "booking_id": booking_id, "state": "pending",
+            "event_type": {"$in": ["TicketIssued", "BookingCancelled", "BookingExpired", "PaymentRefunded"]},
+            "booking_id": booking_id,
+            "state": "pending",
         }, {"$unset": {"next_attempt_at": ""}})
         await self.db["processed_events"].update_many({
-            "event_type": "PaymentCompleted", "booking_id": booking_id, "route_state": {"$ne": "done"},
+            "event_type": {"$in": ["PaymentCompleted", "PaymentRefunded"]}, "booking_id": booking_id, "route_state": {"$ne": "done"},
         }, {"$unset": {"next_route_attempt_at": ""}})
 
     async def flight_metadata(self, flight_id):
         return await self.flight_occupancy_col.find_one({"flight_id": flight_id})
+
+    async def flight_dimensions(self, flight_id):
+        return await self.db["flight_dimensions"].find_one({"flight_id": flight_id})
+
+    async def save_flight_dimensions(self, flight_id, route_key, airline_code):
+        await self.db["flight_dimensions"].update_one({"flight_id": flight_id}, {"$set": {
+            "route_key": route_key, "airline_code": airline_code,
+            "updated_at": datetime.now(timezone.utc),
+        }}, upsert=True)
+
+    async def attach_payment_dimensions(self, identity, route_key, airline_code):
+        await self.db["processed_events"].update_one({"_id": identity}, {"$set": {
+            "route_key": route_key, "airline_code": airline_code,
+        }})
 
     async def projection_audit_data(self):
         events = [event async for event in self.db["processed_events"].find({"event_type": {"$exists": True}})]
@@ -233,9 +277,14 @@ class ReportRepository:
 
     async def pending_route_events(self):
         return await self.db["processed_events"].find({
-            "event_type": "PaymentCompleted", "route_state": {"$ne": "done"},
-            "$or": [{"next_route_attempt_at": {"$exists": False}},
-                    {"next_route_attempt_at": {"$lte": datetime.now(timezone.utc)}}],
+            "event_type": {"$in": ["PaymentCompleted", "PaymentRefunded"]},
+            "$and": [
+                {"$or": [{"route_state": {"$ne": "done"}},
+                         {"route_key": {"$exists": False}},
+                         {"airline_code": {"$exists": False}}]},
+                {"$or": [{"next_route_attempt_at": {"$exists": False}},
+                         {"next_route_attempt_at": {"$lte": datetime.now(timezone.utc)}}]},
+            ],
         }).sort("received_at", 1).limit(100).to_list(length=100)
 
     async def defer_route_event(self, identity):
@@ -273,9 +322,18 @@ class ReportRepository:
             "baseline_bookings": {"$ifNull": ["$successful_bookings", 0]}, "projection_version": 0,
         })
         rows = await self.db["processed_events"].aggregate([
-            {"$match": {"event_type": "PaymentCompleted", "date": date}},
-            {"$group": {"_id": None, "amount": {"$sum": {"$toDecimal": "$payload.amount"}},
-                        "bookings": {"$sum": 1}}},
+            {"$match": {"event_type": {"$in": ["PaymentCompleted", "PaymentRefunded"]}, "date": date}},
+            {"$group": {
+                "_id": None,
+                "amount": {"$sum": {"$cond": [
+                    {"$eq": ["$event_type", "PaymentCompleted"]},
+                    {"$toDecimal": "$payload.amount"},
+                    {"$multiply": [{"$toDecimal": "$payload.amount"}, -1]},
+                ]}},
+                "bookings": {"$sum": {"$cond": [
+                    {"$eq": ["$event_type", "PaymentCompleted"]}, 1, -1
+                ]}},
+            }},
         ], maxTimeMS=settings.QUERY_TIMEOUT_MS).to_list(length=1)
         amount = money_string(rows[0]["amount"]) if rows else "0.00"
         total = Decimal(money_string(baseline["baseline_revenue"])) + Decimal(amount)
@@ -295,6 +353,13 @@ class ReportRepository:
         rows = await self.db["processed_events"].aggregate([
             {"$match": {"event_type": "BookingCreated", "flight_id": flight_id}},
             {"$lookup": {"from": "processed_events", "let": {"booking": "$booking_id"}, "pipeline": [
+                {"$match": {
+                    "event_type": {"$in": ["PaymentRefunded", "BookingCancelled", "BookingExpired"]},
+                    "$expr": {"$eq": ["$booking_id", "$$booking"]},
+                }},
+            ], "as": "reversals"}},
+            {"$match": {"reversals": {"$size": 0}}},
+            {"$lookup": {"from": "processed_events", "let": {"booking": "$booking_id"}, "pipeline": [
                 {"$match": {"event_type": "TicketIssued", "$expr": {"$eq": ["$booking_id", "$$booking"]}}},
             ], "as": "issued"}},
             {"$unwind": "$issued"}, {"$unwind": "$issued.payload.tickets"},
@@ -306,8 +371,9 @@ class ReportRepository:
         status = baseline["status"]
         if latest:
             status = "COMPLETED" if latest["event_type"] == "FlightCompleted" else latest["payload"]["newStatus"]
+        sold_seats = max(0, baseline["baseline_sold_seats"] + (rows[0]["sold"] if rows else 0))
         await col.update_one({"flight_id": flight_id, "projection_version": {"$lt": version}}, {"$set": {
-            "sold_seats": baseline["baseline_sold_seats"] + (rows[0]["sold"] if rows else 0),
+            "sold_seats": sold_seats,
             "status": status, "projection_version": version, "updated_at": datetime.now(timezone.utc),
         }})
 
@@ -327,11 +393,23 @@ class ReportRepository:
             ], "as": "booking"}},
             {"$unwind": "$booking"},
             {"$lookup": {"from": "processed_events", "let": {"booking": "$booking.booking_id"}, "pipeline": [
-                {"$match": {"event_type": "PaymentCompleted", "$expr": {"$eq": ["$booking_id", "$$booking"]}}},
+                {"$match": {
+                    "event_type": {"$in": ["PaymentCompleted", "PaymentRefunded"]},
+                    "$expr": {"$eq": ["$booking_id", "$$booking"]},
+                }},
             ], "as": "payment"}},
             {"$unwind": "$payment"},
-            {"$group": {"_id": None, "amount": {"$sum": {"$toDecimal": "$payment.payload.amount"}},
-                        "bookings": {"$sum": 1}}},
+            {"$group": {
+                "_id": None,
+                "amount": {"$sum": {"$cond": [
+                    {"$eq": ["$payment.event_type", "PaymentCompleted"]},
+                    {"$toDecimal": "$payment.payload.amount"},
+                    {"$multiply": [{"$toDecimal": "$payment.payload.amount"}, -1]},
+                ]}},
+                "bookings": {"$sum": {"$cond": [
+                    {"$eq": ["$payment.event_type", "PaymentCompleted"]}, 1, -1
+                ]}},
+            }},
         ], maxTimeMS=settings.QUERY_TIMEOUT_MS).to_list(length=1)
         amount = Decimal(money_string(rows[0]["amount"])) if rows else Decimal(0)
         total = Decimal(money_string(baseline["baseline_revenue"])) + amount

@@ -35,7 +35,7 @@ export default function AuthModal() {
         fullName,
         email,
         password,
-        phone: phone || '+84901234567',
+        ...(phone.trim() ? { phone: phone.trim() } : {}),
       });
     }
   };

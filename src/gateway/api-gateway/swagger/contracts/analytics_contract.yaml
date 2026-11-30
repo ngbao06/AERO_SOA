@@ -103,11 +103,26 @@ paths:
         - name: groupBy
           in: query
           required: false
-          description: Aggregation dimension
+          description: Aggregation dimension. Route and airline use FlightCreated metadata (or Flight API reconciliation for older events); all dimensions use UTC payment/refund business dates.
           schema:
             type: string
             enum: [airline, route, day]
             default: day
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
       responses:
         '200':
           description: Revenue report retrieved successfully
@@ -292,6 +307,27 @@ components:
       bearerFormat: JWT
 
   schemas:
+    PaginationMeta:
+      type: object
+      required:
+        - page
+        - pageSize
+        - total
+        - totalPages
+      properties:
+        page:
+          type: integer
+          example: 1
+        pageSize:
+          type: integer
+          example: 50
+        total:
+          type: integer
+          example: 120
+        totalPages:
+          type: integer
+          example: 3
+
     DashboardMetricsData:
       type: object
       required:
@@ -375,6 +411,8 @@ components:
         to:
           type: string
           format: date-time
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
 
     LoadFactorReportData:
       type: object
@@ -543,6 +581,8 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/ReportSnapshotItem'
+            pagination:
+              $ref: '#/components/schemas/PaginationMeta'
         error:
           nullable: true
         timestamp:
@@ -600,3 +640,4 @@ components:
         requestId:
           type: string
           format: uuid
+

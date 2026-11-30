@@ -8,6 +8,7 @@ from app.models.postgres_models import LoyaltyTierEnum
 class AdjustmentTypeEnum(str, Enum):
     EARN = "EARN"
     REDEEM = "REDEEM"
+    REFUND = "REFUND"
 
 
 class AwardPointsCommandPayload(BaseModel):
@@ -15,6 +16,7 @@ class AwardPointsCommandPayload(BaseModel):
     ticketId: UUID
     userId: UUID
     points: int = Field(ge=0, strict=True)
+    flightMiles: Optional[int] = Field(default=None, ge=0, strict=True)
     referenceEventId: UUID
 
     model_config = ConfigDict(extra="forbid")
@@ -25,10 +27,16 @@ class FlightCompletedPayload(BaseModel):
     completedAt: AwareDatetime
     model_config = ConfigDict(extra="forbid")
 
+
+class UserRegisteredPayload(BaseModel):
+    userId: UUID
+    model_config = ConfigDict(extra="forbid")
+
 class LoyaltyMemberResponse(BaseModel):
     user_id: UUID = Field(serialization_alias="userId")
     tier: LoyaltyTierEnum
     points_balance: int = Field(ge=0, serialization_alias="pointsBalance")
+    flight_miles: int = Field(default=0, ge=0, serialization_alias="flightMiles")
     updated_at: datetime = Field(serialization_alias="updatedAt")
 
     model_config = ConfigDict(populate_by_name=True, from_attributes=True)

@@ -26,12 +26,16 @@ export const env = {
     ADMIN_URL: process.env.ADMIN_URL,
     CORS_ORIGINS: parseCorsOrigins(process.env.CORS_ORIGINS),
     ENCRYPTION_KEY: process.env.ENCRYPTION_KEY,
+    AUTH_COOKIE: {
+        SECURE: process.env.COOKIE_SECURE
+            ? process.env.COOKIE_SECURE === 'true'
+            : process.env.NODE_ENV === 'production',
+        SAME_SITE: process.env.COOKIE_SAME_SITE || 'lax'
+    },
 
     // JWT (Hỗ trợ cả JWT_SECRET và JWT_ACCESS_SECRET)
     JWT: {
-        ACCESS_SECRET: process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET,
         ACCESS_EXPIRES_IN: process.env.JWT_ACCESS_EXPIRES_IN || process.env.JWT_EXPIRES_IN,
-        REFRESH_SECRET: process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET,
         REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN,
         PRIVATE_KEY: process.env.JWT_PRIVATE_KEY ? process.env.JWT_PRIVATE_KEY.replace(/\\n/g, '\n') : '',
         PUBLIC_KEY: process.env.JWT_PUBLIC_KEY ? process.env.JWT_PUBLIC_KEY.replace(/\\n/g, '\n') : '',
@@ -97,7 +101,13 @@ export const env = {
             TICKET_ISSUED: process.env.RABBITMQ_ROUTING_KEY_TICKET_ISSUED || 'ticket.issued',
             USER_REGISTERED: process.env.RABBITMQ_ROUTING_KEY_USER_REGISTERED || 'identity.user.registered',
             CAMPAIGN_SEND: process.env.RABBITMQ_ROUTING_KEY_CAMPAIGN_SEND || 'notification.campaign.send',
+            VOUCHER_ASSIGNED: process.env.RABBITMQ_ROUTING_KEY_VOUCHER_ASSIGNED || 'loyalty.voucher.assigned',
             PAYMENT_STARTED: process.env.RABBITMQ_ROUTING_KEY_PAYMENT_STARTED || 'payment.started',
+            PAYMENT_FAILED: process.env.RABBITMQ_ROUTING_KEY_PAYMENT_FAILED || 'payment.failed',
+            FLIGHT_STATUS_CHANGED: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_STATUS_CHANGED || 'flight.status.changed',
+            FLIGHT_DEPARTED: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_DEPARTED || 'flight.departed',
+            FLIGHT_COMPLETED: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_COMPLETED || 'flight.completed',
+            FLIGHT_EVENTS_WILDCARD: process.env.RABBITMQ_ROUTING_KEY_FLIGHT_WILDCARD || 'flight.#',
             RETRY_5S: 'notification.retry.5s',
             RETRY_30S: 'notification.retry.30s',
             RETRY_120S: 'notification.retry.120s',
@@ -131,6 +141,13 @@ export const env = {
         CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
         CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
         REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI
+    },
+
+    // Internal service-to-service communication (Database-per-Service)
+    INTERNAL: {
+        BOOKING_SERVICE_URL: (process.env.BOOKING_SERVICE_URL || 'http://booking-seat-service:8082').replace(/\/+$/, ''),
+        LOYALTY_SERVICE_URL: (process.env.LOYALTY_SERVICE_URL || 'http://loyalty-voucher-service:8084').replace(/\/+$/, ''),
+        SERVICE_SECRET: process.env.INTERNAL_SERVICE_SECRET || ''
     }
 };
 

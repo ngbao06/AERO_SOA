@@ -225,7 +225,7 @@ class BookingSagaPaymentTransactionTest {
                         "spring.jpa.hibernate.ddl-auto=validate",
                         "spring.jpa.properties.hibernate.hbm2ddl.halt_on_error=true",
                         "spring.jpa.open-in-view=false",
-                        "booking.saga.payment-method=BANK_TRANSFER");
+                        "booking.saga.payment-method=MOMO");
     }
 
     private void initializeInfrastructureSchema(String url) {
@@ -313,7 +313,7 @@ class BookingSagaPaymentTransactionTest {
             SagaInstanceState saga = SagaInstanceState.builder()
                     .sagaId(sagaId).bookingId(booking.getId()).userId(booking.getUserId())
                     .flightId(booking.getFlightId()).seatLockOwner(lockOwner).state("PAYMENT_PROCESSING")
-                    .paymentMethod("BANK_TRANSFER").amountSnapshot(booking.getTotalAmount())
+                    .paymentMethod("MOMO").amountSnapshot(booking.getTotalAmount())
                     .completedSteps(new ArrayList<>(List.of("SEATS_LOCKED"))).build();
             ObjectNode event = new ObjectMapper().createObjectNode()
                     .put("eventId", UUID.randomUUID().toString()).put("eventType", "PaymentCompleted")

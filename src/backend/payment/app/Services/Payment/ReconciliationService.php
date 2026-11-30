@@ -22,7 +22,7 @@ use Illuminate\Support\Str;
  * Payment Reconciliation & Financial Cashflow Reporting Service (Sprint 8).
  *
  * Reconciles records between the Payment Database (payments, payment_transactions, refunds)
- * and third-party payment gateways (VNPay, MoMo, Bank Transfer, Mock), resolving missed IPNs,
+ * and third-party payment gateways (MoMo, Stripe, Mock), resolving missed IPNs,
  * auto-refunding late payments on cancelled/expired bookings (RSK-05), and generating
  * administrative cashflow summaries.
  */
@@ -94,10 +94,39 @@ class ReconciliationService
             'reconciledAt' => now()->toIso8601ZuluString(),
         ];
 
+        $reportedProviderFailures = [];
+
         foreach ($payments as $payment) {
             $summary['checkedCount']++;
-            $gateway = $this->gatewayFactory->make($payment->method->value);
-            $gatewayState = $gateway->queryTransaction($payment);
+            try {
+                $gateway = $this->gatewayFactory->make($payment->method->value);
+                $gatewayState = $gateway->queryTransaction($payment);
+            } catch (\Throwable $failure) {
+                $discrepancy = [
+                    'paymentId' => (string) $payment->id,
+                    'providerTransactionId' => $payment->provider_transaction_id,
+                    'amount' => number_format((float) $payment->amount, 2, '.', ''),
+                    'outcome' => 'PROVIDER_UNAVAILABLE',
+                    'discrepancyType' => 'PROVIDER_UNAVAILABLE',
+                    'message' => 'Payment provider could not be queried during reconciliation',
+                ];
+
+                $summary['discrepancyCount']++;
+                $summary['items'][] = $discrepancy;
+                $summary['discrepancies'][] = $discrepancy;
+
+                $failureKey = $payment->method->value . '|' . $failure::class;
+                if (!isset($reportedProviderFailures[$failureKey])) {
+                    Log::warning('Payment reconciliation provider query failed; subsequent matching failures in this run are suppressed', [
+                        'paymentId' => (string) $payment->id,
+                        'provider' => $payment->method->value,
+                        'failureType' => $failure::class,
+                    ]);
+                    $reportedProviderFailures[$failureKey] = true;
+                }
+
+                continue;
+            }
 
             // Also check if a late webhook with status=SUCCESS was recorded in payment_transactions
             $lateSuccessTx = $this->findLateSuccessTransaction($payment);
@@ -567,7 +596,7 @@ class ReconciliationService
             ]);
 
             if ($isExpired) {
-                $this->outboxService->recordPaymentExpired($locked);
+                $this->outboxService->recordPaymentExpired($locked, $sagaId);
             } else {
                 $this->outboxService->recordPaymentFailed(
                     $locked,
