@@ -169,6 +169,68 @@
         { url: "/docs/contracts/analytics_contract.yaml", name: "6. Analytics & Reporting Service" }
       ];
 
+      const HIDDEN_ENDPOINTS = {
+        "/auth/google": ["get", "post"],
+        "/auth/google/callback": ["get", "post"],
+        "/auth/refresh-token": ["post"],
+        "/users/{userId}/role": ["patch"],
+        "/users/me/change-email": ["post"],
+        "/users/me/verify-email-change": ["post"]
+      };
+
+      const HideEndpointsPlugin = function() {
+        return {
+          statePlugins: {
+            spec: {
+              wrapActions: {
+                updateJsonSpec: function(oriAction) {
+                  return function(spec) {
+                    if (spec && spec.paths) {
+                      const filteredPaths = Object.assign({}, spec.paths);
+                      Object.keys(HIDDEN_ENDPOINTS).forEach(function(path) {
+                        const methods = HIDDEN_ENDPOINTS[path];
+                        if (!filteredPaths[path]) return;
+                        if (methods === "*") {
+                          delete filteredPaths[path];
+                          return;
+                        }
+                        const pathItem = Object.assign({}, filteredPaths[path]);
+                        methods.forEach(function(m) {
+                          delete pathItem[m.toLowerCase()];
+                        });
+                        const remaining = Object.keys(pathItem).filter(function(k) {
+                          return ["get", "post", "put", "patch", "delete", "options", "head"].indexOf(k) !== -1;
+                        });
+                        if (remaining.length === 0) {
+                          delete filteredPaths[path];
+                        } else {
+                          filteredPaths[path] = pathItem;
+                        }
+                      });
+                      spec = Object.assign({}, spec, { paths: filteredPaths });
+                    }
+                    // Allow leaving X-CSRF-Token blank in Swagger UI because requestInterceptor auto-attaches it from aero_csrf_token cookie
+                    if (spec && spec.components && spec.components.parameters && spec.components.parameters.CsrfHeader) {
+                      spec = Object.assign({}, spec, {
+                        components: Object.assign({}, spec.components, {
+                          parameters: Object.assign({}, spec.components.parameters, {
+                            CsrfHeader: Object.assign({}, spec.components.parameters.CsrfHeader, {
+                              required: false,
+                              description: "Auto-attached by Swagger UI from aero_csrf_token cookie if left empty"
+                            })
+                          })
+                        })
+                      });
+                    }
+                    return oriAction(spec);
+                  };
+                }
+              }
+            }
+          }
+        };
+      };
+
       const ui = SwaggerUIBundle({
         urls: specs,
         "urls.primaryName": "All Services — Unified API Gateway",
@@ -179,7 +241,8 @@
           SwaggerUIStandalonePreset
         ],
         plugins: [
-          SwaggerUIBundle.plugins.DownloadUrl
+          SwaggerUIBundle.plugins.DownloadUrl,
+          HideEndpointsPlugin
         ],
         layout: "StandaloneLayout",
         docExpansion: "list",
@@ -204,8 +267,26 @@
             if (url.indexOf('https://flight-catalog.internal') === 0) {
               req.url = url.replace('https://flight-catalog.internal', window.location.origin);
             }
+            // Attach X-CSRF-Token from aero_csrf_token cookie for cookie-authenticated mutating requests
+            var method = String(req.method || 'GET').toUpperCase();
+            if (['POST', 'PUT', 'PATCH', 'DELETE'].indexOf(method) !== -1) {
+              req.headers = req.headers || {};
+              var hasCsrfHeader = Object.keys(req.headers).some(function(k) {
+                return k.toLowerCase() === 'x-csrf-token' && req.headers[k];
+              });
+              if (!hasCsrfHeader && typeof document !== 'undefined' && document.cookie) {
+                var cookies = document.cookie.split(';');
+                for (var i = 0; i < cookies.length; i++) {
+                  var part = cookies[i].trim();
+                  if (part.indexOf('aero_csrf_token=') === 0) {
+                    req.headers['X-CSRF-Token'] = decodeURIComponent(part.slice('aero_csrf_token='.length));
+                    break;
+                  }
+                }
+              }
+            }
           } catch (e) {
-            console.warn('URL rewrite failed', e);
+            console.warn('Request interceptor failed', e);
           }
           return req;
         }

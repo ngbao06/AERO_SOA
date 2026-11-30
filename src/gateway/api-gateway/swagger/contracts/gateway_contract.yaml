@@ -201,96 +201,96 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnvelopeError'
-  /auth/google:
-    get:
-      tags:
-        - Authentication
-      operationId: startGoogleOAuthRedirect
-      summary: Initiate Google OAuth2 browser redirect flow
-      responses:
-        '302':
-          description: Redirect to Google OAuth2 authorization consent screen
-    post:
-      tags:
-        - Authentication
-      operationId: loginWithGoogle
-      summary: Authenticate via Google OAuth2 authorizationCode or idToken
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GoogleLoginRequest'
-      responses:
-        '200':
-          description: Google authentication successful
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeLoginResponse'
-        '400':
-          description: Validation error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-        '401':
-          description: Invalid Google credential
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
-  /auth/google/callback:
-    get:
-      tags:
-        - Authentication
-      operationId: handleGoogleCallbackGet
-      summary: Handle Google OAuth2 redirect callback (GET)
-      parameters:
-        - name: code
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: state
-          in: query
-          required: true
-          schema:
-            type: string
-        - name: error
-          in: query
-          required: false
-          schema:
-            type: string
-      responses:
-        '302':
-          description: Redirect back to client application with token parameters
-        '400':
-          description: Invalid callback query parameters
-    post:
-      tags:
-        - Authentication
-      operationId: handleGoogleCallbackPost
-      summary: Handle Google OAuth2 callback (POST)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GoogleCallbackRequest'
-      responses:
-        '200':
-          description: Google authentication successful
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeLoginResponse'
-        '401':
-          description: Google OAuth verification failed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EnvelopeError'
+  # /auth/google:
+  #   get:
+  #     tags:
+  #       - Authentication
+  #     operationId: startGoogleOAuthRedirect
+  #     summary: Initiate Google OAuth2 browser redirect flow
+  #     responses:
+  #       '302':
+  #         description: Redirect to Google OAuth2 authorization consent screen
+  #   post:
+  #     tags:
+  #       - Authentication
+  #     operationId: loginWithGoogle
+  #     summary: Authenticate via Google OAuth2 authorizationCode or idToken
+  #     requestBody:
+  #       required: true
+  #       content:
+  #         application/json:
+  #           schema:
+  #             $ref: '#/components/schemas/GoogleLoginRequest'
+  #     responses:
+  #       '200':
+  #         description: Google authentication successful
+  #         content:
+  #           application/json:
+  #             schema:
+  #               $ref: '#/components/schemas/EnvelopeLoginResponse'
+  #       '400':
+  #         description: Validation error
+  #         content:
+  #           application/json:
+  #             schema:
+  #               $ref: '#/components/schemas/EnvelopeError'
+  #       '401':
+  #         description: Invalid Google credential
+  #         content:
+  #           application/json:
+  #             schema:
+  #               $ref: '#/components/schemas/EnvelopeError'
+  # /auth/google/callback:
+    # get:
+    #   tags:
+    #     - Authentication
+    #   operationId: handleGoogleCallbackGet
+    #   summary: Handle Google OAuth2 redirect callback (GET)
+    #   parameters:
+    #     - name: code
+    #       in: query
+    #       required: false
+    #       schema:
+    #         type: string
+    #     - name: state
+    #       in: query
+    #       required: true
+    #       schema:
+    #         type: string
+    #     - name: error
+    #       in: query
+    #       required: false
+    #       schema:
+    #         type: string
+    #   responses:
+    #     '302':
+    #       description: Redirect back to client application with token parameters
+    #     '400':
+    #       description: Invalid callback query parameters
+    # post:
+    #   tags:
+    #     - Authentication
+    #   operationId: handleGoogleCallbackPost
+    #   summary: Handle Google OAuth2 callback (POST)
+    #   requestBody:
+    #     required: true
+    #     content:
+    #       application/json:
+    #         schema:
+    #           $ref: '#/components/schemas/GoogleCallbackRequest'
+    #   responses:
+    #     '200':
+    #       description: Google authentication successful
+    #       content:
+    #         application/json:
+    #           schema:
+    #             $ref: '#/components/schemas/EnvelopeLoginResponse'
+    #     '401':
+    #       description: Google OAuth verification failed
+    #       content:
+    #         application/json:
+    #           schema:
+    #             $ref: '#/components/schemas/EnvelopeError'
   /auth/refresh:
     post:
       tags:
@@ -4622,16 +4622,16 @@ components:
         password:
           type: string
           example: StrongPassword!123
-    GoogleLoginRequest:
-      type: object
-      properties:
-        authorizationCode:
-          type: string
-          example: google-authorization-code
-        idToken:
-          type: string
-          example: google-id-token
-    GoogleCallbackRequest:
+    # GoogleLoginRequest:
+    #   type: object
+    #   properties:
+    #     authorizationCode:
+    #       type: string
+    #       example: google-authorization-code
+    #     idToken:
+    #       type: string
+    #       example: google-id-token
+    # GoogleCallbackRequest:
       type: object
       required:
         - state
