@@ -220,10 +220,6 @@ export class AuthController {
     }
     return this.verifyToken(req, res, next);
   };
-
-  getHealth = (req, res) => {
-    
-  }
 }
 
 export const authController = new AuthController();

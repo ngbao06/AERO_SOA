@@ -55,5 +55,4 @@ router.post(
 router.get("/verify", authenticate, authController.verifyToken);
 router.get("/verify/admin", authenticate, authController.verifyAdmin);
 
-router.get('/health', authController.getHealth)
 export default router;
