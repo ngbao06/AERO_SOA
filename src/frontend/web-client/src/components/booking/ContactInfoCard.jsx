@@ -80,10 +80,12 @@ export default function ContactInfoCard() {
           <input
             id="contactPhone"
             type="tel"
+            inputMode="numeric"
+            maxLength={10}
             className="booking-form-input"
-            placeholder="VD: 0912345678"
+            placeholder="VD: 0912345678 (đủ 10 số)"
             value={contactInfo.phone}
-            onChange={(e) => handleChange('phone', e.target.value)}
+            onChange={(e) => handleChange('phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
             required
           />
         </div>

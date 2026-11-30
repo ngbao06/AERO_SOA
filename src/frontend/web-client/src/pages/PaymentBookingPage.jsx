@@ -50,6 +50,42 @@ export default function PaymentBookingPage() {
     window.scrollTo(0, 0);
   }, []);
 
+  // Reload this page automatically when the Stripe return tab signals payment success
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+
+    const triggerReload = () => {
+      window.location.reload();
+    };
+
+    const handleStorage = (event) => {
+      if (event.key === 'aero_stripe_payment_success' && event.newValue) {
+        triggerReload();
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+
+    let channel = null;
+    try {
+      if (typeof window.BroadcastChannel === 'function') {
+        channel = new window.BroadcastChannel('aero_stripe_payment');
+        channel.onmessage = (msg) => {
+          if (msg?.data?.type === 'STRIPE_PAYMENT_SUCCESS') {
+            triggerReload();
+          }
+        };
+      }
+    } catch {
+      // Ignore BroadcastChannel errors
+    }
+
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      if (channel) channel.close();
+    };
+  }, []);
+
   const navigateToResult = useCallback(
     (statusParam, resultState, errorMsg, targetBookingId) => {
       setIsQrModalOpen(false);

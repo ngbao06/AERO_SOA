@@ -92,9 +92,16 @@ export default function PassengerInfoModal({
       }
     }
 
-    // 4. Nếu là Người lớn: Bắt buộc CCCD / Hộ chiếu
-    if (isAdult && (!identityDocument?.trim() || identityDocument.trim().length < 6)) {
-      newErrors.identityDocument = 'Vui lòng nhập số CCCD hoặc Hộ chiếu hợp lệ.';
+    // 4. Nếu là Người lớn: Bắt buộc CCCD đúng 12 chữ số
+    const trimmedDoc = (identityDocument || '').trim();
+    if (isAdult && !/^\d{12}$/.test(trimmedDoc)) {
+      newErrors.identityDocument = 'Số CCCD phải gồm đúng 12 chữ số.';
+    }
+
+    // 5. Nếu có nhập số điện thoại: phải gồm đúng 10 chữ số
+    const trimmedPhone = (phone || '').trim();
+    if (trimmedPhone && !/^\d{10}$/.test(trimmedPhone)) {
+      newErrors.phone = 'Số điện thoại phải gồm đúng 10 chữ số.';
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -204,19 +211,22 @@ export default function PassengerInfoModal({
               {errors.dateOfBirth && <span className="field-error-text">{errors.dateOfBirth}</span>}
             </div>
 
-            {/* Số CCCD / Hộ chiếu */}
+            {/* Số CCCD */}
             <div className="booking-form-group">
               <label>
-                Số CCCD / Hộ chiếu {isAdult && <span className="req">*</span>}
+                Số CCCD {isAdult && <span className="req">*</span>}
               </label>
               <input
                 type="text"
+                inputMode="numeric"
+                maxLength={12}
                 className={`booking-form-input ${errors.identityDocument ? 'input-error' : ''}`}
-                placeholder={isAdult ? '12 số CCCD / Hộ chiếu' : 'Không yêu cầu'}
+                placeholder={isAdult ? 'Nhập đủ 12 chữ số CCCD' : 'Không yêu cầu'}
                 value={identityDocument}
                 disabled={!isAdult}
                 onChange={(e) => {
-                  setIdentityDocument(e.target.value.toUpperCase());
+                  const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 12);
+                  setIdentityDocument(digitsOnly);
                   if (errors.identityDocument) setErrors((prev) => ({ ...prev, identityDocument: null }));
                 }}
                 required={isAdult}
@@ -272,11 +282,20 @@ export default function PassengerInfoModal({
               <label>Số điện thoại liên hệ</label>
               <input
                 type="tel"
-                className="booking-form-input"
+                inputMode="numeric"
+                maxLength={10}
+                className={`booking-form-input ${errors.phone ? 'input-error' : ''}`}
                 placeholder="VD: 0912345678"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 10);
+                  setPhone(digitsOnly);
+                  if (errors.phone) setErrors((prev) => ({ ...prev, phone: null }));
+                }}
               />
+              {errors.phone && (
+                <span className="field-error-text">{errors.phone}</span>
+              )}
             </div>
           </div>
 

@@ -63,6 +63,11 @@ export default function BookingPriceSummaryCard() {
       return;
     }
 
+    if (!/^\d{10}$/.test(contactInfo.phone.trim())) {
+      showToast('Số điện thoại liên hệ phải gồm đúng 10 chữ số.', 'error');
+      return;
+    }
+
     for (let i = 0; i < passengers.length; i++) {
       const pax = passengers[i];
       const paxTitle = `${pax.typeLabel} ${pax.number || i + 1}`;
@@ -90,8 +95,13 @@ export default function BookingPriceSummaryCard() {
         return;
       }
 
-      if (pax.type === 'ADULT' && (!pax.identityDocument?.trim() || pax.identityDocument.trim().length < 6)) {
-        showToast(`${paxTitle}: Vui lòng nhập số CCCD hoặc Hộ chiếu.`, 'error');
+      if (pax.type === 'ADULT' && !/^\d{12}$/.test(String(pax.identityDocument || '').trim())) {
+        showToast(`${paxTitle}: Số CCCD phải gồm đúng 12 chữ số.`, 'error');
+        return;
+      }
+
+      if (pax.phone?.trim() && !/^\d{10}$/.test(pax.phone.trim())) {
+        showToast(`${paxTitle}: Số điện thoại phải gồm đúng 10 chữ số.`, 'error');
         return;
       }
     }
