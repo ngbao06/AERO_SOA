@@ -1,0 +1,49 @@
+%=====================================================================
+% CHƯƠNG 1: TỔNG QUAN, MỤC TIÊU VÀ YÊU CẦU NGHIỆP VỤ
+%=====================================================================
+\chapter{TỔNG QUAN, MỤC TIÊU VÀ YÊU CẦU NGHIỆP VỤ}
+
+\section{Mục tiêu và vai trò trong hệ thống}
+
+Trong một hệ thống phần mềm phân tán theo kiến trúc hướng dịch vụ (Microservices), mỗi dịch vụ đảm nhiệm một miền nghiệp vụ độc lập (\textit{Bounded Context}). Để các ứng dụng khách (Web Client, Web Admin) hoặc các công cụ kiểm thử có thể tương tác nhất quán với nhiều dịch vụ được viết bằng các ngôn ngữ khác nhau, hệ thống cần xây dựng một lớp giao tiếp \textbf{RESTful API} chuẩn hóa, đi kèm \textbf{tài liệu đặc tả OpenAPI / Swagger UI} và mô hình lưu trữ dữ liệu tách biệt \textbf{Database-per-Service}.
+
+Phạm vi của báo cáo giữa kỳ này tập trung chuyên sâu vào ba trụ cột nền tảng tại tầng dịch vụ:
+\begin{enumerate}
+  \item \textbf{Chuẩn hóa RESTful API \& Nghiệp vụ CRUD:} Thiết kế, cài đặt và xử lý lỗi nhất quán cho toàn bộ thao tác Tạo (\code{Create}), Đọc (\code{Read}/Tìm kiếm), Cập nhật (\code{Update}) và Xóa (\code{Delete}) trên 6 dịch vụ nghiệp vụ.
+  \item \textbf{Tài liệu hóa và Kiểm thử tương tác qua Swagger UI (OpenAPI 3.0):} Áp dụng phương pháp thiết kế theo hợp đồng (\textit{Contract-First}) thông qua bộ đặc tả YAML tại \code{shared/\allowbreak{}contracts/} kết hợp giao diện Swagger UI tự động trên FastAPI (\code{/docs}).
+  \item \textbf{Thiết kế Cơ sở dữ liệu độc lập (Database-per-Service \& Polyglot Persistence):} Tổ chức schema, khóa chính/khóa ngoại, ràng buộc toàn vẹn, chỉ mục (index) và cơ chế đồng thời dữ liệu cho từng dịch vụ trên PostgreSQL và MongoDB.
+\end{enumerate}
+
+\section{Yêu cầu nghiệp vụ và chức năng}
+
+\begingroup
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{longtable}{C{1.6cm} L{3.6cm} L{9.4cm}}
+\caption{Yêu cầu chức năng cốt lõi của 6 microservice} \\
+\toprule
+\textbf{Mã} & \textbf{Nhóm chức năng} & \textbf{Yêu cầu nghiệp vụ cốt lõi (theo mã nguồn hiện tại)} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Mã} & \textbf{Nhóm chức năng} & \textbf{Yêu cầu nghiệp vụ cốt lõi (theo mã nguồn hiện tại)} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{FR-01} & \textbf{Định danh \& Người dùng} & Đăng ký tài khoản (\code{PASSENGER}), đăng nhập cấp JWT (\code{accessToken} + \code{refreshToken}), làm mới/thu hồi token, quản lý hồ sơ cá nhân, đổi mật khẩu, đổi email và quản trị người dùng (\code{ADMIN}), kèm tra cứu thông báo và chiến dịch thông báo. \\
+\textbf{FR-02} & \textbf{Danh mục Chuyến bay} & Quản trị CRUD đầy đủ cho Sân bay (\code{airports}), Hãng hàng không (\code{airlines}), Tàu bay (\code{planes}) và Chuyến bay (\code{flights}); hỗ trợ tìm kiếm chuyến bay công khai theo tuyến/ngày/hạng ghế và kiểm tra ghế trống. \\
+\textbf{FR-03} & \textbf{Đặt vé \& Giữ ghế} & Xem sơ đồ ghế theo chuyến bay, giữ ghế tạm thời (\code{LOCKED}) hoặc giải phóng khóa ghế, tạo đơn đặt vé (\code{PENDING\_\allowbreak{}PAYMENT}), hủy đơn và tra cứu vé điện tử theo ID hoặc mã \code{PNR}. \\
+\textbf{FR-04} & \textbf{Thanh toán} & Tạo giao dịch thanh toán gắn với \code{bookingId} (hỗ trợ \code{MOMO}, \code{STRIPE}) có kiểm soát chống trùng lặp (\code{Idempotency-\allowbreak{}Key}), tra cứu trạng thái giao dịch, hủy giao dịch, hoàn tiền (\code{refund}) và thống kê quản trị. \\
+\textbf{FR-05} & \textbf{Khách hàng Thân thiết \& Voucher} & CRUD quy tắc hạng thành viên (\code{tier\_\allowbreak{}rules}: \code{SILVER}, \code{GOLD}, \code{DIAMOND}), quản trị danh mục \code{vouchers} (tạo đơn lẻ/hàng loạt), kiểm tra hợp lệ (\code{validate}), áp dụng giảm giá (\code{apply}), đổi điểm lấy voucher (\code{redeem}), gán/hoàn voucher và điều chỉnh điểm thành viên. \\
+\textbf{FR-06} & \textbf{Báo cáo \& Thống kê} & Đọc số liệu tổng quan dashboard, doanh thu theo khoảng ngày, hệ số lấp đầy chuyến bay (\code{load-\allowbreak{}factor}) và quản lý snapshot báo cáo. \\
+\end{longtable}
+\endgroup
+
+\section{Yêu cầu phi chức năng tại tầng API và Dữ liệu}
+
+\begin{itemize}
+  \item \textbf{Tính nhất quán giao diện lập trình:} Toàn bộ 6 dịch vụ dù viết bằng 5 ngôn ngữ khác nhau đều trả về cùng cấu trúc \textbf{Response Envelope} (\code{success}, \code{message}, \code{data}, \code{error}, \code{timestamp}, \code{requestId}) và bộ mã lỗi HTTP/Error Code thống nhất (\code{shared/\allowbreak{}docs/\allowbreak{}APIs.md}).
+  \item \textbf{Tính cô lập dữ liệu (Data Isolation):} Mỗi microservice chỉ kết nối và truy vấn cơ sở dữ liệu riêng thuộc sở hữu của mình; tuyệt đối không truy vấn chéo bảng giữa các database.
+  \item \textbf{Tính toàn vẹn và an toàn dữ liệu:} Áp dụng xóa mềm (\code{deleted\_\allowbreak{}at IS NULL}), ràng buộc miền giá trị (\code{CHECK}), chỉ mục duy nhất có điều kiện (\textit{Partial Unique Index}), khóa lạc quan (\textit{Optimistic Locking} với cột \code{version}) và truy vấn tham số hóa (\textit{Parameterized Queries} / ORM) chống SQL Injection.
+\end{itemize}

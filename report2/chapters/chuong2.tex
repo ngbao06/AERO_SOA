@@ -1,0 +1,58 @@
+%=====================================================================
+% CHƯƠNG 2: KIẾN TRÚC, CÔNG NGHỆ VÀ CƠ SỞ LÝ THUYẾT ÁP DỤNG
+%=====================================================================
+\chapter{KIẾN TRÚC, CÔNG NGHỆ VÀ CƠ SỞ LÝ THUYẾT ÁP DỤNG}
+
+\section{Ngăn xếp công nghệ đa ngôn ngữ (Polyglot Microservices)}
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{C{0.9cm} L{3.2cm} L{2.4cm} C{1.2cm} L{3.6cm} L{3.3cm}}
+\caption{Ngăn xếp công nghệ, cổng dịch vụ, database sở hữu và OpenAPI contract} \\
+\toprule
+\textbf{STT} & \textbf{Microservice} & \textbf{Ngôn ngữ / Framework} & \textbf{Port} & \textbf{Database sở hữu} & \textbf{OpenAPI Contract} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{STT} & \textbf{Microservice} & \textbf{Ngôn ngữ / Framework} & \textbf{Port} & \textbf{Database sở hữu} & \textbf{OpenAPI Contract} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+1 & \textbf{Identity \& Notification} & Node.js / Express 5 & \code{8085} & \code{identity\_\allowbreak{}db} (PG) + \code{identity\_\allowbreak{}mongo} & \code{identity\_\allowbreak{}contract.yaml} \\
+2 & \textbf{Flight Catalog} & Go / Gin & \code{8081} & \code{flight\_\allowbreak{}db} (PG) + \code{flight\_\allowbreak{}mongo} & \code{flight\_\allowbreak{}contract.yaml} \\
+3 & \textbf{Booking \& Seat} & Java 21 / Spring Boot 3 & \code{8082} & \code{booking\_\allowbreak{}db} (PG) + \code{booking\_\allowbreak{}mongo} & \code{booking\_\allowbreak{}contract.yaml} \\
+4 & \textbf{Payment} & PHP 8 / Laravel & \code{8083} & \code{payment\_\allowbreak{}db} (PG) & \code{payment\_\allowbreak{}contract.yaml} \\
+5 & \textbf{Loyalty \& Voucher} & Python / FastAPI & \code{8084} & \code{loyalty\_\allowbreak{}db} (PG) + \code{loyalty\_\allowbreak{}mongo} & \code{loyalty\_\allowbreak{}contract.yaml} \\
+6 & \textbf{Analytics \& Reporting} & Python / FastAPI & \code{8086} & \code{reporting\_\allowbreak{}mongo} (MongoDB) & \code{analytics\_\allowbreak{}contract.yaml} \\
+\end{longtable}
+\endgroup
+
+\section{Kiến trúc phân tầng nội bộ (Layered Architecture)}
+
+Mỗi microservice trong mã nguồn thực tế (\code{src/\allowbreak{}backend/*}) được tổ chức theo kiến trúc 4 tầng tách biệt rõ trách nhiệm như minh họa ở Hình~\ref{fig:layered-arch}:
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-r2-0-layered-architecture.png}
+  \caption{Kiến trúc phân tầng nội bộ (Layered Architecture) của Microservice}
+  \label{fig:layered-arch}
+\end{figure}
+
+Cách tách tầng này đảm bảo: tầng Controller không chứa logic nghiệp vụ hay câu lệnh SQL; tầng Repository không chứa quy tắc kiểm tra quyền hay công thức tính tiền; mọi ngoại lệ phát sinh ở Service/Repository đều được đẩy lên \textbf{Global Error Handler} để chuẩn hóa đầu ra.
+
+\section{Cơ sở lý thuyết áp dụng}
+
+\begin{enumerate}
+  \item \textbf{Thiết kế RESTful API \& HTTP Semantics \cite{ref1,ref4}:} Tài nguyên được đặt tên theo danh từ số nhiều (\code{/airports}, \code{/flights}, \code{/bookings}, \code{/vouchers}), định danh bằng \code{UUID} chuẩn hóa, phân tách rõ ngữ nghĩa động từ HTTP (\code{GET} truy vấn an toàn, \code{POST} tạo mới hoặc thực thi hành động nghiệp vụ, \code{PATCH}/\code{PUT} cập nhật từng phần hoặc toàn phần, \code{DELETE} xóa tài nguyên) và mã trạng thái HTTP (\code{200}, \code{201}, \code{202}, \code{204}, \code{400}, \code{401}, \code{403}, \code{404}, \code{405}, \code{409}, \code{422}, \code{500}) \cite{ref1,ref4}.
+  \item \textbf{Contract-First với OpenAPI 3.0 \& Swagger UI \cite{ref_oas}:} Hợp đồng API (\code{shared/\allowbreak{}contracts/*.yaml}) được định nghĩa trước về đường dẫn, schema JSON, tham số và mã lỗi theo chuẩn OpenAPI 3.0.3 \cite{ref_oas}, đóng vai trò nguồn tham chiếu chung cho cả backend và công cụ kiểm thử Swagger UI.
+  \item \textbf{Database-per-Service \& Polyglot Persistence \cite{ref1,ref2,ref3,ref4}:}
+  \begin{itemize}
+    \item \textbf{PostgreSQL \cite{ref14}} được dùng cho các dữ liệu giao dịch có cấu trúc chặt chẽ và cần tính ACID cao (tài khoản, lịch bay, ghế, đặt vé, thanh toán, voucher).
+    \item \textbf{MongoDB \cite{ref15}} được dùng cho dữ liệu phi cấu trúc / nhật ký và mô hình đọc tổng hợp (lịch sử thông báo, chiến dịch, lịch sử điểm, các bảng tổng hợp doanh thu/lấp đầy của Analytics).
+    \item \textbf{Redis \cite{ref13}} hỗ trợ lưu trạng thái truy cập nhanh có thời hạn (TTL) như cache tìm kiếm chuyến bay, khóa ghế tạm thời và kiểm tra trùng lặp thanh toán.
+  \end{itemize}
+  \item \textbf{Soft Delete kết hợp Partial Unique Index \cite{ref14}:} Thay vì xóa vật lý (\code{DELETE FROM}) làm đứt gãy lịch sử tham chiếu vé/thanh toán, các bảng PostgreSQL sử dụng cột \code{deleted\_\allowbreak{}at TIMESTAMPTZ}. Ràng buộc duy nhất (như \code{email}, \code{iata\_\allowbreak{}code}, \code{code} voucher) chỉ áp dụng trên bản ghi còn hiệu lực qua cơ chế Partial Index của PostgreSQL \cite{ref14}: \code{CREATE UNIQUE INDEX ... ON table(col) WHERE deleted\_\allowbreak{}at IS NULL;}. Nhờ đó, một mã đã bị xóa mềm vẫn có thể được tạo lại trong tương lai mà không gây xung đột khóa duy nhất.
+  \item \textbf{Optimistic Locking, Idempotency \& JWT \cite{ref4,ref8,ref14}:} Bảng \code{seats} dùng cột \code{version BIGINT} để phát hiện xung đột cập nhật đồng thời \cite{ref14}; tầng Payment bắt buộc header \code{Idempotency-\allowbreak{}Key} (độ dài 16--100 ký tự) kết hợp unique index \code{uq\_\allowbreak{}payments\_\allowbreak{}idempotency\_\allowbreak{}active} nhằm bảo đảm gửi lại cùng một request thanh toán không tạo ra giao dịch kép \cite{ref4}; tầng xác thực sử dụng chuẩn JWT (RFC 7519) \cite{ref8}.
+\end{enumerate}

@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="1200" height="680" font-family="'Segoe UI', Inter, system-ui, sans-serif">
+  <defs>
+    <marker id="arrow-solid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#c2410c"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="680" fill="#f8fafc"/>
+
+  <!-- Title -->
+  <text x="600" y="34" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">KIẾN TRÚC TẦNG RESTFUL API, CRUD &amp; DATABASE-PER-SERVICE</text>
+
+  <!-- Container 1: Client / Docs -->
+  <rect x="30" y="60" width="230" height="530" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <text x="46" y="84" font-family="'Consolas', monospace" font-size="11" font-weight="700" fill="#64748b">CLIENT &amp; API CONTRACT</text>
+
+  <rect x="52" y="130" width="186" height="96" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+  <rect x="64" y="142" width="64" height="18" rx="3" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="96" y="155" text-anchor="middle" font-family="'Consolas', monospace" font-size="10" font-weight="700" fill="#475569">ACTOR</text>
+  <text x="145" y="182" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">Swagger UI / Postman</text>
+  <text x="145" y="202" text-anchor="middle" font-family="'Consolas', monospace" font-size="11" fill="#475569">HTTP/REST + JWT Bearer</text>
+
+  <rect x="52" y="290" width="186" height="118" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+  <rect x="64" y="302" width="76" height="18" rx="3" fill="#dbeafe" stroke="#60a5fa" stroke-width="1"/>
+  <text x="102" y="315" text-anchor="middle" font-family="'Consolas', monospace" font-size="10" font-weight="700" fill="#1e40af">CONTRACT</text>
+  <text x="145" y="342" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">OpenAPI 3.0 Specs</text>
+  <text x="145" y="362" text-anchor="middle" font-family="'Consolas', monospace" font-size="11" fill="#1e3a8a">shared/contracts/*.yaml</text>
+  <text x="145" y="382" text-anchor="middle" font-family="'Consolas', monospace" font-size="11" fill="#475569">FastAPI Auto /docs</text>
+
+  <line x1="145" y1="226" x2="145" y2="288" stroke="#1d4ed8" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#arrow-blue)"/>
+  <text x="153" y="262" font-family="'Consolas', monospace" font-size="10" fill="#1d4ed8">reads schema</text>
+
+  <!-- Container 2: Microservices -->
+  <rect x="300" y="60" width="440" height="530" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <text x="316" y="84" font-family="'Consolas', monospace" font-size="11" font-weight="700" fill="#64748b">MICROSERVICES (ROUTER → VALIDATION → SERVICE → REPOSITORY)</text>
+
+  <!-- 6 Service Boxes -->
+  <!-- 1. Identity -->
+  <rect x="322" y="102" width="396" height="68" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="338" y="126" font-size="14" font-weight="700" fill="#0f172a">1. Identity &amp; Notification Service</text>
+  <text x="338" y="145" font-family="'Consolas', monospace" font-size="11" fill="#475569">Node.js / Express • :8085 • Zod + JWT</text>
+  <text x="338" y="161" font-family="'Consolas', monospace" font-size="10" fill="#64748b">/api/v1/auth, /users, /notifications</text>
+
+  <!-- 2. Flight -->
+  <rect x="322" y="182" width="396" height="68" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="338" y="206" font-size="14" font-weight="700" fill="#0f172a">2. Flight Catalog Service</text>
+  <text x="338" y="225" font-family="'Consolas', monospace" font-size="11" fill="#475569">Go / Gin • :8081 • Cache-Aside (90s)</text>
+  <text x="338" y="241" font-family="'Consolas', monospace" font-size="10" fill="#64748b">/api/v1/airports, /airlines, /planes, /flights</text>
+
+  <!-- 3. Booking (Focal) -->
+  <rect x="322" y="262" width="396" height="68" rx="8" fill="#fff7ed" stroke="#c2410c" stroke-width="1.6"/>
+  <text x="338" y="286" font-size="14" font-weight="700" fill="#9a3412">3. Booking &amp; Seat Service</text>
+  <text x="338" y="305" font-family="'Consolas', monospace" font-size="11" fill="#9a3412">Java / Spring Boot • :8082 • @Version Lock</text>
+  <text x="338" y="321" font-family="'Consolas', monospace" font-size="10" fill="#7c2d12">/api/v1/seats, /bookings, /tickets</text>
+
+  <!-- 4. Payment (Focal) -->
+  <rect x="322" y="342" width="396" height="68" rx="8" fill="#fff7ed" stroke="#c2410c" stroke-width="1.6"/>
+  <text x="338" y="366" font-size="14" font-weight="700" fill="#9a3412">4. Payment Service</text>
+  <text x="338" y="385" font-family="'Consolas', monospace" font-size="11" fill="#9a3412">PHP / Laravel • :8083 • Idempotency-Key</text>
+  <text x="338" y="401" font-family="'Consolas', monospace" font-size="10" fill="#7c2d12">/api/v1/payments, /admin/payments</text>
+
+  <!-- 5. Loyalty -->
+  <rect x="322" y="422" width="396" height="68" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="338" y="446" font-size="14" font-weight="700" fill="#1e3a8a">5. Loyalty &amp; Voucher Service</text>
+  <text x="338" y="465" font-family="'Consolas', monospace" font-size="11" fill="#1e40af">Python / FastAPI • :8084 • Decimal + /docs</text>
+  <text x="338" y="481" font-family="'Consolas', monospace" font-size="10" fill="#1e3a8a">/api/v1/vouchers, /loyalty, /tier-rules</text>
+
+  <!-- 6. Analytics -->
+  <rect x="322" y="502" width="396" height="68" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="338" y="526" font-size="14" font-weight="700" fill="#1e3a8a">6. Analytics &amp; Reporting Service</text>
+  <text x="338" y="545" font-family="'Consolas', monospace" font-size="11" fill="#1e40af">Python / FastAPI • :8086 • Aggregation + /docs</text>
+  <text x="338" y="561" font-family="'Consolas', monospace" font-size="10" fill="#1e3a8a">/api/v1/reports/*</text>
+
+  <!-- Container 3: Databases -->
+  <rect x="780" y="60" width="390" height="530" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <text x="796" y="84" font-family="'Consolas', monospace" font-size="11" font-weight="700" fill="#64748b">DATABASE-PER-SERVICE (POLYGLOT)</text>
+
+  <!-- 6 DB Boxes -->
+  <rect x="802" y="102" width="346" height="68" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="818" y="126" font-family="'Consolas', monospace" font-size="13" font-weight="700" fill="#0f172a">identity_db (PG) + identity_mongo</text>
+  <text x="818" y="147" font-family="'Consolas', monospace" font-size="11" fill="#475569">users | notification_logs, campaigns</text>
+
+  <rect x="802" y="182" width="346" height="68" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="818" y="206" font-family="'Consolas', monospace" font-size="13" font-weight="700" fill="#0f172a">flight_db (PG) + Redis Cache</text>
+  <text x="818" y="227" font-family="'Consolas', monospace" font-size="11" fill="#475569">airports, airlines, planes, flights</text>
+
+  <rect x="802" y="262" width="346" height="68" rx="8" fill="#fff7ed" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="818" y="286" font-family="'Consolas', monospace" font-size="13" font-weight="700" fill="#9a3412">booking_db (PG) + Redis Lock</text>
+  <text x="818" y="307" font-family="'Consolas', monospace" font-size="11" fill="#7c2d12">seats (@Version), bookings, tickets</text>
+
+  <rect x="802" y="342" width="346" height="68" rx="8" fill="#fff7ed" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="818" y="366" font-family="'Consolas', monospace" font-size="13" font-weight="700" fill="#9a3412">payment_db (PG) + Redis Idem</text>
+  <text x="818" y="387" font-family="'Consolas', monospace" font-size="11" fill="#7c2d12">payments, payment_transactions, refunds</text>
+
+  <rect x="802" y="422" width="346" height="68" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="818" y="446" font-family="'Consolas', monospace" font-size="13" font-weight="700" fill="#1e3a8a">loyalty_db (PG) + loyalty_mongo</text>
+  <text x="818" y="467" font-family="'Consolas', monospace" font-size="11" fill="#1e40af">loyalty_members, tier_rules, vouchers*</text>
+
+  <rect x="802" y="502" width="346" height="68" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="818" y="526" font-family="'Consolas', monospace" font-size="13" font-weight="700" fill="#1e3a8a">reporting_mongo (MongoDB)</text>
+  <text x="818" y="547" font-family="'Consolas', monospace" font-size="11" fill="#1e40af">daily_revenue, flight_occupancy, snapshots</text>
+
+  <!-- Client to Services edges -->
+  <path d="M 238 178 L 278 178 L 278 136 L 320 136" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow-solid)"/>
+  <path d="M 238 178 L 278 178 L 278 216 L 320 216" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow-solid)"/>
+  <path d="M 238 178 L 278 178 L 278 296 L 320 296" fill="none" stroke="#c2410c" stroke-width="1.5" marker-end="url(#arrow-orange)"/>
+  <path d="M 238 178 L 278 178 L 278 376 L 320 376" fill="none" stroke="#c2410c" stroke-width="1.5" marker-end="url(#arrow-orange)"/>
+  <path d="M 238 178 L 278 178 L 278 456 L 320 456" fill="none" stroke="#1d4ed8" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+  <path d="M 238 178 L 278 178 L 278 536 L 320 536" fill="none" stroke="#1d4ed8" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+
+  <!-- Services to DBs edges -->
+  <line x1="718" y1="136" x2="800" y2="136" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow-solid)"/>
+  <line x1="718" y1="216" x2="800" y2="216" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow-solid)"/>
+  <line x1="718" y1="296" x2="800" y2="296" stroke="#c2410c" stroke-width="1.5" marker-end="url(#arrow-orange)"/>
+  <line x1="718" y1="376" x2="800" y2="376" stroke="#c2410c" stroke-width="1.5" marker-end="url(#arrow-orange)"/>
+  <line x1="718" y1="456" x2="800" y2="456" stroke="#1d4ed8" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+  <line x1="718" y1="536" x2="800" y2="536" stroke="#1d4ed8" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+
+  <!-- Legend -->
+  <rect x="30" y="612" width="1140" height="44" rx="6" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="50" y="639" font-family="'Consolas', monospace" font-size="11" font-weight="700" fill="#475569">LEGEND:</text>
+  <rect x="120" y="627" width="14" height="14" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1.4"/>
+  <text x="142" y="639" font-size="12" fill="#334155">Core Service / DB</text>
+  <rect x="280" y="627" width="14" height="14" rx="2" fill="#fff7ed" stroke="#c2410c" stroke-width="1.4"/>
+  <text x="302" y="639" font-size="12" fill="#334155">Concurrency / Idempotency Critical</text>
+  <rect x="550" y="627" width="14" height="14" rx="2" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.4"/>
+  <text x="572" y="639" font-size="12" fill="#334155">FastAPI Auto Swagger (/docs) &amp; Contract</text>
+  <line x1="855" y1="634" x2="895" y2="634" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow-solid)"/>
+  <text x="905" y="639" font-size="12" fill="#334155">REST / SQL Ownership</text>
+</svg>

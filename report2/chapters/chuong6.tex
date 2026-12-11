@@ -1,0 +1,29 @@
+%=====================================================================
+% CHƯƠNG 6: ĐÁNH GIÁ KẾT QUẢ, HẠN CHẾ VÀ HƯỚNG PHÁT TRIỂN
+%=====================================================================
+\chapter{ĐÁNH GIÁ KẾT QUẢ, HẠN CHẾ VÀ HƯỚNG PHÁT TRIỂN}
+
+\section{Ưu điểm đạt được}
+
+\begin{itemize}
+  \item \textbf{Tách bạch rõ ràng trách nhiệm và dữ liệu:} Kiến trúc phân tầng nội bộ kết hợp Database-per-Service giúp mỗi nhóm/thành viên có thể phát triển, kiểm thử và bảo trì độc lập dịch vụ của mình mà không xung đột schema.
+  \item \textbf{Tính nhất quán cao dù đa ngôn ngữ:} Nhờ hợp đồng OpenAPI (\code{shared/\allowbreak{}contracts/*.yaml}) và chuẩn Response Envelope/Error Code thống nhất, trải nghiệm gọi API trên Swagger UI và xử lý lỗi ở phía client được đồng bộ giữa 5 ngôn ngữ lập trình.
+  \item \textbf{Bảo toàn dữ liệu và xử lý tốt các tình huống biên CRUD:} Áp dụng đồng bộ Soft Delete + Partial Unique Index, Redis Cache-Aside (\code{90s}), Optimistic Locking (\code{version}) và \code{Idempotency-\allowbreak{}Key}.
+\end{itemize}
+
+\section{Hạn chế hiện tại quan sát từ mã nguồn}
+
+\begin{enumerate}
+  \item \textbf{Chi phí duy trì sự đồng nhất giữa nhiều ngôn ngữ:} Việc sử dụng 5 framework khác nhau (Express, Gin, Spring Boot, Laravel, FastAPI) khiến các logic hạ tầng như validate UUID, phân tích JWT hay định dạng JSON Error Envelope phải viết lặp lại ở từng service.
+  \item \textbf{Swagger UI phân tán theo từng hợp đồng:} Chỉ hai service Python FastAPI tự động phát sinh giao diện \code{/docs} trực tiếp tại cổng riêng (\code{8084}, \code{8086}), trong khi 4 service còn lại dựa vào file YAML tĩnh trong \code{shared/\allowbreak{}contracts/} cần công cụ Swagger UI ngoài hoặc điểm phục vụ tập trung để hiển thị trực quan.
+  \item \textbf{Giới hạn của CRUD đơn lẻ:} Trong phạm vi chỉ xét CRUD độc lập của từng service, một số thao tác liên hoàn (như đặt chỗ $\rightarrow$ giữ ghế $\rightarrow$ trừ voucher $\rightarrow$ thanh toán $\rightarrow$ xuất vé) mới dừng ở việc tạo bản ghi trạng thái khởi tạo (\code{PENDING\_\allowbreak{}PAYMENT} / \code{PROCESSING}), chưa hoàn tất vòng đời khép kín nếu chưa kích hoạt tầng điều phối liên dịch vụ.
+\end{enumerate}
+
+\section{Hướng phát triển tiếp theo}
+
+Từ nền tảng RESTful API, CRUD, hợp đồng OpenAPI và Database-per-Service đã xây dựng ở giai đoạn giữa kỳ, hệ thống tiếp tục mở rộng theo các hướng sau (chi tiết kiến trúc, mã nguồn triển khai và kết quả đánh giá toàn diện được trình bày đầy đủ trong \textbf{Báo cáo Cuối kỳ} của đồ án):
+\begin{itemize}
+  \item Hoàn thiện \textbf{API Gateway tập trung (Nginx)} làm điểm vào duy nhất, phục vụ giao diện Swagger UI hợp nhất (\code{/docs/}) cho toàn bộ 6 hợp đồng YAML và xác thực token tại biên.
+  \item Tích hợp giao tiếp liên dịch vụ qua \textbf{gRPC} (truy vấn đồng bộ giá/tính khả dụng chuyến bay) và \textbf{RabbitMQ Saga Orchestration + CQRS} (điều phối giao dịch đặt vé -- thanh toán -- hoàn tiền -- tích điểm và đồng bộ dữ liệu sang \code{reporting\_\allowbreak{}mongo}).
+  \item Mở rộng bộ kiểm thử tích hợp đầu cuối (E2E) trên Docker, kiểm thử \textit{Contract Compliance} và hệ thống giám sát vận hành (Prometheus, Grafana, Alertmanager).
+\end{itemize}

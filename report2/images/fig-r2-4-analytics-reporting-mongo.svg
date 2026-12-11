@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 560" width="1160" height="560" font-family="'Segoe UI', Inter, system-ui, sans-serif">
+  <rect width="1160" height="560" fill="#f8fafc"/>
+  <text x="580" y="34" text-anchor="middle" font-size="17" font-weight="700" fill="#0f172a">SCHEMA MONGODB — REPORTING_MONGO (ANALYTICS &amp; REPORTING SERVICE)</text>
+
+  <!-- Boundary -->
+  <rect x="30" y="54" width="1100" height="432" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <text x="48" y="76" font-family="'Consolas', monospace" font-size="11" font-weight="700" fill="#64748b">MONGODB · REPORTING_MONGO (PYTHON / FASTAPI :8086)</text>
+
+  <!-- 1. daily_revenue -->
+  <rect x="52" y="96" width="330" height="170" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+  <rect x="64" y="108" width="90" height="18" rx="3" fill="#eff6ff" stroke="#60a5fa" stroke-width="1"/>
+  <text x="109" y="121" text-anchor="middle" font-family="'Consolas', monospace" font-size="10" font-weight="700" fill="#1e40af">COLLECTION</text>
+  <text x="235" y="122" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">daily_revenue</text>
+  <line x1="52" y1="136" x2="382" y2="136" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="66" y="158" font-family="'Consolas', monospace" font-size="11.5" fill="#0f172a"># _id : ObjectId [PK]</text>
+  <text x="66" y="178" font-family="'Consolas', monospace" font-size="11.5" fill="#1e3a8a">date : String (YYYY-MM-DD) [UK]</text>
+  <text x="66" y="198" font-family="'Consolas', monospace" font-size="11.5" fill="#334155">total_revenue : Decimal128 / Float</text>
+  <text x="66" y="218" font-family="'Consolas', monospace" font-size="11.5" fill="#334155">booking_count : Int</text>
+  <text x="66" y="242" font-family="'Consolas', monospace" font-size="10.5" fill="#64748b">IDX: idx_revenue_business_date (date)</text>
+
+  <!-- 2. flight_occupancy -->
+  <rect x="414" y="96" width="330" height="170" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+  <rect x="426" y="108" width="90" height="18" rx="3" fill="#eff6ff" stroke="#60a5fa" stroke-width="1"/>
+  <text x="471" y="121" text-anchor="middle" font-family="'Consolas', monospace" font-size="10" font-weight="700" fill="#1e40af">COLLECTION</text>
+  <text x="602" y="122" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">flight_occupancy</text>
+  <line x1="414" y1="136" x2="744" y2="136" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="428" y="158" font-family="'Consolas', monospace" font-size="11.5" fill="#0f172a"># _id : ObjectId [PK]</text>
+  <text x="428" y="178" font-family="'Consolas', monospace" font-size="11.5" fill="#1e3a8a">flight_id : UUID [UK]</text>
+  <text x="428" y="198" font-family="'Consolas', monospace" font-size="11.5" fill="#334155">departure_time : ISODate</text>
+  <text x="428" y="218" font-family="'Consolas', monospace" font-size="11.5" fill="#334155">booked_seats / capacity : Int</text>
+  <text x="428" y="242" font-family="'Consolas', monospace" font-size="10.5" fill="#64748b">IDX: idx_occupancy_departure</text>
+
+  <!-- 3. route_popularity -->
+  <rect x="776" y="96" width="332" height="170" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+  <rect x="788" y="108" width="90" height="18" rx="3" fill="#eff6ff" stroke="#60a5fa" stroke-width="1"/>
+  <text x="833" y="121" text-anchor="middle" font-family="'Consolas', monospace" font-size="10" font-weight="700" fill="#1e40af">COLLECTION</text>
+  <text x="968" y="122" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">route_popularity</text>
+  <line x1="776" y1="136" x2="1108" y2="136" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="790" y="158" font-family="'Consolas', monospace" font-size="11.5" fill="#0f172a"># _id : ObjectId [PK]</text>
+  <text x="790" y="178" font-family="'Consolas', monospace" font-size="11.5" fill="#1e3a8a">route_key : String (SGN-HAN) [UK]</text>
+  <text x="790" y="198" font-family="'Consolas', monospace" font-size="11.5" fill="#334155">origin / destination : String</text>
+  <text x="790" y="218" font-family="'Consolas', monospace" font-size="11.5" fill="#334155">search_count / booking_count : Int</text>
+  <text x="790" y="242" font-family="'Consolas', monospace" font-size="10.5" fill="#64748b">API: GET /api/v1/reports/dashboard</text>
+
+  <!-- 4. report_snapshots -->
+  <rect x="52" y="294" width="330" height="170" rx="8" fill="#fff7ed" stroke="#c2410c" stroke-width="1.5"/>
+  <rect x="64" y="306" width="90" height="18" rx="3" fill="#fed7aa" stroke="#c2410c" stroke-width="1"/>
+  <text x="109" y="319" text-anchor="middle" font-family="'Consolas', monospace" font-size="10" font-weight="700" fill="#9a3412">SNAPSHOT</text>
+  <text x="235" y="320" text-anchor="middle" font-size="14" font-weight="700" fill="#9a3412">report_snapshots</text>
+  <line x1="52" y1="334" x2="382" y2="334" stroke="#fdba74" stroke-width="1"/>
+  <text x="66" y="356" font-family="'Consolas', monospace" font-size="11.5" fill="#0f172a"># _id : ObjectId [PK]</text>
+  <text x="66" y="376" font-family="'Consolas', monospace" font-size="11.5" fill="#9a3412">snapshot_type : String</text>
+  <text x="66" y="396" font-family="'Consolas', monospace" font-size="11.5" fill="#334155">period_start / period_end : ISODate</text>
+  <text x="66" y="416" font-family="'Consolas', monospace" font-size="11.5" fill="#334155">data : Object (Aggregated Payload)</text>
+  <text x="66" y="440" font-family="'Consolas', monospace" font-size="10.5" fill="#7c2d12">API: GET /snapshots · POST /rebuild</text>
+
+  <!-- 5. flight_dimensions -->
+  <rect x="414" y="294" width="330" height="170" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+  <rect x="426" y="306" width="90" height="18" rx="3" fill="#eff6ff" stroke="#60a5fa" stroke-width="1"/>
+  <text x="471" y="319" text-anchor="middle" font-family="'Consolas', monospace" font-size="10" font-weight="700" fill="#1e40af">DIMENSION</text>
+  <text x="602" y="320" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">flight_dimensions</text>
+  <line x1="414" y1="334" x2="744" y2="334" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="428" y="356" font-family="'Consolas', monospace" font-size="11.5" fill="#0f172a"># _id : ObjectId [PK]</text>
+  <text x="428" y="376" font-family="'Consolas', monospace" font-size="11.5" fill="#1e3a8a">flight_id : UUID [UK]</text>
+  <text x="428" y="396" font-family="'Consolas', monospace" font-size="11.5" fill="#334155">route_key : String (SGN-HAN)</text>
+  <text x="428" y="416" font-family="'Consolas', monospace" font-size="11.5" fill="#334155">airline_code : String</text>
+  <text x="428" y="440" font-family="'Consolas', monospace" font-size="10.5" fill="#64748b">Lookup dimension cho báo cáo</text>
+
+  <!-- 6. processed_events -->
+  <rect x="776" y="294" width="332" height="170" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+  <rect x="788" y="306" width="90" height="18" rx="3" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="833" y="319" text-anchor="middle" font-family="'Consolas', monospace" font-size="10" font-weight="700" fill="#475569">JOURNAL</text>
+  <text x="968" y="320" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">processed_events</text>
+  <line x1="776" y1="334" x2="1108" y2="334" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="790" y="356" font-family="'Consolas', monospace" font-size="11.5" fill="#0f172a"># _id : ObjectId / event_id [PK]</text>
+  <text x="790" y="376" font-family="'Consolas', monospace" font-size="11.5" fill="#1e3a8a">event_type : String</text>
+  <text x="790" y="396" font-family="'Consolas', monospace" font-size="11.5" fill="#334155">state : String (pending / done)</text>
+  <text x="790" y="416" font-family="'Consolas', monospace" font-size="11.5" fill="#334155">business_key : String [UK]</text>
+  <text x="790" y="440" font-family="'Consolas', monospace" font-size="10.5" fill="#64748b">IDX: (event_type, state)</text>
+
+  <!-- Legend -->
+  <rect x="30" y="502" width="1100" height="40" rx="6" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="50" y="527" font-family="'Consolas', monospace" font-size="11" font-weight="700" fill="#475569">LEGEND:</text>
+  <rect x="120" y="515" width="14" height="14" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1.4"/>
+  <text x="142" y="527" font-size="12" fill="#334155">Read Model / Journal Collection</text>
+  <rect x="370" y="515" width="14" height="14" rx="2" fill="#fff7ed" stroke="#c2410c" stroke-width="1.4"/>
+  <text x="392" y="527" font-size="12" fill="#334155">Snapshot Rebuild Target</text>
+  <text x="590" y="527" font-family="'Consolas', monospace" font-size="11.5" fill="#334155"># PK   [UK] Unique Index   IDX Index</text>
+</svg>

@@ -1,0 +1,94 @@
+%=====================================================================
+% CHƯƠNG 5: XỬ LÝ NGOẠI LỆ, BẢO MẬT VÀ KIỂM THỬ
+%=====================================================================
+\chapter{XỬ LÝ NGOẠI LỆ, BẢO MẬT VÀ KIỂM THỬ}
+
+\section{Xử lý ngoại lệ tập trung (Global Exception Handling)}
+
+Để tránh rò rỉ \textit{stack trace} hoặc lỗi SQL thô ra client, mỗi service cài đặt bộ bắt ngoại lệ tập trung ở tầng trình bày:
+\begin{itemize}
+  \item \textbf{Booking \& Seat (\code{ApiExceptionHandler.java}):} Dùng \code{@RestControllerAdvice} và \code{ResponseBodyAdvice} để bắt \code{MethodArgumentNotValidException}, \code{ConstraintViolationException}, \code{HttpRequestMethodNotSupportedException}, \code{ResponseStatusException} và \code{Exception.class}, ánh xạ lần lượt sang \code{400 VALIDATION\_\allowbreak{}ERROR}, \code{404 RESOURCE\_\allowbreak{}NOT\_\allowbreak{}FOUND}, \code{405 METHOD\_\allowbreak{}NOT\_\allowbreak{}ALLOWED}, \code{500 INTERNAL\_\allowbreak{}ERROR}.
+  \item \textbf{Identity \& Notification (\code{validate.middleware.js}, \code{error.middleware.js}):} Dùng lớp \code{AppError(message, statusCode, code, details)} kết hợp \code{ApiResponse.error(...)}.
+  \item \textbf{Flight Catalog (\code{error\_\allowbreak{}handler.go}):} Dùng hàm \code{response.Fail(c, status, message, code, details)} và \code{r.NoMethod(...)} của Gin.
+  \item \textbf{Payment \& FastAPI Services:} Laravel Exception Handler (\code{PaymentController}, \code{EnsureIdempotency}, \code{VerifyJwtToken}) và FastAPI \code{HTTPException} / Pydantic \code{RequestValidationError} đều chuẩn hóa về cấu trúc JSON envelope chung.
+\end{itemize}
+
+\section{Cơ chế bảo mật tại tầng API và Cơ sở dữ liệu}
+
+\begin{enumerate}
+  \item \textbf{Xác thực JWT và Phân quyền RBAC:} Các route nhạy cảm đều đi qua middleware kiểm tra chữ ký JWT và vai trò (\code{requireAdmin}, \code{middleware.RequireRole("ADMIN")}, \code{VerifyJwtToken}), không tin tưởng \code{userId} hoặc \code{role} do client tự truyền trong JSON body.
+  \item \textbf{Kiểm tra quyền sở hữu (Ownership Check):} Với tài nguyên cá nhân (\code{/bookings/\{id\}}, \code{/notifications/\{id\}}, \code{/vouchers/\{id\}}, \code{/payments/\{id\}}), tầng Service đối chiếu \code{owner\_\allowbreak{}user\_\allowbreak{}id} / \code{user\_\allowbreak{}id} với \code{current\_\allowbreak{}user\_\allowbreak{}id} từ JWT, trả về \code{403 FORBIDDEN} nếu truy cập chéo tài khoản.
+  \item \textbf{An toàn truy vấn \& Dữ liệu nhạy cảm:} Sử dụng ORM/Prepared Statement (Sequelize/pg, GORM/sqlx, Spring Data JPA, Eloquent, SQLAlchemy) chống SQL Injection; mật khẩu lưu dạng băm (\code{password\_\allowbreak{}hash}) và giấy tờ tùy thân lưu dạng mã hóa (\code{identity\_\allowbreak{}document\_\allowbreak{}encrypted}), không trả các trường này trong DTO phản hồi.
+\end{enumerate}
+
+\section{Kiểm thử bằng Swagger UI và Bộ test tự động hiện có}
+
+\begin{enumerate}
+  \item \textbf{Kiểm thử tương tác bằng Swagger UI:} Truy cập trực tiếp \code{http://localhost:8084/docs} (Loyalty \& Voucher), \code{http://localhost:8086/docs} (Analytics \& Reporting), hoặc nạp các file \code{shared/\allowbreak{}contracts/*.yaml} vào Swagger UI. Đăng nhập qua \code{POST /api/v1/auth/login}, gắn token bằng nút \textbf{Authorize}, sau đó kiểm chứng lần lượt Happy Case (\code{200}/\code{201}/\code{202}/\code{204}) và Error Case (\code{400}, \code{401}, \code{403}, \code{404}, \code{409}, \code{422}). Giao diện Swagger UI thực tế khi truy cập \code{/docs/} được minh họa tại Hình~\ref{fig:swagger-ui}.
+  \item \textbf{Bộ kiểm thử tự động hiện có trong \code{src/\allowbreak{}backend/*/tests}:}
+\end{enumerate}
+
+\begingroup
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{longtable}{L{3.8cm} L{3.0cm} L{7.8cm}}
+\caption{Tổng hợp các tệp kiểm thử tự động trong \code{src/backend/*/tests}} \\
+\toprule
+\textbf{Service} & \textbf{Framework} & \textbf{Các file test CRUD / API / DB tiêu biểu} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Service} & \textbf{Framework} & \textbf{Các file test CRUD / API / DB tiêu biểu} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{Identity \& Notification} & Jest / Node Test & \code{auth.test.js}, \code{user.test.js}, \code{notification.test.js}, \code{phase1-security.test.js}, \code{phase2-persistence-lifecycle.test.js} \\
+\textbf{Flight Catalog} & Go \code{testing} & \code{internal/service/flight/service\_\allowbreak{}test.go}, \code{internal/model/money\_\allowbreak{}test.go} \\
+\textbf{Booking \& Seat} & JUnit 5 / Spring Test & \code{SeatServiceTest.java}, \code{BookingServiceCreationTest.java}, \code{BookingListControllerTest.java}, \code{TicketServiceTest.java} \\
+\textbf{Payment} & PHPUnit & \code{tests/Feature/PaymentApiTest.php}, \code{tests/Unit/Sprint7SecurityAndOptimizationTest.php} \\
+\textbf{Loyalty \& Voucher} & Pytest & \code{tests/test\_\allowbreak{}vouchers.py}, \code{tests/test\_\allowbreak{}tier\_\allowbreak{}rules.py}, \code{tests/test\_\allowbreak{}loyalty\_\allowbreak{}service.py}, \code{tests/test\_\allowbreak{}concurrency\_\allowbreak{}real.py} \\
+\textbf{Analytics \& Reporting} & Pytest & \code{tests/test\_\allowbreak{}reports.py}, \code{tests/test\_\allowbreak{}reports\_\allowbreak{}unit.py}, \code{tests/test\_\allowbreak{}health.py} \\
+\end{longtable}
+\endgroup
+
+\section{Kết quả kiểm thử thực tế trên hệ thống đang chạy}
+
+Trong quá trình kiểm thử trực tiếp trên các container Docker đang hoạt động (\code{identity\_\allowbreak{}db}, \code{flight\_\allowbreak{}db}, \code{booking\_\allowbreak{}db}, \code{payment\_\allowbreak{}db}, \code{loyalty\_\allowbreak{}db} và \code{reporting\_\allowbreak{}mongo} đều ở trạng thái \code{healthy}):
+\begin{enumerate}
+  \item \textbf{Xác minh dữ liệu thực tế trong PostgreSQL:} \code{identity\_\allowbreak{}db} có tài khoản seed chuẩn (\code{admin@aero.test} quyền \code{ADMIN}, \code{passenger1@aero.test} quyền \code{PASSENGER}); \code{flight\_\allowbreak{}db} có 21 sân bay, 8 hãng bay, 42 tàu bay, 4.840 chuyến bay; \code{booking\_\allowbreak{}db} có 1.004.266 ghế, 99 đơn đặt vé, 114 vé; \code{payment\_\allowbreak{}db} có 39 giao dịch thanh toán; \code{loyalty\_\allowbreak{}db} có 42 thành viên, 3 quy tắc hạng, 26 voucher hệ thống, 63 voucher thành viên.
+  \item \textbf{Xác minh API CRUD \& Mã lỗi thực tế:}
+  \begin{itemize}
+    \item \textbf{Identity:} \code{POST /api/v1/auth/login} (\code{200 OK}), \code{GET /api/v1/users/me} (\code{200 OK}), thiếu token trả \code{401}, Passenger gọi \code{GET /api/v1/users} bị chặn \code{403 ROLE\_\allowbreak{}REQUIRED}.
+    \item \textbf{Flight Catalog:} \code{GET /api/v1/flights/search?departureAirport=SGN\&arrivalAirport=HAN\&departureDate=2026-12-12} trả \code{200 OK}; sai định dạng ngày trả \code{400 VALIDATION\_\allowbreak{}ERROR}; luồng CRUD sân bay (\code{POST /api/v1/airports} \code{201} $\rightarrow$ \code{GET} \code{200} $\rightarrow$ \code{DELETE} \code{200}) hoạt động đúng.
+    \item \textbf{Booking, Payment, Loyalty, Analytics:} \code{GET /api/v1/flights/\{id\}/seats} (\code{200 OK}, 274 ghế), \code{GET /api/v1/bookings} (\code{200 OK}), \code{GET /api/v1/admin/payments/summary} (\code{200 OK}), \code{POST /api/v1/payments} thiếu \code{Idempotency-\allowbreak{}Key} trả \code{400 VALIDATION\_\allowbreak{}ERROR}, \code{GET /api/v1/loyalty/me} (\code{200 OK}, \code{SILVER}, 500 điểm), \code{GET /api/v1/vouchers/me} (\code{200 OK}), \code{GET /api/v1/reports/dashboard?preset=LAST\_\allowbreak{}WEEK} (\code{200 OK}).
+  \end{itemize}
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-live-swagger-ui.png}
+  \caption{Giao diện Swagger UI (\code{/docs/}) tổng hợp đặc tả OpenAPI thực tế}
+  \label{fig:swagger-ui}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-live-api-success.png}
+  \caption{Kết quả kiểm thử API thành công (\code{200 OK} --- Auth Login \& Flight Search)}
+  \label{fig:live-ok}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-live-api-errors.png}
+  \caption{Kết quả kiểm thử xử lý lỗi chuẩn JSON (\code{400 VALIDATION\_ERROR}, \code{401}, \code{403})}
+  \label{fig:live-err}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-live-database-counts.png}
+  \caption{Kết quả truy vấn kiểm chứng dữ liệu trên 5 PostgreSQL Database}
+  \label{fig:live-db}
+\end{figure}

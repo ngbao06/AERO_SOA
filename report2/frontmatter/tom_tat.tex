@@ -1,0 +1,10 @@
+%=====================================================================
+% TÓM TẮT ĐỀ TÀI (BÁO CÁO GIỮA KỲ)
+%=====================================================================
+\chapter*{TÓM TẮT ĐỀ TÀI}
+\phantomsection
+\addcontentsline{toc}{chapter}{TÓM TẮT ĐỀ TÀI}
+
+Báo cáo giữa kỳ trình bày quá trình thiết kế và hiện thực tầng dịch vụ nền tảng của hệ thống \textbf{AERO\_SOA} theo kiến trúc Microservices đa ngôn ngữ và mô hình \textbf{Database-per-Service}. Hệ thống gồm 6 dịch vụ nghiệp vụ độc lập (\textit{Identity \& Notification} --- Node.js/Express, \textit{Flight Catalog} --- Go/Gin, \textit{Booking \& Seat} --- Java/Spring Boot, \textit{Payment} --- PHP/Laravel, \textit{Loyalty \& Voucher} --- Python/FastAPI và \textit{Analytics \& Reporting} --- Python/FastAPI), thống nhất giao tiếp qua chuẩn \textbf{RESTful API}, \textbf{Response Envelope} và bộ mã lỗi chung được đặc tả theo \textbf{OpenAPI 3.0.3 / Swagger UI}. Về lưu trữ, nhóm áp dụng \textbf{Polyglot Persistence} kết hợp PostgreSQL cho dữ liệu giao dịch ACID (sử dụng Soft Delete, Partial Unique Index, Optimistic Locking và \code{Idempotency-Key}), MongoDB cho nhật ký và read model báo cáo, cùng Redis cho cache tìm kiếm và khóa tạm thời.
+
+\clearpage

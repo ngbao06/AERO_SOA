@@ -1,0 +1,287 @@
+%=====================================================================
+% CHƯƠNG 4: LUỒNG HOẠT ĐỘNG, KỸ THUẬT TRIỂN KHAI VÀ CHI TIẾT API – LỖI
+%=====================================================================
+\chapter{LUỒNG HOẠT ĐỘNG, KỸ THUẬT TRIỂN KHAI VÀ CHI TIẾT API -- LỖI}
+
+\section{Luồng xử lý chuẩn của một HTTP CRUD Request}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-r2-3-crud-request-sequence.png}
+  \caption{UML Sequence Diagram --- Luồng xử lý chuẩn của một HTTP CRUD Request}
+  \label{fig:seq-crud}
+\end{figure}
+
+Trình tự xử lý một yêu cầu CRUD chuẩn (Hình~\ref{fig:seq-crud}) diễn ra theo 5 bước:
+\begin{enumerate}
+  \item \textbf{Tiếp nhận \& Xác thực:} Client hoặc Swagger UI gửi HTTP Request kèm JWT Bearer token (đối với route bảo vệ) và payload JSON. Tầng Middleware kiểm tra tính hợp lệ của token và quyền RBAC; nếu không đạt sẽ trả ngay \code{401 UNAUTHORIZED} hoặc \code{403 FORBIDDEN}.
+  \item \textbf{Kiểm tra dữ liệu đầu vào:} Middleware/Validator (Zod, Gin binding, Spring Bean Validation, Pydantic) kiểm tra \code{params}, \code{query} và \code{body}, trả về \code{400} hoặc \code{422 VALIDATION\_\allowbreak{}ERROR} kèm danh sách chi tiết trường lỗi nếu sai định dạng.
+  \item \textbf{Điều phối tầng ứng dụng:} Controller chuyển DTO đã chuẩn hóa xuống tầng Service để thực thi logic nghiệp vụ (kiểm tra điều kiện, tính toán, đọc/ghi cache).
+  \item \textbf{Truy xuất dữ liệu:} Repository thực thi câu lệnh SQL (PostgreSQL) hoặc Document Query (MongoDB). Nếu bản ghi không tồn tại hoặc vi phạm ràng buộc duy nhất/nghiệp vụ, hệ thống ánh xạ ra \code{404 RESOURCE\_\allowbreak{}NOT\_\allowbreak{}FOUND}, \code{409 CONFLICT} hoặc \code{422}.
+  \item \textbf{Đóng gói phản hồi:} Khi xử lý thành công, Controller trả dữ liệu về client theo Standard Response Envelope với mã trạng thái \code{200}, \code{201}, \code{202} hoặc \code{204}.
+\end{enumerate}
+
+\section{Kỹ thuật triển khai và logic nghiệp vụ tiêu biểu trong mã nguồn}
+
+\subsection{Validate đầu vào đa nguồn bằng Zod (Identity \& Notification)}
+Tại \code{src/\allowbreak{}backend/\allowbreak{}identity-\allowbreak{}notification-\allowbreak{}service/\allowbreak{}src/\allowbreak{}middlewares/\allowbreak{}validate.middleware.js}, middleware \code{validate(schemaOrOptions)} kiểm tra lần lượt \code{params}, \code{query}, \code{body} trước khi vào controller. Nếu bất kỳ trường nào sai kiểu/định dạng, hệ thống trả về ngay mã \code{400 VALIDATION\_\allowbreak{}ERROR} kèm danh sách \code{field} và \code{issue}:
+
+\begin{codebox}[Trích từ validate.middleware.js]
+\begin{Verbatim}[fontsize=\small]
+const result = schema.safeParse(req[src]);
+if (!result.success) {
+  const details = issues.map((err) => ({
+    field: err.path.join('.') || String(err.path[0]) || src,
+    issue: err.message
+  }));
+  return ApiResponse.error(res, {
+    statusCode: 400,
+    code: 'VALIDATION_ERROR',
+    message: `Invalid request ${src}`,
+    details
+  });
+}
+\end{Verbatim}
+\end{codebox}
+
+\subsection{Chiến lược Cache-Aside cho tìm kiếm chuyến bay (Flight Catalog)}
+Trong \code{src/\allowbreak{}backend/\allowbreak{}flight-\allowbreak{}catalog/\allowbreak{}internal/\allowbreak{}service/\allowbreak{}flight/\allowbreak{}service.go} (\code{func (s *Service) Search}), dữ liệu tìm kiếm được kiểm tra tính hợp lệ (\code{departureDate} dạng \code{YYYY-\allowbreak{}MM-\allowbreak{}DD}, \code{cabinClass} thuộc \code{ECONOMY}/\code{BUSINESS}, \code{passengers >= 1}, \code{pageSize} giới hạn tối đa 100), sau đó áp dụng mô hình \textbf{Cache-Aside} trên Redis với \textbf{TTL = 90 giây}:
+\begin{itemize}
+  \item Khóa cache được tạo theo bộ \code{(departureAirport, arrivalAirport, departureDate)} kết hợp tham số \code{sort}.
+  \item Nếu Cache Hit: trả về ngay danh sách ứng viên từ Redis; nếu Cache Miss: gọi \code{s.flightRepo.SearchAll(...)} truy vấn \code{flight\_\allowbreak{}db} qua index \code{idx\_\allowbreak{}flights\_\allowbreak{}search} rồi nạp ngược vào Redis.
+  \item Khi Admin thực hiện \code{Create}, \code{Update}, \code{UpdateStatus} hoặc \code{Delete} chuyến bay, service xóa cache liên quan để tránh dữ liệu cũ.
+\end{itemize}
+
+\subsection{Kiểm tra Idempotency-Key ở tầng Middleware (Payment)}
+Tại \code{src/\allowbreak{}backend/\allowbreak{}payment/\allowbreak{}app/\allowbreak{}Http/\allowbreak{}Middleware/\allowbreak{}EnsureIdempotency.php}, mọi thao tác tạo thanh toán bắt buộc có header \code{Idempotency-\allowbreak{}Key} với độ dài từ 16 đến 100 ký tự:
+
+\begin{codebox}[Trích từ EnsureIdempotency.php]
+\begin{Verbatim}[fontsize=\small]
+if (!$idempotencyKey) {
+    return response()->json([
+        'success' => false,
+        'message' => 'Missing Idempotency-Key header',
+        'error' => ['code' => 'VALIDATION_ERROR', 'details' => [...]],
+    ], 400);
+}
+$keyLength = strlen($idempotencyKey);
+if ($keyLength < 16 || $keyLength > 100) { /* Trả 400 VALIDATION_ERROR */ }
+\end{Verbatim}
+\end{codebox}
+
+Kết hợp cùng cột \code{idempotency\_\allowbreak{}key} có chỉ mục \code{uq\_\allowbreak{}payments\_\allowbreak{}idempotency\_\allowbreak{}active} trong bảng \code{payments}, hệ thống trả về \code{409 IDEMPOTENCY\_\allowbreak{}CONFLICT} nếu client tái sử dụng khóa cho nội dung giao dịch khác.
+
+\subsection{Kiểm tra điều kiện và tính giảm giá Voucher (Loyalty \& Voucher)}
+Trong \code{src/\allowbreak{}backend/\allowbreak{}loyalty-\allowbreak{}voucher/\allowbreak{}app/\allowbreak{}services/\allowbreak{}voucher\_\allowbreak{}service.py} (\code{validate\_\allowbreak{}voucher} và \code{calculate\_\allowbreak{}discount}), service thực hiện tuần tự 4 bước kiểm tra trước khi tính tiền bằng kiểu \code{Decimal} (tránh sai số dấu phẩy động của \code{float}):
+\begin{enumerate}
+  \item Kiểm tra \code{orderAmount > 0}.
+  \item Tìm \code{VoucherMember} theo \code{(code, current\_\allowbreak{}user\_\allowbreak{}id)}; không có $\rightarrow$ \code{404}.
+  \item Kiểm tra \code{status == AVAILABLE}, \code{expires\_\allowbreak{}at > now(UTC)} và \code{owner\_\allowbreak{}user\_\allowbreak{}id == current\_\allowbreak{}user\_\allowbreak{}id}; vi phạm $\rightarrow$ \code{422}.
+  \item Tính \code{discount\_\allowbreak{}amount} theo \code{PERCENT} hoặc \code{FIXED} (giới hạn phần trăm $\le 100\%$ ở tầng schema lẫn DB \code{CHECK}), trả về \code{final\_\allowbreak{}estimated\_\allowbreak{}amount}.
+\end{enumerate}
+
+\section{Danh sách chi tiết từng API, Trạng thái Thành công và Các lỗi}
+
+\subsection{Bảng mã trạng thái HTTP đầy đủ}
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{C{2.0cm} C{1.8cm} L{10.6cm}}
+\caption{Bảng mã trạng thái HTTP đầy đủ (Thành công \& Lỗi --- \code{shared/docs/APIs.md})} \\
+\toprule
+\textbf{Nhóm} & \textbf{HTTP} & \textbf{Code / Ý nghĩa} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Nhóm} & \textbf{HTTP} & \textbf{Code / Ý nghĩa} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{Thành công} & \code{200 OK} & Truy vấn danh sách/chi tiết, cập nhật (\code{PATCH}/\code{PUT}), hủy, hoặc đăng nhập thành công (\code{success: true}) \\
+\textbf{Thành công} & \code{201 Created} & Tạo mới tài nguyên thành công (\code{POST /register}, \code{/airports}, \code{/bookings}, \code{/payments}, \code{/vouchers}, \code{/tier-rules}) \\
+\textbf{Thành công} & \code{202 Accepted} & Tiếp nhận tác vụ xử lý bất đồng bộ (\code{POST /vouchers/bulk}, \code{POST /reports/snapshots/rebuild}) \\
+\textbf{Thành công} & \code{204 No Content} & Xóa tài nguyên thành công không trả body (\code{DELETE /vouchers/\{id\}}, \code{DELETE /tier-rules/\{id\}}) \\
+\textbf{Lỗi} & \code{400} & \code{VALIDATION\_\allowbreak{}ERROR} --- Thiếu field bắt buộc, sai định dạng UUID/email/ngày, sai kiểu dữ liệu \\
+\textbf{Lỗi} & \code{401} & \code{AUTHENTICATION\_\allowbreak{}REQUIRED}, \code{TOKEN\_\allowbreak{}EXPIRED}, \code{TOKEN\_\allowbreak{}INVALID} --- Thiếu Bearer token, token sai hoặc hết hạn \\
+\textbf{Lỗi} & \code{403} & \code{FORBIDDEN}, \code{ROLE\_\allowbreak{}REQUIRED} --- Không đủ quyền (ví dụ Passenger gọi route Admin hoặc xem tài nguyên người khác) \\
+\textbf{Lỗi} & \code{404} & \code{RESOURCE\_\allowbreak{}NOT\_\allowbreak{}FOUND} --- Không tìm thấy tài nguyên hoặc ID tương ứng \\
+\textbf{Lỗi} & \code{405} & \code{METHOD\_\allowbreak{}NOT\_\allowbreak{}ALLOWED} --- Gọi sai HTTP Method \\
+\textbf{Lỗi} & \code{409} & \code{RESOURCE\_\allowbreak{}CONFLICT}, \code{SEAT\_\allowbreak{}ALREADY\_\allowbreak{}LOCKED}, \code{IDEMPOTENCY\_\allowbreak{}CONFLICT} --- Trùng khóa duy nhất, ghế đã giữ, xung đột idempotency \\
+\textbf{Lỗi} & \code{422} & \code{BUSINESS\_\allowbreak{}RULE\_\allowbreak{}VIOLATION} --- Dữ liệu đúng cú pháp nhưng vi phạm quy tắc nghiệp vụ \\
+\textbf{Lỗi} & \code{500} & \code{INTERNAL\_\allowbreak{}ERROR} --- Lỗi không dự kiến \\
+\end{longtable}
+\endgroup
+
+\subsection{Identity \& Notification Service (:8085)}
+Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}identity-\allowbreak{}notification-\allowbreak{}service/\allowbreak{}src/\allowbreak{}routes/}.
+
+\begingroup
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{longtable}{C{1.4cm} L{3.3cm} C{1.3cm} L{2.8cm} L{2.5cm} L{3.1cm}}
+\caption{Danh sách API và mã lỗi của Identity \& Notification Service (\code{:8085})} \\
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\code{POST} & \code{/api/v1/auth/register} & Public & Tạo tài khoản \code{PASSENGER} (\code{users}) & \code{201 Created} & \code{400 VALIDATION\_\allowbreak{}ERROR}; \code{409 RESOURCE\_\allowbreak{}CONFLICT} \\
+\code{POST} & \code{/api/v1/auth/login} & Public & Đăng nhập, cấp JWT (\code{users}) & \code{200 OK} & \code{400}; \code{401}; \code{403 FORBIDDEN} \\
+\code{POST} & \code{/api/v1/auth/refresh} & Public & Cấp lại \code{accessToken} & \code{200 OK} & \code{400}; \code{401 TOKEN\_\allowbreak{}EXPIRED} \\
+\code{POST} & \code{/api/v1/auth/logout} & Auth & Thu hồi phiên làm việc & \code{200 OK} & \code{401} \\
+\code{GET/POST} & \code{/api/v1/auth/google} & Public & Đăng nhập Google OAuth & \code{200 OK} & \code{400}; \code{401} \\
+\code{GET} & \code{/api/v1/users/me} & Auth & Đọc hồ sơ cá nhân (\code{users}) & \code{200 OK} & \code{401}; \code{404 RESOURCE\_\allowbreak{}NOT\_\allowbreak{}FOUND} \\
+\code{PATCH} & \code{/api/v1/users/me} & Auth & Cập nhật hồ sơ (\code{users}) & \code{200 OK} & \code{400}; \code{401} \\
+\code{POST} & \code{/api/v1/users/me/change-password} & Auth & Đổi mật khẩu (\code{users}) & \code{200 OK} & \code{400}; \code{401} (sai MK cũ) \\
+\code{POST} & \code{/api/v1/users/me/change-email}, \code{/verify-email-change} & Auth & Yêu cầu \& xác nhận đổi email & \code{200 OK} & \code{400}; \code{401}; \code{409 CONFLICT} \\
+\code{GET} & \code{/api/v1/users} & Admin & Danh sách người dùng (\code{users}) & \code{200 OK} & \code{400}; \code{401}; \code{403 FORBIDDEN} \\
+\code{GET/PATCH/DEL} & \code{/api/v1/users/:userId} & Admin & Xem, sửa, xóa mềm (\code{users}) & \code{200 OK} & \code{400}; \code{403}; \code{404 NOT\_\allowbreak{}FOUND} \\
+\code{GET} & \code{/api/v1/notifications}, \code{/:notificationId} & Auth & Đọc thông báo (\code{notification\_\allowbreak{}logs}) & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
+\code{GET/POST} & \code{/api/v1/notifications/campaigns}, \code{/:id/send} & Admin & Đọc, tạo \& gửi chiến dịch & \code{200}/\code{201}/\code{202} & \code{400}; \code{403}; \code{404} \\
+\end{longtable}
+\endgroup
+
+\subsection{Flight Catalog Service (:8081)}
+Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}flight-\allowbreak{}catalog/\allowbreak{}internal/\allowbreak{}router/\allowbreak{}router.go}.
+
+\begingroup
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{longtable}{C{1.4cm} L{3.3cm} C{1.3cm} L{2.8cm} L{2.5cm} L{3.1cm}}
+\caption{Danh sách API và mã lỗi của Flight Catalog Service (\code{:8081})} \\
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\code{GET} & \code{/api/v1/airports} & Public & Liệt kê sân bay (\code{airports}) & \code{200 OK} & \code{400 VALIDATION\_\allowbreak{}ERROR} \\
+\code{CRUD} & \code{/api/v1/airports/:id} (\code{POST/GET/PATCH/DEL}) & Admin & CRUD sân bay (\code{airports}) & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} (trùng IATA/ICAO) \\
+\code{CRUD} & \code{/api/v1/airlines/:id} (\code{GET/POST/PATCH/DEL}) & Admin & CRUD hãng bay (\code{airlines}) & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} \\
+\code{CRUD} & \code{/api/v1/planes/:id} (\code{GET/POST/PATCH/DEL}) & Admin & CRUD tàu bay (\code{planes}) & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} \\
+\code{GET} & \code{/api/v1/flights/search} & Public & Tìm chuyến bay (\code{departureAirport}, \code{arrivalAirport}, \code{departureDate}) & \code{200 OK} & \code{400 VALIDATION\_\allowbreak{}ERROR} \\
+\code{GET} & \code{/api/v1/flights/:id}, \code{/:id/availability} & Public & Chi tiết \& ghế trống (\code{flights}) & \code{200 OK} & \code{400}; \code{404 NOT\_\allowbreak{}FOUND} \\
+\code{CRUD} & \code{/api/v1/flights/:id} (\code{GET/POST/PATCH/PUT/DEL}) & Admin & CRUD lịch bay \& trạng thái & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} \\
+\end{longtable}
+\endgroup
+
+\subsection{Booking \& Seat Service (:8082)}
+Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}booking-\allowbreak{}seat/\allowbreak{}src/\allowbreak{}main/\allowbreak{}java/\allowbreak{}com/\allowbreak{}aerosoa/\allowbreak{}booking/\allowbreak{}controller/}.
+
+\begingroup
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{longtable}{C{1.4cm} L{3.3cm} C{1.3cm} L{2.8cm} L{2.5cm} L{3.1cm}}
+\caption{Danh sách API và mã lỗi của Booking \& Seat Service (\code{:8082})} \\
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\code{GET} & \code{/api/v1/flights/\{flightId\}/seats} & Public/Auth & Sơ đồ \& trạng thái ghế (\code{seats}) & \code{200 OK} & \code{400}; \code{404} \\
+\code{POST} & \code{/api/v1/seats/locks} & Passenger & Khóa tạm ghế (\code{LOCKED}) & \code{201}/\code{200 OK} & \code{400}; \code{401}; \code{403}; \code{409 SEAT\_\allowbreak{}ALREADY\_\allowbreak{}LOCKED} \\
+\code{DELETE} & \code{/api/v1/seats/locks/\{lockId\}} & Auth & Giải phóng khóa ghế & \code{200}/\code{204} & \code{401}; \code{403}; \code{404} \\
+\code{POST} & \code{/api/v1/bookings} & Auth & Tạo đơn \code{PENDING\_\allowbreak{}PAYMENT} (\code{bookings}, \code{tickets}) & \code{201 Created} & \code{400}; \code{401}; \code{409} \\
+\code{GET} & \code{/api/v1/bookings} & Auth & Danh sách đơn đặt vé & \code{200 OK} & \code{400}; \code{401} \\
+\code{GET} & \code{/api/v1/bookings/\{id\}}, \code{/status}, \code{/payment} & Auth & Chi tiết, trạng thái, thanh toán đơn & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
+\code{POST} & \code{/api/v1/bookings/\{id\}/cancel} & Auth & Hủy đơn \& vé sang \code{VOIDED} & \code{200 OK} & \code{401}; \code{403}; \code{404}; \code{409}/\code{422} \\
+\code{GET} & \code{/api/v1/tickets}, \code{/\{id\}}, \code{/pnr/\{pnrCode\}} & Auth & Tra cứu vé điện tử (\code{tickets}) & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
+\end{longtable}
+\endgroup
+
+\subsection{Payment Service (:8083)}
+Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}payment/\allowbreak{}routes/\allowbreak{}api.php}.
+
+\begingroup
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{longtable}{C{1.4cm} L{3.3cm} C{1.3cm} L{2.8cm} L{2.5cm} L{3.1cm}}
+\caption{Danh sách API và mã lỗi của Payment Service (\code{:8083})} \\
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\code{POST} & \code{/api/v1/payments}, \code{/create-url} & Auth & Tạo giao dịch (\code{payments}, \code{payment\_\allowbreak{}transactions}) & \code{201 Created} & \code{400} (thiếu \code{Idempotency-Key}); \code{401}; \code{409 IDEMPOTENCY\_\allowbreak{}CONFLICT} \\
+\code{GET} & \code{/api/v1/payments/\{paymentId\}} & Auth & Xem chi tiết giao dịch & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
+\code{GET} & \code{/api/v1/bookings/\{bookingId\}/payment} & Auth & Tra cứu thanh toán theo \code{bookingId} & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
+\code{POST} & \code{/api/v1/payments/\{paymentId\}/cancel} & Auth & Hủy giao dịch \code{PROCESSING} & \code{200 OK} & \code{401}; \code{403}; \code{404}; \code{409}/\code{422} \\
+\code{POST} & \code{/api/v1/payments/\{paymentId\}/refund} & Auth/Admin & Tạo bản ghi \code{refunds} & \code{200}/\code{201} & \code{401}; \code{403}; \code{404}; \code{422} \\
+\code{GET} & \code{/api/v1/admin/payments/summary} & Admin & Thống kê tổng hợp giao dịch & \code{200 OK} & \code{401}; \code{403} \\
+\code{POST} & \code{/api/v1/payments/mock-simulate} & Test & Mô phỏng kết quả sandbox & \code{200 OK} & \code{400}; \code{404} \\
+\code{POST} & \code{/api/v1/admin/payments/reconcile} & Admin & Đối soát trạng thái giao dịch & \code{200 OK} & \code{401}; \code{403} \\
+\end{longtable}
+\endgroup
+
+\subsection{Loyalty \& Voucher Service (:8084)}
+Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}loyalty-\allowbreak{}voucher/\allowbreak{}app/\allowbreak{}api/\allowbreak{}v1/}.
+
+\begingroup
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{longtable}{C{1.4cm} L{3.3cm} C{1.3cm} L{2.8cm} L{2.5cm} L{3.1cm}}
+\caption{Danh sách API và mã lỗi của Loyalty \& Voucher Service (\code{:8084})} \\
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\code{GET} & \code{/api/v1/vouchers}, \code{/me}, \code{/\{id\}} & Auth/Admin & Đọc \code{vouchers}, \code{vouchers\_\allowbreak{}members} & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
+\code{POST} & \code{/api/v1/vouchers}, \code{/bulk} & Admin & Tạo voucher đơn / hàng loạt & \code{201} / \code{202} & \code{400}/\code{422}; \code{403}; \code{409} (trùng \code{code}) \\
+\code{PATCH/DEL} & \code{/api/v1/vouchers/\{id\}/status}, \code{/\{id\}} & Admin & Đổi trạng thái / xóa mềm & \code{200} / \code{204} & \code{403}; \code{404} \\
+\code{POST} & \code{/api/v1/vouchers/validate}, \code{/apply}, \code{/\{id\}/redeem}, \code{/assign}, \code{/restore} & Auth/Admin & Kiểm tra, áp dụng, đổi điểm, gán/hoàn & \code{200} / \code{201} & \code{400}; \code{403}; \code{404}; \code{422} \\
+\code{GET/POST} & \code{/api/v1/loyalty/me}, \code{/me/history}, \code{/users/\{id\}}, \code{/adjustments} & Auth/Admin & Đọc / điều chỉnh điểm (\code{loyalty\_\allowbreak{}members}) & \code{200} / \code{201} & \code{400}/\code{422} (điểm âm); \code{403}; \code{404} \\
+\code{CRUD} & \code{/api/v1/tier-rules} (\code{GET/POST/PATCH/DEL}) & Auth/Admin & CRUD quy tắc thăng hạng (\code{tier\_\allowbreak{}rules}) & \code{200}/\code{201}/\code{204} & \code{403}; \code{404}; \code{409} (trùng \code{tier}) \\
+\end{longtable}
+\endgroup
+
+\subsection{Analytics \& Reporting Service (:8086)}
+Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}analytics-\allowbreak{}reporting/\allowbreak{}app/\allowbreak{}api/\allowbreak{}v1/\allowbreak{}reports.py}.
+
+\begingroup
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{longtable}{C{1.4cm} L{3.3cm} C{1.3cm} L{2.8cm} L{2.5cm} L{3.1cm}}
+\caption{Danh sách API và mã lỗi của Analytics \& Reporting Service (\code{:8086})} \\
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Collection} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Collection} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\code{GET} & \code{/api/v1/reports/dashboard} & Admin & Chỉ số tổng quan (query \code{preset} hoặc \code{from}+\code{to}) & \code{200 OK} & \code{400 VALIDATION\_\allowbreak{}ERROR}; \code{401}; \code{403} \\
+\code{GET} & \code{/api/v1/reports/revenue} & Admin & Doanh thu theo ngày (\code{daily\_\allowbreak{}revenue}) & \code{200 OK} & \code{400}/\code{422}; \code{401}; \code{403} \\
+\code{GET} & \code{/api/v1/reports/load-factor} & Admin & Tỷ lệ lấp đầy (\code{flight\_\allowbreak{}occupancy}) & \code{200 OK} & \code{400}/\code{422}; \code{401}; \code{403} \\
+\code{GET/POST} & \code{/api/v1/reports/snapshots}, \code{/rebuild} & Admin & Đọc \& tái tạo \code{report\_\allowbreak{}snapshots} & \code{200} / \code{202} & \code{400}/\code{422}; \code{401}; \code{403} \\
+\end{longtable}
+\endgroup

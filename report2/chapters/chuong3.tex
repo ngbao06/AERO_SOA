@@ -1,0 +1,167 @@
+%=====================================================================
+% CHƯƠNG 3: THIẾT KẾ HỆ THỐNG, THÀNH PHẦN VÀ CƠ SỞ DỮ LIỆU
+%=====================================================================
+\chapter{THIẾT KẾ HỆ THỐNG, THÀNH PHẦN VÀ CƠ SỞ DỮ LIỆU}
+
+\section{Sơ đồ thành phần và ranh giới dữ liệu (Component Diagram)}
+
+Hình~\ref{fig:api-arch} mô tả kiến trúc thành phần trong phạm vi tầng dịch vụ và lưu trữ: các ứng dụng khách hoặc công cụ kiểm thử (\code{Swagger UI}, \code{Postman}) tương tác trực tiếp với 6 microservice qua giao thức REST/JSON dựa trên bộ đặc tả OpenAPI (\code{shared/\allowbreak{}contracts/*.yaml}). Mỗi microservice sở hữu hoàn toàn một hoặc một cặp cơ sở dữ liệu độc lập, không có kết nối truy vấn chéo sang database của dịch vụ khác.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-r2-1-api-architecture.png}
+  \caption{Kiến trúc tầng RESTful API, CRUD và Database-per-Service}
+  \label{fig:api-arch}
+\end{figure}
+
+Ở mức thiết kế hướng đối tượng bên trong từng dịch vụ, các sơ đồ lớp từ Hình~\ref{fig:class-booking} đến Hình~\ref{fig:class-others} thể hiện mô hình phân tầng nhất quán (\code{Controller/Router -> Service -> Repository -> Entity/Model}):
+\begin{itemize}
+  \item \textbf{Booking \& Seat (Hình~\ref{fig:class-booking}):} Tách biệt \code{BookingController} khỏi \code{BookingService}, \code{TicketService} và \code{SeatLockManager}, trong đó thực thể \code{Seat} tích hợp trường \code{version} phục vụ Optimistic Locking.
+  \item \textbf{Payment (Hình~\ref{fig:class-payment}):} Tách lớp kiểm soát trùng lặp \code{EnsureIdempotency} và tầng xử lý giao dịch khỏi model \code{Payment}, \code{PaymentTransaction}, \code{Refund}.
+  \item \textbf{Loyalty \& Voucher (Hình~\ref{fig:class-loyalty}) và Flight, Identity, Analytics (Hình~\ref{fig:class-others}):} Các lớp Schema/DTO đảm nhiệm kiểm tra dữ liệu đầu vào trước khi đưa vào tầng Service và Repository.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-4-2-class-booking-seat-service.png}
+  \caption{Biểu đồ lớp (Class Diagram) --- Booking \& Seat Service}
+  \label{fig:class-booking}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-4-3-class-payment-service.png}
+  \caption{Biểu đồ lớp (Class Diagram) --- Payment Service}
+  \label{fig:class-payment}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-4-4-class-loyalty-voucher-service.png}
+  \caption{Biểu đồ lớp (Class Diagram) --- Loyalty \& Voucher Service}
+  \label{fig:class-loyalty}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-4-5-class-flight-identity-analytics.png}
+  \caption{Biểu đồ lớp (Class Diagram) --- Flight Catalog, Identity \& Notification và Analytics Service}
+  \label{fig:class-others}
+\end{figure}
+
+\section{Sơ đồ trạng thái vòng đời tài nguyên CRUD cốt lõi (State Diagram)}
+
+Hình~\ref{fig:state-lifecycle} mô tả máy trạng thái của ba thực thể giao dịch chính (\code{seats}, \code{bookings}, \code{payments}) tương ứng với các thao tác API CRUD:
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-r2-2-crud-state-lifecycle.png}
+  \caption{UML State Diagram --- Vòng đời trạng thái Seat, Booking và Payment}
+  \label{fig:state-lifecycle}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{\code{SEAT\_\allowbreak{}STATUS} (\code{booking\_\allowbreak{}db.seats}):} Ghế khởi tạo ở trạng thái \code{AVAILABLE}. Khi hành khách gọi \code{POST /api/v1/seats/locks}, ghế chuyển sang \code{LOCKED}; nếu gọi \code{DELETE /api/v1/seats/locks/\{lockId\}} hoặc hết thời gian giữ ghế (TTL), ghế quay về \code{AVAILABLE}. Khi vé được phát hành (\code{ISSUED}), ghế chuyển sang trạng thái cuối \code{SOLD}.
+  \item \textbf{\code{BOOKING\_\allowbreak{}STATUS} (\code{booking\_\allowbreak{}db.bookings}):} Đơn đặt chỗ tạo qua \code{POST /api/v1/bookings} mang trạng thái khởi tạo \code{PENDING\_\allowbreak{}PAYMENT}. Đơn chuyển sang \code{CONFIRMED} khi thanh toán hoàn tất, \code{CANCELLED} khi người dùng gọi \code{POST /api/v1/bookings/\{bookingId\}/cancel}, hoặc \code{EXPIRED} nếu quá hạn \code{expires\_\allowbreak{}at}.
+  \item \textbf{\code{PAYMENT\_\allowbreak{}STATUS} (\code{payment\_\allowbreak{}db.payments}):} Giao dịch tạo qua \code{POST /api/v1/payments} bắt đầu ở \code{PROCESSING}, chuyển sang \code{COMPLETED} khi cổng thanh toán xác nhận thành công, \code{CANCELLED} khi gọi \code{/cancel}, và \code{REFUNDED} khi thực hiện hoàn tiền qua \code{/refund}.
+\end{itemize}
+
+\section{Thiết kế Cơ sở dữ liệu chi tiết từng dịch vụ}
+
+Hệ thống áp dụng chiến lược Polyglot Persistence theo từng dịch vụ: 5 cơ sở dữ liệu PostgreSQL (Hình~\ref{fig:erd-core} và Hình~\ref{fig:erd-secondary}) lưu trữ dữ liệu giao dịch có cấu trúc chặt chẽ và tính ACID cao; MongoDB và Redis (Hình~\ref{fig:polyglot}) lưu nhật ký sự kiện, chiến dịch thông báo, read model báo cáo và trạng thái tạm thời có TTL. Mọi liên kết tham chiếu sang dịch vụ khác (như \code{bookings.user\_\allowbreak{}id}, \code{bookings.flight\_\allowbreak{}id}, \code{payments.booking\_\allowbreak{}id}) chỉ lưu giá trị \code{UUID}, không tạo khóa ngoại (Foreign Key) xuyên cơ sở dữ liệu để bảo toàn tính độc lập.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-4-6-erd-core-flight-booking.png}
+  \caption{Mô hình thực thể kết hợp (ERD) --- Cơ sở dữ liệu \code{flight\_db} và \code{booking\_db}}
+  \label{fig:erd-core}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-4-7-erd-identity-payment-loyalty.png}
+  \caption{Mô hình thực thể kết hợp (ERD) --- Cơ sở dữ liệu \code{identity\_db}, \code{payment\_db} và \code{loyalty\_db}}
+  \label{fig:erd-secondary}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-4-8-erd-polyglot-mongo-redis.png}
+  \caption{Mô hình lưu trữ Polyglot --- Các collection MongoDB và khóa Redis}
+  \label{fig:polyglot}
+\end{figure}
+
+\subsection{Identity \& Notification (\code{identity\_db} \& \code{identity\_mongo})}
+Nguồn schema: \code{infrastructure/\allowbreak{}init-\allowbreak{}db/\allowbreak{}04\_\allowbreak{}identity\_\allowbreak{}db.sql} và \code{06\_\allowbreak{}init\_\allowbreak{}mongo.js}.
+\begin{itemize}
+  \item \textbf{Bảng \code{users} (\code{identity\_\allowbreak{}db}):} Gồm các cột chính \code{id} (\code{UUID} PK), \code{email} (\code{VARCHAR(255)} NOT NULL), \code{password\_\allowbreak{}hash}, \code{full\_\allowbreak{}name}, \code{phone}, \code{date\_\allowbreak{}of\_\allowbreak{}birth}, \code{identity\_\allowbreak{}document\_\allowbreak{}encrypted}, \code{role} (\code{PASSENGER}, \code{ADMIN}), \code{status} (\code{PENDING\_\allowbreak{}VERIFICATION}, \code{ACTIVE}, \code{SUSPENDED}, \code{INACTIVE}), \code{google\_\allowbreak{}id}, \code{email\_\allowbreak{}verified\_\allowbreak{}at}, \code{created\_\allowbreak{}at}, \code{updated\_\allowbreak{}at}, \code{deleted\_\allowbreak{}at}. Áp dụng \code{CHECK (email = lower(email))}, Partial Unique Index \code{uq\_\allowbreak{}users\_\allowbreak{}email\_\allowbreak{}active}, \code{uq\_\allowbreak{}users\_\allowbreak{}google\_\allowbreak{}id\_\allowbreak{}active} và \code{idx\_\allowbreak{}users\_\allowbreak{}role\_\allowbreak{}status}.
+  \item \textbf{MongoDB (\code{identity\_\allowbreak{}mongo}):} \code{notification\_\allowbreak{}logs} (index \code{(user\_id, timestamp)}, unique \code{(event\_id, channel)}), \code{notification\_\allowbreak{}campaigns} (unique \code{campaign\_id}) và \code{activity\_\allowbreak{}logs}.
+\end{itemize}
+
+\subsection{Flight Catalog (\code{flight\_db})}
+Nguồn schema: \code{infrastructure/\allowbreak{}init-\allowbreak{}db/\allowbreak{}01\_\allowbreak{}flight\_\allowbreak{}db.sql} (minh họa chi tiết tại Hình~\ref{fig:erd-core}).
+\begin{itemize}
+  \item \code{airports}: \code{CHECK (iata\_\allowbreak{}code = upper(iata\_\allowbreak{}code))}, \code{CHECK (icao\_\allowbreak{}code = upper(icao\_\allowbreak{}code))}; Partial Unique Index \code{uq\_\allowbreak{}airports\_\allowbreak{}iata\_\allowbreak{}active} và \code{uq\_\allowbreak{}airports\_\allowbreak{}icao\_\allowbreak{}active}.
+  \item \code{airlines}: \code{code} (unique active), \code{status} (\code{ACTIVE}, \code{INACTIVE}).
+  \item \code{planes}: \code{CHECK (max\_\allowbreak{}seats > 0)}, lưu sơ đồ khoang bằng \code{JSONB} (\code{cabin\_\allowbreak{}layout}), unique active \code{registration\_\allowbreak{}code}.
+  \item \code{flights}: FK tới \code{airlines}, \code{planes}, \code{airports} (đi \& đến); ràng buộc \code{CHECK (departure\_\allowbreak{}airport\_\allowbreak{}id <> arrival\_\allowbreak{}airport\_\allowbreak{}id)}, \code{CHECK (arrival\_\allowbreak{}time > departure\_\allowbreak{}time)}, \code{CHECK (base\_\allowbreak{}price\_\allowbreak{}economy >= 0)}, \code{CHECK (base\_\allowbreak{}price\_\allowbreak{}business >= 0)}; chỉ mục \code{idx\_\allowbreak{}flights\_\allowbreak{}search} phục vụ API tìm kiếm.
+\end{itemize}
+
+\subsection{Booking \& Seat (\code{booking\_db})}
+Nguồn schema: \code{infrastructure/\allowbreak{}init-\allowbreak{}db/\allowbreak{}02\_\allowbreak{}booking\_\allowbreak{}db.sql} (minh họa chi tiết tại Hình~\ref{fig:erd-core}).
+\begin{itemize}
+  \item \code{seats}: Cột \code{version BIGINT NOT NULL DEFAULT 0 CHECK (version >= 0)} phục vụ Optimistic Locking; \code{uq\_\allowbreak{}seats\_\allowbreak{}flight\_\allowbreak{}number\_\allowbreak{}active (flight\_id, seat\_number) WHERE deleted\_\allowbreak{}at IS NULL}.
+  \item \code{bookings}: Các cột tiền \code{subtotal\_\allowbreak{}amount}, \code{discount\_\allowbreak{}amount}, \code{total\_\allowbreak{}amount} có \code{CHECK (... >= 0)}; chỉ mục \code{idx\_\allowbreak{}bookings\_\allowbreak{}user\_\allowbreak{}status}.
+  \item \code{tickets}: \code{uq\_\allowbreak{}tickets\_\allowbreak{}pnr\_\allowbreak{}active} bảo đảm mã PNR duy nhất; \code{uq\_\allowbreak{}tickets\_\allowbreak{}seat\_\allowbreak{}active ON tickets(seat\_id) WHERE deleted\_\allowbreak{}at IS NULL AND status <> 'VOIDED'} bảo đảm mỗi ghế vật lý chỉ thuộc tối đa 1 vé chưa bị hủy.
+\end{itemize}
+
+\subsection{Payment (\code{payment\_db})}
+Nguồn schema: \code{infrastructure/\allowbreak{}init-\allowbreak{}db/\allowbreak{}05\_\allowbreak{}payment\_\allowbreak{}db.sql} (minh họa chi tiết tại Hình~\ref{fig:erd-secondary}).
+\begin{itemize}
+  \item \code{payments}: \code{method} (\code{MOMO}, \code{STRIPE}), \code{status} (\code{PROCESSING}, \code{COMPLETED}, \code{FAILED}, \code{CANCELLED}, \code{REFUNDED}); Partial Unique Index \code{uq\_\allowbreak{}payments\_\allowbreak{}idempotency\_\allowbreak{}active (idempotency\_key)}.
+  \item \code{payment\_\allowbreak{}transactions}: Lưu lịch sử tương tác (\code{PAYMENT}, \code{REFUND}) và dữ liệu phản hồi gốc \code{raw\_\allowbreak{}response} (\code{JSONB}).
+  \item \code{refunds}: \code{CHECK (amount > 0)}, \code{uq\_\allowbreak{}refunds\_\allowbreak{}payment\_\allowbreak{}id\_\allowbreak{}active (payment\_id) WHERE deleted\_\allowbreak{}at IS NULL}.
+\end{itemize}
+
+\subsection{Loyalty \& Voucher (\code{loyalty\_db} \& \code{loyalty\_mongo})}
+Nguồn schema: \code{infrastructure/\allowbreak{}init-\allowbreak{}db/\allowbreak{}03\_\allowbreak{}loyalty\_\allowbreak{}db.sql} và \code{06\_\allowbreak{}init\_\allowbreak{}mongo.js} (minh họa chi tiết tại Hình~\ref{fig:erd-secondary}).
+\begin{itemize}
+  \item \code{loyalty\_\allowbreak{}members}: \code{tier} (\code{SILVER}, \code{GOLD}, \code{DIAMOND}), \code{points\_\allowbreak{}balance >= 0}, \code{flight\_\allowbreak{}miles >= 0}, unique active \code{user\_\allowbreak{}id}.
+  \item \code{tier\_\allowbreak{}rules}: unique active \code{tier}, \code{minimum\_\allowbreak{}points >= 0}.
+  \item \code{vouchers} \& \code{vouchers\_\allowbreak{}members}: \code{discount\_\allowbreak{}value > 0}, \code{CHECK (discount\_\allowbreak{}type <> 'PERCENT' OR discount\_\allowbreak{}value <= 100)}, \code{uq\_\allowbreak{}vouchers\_\allowbreak{}members\_\allowbreak{}welcome\_\allowbreak{}once} giới hạn mỗi người dùng chỉ nhận mã \code{WELCOME10} một lần.
+  \item \code{loyalty\_\allowbreak{}mongo.loyalty\_\allowbreak{}transaction\_\allowbreak{}history}: Lưu lịch sử biến động điểm theo \code{(user\_id, timestamp)}.
+\end{itemize}
+
+\subsection{Analytics \& Reporting (\code{reporting\_mongo})}
+Nguồn schema: \code{src/\allowbreak{}backend/\allowbreak{}analytics-\allowbreak{}reporting/\allowbreak{}app/\allowbreak{}core/\allowbreak{}database.py} và \code{report\_\allowbreak{}repository.py}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth,height=0.72\textheight,keepaspectratio]{images/fig-r2-4-analytics-reporting-mongo.png}
+  \caption{Schema MongoDB \code{reporting\_mongo} (Analytics \& Reporting Service)}
+  \label{fig:reporting-mongo}
+\end{figure}
+
+\begingroup
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{longtable}{L{3.6cm} L{6.0cm} L{5.0cm}}
+\caption{Danh sách collection và chỉ mục của \code{reporting\_mongo}} \\
+\toprule
+\textbf{Collection} & \textbf{Mục đích lưu trữ} & \textbf{Chỉ mục (Index) chính} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Collection} & \textbf{Mục đích lưu trữ} & \textbf{Chỉ mục (Index) chính} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\code{daily\_\allowbreak{}revenue} & Doanh thu tổng hợp theo ngày & \code{idx\_\allowbreak{}revenue\_\allowbreak{}business\_\allowbreak{}date} (\code{date}) \\
+\code{flight\_\allowbreak{}occupancy} & Hệ số lấp đầy ghế theo từng chuyến bay & \code{idx\_\allowbreak{}occupancy\_\allowbreak{}departure} (\code{departure\_time}) \\
+\code{route\_\allowbreak{}popularity} & Thống kê lượng đặt chỗ theo tuyến bay & Index tuyến bay (\code{origin}, \code{destination}) \\
+\code{report\_\allowbreak{}snapshots} & Lưu các bản snapshot báo cáo định kỳ / rebuild & Index thời gian tạo snapshot \\
+\code{flight\_\allowbreak{}dimensions} & Thông tin chiều chuyến bay hỗ trợ tổng hợp & \code{flight\_\allowbreak{}id} \\
+\code{processed\_\allowbreak{}events} & Lưu sự kiện đầu vào phục vụ tổng hợp số liệu & \code{event\_\allowbreak{}type}, \code{state} \\
+\end{longtable}
+\endgroup
