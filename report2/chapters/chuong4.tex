@@ -61,11 +61,13 @@ if (!$idempotencyKey) {
     return response()->json([
         'success' => false,
         'message' => 'Missing Idempotency-Key header',
-        'error' => ['code' => 'VALIDATION_ERROR', 'details' => [...]],
+        'error' => ['code' => 'VALIDATION_ERROR', 'details' => []],
     ], 400);
 }
 $keyLength = strlen($idempotencyKey);
-if ($keyLength < 16 || $keyLength > 100) { /* Trả 400 VALIDATION_ERROR */ }
+if ($keyLength < 16 || $keyLength > 100) {
+    /* Trả về 400 VALIDATION_ERROR */
+}
 \end{Verbatim}
 \end{codebox}
 
@@ -119,8 +121,10 @@ Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}identity-\allowbreak{}n
 
 \begingroup
 \footnotesize
-\setlength{\tabcolsep}{3.5pt}
-\begin{longtable}{C{1.4cm} L{3.3cm} C{1.3cm} L{2.8cm} L{2.5cm} L{3.1cm}}
+\setlength{\tabcolsep}{3pt}
+\setlength{\LTleft}{-0.35cm plus 1fill}
+\setlength{\LTright}{-0.35cm plus 1fill}
+\begin{longtable}{L{1.6cm} L{4.0cm} C{1.3cm} L{2.8cm} L{2.1cm} L{3.0cm}}
 \caption{Danh sách API và mã lỗi của Identity \& Notification Service (\code{:8085})} \\
 \toprule
 \textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
@@ -132,19 +136,19 @@ Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}identity-\allowbreak{}n
 \endhead
 \bottomrule
 \endfoot
-\code{POST} & \code{/api/v1/auth/register} & Public & Tạo tài khoản \code{PASSENGER} (\code{users}) & \code{201 Created} & \code{400 VALIDATION\_\allowbreak{}ERROR}; \code{409 RESOURCE\_\allowbreak{}CONFLICT} \\
-\code{POST} & \code{/api/v1/auth/login} & Public & Đăng nhập, cấp JWT (\code{users}) & \code{200 OK} & \code{400}; \code{401}; \code{403 FORBIDDEN} \\
-\code{POST} & \code{/api/v1/auth/refresh} & Public & Cấp lại \code{accessToken} & \code{200 OK} & \code{400}; \code{401 TOKEN\_\allowbreak{}EXPIRED} \\
-\code{POST} & \code{/api/v1/auth/logout} & Auth & Thu hồi phiên làm việc & \code{200 OK} & \code{401} \\
-\code{GET/POST} & \code{/api/v1/auth/google} & Public & Đăng nhập Google OAuth & \code{200 OK} & \code{400}; \code{401} \\
-\code{GET} & \code{/api/v1/users/me} & Auth & Đọc hồ sơ cá nhân (\code{users}) & \code{200 OK} & \code{401}; \code{404 RESOURCE\_\allowbreak{}NOT\_\allowbreak{}FOUND} \\
-\code{PATCH} & \code{/api/v1/users/me} & Auth & Cập nhật hồ sơ (\code{users}) & \code{200 OK} & \code{400}; \code{401} \\
-\code{POST} & \code{/api/v1/users/me/change-password} & Auth & Đổi mật khẩu (\code{users}) & \code{200 OK} & \code{400}; \code{401} (sai MK cũ) \\
-\code{POST} & \code{/api/v1/users/me/change-email}, \code{/verify-email-change} & Auth & Yêu cầu \& xác nhận đổi email & \code{200 OK} & \code{400}; \code{401}; \code{409 CONFLICT} \\
-\code{GET} & \code{/api/v1/users} & Admin & Danh sách người dùng (\code{users}) & \code{200 OK} & \code{400}; \code{401}; \code{403 FORBIDDEN} \\
-\code{GET/PATCH/DEL} & \code{/api/v1/users/:userId} & Admin & Xem, sửa, xóa mềm (\code{users}) & \code{200 OK} & \code{400}; \code{403}; \code{404 NOT\_\allowbreak{}FOUND} \\
-\code{GET} & \code{/api/v1/notifications}, \code{/:notificationId} & Auth & Đọc thông báo (\code{notification\_\allowbreak{}logs}) & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
-\code{GET/POST} & \code{/api/v1/notifications/campaigns}, \code{/:id/send} & Admin & Đọc, tạo \& gửi chiến dịch & \code{200}/\code{201}/\code{202} & \code{400}; \code{403}; \code{404} \\
+\code{POST} & \code{\nolinkurl{/api/v1/auth/register}} & Public & Tạo tài khoản \code{PASSENGER} (\code{users}) & \code{201 Created} & \code{400 VALIDATION\_\allowbreak{}ERROR}; \code{409 RESOURCE\_\allowbreak{}CONFLICT} \\
+\code{POST} & \code{\nolinkurl{/api/v1/auth/login}} & Public & Đăng nhập, cấp JWT (\code{users}) & \code{200 OK} & \code{400}; \code{401}; \code{403 FORBIDDEN} \\
+\code{POST} & \code{\nolinkurl{/api/v1/auth/refresh}} & Public & Cấp lại \code{accessToken} & \code{200 OK} & \code{400}; \code{401 TOKEN\_\allowbreak{}EXPIRED} \\
+\code{POST} & \code{\nolinkurl{/api/v1/auth/logout}} & Auth & Thu hồi phiên làm việc & \code{200 OK} & \code{401} \\
+\code{GET/\allowbreak{}POST} & \code{\nolinkurl{/api/v1/auth/google}} & Public & Đăng nhập Google OAuth & \code{200 OK} & \code{400}; \code{401} \\
+\code{GET} & \code{\nolinkurl{/api/v1/users/me}} & Auth & Đọc hồ sơ cá nhân (\code{users}) & \code{200 OK} & \code{401}; \code{404 RESOURCE\_\allowbreak{}NOT\_\allowbreak{}FOUND} \\
+\code{PATCH} & \code{\nolinkurl{/api/v1/users/me}} & Auth & Cập nhật hồ sơ (\code{users}) & \code{200 OK} & \code{400}; \code{401} \\
+\code{POST} & \code{\nolinkurl{/api/v1/users/me/change-password}} & Auth & Đổi mật khẩu (\code{users}) & \code{200 OK} & \code{400}; \code{401} (sai MK cũ) \\
+\code{POST} & \code{\nolinkurl{/api/v1/users/me/change-email}}, \code{\nolinkurl{/verify-email-change}} & Auth & Yêu cầu \& xác nhận đổi email & \code{200 OK} & \code{400}; \code{401}; \code{409 CONFLICT} \\
+\code{GET} & \code{\nolinkurl{/api/v1/users}} & Admin & Danh sách người dùng (\code{users}) & \code{200 OK} & \code{400}; \code{401}; \code{403 FORBIDDEN} \\
+\code{GET/\allowbreak{}PATCH/\allowbreak{}DEL} & \code{\nolinkurl{/api/v1/users/:userId}} & Admin & Xem, sửa, xóa mềm (\code{users}) & \code{200 OK} & \code{400}; \code{403}; \code{404 NOT\_\allowbreak{}FOUND} \\
+\code{GET} & \code{\nolinkurl{/api/v1/notifications}}, \code{\nolinkurl{/:notificationId}} & Auth & Đọc thông báo (\code{notification\_\allowbreak{}logs}) & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
+\code{GET/\allowbreak{}POST} & \code{\nolinkurl{/api/v1/notifications/campaigns}}, \code{\nolinkurl{/:id/send}} & Admin & Đọc, tạo \& gửi chiến dịch & \code{200}/\code{201}/\code{202} & \code{400}; \code{403}; \code{404} \\
 \end{longtable}
 \endgroup
 
@@ -153,8 +157,10 @@ Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}flight-\allowbreak{}cat
 
 \begingroup
 \footnotesize
-\setlength{\tabcolsep}{3.5pt}
-\begin{longtable}{C{1.4cm} L{3.3cm} C{1.3cm} L{2.8cm} L{2.5cm} L{3.1cm}}
+\setlength{\tabcolsep}{3pt}
+\setlength{\LTleft}{-0.35cm plus 1fill}
+\setlength{\LTright}{-0.35cm plus 1fill}
+\begin{longtable}{L{1.6cm} L{4.0cm} C{1.3cm} L{2.8cm} L{2.1cm} L{3.0cm}}
 \caption{Danh sách API và mã lỗi của Flight Catalog Service (\code{:8081})} \\
 \toprule
 \textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
@@ -166,13 +172,13 @@ Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}flight-\allowbreak{}cat
 \endhead
 \bottomrule
 \endfoot
-\code{GET} & \code{/api/v1/airports} & Public & Liệt kê sân bay (\code{airports}) & \code{200 OK} & \code{400 VALIDATION\_\allowbreak{}ERROR} \\
-\code{CRUD} & \code{/api/v1/airports/:id} (\code{POST/GET/PATCH/DEL}) & Admin & CRUD sân bay (\code{airports}) & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} (trùng IATA/ICAO) \\
-\code{CRUD} & \code{/api/v1/airlines/:id} (\code{GET/POST/PATCH/DEL}) & Admin & CRUD hãng bay (\code{airlines}) & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} \\
-\code{CRUD} & \code{/api/v1/planes/:id} (\code{GET/POST/PATCH/DEL}) & Admin & CRUD tàu bay (\code{planes}) & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} \\
-\code{GET} & \code{/api/v1/flights/search} & Public & Tìm chuyến bay (\code{departureAirport}, \code{arrivalAirport}, \code{departureDate}) & \code{200 OK} & \code{400 VALIDATION\_\allowbreak{}ERROR} \\
-\code{GET} & \code{/api/v1/flights/:id}, \code{/:id/availability} & Public & Chi tiết \& ghế trống (\code{flights}) & \code{200 OK} & \code{400}; \code{404 NOT\_\allowbreak{}FOUND} \\
-\code{CRUD} & \code{/api/v1/flights/:id} (\code{GET/POST/PATCH/PUT/DEL}) & Admin & CRUD lịch bay \& trạng thái & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} \\
+\code{GET} & \code{\nolinkurl{/api/v1/airports}} & Public & Liệt kê sân bay (\code{airports}) & \code{200 OK} & \code{400 VALIDATION\_\allowbreak{}ERROR} \\
+\code{CRUD} & \code{\nolinkurl{/api/v1/airports/:id}} (\code{POST/GET/\allowbreak{}PATCH/DEL}) & Admin & CRUD sân bay (\code{airports}) & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} (trùng IATA/ICAO) \\
+\code{CRUD} & \code{\nolinkurl{/api/v1/airlines/:id}} (\code{GET/POST/\allowbreak{}PATCH/DEL}) & Admin & CRUD hãng bay (\code{airlines}) & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} \\
+\code{CRUD} & \code{\nolinkurl{/api/v1/planes/:id}} (\code{GET/POST/\allowbreak{}PATCH/DEL}) & Admin & CRUD tàu bay (\code{planes}) & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} \\
+\code{GET} & \code{\nolinkurl{/api/v1/flights/search}} & Public & Tìm chuyến bay (\code{departureAirport}, \code{arrivalAirport}, \code{departureDate}) & \code{200 OK} & \code{400 VALIDATION\_\allowbreak{}ERROR} \\
+\code{GET} & \code{\nolinkurl{/api/v1/flights/:id}}, \code{\nolinkurl{/:id/availability}} & Public & Chi tiết \& ghế trống (\code{flights}) & \code{200 OK} & \code{400}; \code{404 NOT\_\allowbreak{}FOUND} \\
+\code{CRUD} & \code{\nolinkurl{/api/v1/flights/:id}} (\code{GET/POST/\allowbreak{}PATCH/PUT/\allowbreak{}DEL}) & Admin & CRUD lịch bay \& trạng thái & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} \\
 \end{longtable}
 \endgroup
 
@@ -181,8 +187,10 @@ Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}booking-\allowbreak{}se
 
 \begingroup
 \footnotesize
-\setlength{\tabcolsep}{3.5pt}
-\begin{longtable}{C{1.4cm} L{3.3cm} C{1.3cm} L{2.8cm} L{2.5cm} L{3.1cm}}
+\setlength{\tabcolsep}{3pt}
+\setlength{\LTleft}{-0.35cm plus 1fill}
+\setlength{\LTright}{-0.35cm plus 1fill}
+\begin{longtable}{L{1.6cm} L{4.0cm} C{1.3cm} L{2.8cm} L{2.1cm} L{3.0cm}}
 \caption{Danh sách API và mã lỗi của Booking \& Seat Service (\code{:8082})} \\
 \toprule
 \textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
@@ -194,14 +202,14 @@ Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}booking-\allowbreak{}se
 \endhead
 \bottomrule
 \endfoot
-\code{GET} & \code{/api/v1/flights/\{flightId\}/seats} & Public/Auth & Sơ đồ \& trạng thái ghế (\code{seats}) & \code{200 OK} & \code{400}; \code{404} \\
-\code{POST} & \code{/api/v1/seats/locks} & Passenger & Khóa tạm ghế (\code{LOCKED}) & \code{201}/\code{200 OK} & \code{400}; \code{401}; \code{403}; \code{409 SEAT\_\allowbreak{}ALREADY\_\allowbreak{}LOCKED} \\
-\code{DELETE} & \code{/api/v1/seats/locks/\{lockId\}} & Auth & Giải phóng khóa ghế & \code{200}/\code{204} & \code{401}; \code{403}; \code{404} \\
-\code{POST} & \code{/api/v1/bookings} & Auth & Tạo đơn \code{PENDING\_\allowbreak{}PAYMENT} (\code{bookings}, \code{tickets}) & \code{201 Created} & \code{400}; \code{401}; \code{409} \\
-\code{GET} & \code{/api/v1/bookings} & Auth & Danh sách đơn đặt vé & \code{200 OK} & \code{400}; \code{401} \\
-\code{GET} & \code{/api/v1/bookings/\{id\}}, \code{/status}, \code{/payment} & Auth & Chi tiết, trạng thái, thanh toán đơn & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
-\code{POST} & \code{/api/v1/bookings/\{id\}/cancel} & Auth & Hủy đơn \& vé sang \code{VOIDED} & \code{200 OK} & \code{401}; \code{403}; \code{404}; \code{409}/\code{422} \\
-\code{GET} & \code{/api/v1/tickets}, \code{/\{id\}}, \code{/pnr/\{pnrCode\}} & Auth & Tra cứu vé điện tử (\code{tickets}) & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
+\code{GET} & \code{\nolinkurl{/api/v1/flights/{flightId}/seats}} & Public/\allowbreak{}Auth & Sơ đồ \& trạng thái ghế (\code{seats}) & \code{200 OK} & \code{400}; \code{404} \\
+\code{POST} & \code{\nolinkurl{/api/v1/seats/locks}} & Passenger & Khóa tạm ghế (\code{LOCKED}) & \code{201}/\code{200 OK} & \code{400}; \code{401}; \code{403}; \code{409 SEAT\_\allowbreak{}ALREADY\_\allowbreak{}LOCKED} \\
+\code{DELETE} & \code{\nolinkurl{/api/v1/seats/locks/{lockId}}} & Auth & Giải phóng khóa ghế & \code{200}/\code{204} & \code{401}; \code{403}; \code{404} \\
+\code{POST} & \code{\nolinkurl{/api/v1/bookings}} & Auth & Tạo đơn \code{PENDING\_\allowbreak{}PAYMENT} (\code{bookings}, \code{tickets}) & \code{201 Created} & \code{400}; \code{401}; \code{409} \\
+\code{GET} & \code{\nolinkurl{/api/v1/bookings}} & Auth & Danh sách đơn đặt vé & \code{200 OK} & \code{400}; \code{401} \\
+\code{GET} & \code{\nolinkurl{/api/v1/bookings/{id}}}, \code{\nolinkurl{/status}}, \code{\nolinkurl{/payment}} & Auth & Chi tiết, trạng thái, thanh toán đơn & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
+\code{POST} & \code{\nolinkurl{/api/v1/bookings/{id}/cancel}} & Auth & Hủy đơn \& vé sang \code{VOIDED} & \code{200 OK} & \code{401}; \code{403}; \code{404}; \code{409}/\code{422} \\
+\code{GET} & \code{\nolinkurl{/api/v1/tickets}}, \code{\nolinkurl{/{id}}}, \code{\nolinkurl{/pnr/{pnrCode}}} & Auth & Tra cứu vé điện tử (\code{tickets}) & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
 \end{longtable}
 \endgroup
 
@@ -210,8 +218,10 @@ Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}payment/\allowbreak{}ro
 
 \begingroup
 \footnotesize
-\setlength{\tabcolsep}{3.5pt}
-\begin{longtable}{C{1.4cm} L{3.3cm} C{1.3cm} L{2.8cm} L{2.5cm} L{3.1cm}}
+\setlength{\tabcolsep}{3pt}
+\setlength{\LTleft}{-0.35cm plus 1fill}
+\setlength{\LTright}{-0.35cm plus 1fill}
+\begin{longtable}{L{1.6cm} L{4.0cm} C{1.3cm} L{2.8cm} L{2.1cm} L{3.0cm}}
 \caption{Danh sách API và mã lỗi của Payment Service (\code{:8083})} \\
 \toprule
 \textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
@@ -223,14 +233,14 @@ Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}payment/\allowbreak{}ro
 \endhead
 \bottomrule
 \endfoot
-\code{POST} & \code{/api/v1/payments}, \code{/create-url} & Auth & Tạo giao dịch (\code{payments}, \code{payment\_\allowbreak{}transactions}) & \code{201 Created} & \code{400} (thiếu \code{Idempotency-Key}); \code{401}; \code{409 IDEMPOTENCY\_\allowbreak{}CONFLICT} \\
-\code{GET} & \code{/api/v1/payments/\{paymentId\}} & Auth & Xem chi tiết giao dịch & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
-\code{GET} & \code{/api/v1/bookings/\{bookingId\}/payment} & Auth & Tra cứu thanh toán theo \code{bookingId} & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
-\code{POST} & \code{/api/v1/payments/\{paymentId\}/cancel} & Auth & Hủy giao dịch \code{PROCESSING} & \code{200 OK} & \code{401}; \code{403}; \code{404}; \code{409}/\code{422} \\
-\code{POST} & \code{/api/v1/payments/\{paymentId\}/refund} & Auth/Admin & Tạo bản ghi \code{refunds} & \code{200}/\code{201} & \code{401}; \code{403}; \code{404}; \code{422} \\
-\code{GET} & \code{/api/v1/admin/payments/summary} & Admin & Thống kê tổng hợp giao dịch & \code{200 OK} & \code{401}; \code{403} \\
-\code{POST} & \code{/api/v1/payments/mock-simulate} & Test & Mô phỏng kết quả sandbox & \code{200 OK} & \code{400}; \code{404} \\
-\code{POST} & \code{/api/v1/admin/payments/reconcile} & Admin & Đối soát trạng thái giao dịch & \code{200 OK} & \code{401}; \code{403} \\
+\code{POST} & \code{\nolinkurl{/api/v1/payments}}, \code{\nolinkurl{/create-url}} & Auth & Tạo giao dịch (\code{payments}, \code{payment\_\allowbreak{}transactions}) & \code{201 Created} & \code{400} (thiếu \code{Idempotency-\allowbreak{}Key}); \code{401}; \code{409 IDEMPOTENCY\_\allowbreak{}CONFLICT} \\
+\code{GET} & \code{\nolinkurl{/api/v1/payments/{paymentId}}} & Auth & Xem chi tiết giao dịch & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
+\code{GET} & \code{\nolinkurl{/api/v1/bookings/{bookingId}/payment}} & Auth & Tra cứu thanh toán theo \code{bookingId} & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
+\code{POST} & \code{\nolinkurl{/api/v1/payments/{paymentId}/cancel}} & Auth & Hủy giao dịch \code{PROCESSING} & \code{200 OK} & \code{401}; \code{403}; \code{404}; \code{409}/\code{422} \\
+\code{POST} & \code{\nolinkurl{/api/v1/payments/{paymentId}/refund}} & Auth/\allowbreak{}Admin & Tạo bản ghi \code{refunds} & \code{200}/\code{201} & \code{401}; \code{403}; \code{404}; \code{422} \\
+\code{GET} & \code{\nolinkurl{/api/v1/admin/payments/summary}} & Admin & Thống kê tổng hợp giao dịch & \code{200 OK} & \code{401}; \code{403} \\
+\code{POST} & \code{\nolinkurl{/api/v1/payments/mock-simulate}} & Test & Mô phỏng kết quả sandbox & \code{200 OK} & \code{400}; \code{404} \\
+\code{POST} & \code{\nolinkurl{/api/v1/admin/payments/reconcile}} & Admin & Đối soát trạng thái giao dịch & \code{200 OK} & \code{401}; \code{403} \\
 \end{longtable}
 \endgroup
 
@@ -239,8 +249,10 @@ Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}loyalty-\allowbreak{}vo
 
 \begingroup
 \footnotesize
-\setlength{\tabcolsep}{3.5pt}
-\begin{longtable}{C{1.4cm} L{3.3cm} C{1.3cm} L{2.8cm} L{2.5cm} L{3.1cm}}
+\setlength{\tabcolsep}{3pt}
+\setlength{\LTleft}{-0.35cm plus 1fill}
+\setlength{\LTright}{-0.35cm plus 1fill}
+\begin{longtable}{L{1.6cm} L{4.0cm} C{1.3cm} L{2.8cm} L{2.1cm} L{3.0cm}}
 \caption{Danh sách API và mã lỗi của Loyalty \& Voucher Service (\code{:8084})} \\
 \toprule
 \textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Bảng} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
@@ -252,12 +264,12 @@ Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}loyalty-\allowbreak{}vo
 \endhead
 \bottomrule
 \endfoot
-\code{GET} & \code{/api/v1/vouchers}, \code{/me}, \code{/\{id\}} & Auth/Admin & Đọc \code{vouchers}, \code{vouchers\_\allowbreak{}members} & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
-\code{POST} & \code{/api/v1/vouchers}, \code{/bulk} & Admin & Tạo voucher đơn / hàng loạt & \code{201} / \code{202} & \code{400}/\code{422}; \code{403}; \code{409} (trùng \code{code}) \\
-\code{PATCH/DEL} & \code{/api/v1/vouchers/\{id\}/status}, \code{/\{id\}} & Admin & Đổi trạng thái / xóa mềm & \code{200} / \code{204} & \code{403}; \code{404} \\
-\code{POST} & \code{/api/v1/vouchers/validate}, \code{/apply}, \code{/\{id\}/redeem}, \code{/assign}, \code{/restore} & Auth/Admin & Kiểm tra, áp dụng, đổi điểm, gán/hoàn & \code{200} / \code{201} & \code{400}; \code{403}; \code{404}; \code{422} \\
-\code{GET/POST} & \code{/api/v1/loyalty/me}, \code{/me/history}, \code{/users/\{id\}}, \code{/adjustments} & Auth/Admin & Đọc / điều chỉnh điểm (\code{loyalty\_\allowbreak{}members}) & \code{200} / \code{201} & \code{400}/\code{422} (điểm âm); \code{403}; \code{404} \\
-\code{CRUD} & \code{/api/v1/tier-rules} (\code{GET/POST/PATCH/DEL}) & Auth/Admin & CRUD quy tắc thăng hạng (\code{tier\_\allowbreak{}rules}) & \code{200}/\code{201}/\code{204} & \code{403}; \code{404}; \code{409} (trùng \code{tier}) \\
+\code{GET} & \code{\nolinkurl{/api/v1/vouchers}}, \code{\nolinkurl{/me}}, \code{\nolinkurl{/{id}}} & Auth/\allowbreak{}Admin & Đọc \code{vouchers}, \code{vouchers\_\allowbreak{}members} & \code{200 OK} & \code{401}; \code{403}; \code{404} \\
+\code{POST} & \code{\nolinkurl{/api/v1/vouchers}}, \code{\nolinkurl{/bulk}} & Admin & Tạo voucher đơn / hàng loạt & \code{201} / \code{202} & \code{400}/\code{422}; \code{403}; \code{409} (trùng \code{code}) \\
+\code{PATCH/\allowbreak{}DEL} & \code{\nolinkurl{/api/v1/vouchers/{id}/status}}, \code{\nolinkurl{/{id}}} & Admin & Đổi trạng thái / xóa mềm & \code{200} / \code{204} & \code{403}; \code{404} \\
+\code{POST} & \code{\nolinkurl{/api/v1/vouchers/validate}}, \code{\nolinkurl{/apply}}, \code{\nolinkurl{/{id}/redeem}}, \code{\nolinkurl{/assign}}, \code{\nolinkurl{/restore}} & Auth/\allowbreak{}Admin & Kiểm tra, áp dụng, đổi điểm, gán/hoàn & \code{200} / \code{201} & \code{400}; \code{403}; \code{404}; \code{422} \\
+\code{GET/\allowbreak{}POST} & \code{\nolinkurl{/api/v1/loyalty/me}}, \code{\nolinkurl{/me/history}}, \code{\nolinkurl{/users/{id}}}, \code{\nolinkurl{/adjustments}} & Auth/\allowbreak{}Admin & Đọc / điều chỉnh điểm (\code{loyalty\_\allowbreak{}members}) & \code{200} / \code{201} & \code{400}/\code{422} (điểm âm); \code{403}; \code{404} \\
+\code{CRUD} & \code{\nolinkurl{/api/v1/tier-rules}} (\code{GET/POST/\allowbreak{}PATCH/DEL}) & Auth/\allowbreak{}Admin & CRUD quy tắc thăng hạng (\code{tier\_\allowbreak{}rules}) & \code{200}/\code{201}/\code{204} & \code{403}; \code{404}; \code{409} (trùng \code{tier}) \\
 \end{longtable}
 \endgroup
 
@@ -266,8 +278,10 @@ Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}analytics-\allowbreak{}
 
 \begingroup
 \footnotesize
-\setlength{\tabcolsep}{3.5pt}
-\begin{longtable}{C{1.4cm} L{3.3cm} C{1.3cm} L{2.8cm} L{2.5cm} L{3.1cm}}
+\setlength{\tabcolsep}{3pt}
+\setlength{\LTleft}{-0.35cm plus 1fill}
+\setlength{\LTright}{-0.35cm plus 1fill}
+\begin{longtable}{L{1.6cm} L{4.0cm} C{1.3cm} L{2.8cm} L{2.1cm} L{3.0cm}}
 \caption{Danh sách API và mã lỗi của Analytics \& Reporting Service (\code{:8086})} \\
 \toprule
 \textbf{Method} & \textbf{Endpoint} & \textbf{Quyền} & \textbf{Chức năng \& Collection} & \textbf{Thành công} & \textbf{Lỗi thường gặp} \\
@@ -279,9 +293,9 @@ Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}analytics-\allowbreak{}
 \endhead
 \bottomrule
 \endfoot
-\code{GET} & \code{/api/v1/reports/dashboard} & Admin & Chỉ số tổng quan (query \code{preset} hoặc \code{from}+\code{to}) & \code{200 OK} & \code{400 VALIDATION\_\allowbreak{}ERROR}; \code{401}; \code{403} \\
-\code{GET} & \code{/api/v1/reports/revenue} & Admin & Doanh thu theo ngày (\code{daily\_\allowbreak{}revenue}) & \code{200 OK} & \code{400}/\code{422}; \code{401}; \code{403} \\
-\code{GET} & \code{/api/v1/reports/load-factor} & Admin & Tỷ lệ lấp đầy (\code{flight\_\allowbreak{}occupancy}) & \code{200 OK} & \code{400}/\code{422}; \code{401}; \code{403} \\
-\code{GET/POST} & \code{/api/v1/reports/snapshots}, \code{/rebuild} & Admin & Đọc \& tái tạo \code{report\_\allowbreak{}snapshots} & \code{200} / \code{202} & \code{400}/\code{422}; \code{401}; \code{403} \\
+\code{GET} & \code{\nolinkurl{/api/v1/reports/dashboard}} & Admin & Chỉ số tổng quan (query \code{preset} hoặc \code{from}+\code{to}) & \code{200 OK} & \code{400 VALIDATION\_\allowbreak{}ERROR}; \code{401}; \code{403} \\
+\code{GET} & \code{\nolinkurl{/api/v1/reports/revenue}} & Admin & Doanh thu theo ngày (\code{daily\_\allowbreak{}revenue}) & \code{200 OK} & \code{400}/\code{422}; \code{401}; \code{403} \\
+\code{GET} & \code{\nolinkurl{/api/v1/reports/load-factor}} & Admin & Tỷ lệ lấp đầy (\code{flight\_\allowbreak{}occupancy}) & \code{200 OK} & \code{400}/\code{422}; \code{401}; \code{403} \\
+\code{GET/\allowbreak{}POST} & \code{\nolinkurl{/api/v1/reports/snapshots}}, \code{\nolinkurl{/rebuild}} & Admin & Đọc \& tái tạo \code{report\_\allowbreak{}snapshots} & \code{200} / \code{202} & \code{400}/\code{422}; \code{401}; \code{403} \\
 \end{longtable}
 \endgroup
