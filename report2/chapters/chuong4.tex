@@ -176,7 +176,7 @@ Mã nguồn: \code{src/\allowbreak{}backend/\allowbreak{}flight-\allowbreak{}cat
 \code{CRUD} & \code{\nolinkurl{/api/v1/airports/:id}} (\code{POST/GET/\allowbreak{}PATCH/DEL}) & Admin & CRUD sân bay (\code{airports}) & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} (trùng IATA/ICAO) \\
 \code{CRUD} & \code{\nolinkurl{/api/v1/airlines/:id}} (\code{GET/POST/\allowbreak{}PATCH/DEL}) & Admin & CRUD hãng bay (\code{airlines}) & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} \\
 \code{CRUD} & \code{\nolinkurl{/api/v1/planes/:id}} (\code{GET/POST/\allowbreak{}PATCH/DEL}) & Admin & CRUD tàu bay (\code{planes}) & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} \\
-\code{GET} & \code{\nolinkurl{/api/v1/flights/search}} & Public & Tìm chuyến bay (\code{departureAirport}, \code{arrivalAirport}, \code{departureDate}) & \code{200 OK} & \code{400 VALIDATION\_\allowbreak{}ERROR} \\
+\code{GET} & \code{\nolinkurl{/api/v1/flights/search}} & Public & Tìm chuyến bay (\code{departure\allowbreak{}Airport}, \code{arrival\allowbreak{}Airport}, \code{departure\allowbreak{}Date}) & \code{200 OK} & \code{400 VALIDATION\_\allowbreak{}ERROR} \\
 \code{GET} & \code{\nolinkurl{/api/v1/flights/:id}}, \code{\nolinkurl{/:id/availability}} & Public & Chi tiết \& ghế trống (\code{flights}) & \code{200 OK} & \code{400}; \code{404 NOT\_\allowbreak{}FOUND} \\
 \code{CRUD} & \code{\nolinkurl{/api/v1/flights/:id}} (\code{GET/POST/\allowbreak{}PATCH/PUT/\allowbreak{}DEL}) & Admin & CRUD lịch bay \& trạng thái & \code{201} / \code{200 OK} & \code{400}; \code{403}; \code{404}; \code{409} \\
 \end{longtable}

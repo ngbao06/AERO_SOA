@@ -7,7 +7,7 @@
 
 Để tránh rò rỉ \textit{stack trace} hoặc lỗi SQL thô ra client, mỗi service cài đặt bộ bắt ngoại lệ tập trung ở tầng trình bày:
 \begin{itemize}
-  \item \textbf{Booking \& Seat (\code{ApiExceptionHandler.java}):} Dùng \code{@RestControllerAdvice} và \code{ResponseBodyAdvice} để bắt \code{MethodArgumentNotValidException}, \code{ConstraintViolationException}, \code{HttpRequestMethodNotSupportedException}, \code{ResponseStatusException} và \code{Exception.class}, ánh xạ lần lượt sang \code{400 VALIDATION\_\allowbreak{}ERROR}, \code{404 RESOURCE\_\allowbreak{}NOT\_\allowbreak{}FOUND}, \code{405 METHOD\_\allowbreak{}NOT\_\allowbreak{}ALLOWED}, \code{500 INTERNAL\_\allowbreak{}ERROR}.
+  \item \textbf{Booking \& Seat (\code{ApiExceptionHandler.java}):} Dùng \code{@RestControllerAdvice} và \code{ResponseBodyAdvice} để bắt \code{MethodArgument\allowbreak{}NotValidException}, \code{ConstraintViolation\allowbreak{}Exception}, \code{HttpRequest\allowbreak{}MethodNotSupportedException}, \code{ResponseStatusException} và \code{Exception.class}, ánh xạ lần lượt sang \code{400 VALIDATION\_\allowbreak{}ERROR}, \code{404 RESOURCE\_\allowbreak{}NOT\_\allowbreak{}FOUND}, \code{405 METHOD\_\allowbreak{}NOT\_\allowbreak{}ALLOWED}, \code{500 INTERNAL\_\allowbreak{}ERROR}.
   \item \textbf{Identity \& Notification (\code{validate.middleware.js}, \code{error.middleware.js}):} Dùng lớp \code{AppError(message, statusCode, code, details)} kết hợp \code{ApiResponse.error(...)}.
   \item \textbf{Flight Catalog (\code{error\_\allowbreak{}handler.go}):} Dùng hàm \code{response.Fail(c, status, message, code, details)} và \code{r.NoMethod(...)} của Gin.
   \item \textbf{Payment \& FastAPI Services:} Laravel Exception Handler (\code{PaymentController}, \code{EnsureIdempotency}, \code{VerifyJwtToken}) và FastAPI \code{HTTPException} / Pydantic \code{RequestValidationError} đều chuẩn hóa về cấu trúc JSON envelope chung.
@@ -46,7 +46,7 @@
 \textbf{Identity \& Notification} & Jest / Node Test & \code{auth.test.js}, \code{user.test.js}, \code{notification.test.js}, \code{phase1-security.test.js}, \code{phase2-persistence-lifecycle.test.js} \\
 \textbf{Flight Catalog} & Go \code{testing} & \code{internal/service/flight/service\_\allowbreak{}test.go}, \code{internal/model/money\_\allowbreak{}test.go} \\
 \textbf{Booking \& Seat} & JUnit 5 / Spring Test & \code{SeatServiceTest.java}, \code{BookingServiceCreationTest.java}, \code{BookingListControllerTest.java}, \code{TicketServiceTest.java} \\
-\textbf{Payment} & PHPUnit & \code{tests/Feature/PaymentApiTest.php}, \code{tests/Unit/Sprint7SecurityAndOptimizationTest.php} \\
+\textbf{Payment} & PHPUnit & \code{tests/Feature/PaymentApiTest.php}, \code{tests/Unit/Sprint7SecurityAnd\allowbreak{}OptimizationTest.php} \\
 \textbf{Loyalty \& Voucher} & Pytest & \code{tests/test\_\allowbreak{}vouchers.py}, \code{tests/test\_\allowbreak{}tier\_\allowbreak{}rules.py}, \code{tests/test\_\allowbreak{}loyalty\_\allowbreak{}service.py}, \code{tests/test\_\allowbreak{}concurrency\_\allowbreak{}real.py} \\
 \textbf{Analytics \& Reporting} & Pytest & \code{tests/test\_\allowbreak{}reports.py}, \code{tests/test\_\allowbreak{}reports\_\allowbreak{}unit.py}, \code{tests/test\_\allowbreak{}health.py} \\
 \end{longtable}
@@ -60,7 +60,7 @@ Trong quá trình kiểm thử trực tiếp trên các container Docker đang h
   \item \textbf{Xác minh API CRUD \& Mã lỗi thực tế:}
   \begin{itemize}
     \item \textbf{Identity:} \code{POST /api/v1/auth/login} (\code{200 OK}), \code{GET /api/v1/users/me} (\code{200 OK}), thiếu token trả \code{401}, Passenger gọi \code{GET /api/v1/users} bị chặn \code{403 ROLE\_\allowbreak{}REQUIRED}.
-    \item \textbf{Flight Catalog:} \code{GET /api/v1/flights/search?departureAirport=SGN\&arrivalAirport=HAN\&departureDate=2026-12-12} trả \code{200 OK}; sai định dạng ngày trả \code{400 VALIDATION\_\allowbreak{}ERROR}; luồng CRUD sân bay (\code{POST /api/v1/airports} \code{201} $\rightarrow$ \code{GET} \code{200} $\rightarrow$ \code{DELETE} \code{200}) hoạt động đúng.
+    \item \textbf{Flight Catalog:} \code{GET} \code{\nolinkurl{/api/v1/flights/search?departureAirport=SGN&arrivalAirport=HAN&departureDate=2026-12-12}} trả \code{200 OK}; sai định dạng ngày trả \code{400 VALIDATION\_\allowbreak{}ERROR}; luồng CRUD sân bay (\code{POST /api/v1/airports} \code{201} $\rightarrow$ \code{GET} \code{200} $\rightarrow$ \code{DELETE} \code{200}) hoạt động đúng.
     \item \textbf{Booking, Payment, Loyalty, Analytics:} \code{GET /api/v1/flights/\{id\}/seats} (\code{200 OK}, 274 ghế), \code{GET /api/v1/bookings} (\code{200 OK}), \code{GET /api/v1/admin/payments/summary} (\code{200 OK}), \code{POST /api/v1/payments} thiếu \code{Idempotency-\allowbreak{}Key} trả \code{400 VALIDATION\_\allowbreak{}ERROR}, \code{GET /api/v1/loyalty/me} (\code{200 OK}, \code{SILVER}, 500 điểm), \code{GET /api/v1/vouchers/me} (\code{200 OK}), \code{GET /api/v1/reports/dashboard?preset=LAST\_\allowbreak{}WEEK} (\code{200 OK}).
   \end{itemize}
 \end{enumerate}
