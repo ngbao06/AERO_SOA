@@ -45,7 +45,7 @@ lang: vi
   3. Nguyễn Nhật Duy — MSSV: `52400113` *(Payment Service — PHP/Laravel, MoMo/Stripe)*
   4. Đinh Nhật Minh — MSSV: `52400139` *(Core Backend, Booking & Seat Service — Java/Spring Boot, Saga Orchestrator)*
   5. Trần Ngọc Tấn — MSSV: `52400158` *(Flight Catalog Service — Go/Gin & gRPC)*
-- **Mã học phần / Học kỳ / Nhóm lớp:** `504070` — Kiến trúc hướng dịch vụ — Học kỳ 1 (2026) — Nhóm `N01` 
+- **Mã học phần / Học kỳ / Nhóm lớp:** `504070` — Kiến trúc hướng dịch vụ — Học kỳ 1 (2026) — Nhóm `N03` 
 - **Địa điểm và thời gian:** Thành phố Hồ Chí Minh, Năm 2026
 
 \newpage
